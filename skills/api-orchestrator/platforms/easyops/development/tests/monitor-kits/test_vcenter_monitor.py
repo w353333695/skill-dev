@@ -273,6 +273,7 @@ class CollectTests(unittest.TestCase):
         m["query_perf"] = lambda content, entity_slots, log, deadline, host_ds_names=None: (
             {fake["host_ref"]: {"net_in": 100.0, "net_out": 200.0}},
             {"DS-01": {"read_latency": 12.0, "write_latency": 34.0}},
+            {},
         )
         try:
             records = m["collect_vcenter"](fake_content(), cfg, log, time.time() + 60)
@@ -335,7 +336,7 @@ class CollectTests(unittest.TestCase):
         log = m["DebugLog"]("ERROR")
         m["collect_datacenter_names"] = lambda content: [{"obj": fake["vc_ref"], "name": "DC"}]
         m["retrieve_rows"] = lambda pc, from_obj, select_set, prop_specs: fake["rows"]
-        m["query_perf"] = lambda content, entity_slots, log, deadline, host_ds_names=None: ({}, {})
+        m["query_perf"] = lambda content, entity_slots, log, deadline, host_ds_names=None: ({}, {}, {})
         cfg = {"vcDim": "vc:443"}
         records = m["collect_vcenter"](fake_content(), cfg, log, time.time() + 60)
         ds = [r for r in records if "datastore" in r["dims"]][0]
@@ -641,7 +642,7 @@ class PerfHostPerspectiveTests(unittest.TestCase):
         query_record = []
         pm = self.fake_pm(query_record, host_sample=7.5)
         content = SimpleNamespace(perfManager=pm)
-        values, ds_values = m["query_perf"](
+        values, ds_values, ds_direct = m["query_perf"](
             content, {host_a: ["net_in", "net_out"], host_b: ["net_in", "net_out"]},
             m["DebugLog"]("DEBUG"), time.time() + 60,
             host_ds_names={host_a: ["DS-01"], host_b: ["DS-01"]})
@@ -660,10 +661,11 @@ class PerfHostPerspectiveTests(unittest.TestCase):
         host_ref = FakeRef("HostSystem", "host-a")
         query_record = []
         content = SimpleNamespace(perfManager=self.fake_pm(query_record))
-        values, ds_values = m["query_perf"](
+        values, ds_values, ds_direct = m["query_perf"](
             content, {host_ref: ["net_in"]}, m["DebugLog"]("ERROR"), time.time() + 60)
         self.assertNotIn("read_latency", values.get(host_ref, {}))
         self.assertEqual(ds_values, {})
+        self.assertEqual(ds_direct, {})
 
 
 class MountMoIdTests(unittest.TestCase):
@@ -706,9 +708,9 @@ class MountMoIdTests(unittest.TestCase):
         ]
         perf_values, ds_values_holder = {}, {}
         m["query_perf"] = lambda content, entity_slots, log, deadline, host_ds_names=None: (
-            perf_values, ds_values_holder) if not host_ds_names else (
+            perf_values, ds_values_holder, {}) if not host_ds_names else (
             ({} if not host_ds_names else {list(host_ds_names)[0]: {"net_in": 1.0, "net_out": 2.0}}),
-            {"DS-01": {"read_latency": 5.0, "write_latency": 6.0}})
+            {"DS-01": {"read_latency": 5.0, "write_latency": 6.0}}, {})
         records = m["collect_vcenter"](fake_content(), cfg, log, time.time() + 60)
         ds = [r for r in records if "datastore" in r["dims"]][0]
         self.assertEqual(ds["vals"]["vcenter_datastore_read_latency_ms"], 5.0)  # moId 匹配成功
@@ -717,6 +719,89 @@ class MountMoIdTests(unittest.TestCase):
         self.assertEqual(len(mounts), 1)
         self.assertEqual(mounts[0]["with_mounts"], 1)
         self.assertEqual(mounts[0]["total_mounts"], 1)
+
+
+class DirectSourceTests(unittest.TestCase):
+    """Datastore 实体直查兜底（0.1.14 双源竞争）：300 历史聚合值进 ds_direct，
+    collect 侧与 host 视角合并取最大（统计级别≥2 的环境生效）。"""
+
+    def fake_pm(self, query_record, direct_sample=6.0):
+        from types import SimpleNamespace as NS
+        counters = [NS(key=1, groupInfo=NS(key="datastore"),
+                       nameInfo=NS(key="totalReadLatency"), rollupType="average"),
+                    NS(key=3, groupInfo=NS(key="net"),
+                       nameInfo=NS(key="received"), rollupType="average")]
+        slot_by_id = {1: ("datastore", "totalReadLatency"), 3: ("net", "received")}
+
+        class FakePM(object):
+            perfCounter = counters
+
+            def QueryPerf(self, querySpec):
+                for spec in querySpec:
+                    query_record.append((spec.entity._type, spec.intervalId, spec.maxSample))
+                outputs = []
+                for spec in querySpec:
+                    # host 视角（20 实时）read 给 5.0；Datastore 直查（300 历史）给 6.0
+                    host_view = spec.intervalId == 20
+                    series = []
+                    for mid in spec.metricId:
+                        pair = slot_by_id.get(mid.counterId)
+                        lower = (pair[1] or "").lower() if pair else ""
+                        samples = [5.0 if host_view else direct_sample] \
+                            if "read" in lower else [50.0]
+                        series.append(NS(id=NS(counterId=mid.counterId,
+                                               instance=mid.instance), value=samples))
+                    outputs.append(NS(entity=spec.entity, value=series))
+                return outputs
+
+        return FakePM()
+
+    def test_direct_source_merged_max_with_host_view(self):
+        m = collect_namespace()
+        host_ref = FakeRef("HostSystem", "host-10")
+        ds_ref = FakeRef("Datastore", "datastore-11")
+        log = m["DebugLog"]("DEBUG")
+        query_record = []
+        content = SimpleNamespace(perfManager=self.fake_pm(query_record, direct_sample=6.0))
+        # host 视角给 5.0（instance=DS-01），直查给 6.0 → 合并取最大 6.0
+        values, ds_values, ds_direct = m["query_perf"](
+            content, {host_ref: ["net_in"], ds_ref: ["read_latency"]},
+            log, time.time() + 60, host_ds_names={host_ref: ["DS-01"]})
+        assert ("Datastore", 300, 3) in query_record, query_record  # 直查组恢复
+        assert ("HostSystem", 20, 1) in query_record, query_record  # host 实时组
+        self.assertEqual(ds_values["DS-01"]["read_latency"], 5.0)
+        self.assertEqual(ds_direct[ds_ref]["read_latency"], 6.0)
+        # collect 侧合并
+        m["collect_datacenter_names"] = lambda content: [{"obj": FakeRef("Datacenter", "dc"), "name": "DC"}]
+        m["retrieve_rows"] = lambda pc, f, s, p: [
+            {"obj": host_ref, "props": {"name": "h1", "parent": None,
+             "summary": SimpleNamespace(quickStats=SimpleNamespace(overallCpuUsage=1.0,
+             overallMemoryUsage=1.0, balloonedMemory=0.0, uptime=10.0),
+             runtime=SimpleNamespace(connectionState="connected", powerState="poweredOn"),
+             hardware=SimpleNamespace(memorySize=2.0 * 1024 * 1024 * 1024,
+             numCpuCores=1.0, cpuMhz=1000.0), overallStatus="green")}},
+            {"obj": ds_ref, "props": {"name": "DS-01",
+             "summary": SimpleNamespace(accessible=True,
+             capacity=2.0 * 1024 * 1024 * 1024, freeSpace=1.0 * 1024 * 1024 * 1024),
+             "host": [SimpleNamespace(key=HostMoCompat("host-10"))]}},
+        ]
+        m["query_perf"] = lambda content, entity_slots, log, deadline, host_ds_names=None: (
+            {host_ref: {"net_in": 100.0, "net_out": 200.0}},
+            {"DS-01": {"read_latency": 5.0}},  # host 视角
+            {ds_ref: {"read_latency": 6.0}})   # 直查更高 → 合并取 6.0
+        records = m["collect_vcenter"](fake_content(), cfg_simple(), log, time.time() + 60)
+        ds = [r for r in records if "datastore" in r["dims"]][0]
+        self.assertEqual(ds["vals"]["vcenter_datastore_read_latency_ms"], 6.0)
+
+
+class HostMoCompat(object):
+    """与 FakeRef 同 moId 的异构对象（测 moId 匹配）。"""
+    def __init__(self, mo_id):
+        self._moId = mo_id
+
+
+def cfg_simple():
+    return {"vcDim": "vc:443"}
 
 
 class FatalProtocolTests(unittest.TestCase):

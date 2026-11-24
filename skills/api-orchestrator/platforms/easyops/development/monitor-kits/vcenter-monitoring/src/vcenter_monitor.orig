@@ -415,24 +415,29 @@ def _latest_numeric_sample(samples):
 
 
 def query_perf(content, entity_slots, log, deadline, host_ds_names=None):
-    """批量 QueryPerf。entity_slots: {moref: [slot,...]}（instance 聚合） ->
-    (values: {moref: {slot: value}}, ds_values: {存储名: {slot: value}})。
-    host_ds_names: {host_ref: [存储名,...]}（0.1.12 存储延迟改走宿主机视角）——
-    在 HostSystem 实体上按 PerfMetricId instance=<存储名> 查 datastore 读/写延迟
-    （Zabbix 同款链路；0.1.10/0.1.11 真机实证该环境 Datastore 实体 300 历史组
-    resolved=0，vCenter 不产生该实体数据），跨挂载宿主机取最大（峰值口径）。
-    intervalId：HostSystem/VirtualMachine=20 实时；Datastore 等聚合实体只有
-    历史间隔（0.1.9 真机实证传 20 报 InvalidArgument: querySpec.interval）。
+    """批量 QueryPerf。entity_slots: {moref: [slot,...]} ->
+    (values: {moref: {slot: value}}, ds_values: {存储名: {slot: value}},
+     ds_direct: {ds_moref: {slot: value}})。
+    存储延迟双数据源竞争（0.1.14）：
+    【host 视角】host_ds_names: {host_ref: [存储名,...]}——HostSystem 实体上按
+    PerfMetricId instance=<存储名> 查 datastore 读/写延迟（Zabbix 同款，实时 20），
+    跨挂载宿主机取最大（峰值口径）→ ds_values。
+    【Datastore 直查】Datastore 实体 300 历史间隔聚合值 → ds_direct（按 MoRef 返回）。
+    两源并存原因（0.1.10~0.1.13 真机定案）：vCenter 性能统计级别默认 1 不采集
+    datastore.totalRead/WriteLatency（level≥2）——级别 1 时两源均空（环境配置问题，
+    升级到级别 2 后无需改代码自动恢复）；级别≥2 的环境两源均有，直查兜底 host 视角。
+    intervalId：HostSystem/VirtualMachine=20 实时；Datastore 只有历史间隔
+    （0.1.9 真机实证传 20 报 InvalidArgument: querySpec.interval）。
     计数器缺失/查询失败按组跳过（WARN）；每组结束输出 resolved 统计，不伪造值。"""
-    values, ds_values = {}, {}
+    values, ds_values, ds_direct = {}, {}, {}
     requested_ds_instances = 0
     ds_series_resolved = 0
     if not entity_slots:
-        return values, ds_values
+        return values, ds_values, ds_direct
     perf_manager = content.perfManager
     if perf_manager is None:
         log.event("WARN", "perf.no_manager")
-        return values, ds_values
+        return values, ds_values, ds_direct
     counter_slot_by_key = {}
     slot_counter_id = {}
     for counter in perf_manager.perfCounter:
@@ -448,7 +453,10 @@ def query_perf(content, entity_slots, log, deadline, host_ds_names=None):
     grouped = {}  # intervalId -> [(entity, PerfQuerySpec)]
     for entity, slots in entity_slots.items():
         entity_type = _mo_ref_type(entity)
-        interval, max_sample = PERF_INTERVAL_REALTIME, 1
+        if entity_type in ("HostSystem", "VirtualMachine"):
+            interval, max_sample = PERF_INTERVAL_REALTIME, 1
+        else:
+            interval, max_sample = PERF_INTERVAL_HISTORICAL, 3
         metric_ids = [vim.PerfMetricId(counterId=slot_counter_id[slot], instance="")
                       for slot in slots if slot in slot_counter_id]
         if entity_type == "HostSystem" and host_ds_names:
@@ -470,7 +478,7 @@ def query_perf(content, entity_slots, log, deadline, host_ds_names=None):
             if time.time() > deadline:
                 log.event("WARN", "perf.deadline_exceeded", interval=interval,
                           resolved=len(values), ds_resolved=len(ds_values))
-                return values, ds_values
+                return values, ds_values, ds_direct
             batch = entity_specs[start:start + chunk]
             try:
                 outputs = perf_manager.QueryPerf(querySpec=[spec for _, spec in batch])
@@ -493,6 +501,12 @@ def query_perf(content, entity_slots, log, deadline, host_ds_names=None):
                         existing = ds_values.get(instance, {}).get(slot)
                         if existing is None or sample > existing:
                             ds_values.setdefault(instance, {})[slot] = sample
+                    elif slot in ("read_latency", "write_latency") and not instance:
+                        # Datastore 实体直查（300 历史聚合值，统计级别≥2 才有数据）
+                        direct = ds_direct.setdefault(output.entity, {})
+                        existing = direct.get(slot)
+                        if existing is None or sample > existing:
+                            direct[slot] = sample
                     elif not instance:
                         slot_values[slot] = sample
                 if slot_values:
@@ -502,7 +516,7 @@ def query_perf(content, entity_slots, log, deadline, host_ds_names=None):
                   requested=len(entity_specs), resolved=resolved_entities,
                   ds_instances=requested_ds_instances,
                   ds_series_resolved=ds_series_resolved)
-    return values, ds_values
+    return values, ds_values, ds_direct
 
 
 def enum_value(mapping, raw, fallback):
@@ -688,9 +702,12 @@ def collect_vcenter(service_instance, cfg, log, deadline):
                   with_mounts=sum(1 for ds_ref, _ in view["datastore"] if ds_ref in ds_mount_hosts),
                   total_mounts=sum(len(v) for v in host_ds_names.values()))
         entity_slots = {}
+        for ds_ref, _ in view["datastore"]:
+            entity_slots[ds_ref] = ["read_latency", "write_latency"]
         for host_ref in view["host"]:
             entity_slots[host_ref] = ["net_in", "net_out"]
-        perf, ds_values = query_perf(content, entity_slots, log, deadline, host_ds_names)
+        perf, ds_values, ds_direct = query_perf(content, entity_slots, log, deadline,
+                                                host_ds_names)
 
         # ---- 集群（usage 汇总自宿主机；capacity 优先集群 effective，缺失回退宿主机规格）----
         hosts_by_cr = {}
@@ -772,11 +789,16 @@ def collect_vcenter(service_instance, cfg, log, deadline):
                 vals["vcenter_datastore_free_gb"] = free_space / GB
                 if capacity:
                     vals["vcenter_datastore_usage_pct"] = (capacity - free_space) / capacity * 100.0
-            ds_perf = ds_values.get(safe_text(ds_props.get("name") or "")) or {}
-            if "read_latency" in ds_perf:
-                vals["vcenter_datastore_read_latency_ms"] = ds_perf["read_latency"]
-            if "write_latency" in ds_perf:
-                vals["vcenter_datastore_write_latency_ms"] = ds_perf["write_latency"]
+            ds_name = safe_text(ds_props.get("name") or "")
+            host_view = ds_values.get(ds_name) or {}
+            direct = ds_direct.get(ds_ref) or {}
+            for slot, metric in (("read_latency", "vcenter_datastore_read_latency_ms"),
+                                 ("write_latency", "vcenter_datastore_write_latency_ms")):
+                candidates = [v for v in (host_view.get(slot), direct.get(slot))
+                              if v is not None]
+                if candidates:
+                    # 双源竞争合并：宿主机视角峰值 vs 直查聚合，取最大（延迟告警最敏感）
+                    vals[metric] = max(candidates)
             builder.add(dict(dc_dims, datastore=safe_text(ds_props.get("name") or "")), vals)
 
         # ---- 宿主机 ----
