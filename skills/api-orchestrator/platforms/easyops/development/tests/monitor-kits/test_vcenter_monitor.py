@@ -666,6 +666,59 @@ class PerfHostPerspectiveTests(unittest.TestCase):
         self.assertEqual(ds_values, {})
 
 
+class MountMoIdTests(unittest.TestCase):
+    """挂载关系 moId 匹配与 ds.mounts 诊断（0.1.12 存储延迟零产出盲点回归）。"""
+
+    def test_mount_matched_by_moid_across_object_identity(self):
+        """mount.key 与 view["host"] 键为不同对象实例（同 moId）时也能匹配。
+        host 对象带 _type（分派）与 _moId（身份），真实 pyVmomi 双属性齐备。"""
+        m = collect_namespace()
+
+        class HostObj(object):
+            _type = "HostSystem"
+            _moId = "host-10"
+        log = m["DebugLog"]("DEBUG")
+
+        class HostMo(object):
+            """模拟 pyVmomi 托管对象：_moId 承载身份。"""
+            def __init__(self, mo_id):
+                self._moId = mo_id
+
+        host_ref = HostMo("host-10")
+        ds_props = {"name": "DS-01", "host": [SimpleNamespace(key=HostMo("host-10"))]}  # 异构实例同 moId
+        view = {"cr": {}, "host": {host_ref: {"name": "h1"}}, "vm": [],
+                "datastore": [(FakeRef("Datastore", "ds-1"), ds_props)]}
+        m["assemble_rows"] = lambda rows, log: view  # 复用 collect 流程太重，直接测挂载匹配段
+        # 直接运行 collect_vcenter 的挂载构建等价逻辑不可行——改走完整 collect（mock 下游）
+        cfg = {"vcDim": "vc:443"}
+        m["collect_datacenter_names"] = lambda content: [{"obj": FakeRef("Datacenter", "dc-1"), "name": "DC"}]
+        m["retrieve_rows"] = lambda pc, f, s, p: [
+            {"obj": HostObj(), "props": {"name": "h1", "parent": None,
+             "summary": SimpleNamespace(quickStats=SimpleNamespace(overallCpuUsage=1.0,
+             overallMemoryUsage=1.0, balloonedMemory=0.0, uptime=100.0),
+             runtime=SimpleNamespace(connectionState="connected", powerState="poweredOn"),
+             hardware=SimpleNamespace(memorySize=2.0 * 1024 * 1024 * 1024,
+             numCpuCores=1.0, cpuMhz=1000.0), overallStatus="green")}},
+            {"obj": FakeRef("Datastore", "ds-1"), "props": {"name": "DS-01",
+             "summary": SimpleNamespace(accessible=True,
+             capacity=2.0 * 1024 * 1024 * 1024, freeSpace=1.0 * 1024 * 1024 * 1024),
+             "host": [SimpleNamespace(key=HostMo("host-10"))]}},  # 异构实例同 moId
+        ]
+        perf_values, ds_values_holder = {}, {}
+        m["query_perf"] = lambda content, entity_slots, log, deadline, host_ds_names=None: (
+            perf_values, ds_values_holder) if not host_ds_names else (
+            ({} if not host_ds_names else {list(host_ds_names)[0]: {"net_in": 1.0, "net_out": 2.0}}),
+            {"DS-01": {"read_latency": 5.0, "write_latency": 6.0}})
+        records = m["collect_vcenter"](fake_content(), cfg, log, time.time() + 60)
+        ds = [r for r in records if "datastore" in r["dims"]][0]
+        self.assertEqual(ds["vals"]["vcenter_datastore_read_latency_ms"], 5.0)  # moId 匹配成功
+        self.assertEqual(ds["vals"]["vcenter_datastore_write_latency_ms"], 6.0)
+        mounts = [e for e in log.entries if e.get("stage") == "ds.mounts"]
+        self.assertEqual(len(mounts), 1)
+        self.assertEqual(mounts[0]["with_mounts"], 1)
+        self.assertEqual(mounts[0]["total_mounts"], 1)
+
+
 class FatalProtocolTests(unittest.TestCase):
     def test_top_level_exception_prints_collect_error_and_exits_zero(self):
         """顶层异常走 COLLECT_ERROR: 协议（exit 0，stdout 可见错误正文，凭据不出现）。

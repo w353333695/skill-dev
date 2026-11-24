@@ -425,6 +425,8 @@ def query_perf(content, entity_slots, log, deadline, host_ds_names=None):
     历史间隔（0.1.9 真机实证传 20 报 InvalidArgument: querySpec.interval）。
     计数器缺失/查询失败按组跳过（WARN）；每组结束输出 resolved 统计，不伪造值。"""
     values, ds_values = {}, {}
+    requested_ds_instances = 0
+    ds_series_resolved = 0
     if not entity_slots:
         return values, ds_values
     perf_manager = content.perfManager
@@ -456,6 +458,7 @@ def query_perf(content, entity_slots, log, deadline, host_ds_names=None):
                     if slot in slot_counter_id:
                         metric_ids.append(vim.PerfMetricId(
                             counterId=slot_counter_id[slot], instance=ds_name))
+        requested_ds_instances += sum(1 for mid in metric_ids if mid.instance)
         if metric_ids:
             grouped.setdefault(interval, []).append(
                 (entity, vim.PerfQuerySpec(entity=entity, metricId=metric_ids,
@@ -485,6 +488,7 @@ def query_perf(content, entity_slots, log, deadline, host_ds_names=None):
                         continue
                     instance = getattr(getattr(series, "id", None), "instance", "") or ""
                     if slot in ("read_latency", "write_latency") and instance:
+                        ds_series_resolved += 1  # 响应命中存储实例系列
                         # 宿主机视角的存储延迟：跨挂载宿主机取最大（峰值口径）
                         existing = ds_values.get(instance, {}).get(slot)
                         if existing is None or sample > existing:
@@ -495,7 +499,9 @@ def query_perf(content, entity_slots, log, deadline, host_ds_names=None):
                     values[output.entity] = slot_values
                     resolved_entities += 1
         log.event("DEBUG", "perf.resolved", interval=interval,
-                  requested=len(entity_specs), resolved=resolved_entities)
+                  requested=len(entity_specs), resolved=resolved_entities,
+                  ds_instances=requested_ds_instances,
+                  ds_series_resolved=ds_series_resolved)
     return values, ds_values
 
 
@@ -547,6 +553,15 @@ class MetricBuilder(object):
                 record_vals[key] = number
         if record_vals:
             self.records.append({"dims": record_dims, "vals": record_vals})
+
+
+def _mo_id(obj):
+    """托管对象 MoId 兼容读取（pyVmomi 版本属性名差异：_moId / value）。"""
+    for attr in ("_moId", "value", "moId"):
+        value = getattr(obj, attr, None)
+        if value:
+            return str(value)
+    return None
 
 
 def _mo_ref_type(obj):
@@ -654,19 +669,24 @@ def collect_vcenter(service_instance, cfg, log, deadline):
         ds_mount_hosts = {}  # ds_ref -> [host_ref,...]
         for ds_ref, ds_props in view["datastore"]:
             mounts = ds_props.get("host") or []
+            ds_name = safe_text(ds_props.get("name") or "")
             for mount in mounts:
                 mount_host = getattr(mount, "key", None)
                 if mount_host is None:
                     continue
+                # moId 匹配（跨响应对象类异构时不依赖 __eq__）
+                mount_mo_id = _mo_id(mount_host)
                 matched = None
                 for host_ref in view["host"]:
-                    if host_ref == mount_host:
+                    if _mo_id(host_ref) and _mo_id(host_ref) == mount_mo_id:
                         matched = host_ref
                         break
                 if matched is not None:
                     ds_mount_hosts.setdefault(ds_ref, []).append(matched)
-                    host_ds_names.setdefault(matched, []).append(
-                        safe_text(ds_props.get("name") or ""))
+                    host_ds_names.setdefault(matched, []).append(ds_name)
+        log.event("DEBUG", "ds.mounts", datastores=len(view["datastore"]),
+                  with_mounts=sum(1 for ds_ref, _ in view["datastore"] if ds_ref in ds_mount_hosts),
+                  total_mounts=sum(len(v) for v in host_ds_names.values()))
         entity_slots = {}
         for host_ref in view["host"]:
             entity_slots[host_ref] = ["net_in", "net_out"]
