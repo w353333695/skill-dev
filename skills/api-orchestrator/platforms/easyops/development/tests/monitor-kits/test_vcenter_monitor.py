@@ -270,10 +270,10 @@ class CollectTests(unittest.TestCase):
         orig_perf = m["query_perf"]
         m["collect_datacenter_names"] = lambda content: m_state["dcs"]
         m["retrieve_rows"] = lambda pc, from_obj, select_set, prop_specs: fake["rows"]
-        m["query_perf"] = lambda content, entity_slots, log, deadline: {
-            fake["ds_ref"]: {"read_latency": 12.0, "write_latency": 34.0},
-            fake["host_ref"]: {"net_in": 100.0, "net_out": 200.0},
-        }
+        m["query_perf"] = lambda content, entity_slots, log, deadline, host_ds_names=None: (
+            {fake["host_ref"]: {"net_in": 100.0, "net_out": 200.0}},
+            {"DS-01": {"read_latency": 12.0, "write_latency": 34.0}},
+        )
         try:
             records = m["collect_vcenter"](fake_content(), cfg, log, time.time() + 60)
         finally:
@@ -335,7 +335,7 @@ class CollectTests(unittest.TestCase):
         log = m["DebugLog"]("ERROR")
         m["collect_datacenter_names"] = lambda content: [{"obj": fake["vc_ref"], "name": "DC"}]
         m["retrieve_rows"] = lambda pc, from_obj, select_set, prop_specs: fake["rows"]
-        m["query_perf"] = lambda content, entity_slots, log, deadline: {}
+        m["query_perf"] = lambda content, entity_slots, log, deadline, host_ds_names=None: ({}, {})
         cfg = {"vcDim": "vc:443"}
         records = m["collect_vcenter"](fake_content(), cfg, log, time.time() + 60)
         ds = [r for r in records if "datastore" in r["dims"]][0]
@@ -587,89 +587,25 @@ class MoTypeCompatTests(unittest.TestCase):
         self.assertTrue(isinstance(spec.type, type))
 
 
-class PerfIntervalTests(unittest.TestCase):
-    """perf intervalId 按实体类型分组（0.1.9 目标环境真机 InvalidArgument 实证回归）：
-    vSphere 实时 20s 仅对 Host/VM 有效，Datastore 是聚合实体只有历史间隔。"""
+class PerfHostPerspectiveTests(unittest.TestCase):
+    """存储延迟宿主机视角（0.1.12）：instance=<存储名> 查 datastore 读/写延迟，
+    跨挂载宿主机取最大；聚合 instance='' 的 read/write 不采（该环境 Datastore
+    实体 300 历史 resolved=0，Zabbix 同款走宿主机）。"""
 
-    def fake_perf_manager(self, query_record, fail_types=()):
+    def fake_pm(self, query_record, host_sample=7.5):
         from types import SimpleNamespace as NS
-        counters = []
-        for key, group, name in ((1, "datastore", "totalReadLatency"),
-                                 (2, "datastore", "totalWriteLatency"),
-                                 (3, "net", "received"),
-                                 (4, "net", "transmitted")):
-            counters.append(NS(key=key,
-                               groupInfo=NS(key=group),
-                               nameInfo=NS(key=name),
-                               rollupType="average"))
+        counters = [NS(key=1, groupInfo=NS(key="datastore"),
+                       nameInfo=NS(key="totalReadLatency"), rollupType="average"),
+                    NS(key=2, groupInfo=NS(key="datastore"),
+                       nameInfo=NS(key="totalWriteLatency"), rollupType="average"),
+                    NS(key=3, groupInfo=NS(key="net"),
+                       nameInfo=NS(key="received"), rollupType="average"),
+                    NS(key=4, groupInfo=NS(key="net"),
+                       nameInfo=NS(key="transmitted"), rollupType="average")]
         slot_by_id = {1: ("datastore", "totalReadLatency"),
                       2: ("datastore", "totalWriteLatency"),
                       3: ("net", "received"),
                       4: ("net", "transmitted")}
-
-        class FakePM(object):
-            perfCounter = counters
-
-            def QueryPerf(self, querySpec):
-                entity_type = querySpec[0].entity._type
-                query_record.append((entity_type, querySpec[0].intervalId, len(querySpec)))
-                if entity_type in fail_types:
-                    raise ValueError("InvalidArgument: querySpec.interval")
-                outputs = []
-                for spec in querySpec:
-                    series = []
-                    for mid in spec.metricId:
-                        pair = slot_by_id.get(mid.counterId)
-                        lower = (pair[1] or "").lower() if pair else ""
-                        samples = [12.0] if "read" in lower else \
-                                  [34.0] if "write" in lower else \
-                                  [100.0] if lower == "received" else [200.0]
-                        series.append(NS(id=NS(counterId=mid.counterId), value=samples))
-                    outputs.append(NS(entity=spec.entity, value=series))
-                return outputs
-
-        return FakePM()
-
-    def test_interval_grouping_host_realtime_datastore_historical(self):
-        m = collect_namespace()
-        host_ref = FakeRef("HostSystem", "host-10")
-        ds_ref = FakeRef("Datastore", "datastore-11")
-        query_record = []
-        content = SimpleNamespace(perfManager=self.fake_perf_manager(query_record))
-        values = m["query_perf"](content, {host_ref: ["net_in", "net_out"],
-                                           ds_ref: ["read_latency", "write_latency"]},
-                                 m["DebugLog"]("ERROR"), time.time() + 60)
-        # 实体类型分组：HostSystem=20 实时、Datastore=300 历史
-        self.assertIn(("HostSystem", 20, 1), query_record)
-        self.assertIn(("Datastore", 300, 1), query_record)
-        self.assertEqual(values[host_ref]["net_in"], 100.0)
-        self.assertEqual(values[ds_ref]["read_latency"], 12.0)
-
-    def test_datastore_failure_does_not_block_host_group(self):
-        m = collect_namespace()
-        host_ref = FakeRef("HostSystem", "host-10")
-        ds_ref = FakeRef("Datastore", "datastore-11")
-        query_record = []
-        content = SimpleNamespace(perfManager=self.fake_perf_manager(
-            query_record, fail_types=("Datastore",)))
-        values = m["query_perf"](content, {host_ref: ["net_in", "net_out"],
-                                           ds_ref: ["read_latency"]},
-                                 m["DebugLog"]("ERROR"), time.time() + 60)
-        self.assertIn("net_in", values.get(host_ref, {}))   # host 组不受拖累
-        self.assertNotIn(ds_ref, values)                    # datastore 组失败跳过
-        self.assertEqual(query_record[0][1], 20)            # 20 组先独立成功
-
-
-class PerfResolvedTests(unittest.TestCase):
-    """perf 分组 resolved 统计与历史多样本兜底（0.1.10 真机盲点回归）。"""
-
-    def fake_pm(self, query_record, hist_samples):
-        from types import SimpleNamespace as NS
-        counters = [NS(key=1, groupInfo=NS(key="datastore"),
-                       nameInfo=NS(key="totalReadLatency"), rollupType="average"),
-                    NS(key=3, groupInfo=NS(key="net"),
-                       nameInfo=NS(key="received"), rollupType="average")]
-        slot_by_id = {1: ("datastore", "totalReadLatency"), 3: ("net", "received")}
 
         class FakePM(object):
             perfCounter = counters
@@ -683,51 +619,51 @@ class PerfResolvedTests(unittest.TestCase):
                     for mid in spec.metricId:
                         pair = slot_by_id.get(mid.counterId)
                         lower = (pair[1] or "").lower() if pair else ""
-                        samples = hist_samples if "read" in lower else [100.0]
-                        series.append(NS(id=NS(counterId=mid.counterId), value=samples))
+                        if "read" in lower:
+                            value = 7.5
+                        elif "write" in lower:
+                            value = 9.5
+                        elif lower == "received":
+                            value = 100.0
+                        else:
+                            value = 200.0
+                        series.append(NS(id=NS(counterId=mid.counterId,
+                                               instance=mid.instance), value=[value]))
                     outputs.append(NS(entity=spec.entity, value=series))
                 return outputs
 
         return FakePM()
 
-    def test_historical_max_sample_and_resolved_log(self):
+    def test_host_perspective_ds_latency_max_across_hosts(self):
         m = collect_namespace()
-        ds_ref = FakeRef("Datastore", "datastore-11")
-        host_ref = FakeRef("HostSystem", "host-10")
+        host_a = FakeRef("HostSystem", "host-a")
+        host_b = FakeRef("HostSystem", "host-b")
         query_record = []
-        # 历史间隔首轮样本未入库：前两个样本 None，第三个可用 → 取到尾部有效样本
-        pm = self.fake_pm(query_record, hist_samples=[None, None, 7.5])
+        pm = self.fake_pm(query_record, host_sample=7.5)
         content = SimpleNamespace(perfManager=pm)
-        values = m["query_perf"](content, {ds_ref: ["read_latency"],
-                                           host_ref: ["net_in"]},
-                                 m["DebugLog"]("DEBUG"), time.time() + 60)
-        self.assertEqual(values[ds_ref]["read_latency"], 7.5)  # 尾部有效样本
-        self.assertEqual(values[host_ref]["net_in"], 100.0)
-        # 分组 maxSample：Datastore=3（防历史未入库）、HostSystem=1
-        assert ("Datastore", 300, 3) in query_record, query_record
+        values, ds_values = m["query_perf"](
+            content, {host_a: ["net_in", "net_out"], host_b: ["net_in", "net_out"]},
+            m["DebugLog"]("DEBUG"), time.time() + 60,
+            host_ds_names={host_a: ["DS-01"], host_b: ["DS-01"]})
+        # 全部走实时 20（不再有 Datastore 实体 300 组）
         assert ("HostSystem", 20, 1) in query_record, query_record
-        # resolved 统计日志：每 interval 组一条
-        resolved = [e for e in m["collect_namespace_entries"]()] if False else None
-        # 直接重建 logger 验证（上面 logger 未持有），改用新 logger 断言
-        log2 = m["DebugLog"]("DEBUG")
-        m["query_perf"](SimpleNamespace(perfManager=self.fake_pm(query_record,
-                          hist_samples=[None, None, 7.5])),
-                        {ds_ref: ["read_latency"]}, log2, time.time() + 60)
-        resolved = [e for e in log2.entries if e.get("stage") == "perf.resolved"]
-        self.assertEqual(len(resolved), 1)
-        self.assertEqual(resolved[0]["interval"], 300)
-        self.assertEqual(resolved[0]["requested"], 1)
-        self.assertEqual(resolved[0]["resolved"], 1)
+        assert not any(t == "Datastore" for t, _, _ in query_record), query_record
+        # net 聚合实例
+        self.assertEqual(values[host_a]["net_in"], 100.0)
+        # 存储延迟：两台挂载宿主机同值 → max 保留
+        self.assertEqual(ds_values["DS-01"]["read_latency"], 7.5)
+        self.assertEqual(ds_values["DS-01"]["write_latency"], 9.5)
 
-    def test_historical_no_samples_missing_visible(self):
+    def test_aggregate_instance_read_write_not_collected(self):
+        """instance='' 的 read/write（Datastore 实体直查残留形态）不采集、不伪造。"""
         m = collect_namespace()
-        ds_ref = FakeRef("Datastore", "datastore-11")
+        host_ref = FakeRef("HostSystem", "host-a")
         query_record = []
-        pm = self.fake_pm(query_record, hist_samples=[None, None, None])  # 全空样本
-        values = m["query_perf"](SimpleNamespace(perfManager=pm),
-                                 {ds_ref: ["read_latency"]},
-                                 m["DebugLog"]("DEBUG"), time.time() + 60)
-        self.assertEqual(values, {})  # 不伪造值
+        content = SimpleNamespace(perfManager=self.fake_pm(query_record))
+        values, ds_values = m["query_perf"](
+            content, {host_ref: ["net_in"]}, m["DebugLog"]("ERROR"), time.time() + 60)
+        self.assertNotIn("read_latency", values.get(host_ref, {}))
+        self.assertEqual(ds_values, {})
 
 
 class FatalProtocolTests(unittest.TestCase):

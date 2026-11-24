@@ -166,6 +166,13 @@ Zabbix datastore latency 也用 300）——传 20 报 `InvalidArgument: querySp
 interval 让整批失败，拖死宿主机网络指标）。修复：按实体类型分组（HostSystem=20
 实时、Datastore=300 历史取最新样本）独立调用，组间互不拖累；查不到按组 WARN 跳过
 不伪造值（perf 挂了只影响存储延迟与宿主机网络四项，状态/使用率指标不受影响）。
+**存储延迟最终定稿（0.1.12）**：0.1.11 真机 `perf.resolved` 统计定案——Datastore
+实体 300 历史组 requested=58、resolved=0（vCenter 6.7 不产生该实体的性能数据）。
+最终方案走**宿主机视角**（Zabbix datastore latency 同款链路）：Datastore 属性请求
+加 `host` 挂载关系 → HostSystem 实体上按 `PerfMetricId(instance=<存储名>)` 查
+`datastore.totalRead/WriteLatency`（实时 20，数据可靠）→ 跨挂载宿主机取最大
+（峰值口径）。经验：vSphere 性能查询遇实体「请求成功但无数据」时，优先换数据源
+视角（聚合实体的计数器往往挂在成员实体上），而不是调间隔或等数据。
 
 ### 激活请求经网关被 301 降级 GET 的坑（2026-11-19）
 
