@@ -404,13 +404,25 @@ PERF_INTERVAL_REALTIME = 20
 PERF_INTERVAL_HISTORICAL = 300
 
 
+def _latest_numeric_sample(samples):
+    """取样本序列里最后一个可转 float 的值（历史间隔的早期样本可能为空）。"""
+    for raw in reversed(samples or []):
+        try:
+            return float(raw)
+        except (TypeError, ValueError):
+            continue
+    return None
+
+
 def query_perf(content, entity_slots, log, deadline):
     """批量 QueryPerf。entity_slots: {moref: [slot,...]} -> {moref: {slot: value}}。
     intervalId 按实体类型分组（0.1.9 目标环境真机实证：vSphere 实时采样 20s 仅对
     HostSystem/VirtualMachine 有效，Datastore 是聚合实体只有历史间隔——传 20 报
     InvalidArgument: querySpec.interval，且混批调用会让整批一起失败，拖死宿主机
-    网络指标）。分组独立调用：HostSystem=20 实时，Datastore=300 历史取最新样本。
-    计数器缺失/查询失败按组跳过（WARN），不伪造值。"""
+    网络指标）。分组独立调用：HostSystem=20 实时取最新 1 样本，Datastore=300 历史
+    取 3 个样本防首轮历史未入库（0.1.10 真机：新建任务首轮 300s 样本可能尚未生成）。
+    计数器缺失/查询失败按组跳过（WARN）；每组结束输出 resolved 统计（0.1.10 真机
+    教训：缺 perf.resolved 无法区分历史未入库与计数器不支持），不伪造值。"""
     if not entity_slots:
         return {}
     perf_manager = content.perfManager
@@ -432,17 +444,20 @@ def query_perf(content, entity_slots, log, deadline):
     grouped = {}  # intervalId -> [(entity, PerfQuerySpec)]
     for entity, slots in entity_slots.items():
         entity_type = _mo_ref_type(entity)
-        interval = PERF_INTERVAL_REALTIME if entity_type in ("HostSystem", "VirtualMachine") \
-            else PERF_INTERVAL_HISTORICAL
+        if entity_type in ("HostSystem", "VirtualMachine"):
+            interval, max_sample = PERF_INTERVAL_REALTIME, 1
+        else:
+            interval, max_sample = PERF_INTERVAL_HISTORICAL, 3
         metric_ids = [vim.PerfMetricId(counterId=slot_counter_id[slot], instance="")
                       for slot in slots if slot in slot_counter_id]
         if metric_ids:
             grouped.setdefault(interval, []).append(
                 (entity, vim.PerfQuerySpec(entity=entity, metricId=metric_ids,
-                                           maxSample=1, intervalId=interval)))
+                                           maxSample=max_sample, intervalId=interval)))
     values = {}
     chunk = 50
     for interval, entity_specs in sorted(grouped.items()):
+        resolved_entities = 0
         for start in range(0, len(entity_specs), chunk):
             if time.time() > deadline:
                 log.event("WARN", "perf.deadline_exceeded", interval=interval,
@@ -460,14 +475,14 @@ def query_perf(content, entity_slots, log, deadline):
                 for series in (output.value or []):
                     pair = counter_slot_by_key.get(series.id.counterId)
                     slot = PERF_DESIRED.get(pair) if pair else None
-                    samples = series.value or []
-                    if slot and samples:
-                        try:
-                            slot_values[slot] = float(samples[-1])
-                        except (TypeError, ValueError):
-                            pass
+                    sample = _latest_numeric_sample(getattr(series, "value", None))
+                    if slot and sample is not None:
+                        slot_values[slot] = sample
                 if slot_values:
                     values[output.entity] = slot_values
+                    resolved_entities += 1
+        log.event("DEBUG", "perf.resolved", interval=interval,
+                  requested=len(entity_specs), resolved=resolved_entities)
     return values
 
 
@@ -745,6 +760,11 @@ def collect_vcenter(service_instance, cfg, log, deadline):
                 vals["vcenter_host_mem_usage_pct"] = mem_usage / total_mem_mb * 100.0
             if ballooned is not None and total_mem_mb:
                 vals["vcenter_host_mem_ballooned_pct"] = ballooned / total_mem_mb * 100.0
+            else:
+                # 0.1.10 真机实证：部分环境 vCenter 未回填 quickStats.balloonedMemory
+                # （None）——显式计入 missing 清单，区分"值为 0"与"属性级缺失"
+                builder.missing["vcenter_host_mem_ballooned_pct"] = \
+                    builder.missing.get("vcenter_host_mem_ballooned_pct", 0) + 1
             uptime = number_or_none(attr_chain(quick, "uptime"))
             if uptime is not None:
                 vals["vcenter_host_uptime_seconds"] = uptime

@@ -660,6 +660,76 @@ class PerfIntervalTests(unittest.TestCase):
         self.assertEqual(query_record[0][1], 20)            # 20 组先独立成功
 
 
+class PerfResolvedTests(unittest.TestCase):
+    """perf 分组 resolved 统计与历史多样本兜底（0.1.10 真机盲点回归）。"""
+
+    def fake_pm(self, query_record, hist_samples):
+        from types import SimpleNamespace as NS
+        counters = [NS(key=1, groupInfo=NS(key="datastore"),
+                       nameInfo=NS(key="totalReadLatency"), rollupType="average"),
+                    NS(key=3, groupInfo=NS(key="net"),
+                       nameInfo=NS(key="received"), rollupType="average")]
+        slot_by_id = {1: ("datastore", "totalReadLatency"), 3: ("net", "received")}
+
+        class FakePM(object):
+            perfCounter = counters
+
+            def QueryPerf(self, querySpec):
+                for spec in querySpec:
+                    query_record.append((spec.entity._type, spec.intervalId, spec.maxSample))
+                outputs = []
+                for spec in querySpec:
+                    series = []
+                    for mid in spec.metricId:
+                        pair = slot_by_id.get(mid.counterId)
+                        lower = (pair[1] or "").lower() if pair else ""
+                        samples = hist_samples if "read" in lower else [100.0]
+                        series.append(NS(id=NS(counterId=mid.counterId), value=samples))
+                    outputs.append(NS(entity=spec.entity, value=series))
+                return outputs
+
+        return FakePM()
+
+    def test_historical_max_sample_and_resolved_log(self):
+        m = collect_namespace()
+        ds_ref = FakeRef("Datastore", "datastore-11")
+        host_ref = FakeRef("HostSystem", "host-10")
+        query_record = []
+        # 历史间隔首轮样本未入库：前两个样本 None，第三个可用 → 取到尾部有效样本
+        pm = self.fake_pm(query_record, hist_samples=[None, None, 7.5])
+        content = SimpleNamespace(perfManager=pm)
+        values = m["query_perf"](content, {ds_ref: ["read_latency"],
+                                           host_ref: ["net_in"]},
+                                 m["DebugLog"]("DEBUG"), time.time() + 60)
+        self.assertEqual(values[ds_ref]["read_latency"], 7.5)  # 尾部有效样本
+        self.assertEqual(values[host_ref]["net_in"], 100.0)
+        # 分组 maxSample：Datastore=3（防历史未入库）、HostSystem=1
+        assert ("Datastore", 300, 3) in query_record, query_record
+        assert ("HostSystem", 20, 1) in query_record, query_record
+        # resolved 统计日志：每 interval 组一条
+        resolved = [e for e in m["collect_namespace_entries"]()] if False else None
+        # 直接重建 logger 验证（上面 logger 未持有），改用新 logger 断言
+        log2 = m["DebugLog"]("DEBUG")
+        m["query_perf"](SimpleNamespace(perfManager=self.fake_pm(query_record,
+                          hist_samples=[None, None, 7.5])),
+                        {ds_ref: ["read_latency"]}, log2, time.time() + 60)
+        resolved = [e for e in log2.entries if e.get("stage") == "perf.resolved"]
+        self.assertEqual(len(resolved), 1)
+        self.assertEqual(resolved[0]["interval"], 300)
+        self.assertEqual(resolved[0]["requested"], 1)
+        self.assertEqual(resolved[0]["resolved"], 1)
+
+    def test_historical_no_samples_missing_visible(self):
+        m = collect_namespace()
+        ds_ref = FakeRef("Datastore", "datastore-11")
+        query_record = []
+        pm = self.fake_pm(query_record, hist_samples=[None, None, None])  # 全空样本
+        values = m["query_perf"](SimpleNamespace(perfManager=pm),
+                                 {ds_ref: ["read_latency"]},
+                                 m["DebugLog"]("DEBUG"), time.time() + 60)
+        self.assertEqual(values, {})  # 不伪造值
+
+
 class FatalProtocolTests(unittest.TestCase):
     def test_top_level_exception_prints_collect_error_and_exits_zero(self):
         """顶层异常走 COLLECT_ERROR: 协议（exit 0，stdout 可见错误正文，凭据不出现）。
