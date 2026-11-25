@@ -804,6 +804,51 @@ def cfg_simple():
     return {"vcDim": "vc:443"}
 
 
+class ClusterStatusDiagTests(unittest.TestCase):
+    """集群状态 3 的两种来源区分（0.1.14 真机三集群全 3 盲点回归）。"""
+
+    def _collect_with_general_status(self, general_status):
+        m = collect_namespace()
+        fake = CollectTests().build_fake()
+        # 集群 summary 注入/抹掉 generalStatus
+        cr_props = fake["rows"][0]["props"]
+        if general_status is None:
+            cr_props["summary"] = SimpleNamespace(effectiveCpu=10000.0, effectiveMemory=40960.0)
+        else:
+            cr_props["summary"] = SimpleNamespace(generalStatus=general_status,
+                                                  effectiveCpu=10000.0, effectiveMemory=40960.0)
+        log = m["DebugLog"]("DEBUG")
+        m["collect_datacenter_names"] = lambda content: [{"obj": fake["vc_ref"], "name": "DC"}]
+        m["retrieve_rows"] = lambda pc, f, s, p: fake["rows"]
+        m["query_perf"] = lambda content, entity_slots, log, deadline, host_ds_names=None: ({}, {}, {})
+        records = m["collect_vcenter"](SimpleNamespace(content=SimpleNamespace(
+            propertyCollector=None)), {"vcDim": "vc:443"}, log, time.time() + 60)
+        cluster = [r for r in records if "cluster" in r["dims"] and "host" not in r["dims"]][0]
+        return m, log, cluster, fake
+
+    def test_general_status_green_maps_to_zero(self):
+        m, log, cluster, fake = self._collect_with_general_status("green")
+        self.assertEqual(cluster["vals"]["vcenter_cluster_status"], 0)
+        self.assertNotIn("vcenter_cluster_status", m.get("_missing_probe", {}))
+        self.assertFalse([e for e in log.entries if e.get("stage", "").startswith("cluster.status")])
+
+    def test_general_status_none_counts_missing_with_value_three(self):
+        """generalStatus 属性缺失：值 3（未知语义）且 missing 清单可见。"""
+        m, log, cluster, fake = self._collect_with_general_status(None)
+        self.assertEqual(cluster["vals"]["vcenter_cluster_status"], 3)
+        # missing 计数经 builder 产生——通过 summary 日志（missing dict）核验
+        summary = [e for e in log.entries if e.get("stage") == "collect.summary"]
+        self.assertEqual(summary[0]["missing"].get("vcenter_cluster_status"), 1)
+
+    def test_general_status_gray_unmapped_logs_raw(self):
+        """vCenter 返回未知值（如 gray）：值 3 且 DEBUG 记录原值形态。"""
+        m, log, cluster, fake = self._collect_with_general_status("gray")
+        self.assertEqual(cluster["vals"]["vcenter_cluster_status"], 3)
+        unmapped = [e for e in log.entries if e.get("stage") == "cluster.status_unmapped"]
+        self.assertEqual(len(unmapped), 1)
+        self.assertEqual(unmapped[0]["raw"], "'gray'")
+
+
 class FatalProtocolTests(unittest.TestCase):
     def test_top_level_exception_prints_collect_error_and_exits_zero(self):
         """顶层异常走 COLLECT_ERROR: 协议（exit 0，stdout 可见错误正文，凭据不出现）。

@@ -762,8 +762,20 @@ def collect_vcenter(service_instance, cfg, log, deadline):
                     vm_off += 1
                 elif power == 2:
                     vm_suspended += 1
+            # 集群状态：区分「属性缺失」与「vCenter 返回未知值」——0.1.14 真机三集群
+            # 全部落到兜底 3，盲点在 enum_value 兜底不区分来源（诊断性缺失可见化）
+            general_status_raw = attr_chain(cr_summary, "generalStatus")
+            if general_status_raw is None:
+                builder.missing["vcenter_cluster_status"] = \
+                    builder.missing.get("vcenter_cluster_status", 0) + 1
+                log.event("DEBUG", "cluster.status_missing", cluster=ascii_line(cluster_dims.get("cluster") or ""))
+            elif str(general_status_raw) not in STATUS_MAP:
+                log.event("DEBUG", "cluster.status_unmapped",
+                          cluster=ascii_line(cluster_dims.get("cluster") or ""),
+                          raw=ascii_line(repr(general_status_raw)),
+                          raw_type=ascii_line(general_status_raw.__class__.__name__))
             cluster_vals = {
-                "vcenter_cluster_status": enum_value(STATUS_MAP, attr_chain(cr_summary, "generalStatus"), 3),
+                "vcenter_cluster_status": enum_value(STATUS_MAP, general_status_raw, 3),
                 "vcenter_cluster_host_total": float(len(members)),
                 "vcenter_cluster_vm_total": float(vm_total),
                 "vcenter_cluster_vm_powered_on": float(vm_on),

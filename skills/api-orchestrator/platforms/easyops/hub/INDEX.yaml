@@ -23,9 +23,11 @@ items:
   - id: vcenter-monitor-kit
     name: vCenter监控
     category: monitor-kits
-    files: [监控套件_vCenter监控_0.1.13.zip, vCenter监控_告警规则模板_0.1.13.xlsx]
-    version: "0.1.13"
+    files: [监控套件_vCenter监控_0.1.15.zip, vCenter监控_告警规则模板_0.1.15.xlsx]
+    version: "0.1.15"
     history:
+      - {ver: "0.1.15", date: "2026-11-25", change: "集群状态兜底3来源区分：0.1.14真机三集群全3（含健康集群）盲点——generalStatus属性缺失进missing清单（cluster.status_missing）、未知值（如gray）DEBUG记录原值与形态（cluster.status_unmapped），下轮日志即定论环境侧vCenter返回什么；其余指标无变化"}
+      - {ver: "0.1.14", date: "2026-11-24", change: "0.1.13真机判定表定案（ds.mounts全正常356实例请求带全/ds_series_resolved=0）→存储延迟数据源双轨：恢复Datastore实体300历史直查（ds_direct按MoRef返回，统计级别≥2的环境有数据）+保留宿主机视角20实时（ds_values按存储名跨挂载取max），collect侧双源合并取最大；真机当前vCenter统计级别默认1不采集该计数器（level≥2），升级级别后无需改代码自动恢复，readme标注环境要求"}
       - {ver: "0.1.13", date: "2026-11-24", change: "挂载匹配加固与诊断可见化：mount.key与遍历host的匹配从对象__eq__改为moId字符串比较（消除跨响应对象类异构时__eq__失效风险）；新增ds.mounts日志（每个dc的挂载存储数/挂载总数）与perf.resolved的ds_instances/ds_series_resolved计数——存储实例请求与响应命中两级可见"}
       - {ver: "0.1.12", date: "2026-11-24", change: "存储延迟最终修复：真机perf.resolved定案（Datastore实体300历史组requested=58 resolved=0，vCenter不产生该实体数据）——改走宿主机视角（Zabbix同款）：Datastore属性请求加host挂载关系，HostSystem实体上按PerfMetricId instance=<存储名>查datastore.totalRead/WriteLatency（实时20），跨挂载宿主机取最大（峰值口径）；secretName参数改前端可见（0.1.5）"}
       - {ver: "0.1.11", date: "2026-11-24", change: "真机32/35覆盖后收尾：①perf分组报错已消失（datastore历史间隔300调用成功），延迟指标零数据判定为新建任务首轮300s历史样本未入库——maxSample改3取尾部有效样本提高首轮命中率；②每组新增perf.resolved统计（interval/请求数/解析数）区分历史未入库与计数器不支持；③balloonedMemory属性级缺失显式进missing清单（0.1.10真机该环境vCenter未回填此字段）；vm_cpu/mem缺16台与uptime缺30台为关机VM正常边界"}
