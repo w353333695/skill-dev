@@ -16,32 +16,32 @@ steps:
     expect: 返回 toolId + vId
   - n: 2
     op: tool_execution.run
-    args: [--body-file, <{toolId,vId,inputs:{orderInfo,formData}}>]
+    args: [--body-file, '<{toolId,vId,inputs:{orderInfo,formData}}>']
     desc: 自测工具：传工单上下文，轮询 get_result；outputs.formData 应含 knowledge_reco 10 行
     expect: status=success 且 rows=10
   - n: 3
     op: form.save
-    args: [--body-file, <节点2表单>]
+    args: [--body-file, '<节点2表单>']
     desc: 建节点 2 表单：容器 type=table、key=knowledge_reco，列 score/title/date/url；container.options.remoteFunc.onPageLoadId=<toolId> 即 afterDataLoad
     expect: 返回 formId + versionId
   - n: 4
     op: form.save
-    args: [--body-file, <节点1表单>]
+    args: [--body-file, '<节点1表单>']
     desc: 建节点 1 表单：questionTitle/questionDesc/questionCategory
     expect: 返回 formId + versionId
   - n: 5
     op: process_definition.create
-    args: [--body-file, <{name,category,memo}>]
+    args: [--body-file, '<{name,category,memo}>']
     desc: 建流程定义元信息
     expect: 返回 definitionId
   - n: 6
     op: process_version.create
-    args: [<definitionId>, --body-file, <{bpmnXML,processSetting,versionName,state:done}>]
+    args: [<definitionId>, --body-file, '<{bpmnXML,processSetting,versionName,state:done}>']
     desc: 2 个 userTask（Task_Ask/Task_Review）线性 BPMN；BPMN 可先不带 BPMNDI（部署成功，设计器图需 relayout）
     expect: 返回 versionId
   - n: 7
     op: process_form.set
-    args: [<versionId>, --body, <{userTaskId,useFormBuilder:false,formId}>]
+    args: [<versionId>, --body, '<{userTaskId,useFormBuilder:false,formId}>']
     desc: 两个节点各绑一次表单（Task_Ask→问题表单，Task_Review→推荐表单）
     expect: code=0
   - n: 8
@@ -51,12 +51,12 @@ steps:
     expect: code=0（回填 deploymentId）
   - n: 9
     op: service_instance.create
-    args: [--body-file, <{name,category,associatedProcess,status:enabled,catalogId}>]
+    args: [--body-file, '<{name,category,associatedProcess,status:enabled,catalogId}>']
     desc: catalogId 必须是 _ITSC_SERVICE_CATALOG 的 instanceId（13hex），不是知识目录 id
     expect: 返回 serviceId
   - n: 10
     op: ticket.create
-    args: [--body-file, <{serviceId,name,visibleRange,formData:JSON字符串,handleWay,source}>]
+    args: [--body-file, '<{serviceId,name,visibleRange,formData:JSON字符串,handleWay,source}>']
     desc: 发起工单；用户打开节点 2 待办时 afterDataLoad 执行，表格回填 Top10
     expect: 返回 instanceId
 acceptance:
