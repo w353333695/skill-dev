@@ -70,3 +70,5 @@ key_rules:
   - "查询词先过滤『语料中不存在』的词（idf 无该词），否则口语噪声稀释覆盖率导致相关结果分数低于阈值"
   - "agent 上 CMDB 地址优先 EASYOPS_CMDB_HOST；缺失时读 /usr/local/easyops/agent/conf/conf.yaml；EASYOPS_CONSOLE_URL 为回环时不要用于前端 URL"
   - "表单 afterDataLoad 必须回吐 formData（原样+覆盖 knowledge_reco.values），否则前端报 formData 类型不合法"
+  - "表格行值须带 itsc_uuid_（前端行 key，12 位）；数字列必须用 NUMBERINPUT（INPUT+dataType=number 不渲染，2026-11-28 实测）"
+  - "LINK 控件 href 是静态 extraProps，行内动态 URL 无可靠样例；首版 URL 用文本列，勿用 LINK 做行动态跳转"
