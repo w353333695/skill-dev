@@ -439,6 +439,7 @@ objects:
           容器自身 layout[1] 同理=容器在表单中的行序，多容器也要 y 递增（不能全 [0,*,12,1]）
         生成纪律：构造 propertys 时 y=控件序号（enumerate），勿抄模板把 y 固定 0；
         一行多列时 w=12/列数（两列 w=6）且 layoutSpan 与 w 一致（编辑态 w 取 layoutSpan 优先，源码 Mm 映射）。
+      - "table 容器运行时行值须带 itsc_uuid_（12 位随机，前端行 key）；数字列必须用 NUMBERINPUT——INPUT + dataType=number 在表格内不渲染（2026-11-28 实测）"
 
   itsm_form_container:
     description: 容器（Container，definition.go:33-42）—— 表单内容的分组单元，type 决定形态。
