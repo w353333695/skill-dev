@@ -530,6 +530,8 @@ resources:
           100005=工单不存在或网关未放行该 uri。
         method: GET
         path: /api/flowable_service/v1/ticket/{instanceId}
+        params:
+          instanceId: { in: path, type: string, required: true, description: "工单实例 id（13hex）" }
       list:
         description: 工单搜索（V4 高级搜索）。POST body 含 filter（standard_fields/process_fields 条件）+ 分页参数（token 翻页）。按 Q 模糊搜名称/状态/服务名；按 status/serviceCategory/creator/ctime 等精确过滤。返回 ProcessInstanceBasic 列表 + total + nextToken。
         method: POST

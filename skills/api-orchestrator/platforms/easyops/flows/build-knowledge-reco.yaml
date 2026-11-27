@@ -1,0 +1,47 @@
+# 流程模板：ITSM 流程内知识自动推荐（afterDataLoad 容器脚本）
+# 实测：2026-11-28，环境 192.168.110.24 / org 1888；工具 74a3a753…、表单/流程/服务已跑通。
+name: build-knowledge-reco
+intent: 在 ITSM 流程节点表单打开时，按工单标题/已填表单检索已发布知识库，回填 Top10（评分/标题/日期/URL），不依赖 LLM
+trigger: ["流程里自动推荐知识", "工单知识推荐", "提问题时匹配知识", "知识自动推荐 Top10"]
+guard: 规划挡（新建工具 + 表单 + 流程 + 服务，需确认）
+prerequisites:
+  - 知识模型：_ITSC_KNOWLEDGE_BASE@EASYOPS（知识，业务 id 24hex）+ _ITSC_KNOWLEDGE_CATALOG@EASYOPS（目录）
+  - 只检索 status=已发布；检索/打分见 objects.yaml#itsm_knowledge_base.side_effects
+  - 表单生命周期脚本=预注册 EasyOps 工具（python，sandboxRun=true，outputDefs 必声明 formData）
+steps:
+  - n: 1
+    op: tool.create (easyops-autoops)
+    body: |
+      {name, type:"python", category:"ITSM/知识库", sandboxRun:true,
+       content:<自包含 py2 脚本>, outputDefs:[{id:"formData", name:"回填表单数据"}]}
+    desc: 脚本读 globals.orderInfo/formData -> 提取关键词 -> CMDB 检索已发布知识 -> IDF+标题3/标签2/目录1 打分 -> Top10
+    expect: 返回 toolId + vId；用 tool_execution.run 传 orderInfo/formData 自测，outputs.formData 含 10 行
+  - n: 2
+    op: form.save
+    desc: 建节点 2 表单，容器 type=table（key=knowledge_reco），列 score/title/date/url；
+          container.options.remoteFunc.onPageLoadId=<toolId> 即 afterDataLoad
+    expect: formId + versionId；form_version.get 复查 options.remoteFunc.onPageLoadId
+  - n: 3
+    op: form.save
+    desc: 建节点 1 表单（questionTitle/questionDesc/questionCategory）
+  - n: 4
+    op: process_definition.create -> process_version.create -> process_form.set x2 -> process_version.set_main
+    desc: 2 个 userTask（Task_Ask/Task_Review）线性流转；BPMN 可先不带 BPMNDI（部署成功，设计器图需 relayout）
+    expect: set_main 返回 code=0（deploymentId 回填）
+  - n: 5
+    op: service_instance.create
+    desc: catalogId 必须是 _ITSC_SERVICE_CATALOG 的 instanceId（13hex），不是知识目录 id
+  - n: 6
+    op: ticket.create（serviceId/name/formData JSON 字符串）-> ticket.get -> task complete
+    desc: 用户打开节点 2 待办时 afterDataLoad 执行，表格回填 Top10
+acceptance:
+  ticket: "${EASYOPS_CMDB_FRONTEND_URL}/next/itsc-ticket-center/ticket-list/{instanceId}"
+  service: "${EASYOPS_CMDB_FRONTEND_URL}/next/itsc-service-management/setting-list?page=1&pageSize=10&catalog=请求目录&catalogId={serviceCatalogInstanceId}&builtIn=true"
+key_rules:
+  - "知识/目录业务 id 均为 24hex（8 位时间戳 + 16 位随机）；instanceId 13hex 仅 CMDB update/delete 用"
+  - "CMDB $like 是 SQL 语义必须 %kw%；裸值=精确匹配；$regex 报 300302 不可用"
+  - "工具 sandboxRun=true；每个 PutStr 输出 id 必须在 outputDefs 声明，否则平台不回传"
+  - "py2：不要 from __future__（平台在脚本前注入 header 会报 SyntaxError）；unicode 判断用 basestring 元组"
+  - "查询词先过滤『语料中不存在』的词（idf 无该词），否则口语噪声稀释覆盖率导致相关结果分数低于阈值"
+  - "agent 上 CMDB 地址优先 EASYOPS_CMDB_HOST；缺失时读 /usr/local/easyops/agent/conf/conf.yaml；EASYOPS_CONSOLE_URL 为回环时不要用于前端 URL"
+  - "表单 afterDataLoad 必须回吐 formData（原样+追加/覆盖 knowledge_reco.values），否则前端报 formData 类型不合法"
