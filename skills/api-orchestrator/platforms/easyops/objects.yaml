@@ -1089,7 +1089,7 @@ objects:
     api: object_instance
     fields:
       instanceId:         { type: string, anchor: true, desc: "CMDB 实例 id（13 位 [0-9a-z]）；内部标识，非前端 URL 用的 id" }
-      id:                 { type: string, required: true, desc: "业务 id（24 位 hex，如 6b09a31674bca5ff8b33dc97）——🔴 前端知识详情 URL 的 id 段即它；唯一索引 u&id" }
+      id:                 { type: string, required: true, desc: "业务 id（24 位 hex，如 6b09a31674bca5ff8b33dc97）——🔴 前端知识详情 URL 的 id 段即它；唯一索引 u&id。日期推导：前 8 位 hex = Unix 秒（实测 6b09a316… → 2026-11-27 23:34:46 +08，与创建顺序吻合）；模型无 ctime 字段，推荐/列表展示的日期取这个" }
       ticketNum:          { type: string, required: true, desc: "知识编号（KLG 前缀，如 KLG26112700004）；唯一索引 u&ticketNum" }
       name:               { type: string, desc: "知识标题" }
       catalog:            { type: string, desc: "所属分类名称（冗余展示字段，如 运维/产品使用/故障处理）" }
