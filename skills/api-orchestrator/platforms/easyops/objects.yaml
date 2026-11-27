@@ -505,7 +505,7 @@ objects:
         SWITCH → true/false
         SELECT/RADIO（单选）→ {key, label, value}（⚠️不是 str；key 取 extraProps.items[].key）
         MULTIPLESELECT/CHECKBOX/CASCADER（多选）→ [{key,label,value}...]
-        LINK → {href, label}
+        LINK → {href, label}（afterDataLoad 回填也用该形态；可覆盖静态 extraProps.href，2026-11-28 实测）
         ARRATINPUT → ["a","b"]
         UPLOAD → [{checksum,fileName,instanceId:"",size,source:"oss"}]
         LARGEFILE_UPLOAD → [{checksum,fileId,fileName,size,source:"file_repo",workspaceId}]
@@ -585,7 +585,7 @@ objects:
       COMMONDATE/DATE/TIME/DATERANGE/TIMERANGE → {format:"YYYY年MM月DD日"/"HH:mm:ss"(moment串), disabledPast:false}
       UPLOAD → {buttonText,max_number,max_size,isEnableFileTypeLimit}
       LARGEFILE_UPLOAD → {max_number,draggerUploadHint,isEnableFileTypeLimit}（⚠️与 UPLOAD 不同：无 buttonText/max_size，多 draggerUploadHint）
-      LINK → {label,href}
+      LINK → {label,href}（静态默认值；运行时/脚本回填用 {href,label} 可覆盖，2026-11-28 实测）
       CMDBINSTANCESELECT → {objectId:<CMDB模型id>, url:"", user:"", listMode:false}（模型 id 在 extraProps.objectId！不是 cmdbProps）
       CMDBCASCADER → {objectIdPath:[{objectId,showKey:[...]}]}（多级，每级模型+展示字段）
       MODALSELECT → {options:[], listMode:false}（候选用顶层 remoteFunc 拉）

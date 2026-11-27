@@ -4,6 +4,9 @@ name: build-knowledge-reco
 intent: 在 ITSM 流程节点表单打开时，按工单标题/已填表单检索已发布知识库，回填 Top10（评分/标题/日期/URL），不依赖 LLM
 trigger: ["流程里自动推荐知识", "工单知识推荐", "提问题时匹配知识", "知识自动推荐 Top10"]
 guard: 规划挡（新建工具 + 表单 + 流程 + 服务，需确认）
+quality_gates:
+  - "BPMN 组装后先跑 formats/bpmn-kit/relayout.py 生成 BPMNDiagram；无 DI 时设计器报 no diagram to display（check_compliance 的 diagram-required 报 error）"
+  - "process_version.create 前跑 check_compliance.py <bpmn>，必须 0 error"
 prerequisites:
   - 知识模型：_ITSC_KNOWLEDGE_BASE@EASYOPS（知识，业务 id 24hex）+ _ITSC_KNOWLEDGE_CATALOG@EASYOPS（目录）
   - 只检索 status=已发布；检索/打分见 objects.yaml#itsm_knowledge_base.side_effects
@@ -72,4 +75,4 @@ key_rules:
   - "表单 afterDataLoad 必须回吐 formData（原样+覆盖 knowledge_reco.values），否则前端报 formData 类型不合法"
   - "🔴BPMN 必须含 BPMNDI（bpmn2:BPMNDiagram + dc:Bounds + di:waypoint）：纯语义 XML 能部署/能跑，但设计器报 no diagram to display；建版前跑 formats/bpmn-kit/relayout.py 的 relayout_xml()"
   - "表格行值须带 itsc_uuid_（前端行 key，12 位）；数字列必须用 NUMBERINPUT（INPUT+dataType=number 不渲染，2026-11-28 实测）"
-  - "LINK 控件 href 是静态 extraProps，行内动态 URL 无可靠样例；首版 URL 用文本列，勿用 LINK 做行动态跳转"
+  - "LINK 可用：静态 extraProps.href 会被 afterDataLoad 回填值 {href,label} 覆盖（2026-11-28 行容器实测；表格列已切换待验收）"
