@@ -609,7 +609,7 @@ systems:
       sla_work_calendar_dependency: "sla.slaConfig[].levelConfig[].workingCalendarId 引用 work_calendar 实例（24hex）——⚠️work_calendar 在【独立微服务 sys_setting:8271】（见 easyops-sys-setting system），非 8134；建 SLA 前通常先有 work_calendar"
       duty_group_id_format: "duty_group/trigger/notify_policy/sla 的 instanceId 均为 13hex（flowable_service 微秒时间戳）；delete path 参数均分号批量"
       # ---- 知识库（CMDB 模型，2026-11-27 实测）----
-      knowledge_base_model: "知识库不在 flowable_service，走 CMDB 模型 _ITSC_KNOWLEDGE_BASE@EASYOPS（知识）+ _ITSC_KNOWLEDGE_CATALOG@EASYOPS（目录）；读写用 easyops-cmdb 的 object_instance（search/import/delete），完整字段/检索范式见 objects.yaml#itsm_knowledge_base。🔴前端详情 URL 的 id 段=业务属性 id（24hex），不是 instanceId（13hex）"
+      knowledge_base_model: "知识库不在 flowable_service，走 CMDB 模型 _ITSC_KNOWLEDGE_BASE@EASYOPS（知识）+ _ITSC_KNOWLEDGE_CATALOG@EASYOPS（目录）；读写用 easyops-cmdb 的 object_instance（search/import/delete），完整字段/检索范式见 objects.yaml#itsm_knowledge_base。🔴知识与目录的业务 id 均为 24hex（8 位时间戳 + 16 位随机）；前端 URL/筛选/catalogIds 一律用它，instanceId 是 CMDB 内部 13hex"
       knowledge_status: "status 枚举 审核中/已发布/未发布/已注销（默认 审核中）；检索/推荐只取 已发布。轻量检索字段=标题 name/标签 tags/目录 catalog；正文摘要取 formInfo[].formData（JSON 字符串，content 为 HTML）"
       knowledge_data_volume: "2026-11-27 实测：知识 2 条（均未发布）、目录 3 个（运维/产品使用/故障处理）——方案验证前先确认生产数据量与已发布比例"
 

@@ -535,7 +535,7 @@ resources:
             query:
               type: object
               additional_properties: true
-              description: "MongoDB 风格查询：$and/$or 组合，字段名做 key，操作符 $eq/$like/$nlike/$regex/$in/$gte/$lte/$gt/$lt/$exists 等（全集见 cmdb_service/internal/cmdb/constant/other.go）。支持沿关系链过滤——key 用多层关系路径 A.B.C.field 按对端实例属性过滤根实例（实测 HOST.serviceSets.name={$eq:dev} 命中 7 条），或用 rel_xxx.field（后端重写成完整 QueryPath）。"
+              description: "MongoDB 风格查询：$and/$or 组合，字段名做 key，操作符 $eq/$like/$nlike/$regex/$in/$gte/$lte/$gt/$lt/$exists 等（全集见 cmdb_service/internal/cmdb/constant/other.go）。⚠️实测（2026-11-28）：$like 是 SQL 语义、必须带 % 通配（`%关键词%` 为包含匹配，裸值=精确匹配）；$regex 报 300302 invalid operation（不可用）。支持沿关系链过滤——key 用多层关系路径 A.B.C.field 按对端实例属性过滤根实例（实测 HOST.serviceSets.name={$eq:dev} 命中 7 条），或用 rel_xxx.field（后端重写成完整 QueryPath）。"
               example: { "HOST.serviceSets.name": { "$eq": "dev" } }
             fields_relation_filter:
               type: object

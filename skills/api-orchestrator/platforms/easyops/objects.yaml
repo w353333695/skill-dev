@@ -1088,8 +1088,8 @@ objects:
     source: 实测（2026-11-27，192.168.110.24 / org 1888）GET /object/_ITSC_KNOWLEDGE_BASE@EASYOPS（13 属性/1 关系/2 唯一索引）+ /instance/_search 取样本与计数
     api: object_instance
     fields:
-      instanceId:         { type: string, anchor: true, desc: "CMDB 实例 id（13 位 [0-9a-z]）；内部标识，非前端 URL 用的 id" }
-      id:                 { type: string, required: true, desc: "业务 id（24 位 hex，如 6b09a31674bca5ff8b33dc97）——🔴 前端知识详情 URL 的 id 段即它；唯一索引 u&id。日期推导：前 8 位 hex = Unix 秒（实测 6b09a316… → 2026-11-27 23:34:46 +08，与创建顺序吻合）；模型无 ctime 字段，推荐/列表展示的日期取这个" }
+      instanceId:         { type: string, desc: "CMDB 实例 id（13 位 [0-9a-z]）——仅 CMDB instance 更新/删除路径使用；🔴前端 URL/筛选不用它" }
+      id:                 { type: string, required: true, anchor: true, desc: "业务 id（24hex = 8 位时间戳 + 16 位随机，如 6b09a31674bca5ff8b33dc97）——🔴 前端知识详情 URL 的 id 段即它；唯一索引 u&id。日期推导：前 8 位 hex = Unix 秒（实测 6b09a316… → 2026-11-27 23:34:46 +08，与创建顺序吻合）；模型无 ctime 字段，推荐/列表展示的日期取这个" }
       ticketNum:          { type: string, required: true, desc: "知识编号（KLG 前缀，如 KLG26112700004）；唯一索引 u&ticketNum" }
       name:               { type: string, desc: "知识标题" }
       catalog:            { type: string, desc: "所属分类名称（冗余展示字段，如 运维/产品使用/故障处理）" }
@@ -1107,7 +1107,7 @@ objects:
       - { to: itsm_ticket, type: association, cardinality: "N:1", via: ticketId, desc: "知识由知识工单产生（可反查源工单）" }
     side_effects:
       - op: object_instance.search
-        rule: "POST /v3/object/_ITSC_KNOWLEDGE_BASE@EASYOPS/instance/_search（fields 必填）。检索范式：status=$eq 已发布 + $or(name/tags/catalog 的 $like)。⚠️CMDB 的 $like 是子串匹配（无分词/无全文索引/无相关度打分）——多关键词须拆词多字段 $or；推荐排序由调用方按 标题>标签>目录 命中加权。计数读 data.total。"
+        rule: "POST /v3/object/_ITSC_KNOWLEDGE_BASE@EASYOPS/instance/_search（fields 必填）。检索范式：status=$eq 已发布 + $or(name/tags/catalog 的 $like)。⚠️CMDB 的 $like 是 SQL 语义、必须带 % 通配（`%关键词%` 才是包含匹配；裸值=精确匹配，2026-11-28 实测）；$regex 不支持（报 300302 invalid operation）。无分词/无全文索引/无相关度打分——多关键词须拆词多字段 $or；推荐排序由调用方按 标题>标签>目录 命中加权。计数读 data.total。"
       - op: object_instance.import
         rule: "POST /object/_ITSC_KNOWLEDGE_BASE@EASYOPS/instance/_import（keys=[id] 或 [ticketNum] 判 upsert）。⚠️正常知识应由知识工单流转产生，直写实例只用于数据迁移/补录；id/ticketNum 是唯一键，勿造重复。"
       - op: 数据体量
@@ -1118,12 +1118,14 @@ objects:
     description: |
       知识库目录（知识分类）。CMDB 模型 _ITSC_KNOWLEDGE_CATALOG@EASYOPS
       （name=IT服务中心_知识库_目录，category=系统.ITSM，system=MODEL_CENTER）。
-      支持目录树（自关联 PARENT/CHILDREN）与知识归属；业务 id 同样是 24hex（知识的 catalogIds 引用它）。
+      支持目录树（自关联 PARENT/CHILDREN）与知识归属。
+      🔴业务 id 与知识 id 同规则：24hex（8 位时间戳 + 16 位随机），知识的 catalogIds 引用它；
+      instanceId 是 CMDB 内部 13hex，前端/URL/筛选一律用 24hex id。
     source: 实测（2026-11-27）GET /object/_ITSC_KNOWLEDGE_CATALOG@EASYOPS + /instance/_search（3 条样本：运维/产品使用/故障处理）
     api: object_instance
     fields:
-      instanceId:  { type: string, anchor: true, desc: "CMDB 实例 id（13hex）" }
-      id:          { type: string, required: true, desc: "目录业务 id（24hex，如 6b09a2e674bca5ff8b33dc92）——知识的 catalogIds 引用这个" }
+      instanceId:  { type: string, desc: "CMDB 实例 id（13hex）——仅 CMDB instance 更新/删除路径使用；🔴前端不用它" }
+      id:          { type: string, required: true, anchor: true, desc: "目录业务 id（24hex = 8 位时间戳 + 16 位随机，如 6b09a2e674bca5ff8b33dc92）——🔴知识的 catalogIds / 前端筛选引用这个" }
       name:        { type: string, required: true, desc: "目录名（如 运维/产品使用/故障处理）" }
       description: { type: string, desc: "目录描述" }
     relations:
