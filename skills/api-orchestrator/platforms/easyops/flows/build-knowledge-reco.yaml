@@ -10,30 +10,55 @@ prerequisites:
   - 表单生命周期脚本=预注册 EasyOps 工具（python，sandboxRun=true，outputDefs 必声明 formData）
 steps:
   - n: 1
-    op: tool.create (easyops-autoops)
-    body: |
-      {name, type:"python", category:"ITSM/知识库", sandboxRun:true,
-       content:<自包含 py2 脚本>, outputDefs:[{id:"formData", name:"回填表单数据"}]}
-    desc: 脚本读 globals.orderInfo/formData -> 提取关键词 -> CMDB 检索已发布知识 -> IDF+标题3/标签2/目录1 打分 -> Top10
-    expect: 返回 toolId + vId；用 tool_execution.run 传 orderInfo/formData 自测，outputs.formData 含 10 行
+    op: tool.create
+    args: [--spec, easyops-autoops.yaml]
+    desc: 建推荐工具（name/type=python/category=ITSM·知识库/sandboxRun=true/content=自包含 py2 脚本/outputDefs=[{id:formData}]）
+    expect: 返回 toolId + vId
   - n: 2
-    op: form.save
-    desc: 建节点 2 表单，容器 type=table（key=knowledge_reco），列 score/title/date/url；
-          container.options.remoteFunc.onPageLoadId=<toolId> 即 afterDataLoad
-    expect: formId + versionId；form_version.get 复查 options.remoteFunc.onPageLoadId
+    op: tool_execution.run
+    args: [--body-file, <{toolId,vId,inputs:{orderInfo,formData}}>]
+    desc: 自测工具：传工单上下文，轮询 get_result；outputs.formData 应含 knowledge_reco 10 行
+    expect: status=success 且 rows=10
   - n: 3
     op: form.save
-    desc: 建节点 1 表单（questionTitle/questionDesc/questionCategory）
+    args: [--body-file, <节点2表单>]
+    desc: 建节点 2 表单：容器 type=table、key=knowledge_reco，列 score/title/date/url；container.options.remoteFunc.onPageLoadId=<toolId> 即 afterDataLoad
+    expect: 返回 formId + versionId
   - n: 4
-    op: process_definition.create -> process_version.create -> process_form.set x2 -> process_version.set_main
-    desc: 2 个 userTask（Task_Ask/Task_Review）线性流转；BPMN 可先不带 BPMNDI（部署成功，设计器图需 relayout）
-    expect: set_main 返回 code=0（deploymentId 回填）
+    op: form.save
+    args: [--body-file, <节点1表单>]
+    desc: 建节点 1 表单：questionTitle/questionDesc/questionCategory
+    expect: 返回 formId + versionId
   - n: 5
-    op: service_instance.create
-    desc: catalogId 必须是 _ITSC_SERVICE_CATALOG 的 instanceId（13hex），不是知识目录 id
+    op: process_definition.create
+    args: [--body-file, <{name,category,memo}>]
+    desc: 建流程定义元信息
+    expect: 返回 definitionId
   - n: 6
-    op: ticket.create（serviceId/name/formData JSON 字符串）-> ticket.get -> task complete
-    desc: 用户打开节点 2 待办时 afterDataLoad 执行，表格回填 Top10
+    op: process_version.create
+    args: [<definitionId>, --body-file, <{bpmnXML,processSetting,versionName,state:done}>]
+    desc: 2 个 userTask（Task_Ask/Task_Review）线性 BPMN；BPMN 可先不带 BPMNDI（部署成功，设计器图需 relayout）
+    expect: 返回 versionId
+  - n: 7
+    op: process_form.set
+    args: [<versionId>, --body, <{userTaskId,useFormBuilder:false,formId}>]
+    desc: 两个节点各绑一次表单（Task_Ask→问题表单，Task_Review→推荐表单）
+    expect: code=0
+  - n: 8
+    op: process_version.set_main
+    args: [<definitionId>, <versionId>]
+    desc: 设主版本=部署 Flowable（须 state=done）
+    expect: code=0（回填 deploymentId）
+  - n: 9
+    op: service_instance.create
+    args: [--body-file, <{name,category,associatedProcess,status:enabled,catalogId}>]
+    desc: catalogId 必须是 _ITSC_SERVICE_CATALOG 的 instanceId（13hex），不是知识目录 id
+    expect: 返回 serviceId
+  - n: 10
+    op: ticket.create
+    args: [--body-file, <{serviceId,name,visibleRange,formData:JSON字符串,handleWay,source}>]
+    desc: 发起工单；用户打开节点 2 待办时 afterDataLoad 执行，表格回填 Top10
+    expect: 返回 instanceId
 acceptance:
   ticket: "${EASYOPS_CMDB_FRONTEND_URL}/next/itsc-ticket-center/ticket-list/{instanceId}"
   service: "${EASYOPS_CMDB_FRONTEND_URL}/next/itsc-service-management/setting-list?page=1&pageSize=10&catalog=请求目录&catalogId={serviceCatalogInstanceId}&builtIn=true"
@@ -44,4 +69,4 @@ key_rules:
   - "py2：不要 from __future__（平台在脚本前注入 header 会报 SyntaxError）；unicode 判断用 basestring 元组"
   - "查询词先过滤『语料中不存在』的词（idf 无该词），否则口语噪声稀释覆盖率导致相关结果分数低于阈值"
   - "agent 上 CMDB 地址优先 EASYOPS_CMDB_HOST；缺失时读 /usr/local/easyops/agent/conf/conf.yaml；EASYOPS_CONSOLE_URL 为回环时不要用于前端 URL"
-  - "表单 afterDataLoad 必须回吐 formData（原样+追加/覆盖 knowledge_reco.values），否则前端报 formData 类型不合法"
+  - "表单 afterDataLoad 必须回吐 formData（原样+覆盖 knowledge_reco.values），否则前端报 formData 类型不合法"
