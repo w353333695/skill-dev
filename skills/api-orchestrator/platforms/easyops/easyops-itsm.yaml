@@ -38,6 +38,9 @@
 #   • 删 form 要求 version 先清空（"表单存在版本,无法删除"）；删最后一个 version 隐式级联删 form
 #   • DELETE version 路径参数是 versionIds（复数，分号分隔），但代码只删第一个（批量是壳）
 #   • set_main 须 state==done，触发流程表单关系换绑（ITSC_PROCESS_FORM_RELATION）
+# ⚠️ 知识库（知识/目录）不在 flowable_service：走 CMDB 模型 _ITSC_KNOWLEDGE_BASE@EASYOPS /
+#    _ITSC_KNOWLEDGE_CATALOG@EASYOPS（用 easyops-cmdb 的 object_instance 读写），
+#    字段/检索范式/URL 映射见 objects.yaml#itsm_knowledge_base / #itsm_knowledge_catalog。
 # =============================================================================
 spec: api-cli/v1
 service:

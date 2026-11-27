@@ -1040,6 +1040,7 @@ objects:
     relations:
       - { to: itsm_service_instance, type: association, cardinality: "N:1", via: serviceId, desc: "工单从服务发起" }
       - { to: itsm_process_definition, type: association, cardinality: "N:1", desc: "工单走某流程定义" }
+      - { to: itsm_knowledge_base, type: association, cardinality: "1:N", via: ticketId, desc: "知识工单产出的知识（知识侧 ticketId 反查）" }
     side_effects:
       - op: ticket.list
         rule: "POST /v4/process_instance_filter 高级搜索。🔴serviceId 过滤【必须】filter.process_fields[{field:'serviceId',operator:'=~',value:...}]——operator 只认 =~/!~（addSpecificQ utils.go:159 传 == 被静默丢弃=全量返回，2026-09-20 .26 实测踩坑致误删）；顶层 serviceId 参数不生效（ticketFilter 不消费，源码注『外层固定字段基本已很少使用』）。按服务查工单专用端点更稳：POST /v1/service/{serviceId}/ticket_list。mixed 数据源 total 含冷表已删(isDelete)单——现存数须 CMDB _ITSC_PROCESS_INSTANCE serviceId 直查对账。token 翻页（nextToken）。返回 ProcessInstanceBasic[]+total。"
@@ -1073,6 +1074,61 @@ objects:
         rule: "DELETE /v1/service_catalog/:instanceId。⚠️两层约束（manager.go:243 CheckCatalogRemovable）：①builtIn=true→『服务目录为内置，不允许删除』；②目录下有服务实例→『服务目录下存在服务实例，不允许删除』——须先迁移或删除子服务。"
       - op: service_catalog.set_permission
         rule: "POST /v1/set_catalog_permission。modifyUserList 自动获得 read 权限（去重合并到 readUserList）。权限沿树传播：授 read 须授所有祖先；取消 read 须取消所有子孙。"
+
+  # ---------- ITSM 知识库（CMDB 模型，非 flowable_service 端点）----------
+  itsm_knowledge_base:
+    description: |
+      EasyOps ITSM 知识库的「知识」记录。⚠️【不是 flowable_service 的 REST 端点】，而是 CMDB 模型
+      _ITSC_KNOWLEDGE_BASE@EASYOPS（name=IT服务中心_知识库_知识，category=系统.ITSM，system=MODEL_CENTER）。
+      读写一律走 easyops-cmdb 的 object_instance（search/import/delete），object_id 固定用该模型。
+      生命周期：知识由「知识工单」产出（ticketId→flowable_service process_instance，工单号 KLG 前缀），
+      状态机 审核中 →（已发布 | 未发布 | 已注销）；只有「已发布」可供业务检索/推荐。
+      前端详情 URL：${EASYOPS_CMDB_FRONTEND_URL}/next/itsc-knowledge-base/knowledge-detail/{id}
+      ——🔴 URL 末段是业务属性 id（24hex），不是 CMDB instanceId（13hex）。列表页 /next/itsc-knowledge-base/knowledge-list。
+    source: 实测（2026-11-27，192.168.110.24 / org 1888）GET /object/_ITSC_KNOWLEDGE_BASE@EASYOPS（13 属性/1 关系/2 唯一索引）+ /instance/_search 取样本与计数
+    api: object_instance
+    fields:
+      instanceId:         { type: string, anchor: true, desc: "CMDB 实例 id（13 位 [0-9a-z]）；内部标识，非前端 URL 用的 id" }
+      id:                 { type: string, required: true, desc: "业务 id（24 位 hex，如 6b09a31674bca5ff8b33dc97）——🔴 前端知识详情 URL 的 id 段即它；唯一索引 u&id" }
+      ticketNum:          { type: string, required: true, desc: "知识编号（KLG 前缀，如 KLG26112700004）；唯一索引 u&ticketNum" }
+      name:               { type: string, desc: "知识标题" }
+      catalog:            { type: string, desc: "所属分类名称（冗余展示字段，如 运维/产品使用/故障处理）" }
+      catalogIds:         { type: array, items: string, desc: "所属目录 id 列表——元素是知识目录模型的【id（24hex）】，不是目录 instanceId" }
+      ticketId:           { type: string, desc: "产出该知识的知识工单 id（13hex，flowable_service process_instance）" }
+      status:             { type: string, enum: [审核中, 已发布, 未发布, 已注销], desc: "状态（模型默认 审核中）；检索/推荐只取 已发布" }
+      tags:               { type: array, items: string, desc: "知识标签（人工标注，检索/推荐的主要正向信号）" }
+      relevanceTicketIds: { type: array, items: string, desc: "关联工单 id 列表（13hex）" }
+      favoriteUser:       { type: array, items: string, desc: "关注/收藏用户 username 列表" }
+      comment:            { type: array, items: object, desc: "评论数组，元素 {id, content, ctime, mtime, account(评论人 username)}" }
+      formInfo:           { type: array, items: object, desc: "知识正文（知识工单表单快照）[{taskName(如 知识内容), formName, formDefinition(JSON 串), formData(JSON 串)}]；formData=[{key:容器key, values:[{content(HTML), attachment}]}]——推荐摘要/关键词从这里取" }
+      originTicketInfo:   { type: object, desc: "源工单快照 {formRichText, ticketId, ticketNum, ticketName, serviceId}；无源单时为空对象 {}" }
+    relations:
+      - { to: itsm_knowledge_catalog, type: association, cardinality: "N:1", via: catalogIds, desc: "知识属于目录（CMDB 关系 _ITSC_KNOWLEDGE_CATALOG@EASYOPS_ITSC_KNOWLEDGE_BASE_ITSC_KNOWLEDGE_CATALOG__ITSC_KNOWLEDGE_BASE@EASYOPS；每条知识最多 1 个目录）" }
+      - { to: itsm_ticket, type: association, cardinality: "N:1", via: ticketId, desc: "知识由知识工单产生（可反查源工单）" }
+    side_effects:
+      - op: object_instance.search
+        rule: "POST /v3/object/_ITSC_KNOWLEDGE_BASE@EASYOPS/instance/_search（fields 必填）。检索范式：status=$eq 已发布 + $or(name/tags/catalog 的 $like)。⚠️CMDB 的 $like 是子串匹配（无分词/无全文索引/无相关度打分）——多关键词须拆词多字段 $or；推荐排序由调用方按 标题>标签>目录 命中加权。计数读 data.total。"
+      - op: object_instance.import
+        rule: "POST /object/_ITSC_KNOWLEDGE_BASE@EASYOPS/instance/_import（keys=[id] 或 [ticketNum] 判 upsert）。⚠️正常知识应由知识工单流转产生，直写实例只用于数据迁移/补录；id/ticketNum 是唯一键，勿造重复。"
+      - op: 数据体量
+        rule: "2026-11-27 实测仅 2 条知识（均 未发布）+ 3 个目录（运维/产品使用/故障处理）。做推荐方案前先确认真实环境数据量与已发布比例——数据太少时检索只能演示、无法评估效果。"
+
+  # ---------- ITSM 知识库目录（CMDB 模型）----------
+  itsm_knowledge_catalog:
+    description: |
+      知识库目录（知识分类）。CMDB 模型 _ITSC_KNOWLEDGE_CATALOG@EASYOPS
+      （name=IT服务中心_知识库_目录，category=系统.ITSM，system=MODEL_CENTER）。
+      支持目录树（自关联 PARENT/CHILDREN）与知识归属；业务 id 同样是 24hex（知识的 catalogIds 引用它）。
+    source: 实测（2026-11-27）GET /object/_ITSC_KNOWLEDGE_CATALOG@EASYOPS + /instance/_search（3 条样本：运维/产品使用/故障处理）
+    api: object_instance
+    fields:
+      instanceId:  { type: string, anchor: true, desc: "CMDB 实例 id（13hex）" }
+      id:          { type: string, required: true, desc: "目录业务 id（24hex，如 6b09a2e674bca5ff8b33dc92）——知识的 catalogIds 引用这个" }
+      name:        { type: string, required: true, desc: "目录名（如 运维/产品使用/故障处理）" }
+      description: { type: string, desc: "目录描述" }
+    relations:
+      - { to: itsm_knowledge_catalog, type: composition, cardinality: "1:N", desc: "目录树父子（关系 _ITSC_KNOWLEDGE_CATALOG@EASYOPS_ITSC_KNOWLEDGE_CATALOG_PARENT_ITSC_KNOWLEDGE_CATALOG_CHILDREN__ITSC_KNOWLEDGE_CATALOG@EASYOPS）" }
+      - { to: itsm_knowledge_base, type: association, cardinality: "1:N", desc: "目录下的知识" }
 
   # ---------- ITSM 默认常用服务（common_service）----------
   itsm_common_service:

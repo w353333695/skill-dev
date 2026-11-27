@@ -126,6 +126,14 @@ scripts/run.sh --spec platforms/demo/easyops-cmdb.yaml object_instance search PH
 **流程定义域**（11 verb）：`process_definition`（list/create/edit/delete）· `process_version`（list/get[V2]/create/edit/delete/set_main）· `process_form`（set 节点绑表单）。版本内容 = bpmnXML（标准 BPMN 2.0 XML + flowable:扩展）+ processSetting（节点配置 JSON）。内容模型（BPMN/节点配置/审批人体系/前后置脚本+orderInfo/表单决定流转/自动化节点）详见 `objects.yaml#itsm_process_bpmn` / `itsm_process_node_setting` / `itsm_process_form_flow`。
 ⚠️流程关键：建版本不部署 Flowable，须 set_main 才生效；表单决定流转用 `${pass==1}`+govaluate（后端求值），与表单 displayCondition `#{...}`（前端求值）不同套。
 
+**知识库**（CMDB 模型，非 flowable_service）：知识 `_ITSC_KNOWLEDGE_BASE@EASYOPS` + 目录 `_ITSC_KNOWLEDGE_CATALOG@EASYOPS`，读写走 `easyops-cmdb` 的 `object_instance`。字段/检索范式/URL 映射见 `objects.yaml#itsm_knowledge_base`、`#itsm_knowledge_catalog`。🔴 前端详情 URL 的 id 段 = 业务属性 `id`（24hex），**不是** `instanceId`（13hex）；推荐/检索只取 `status=已发布`。
+
+```bash
+# 检索已发布知识（标题/标签子串匹配；CMDB $like 无分词，多关键词需拆词 $or）
+scripts/run.sh --spec $PLATFORMS_ROOT/easyops/easyops-cmdb.yaml object_instance search \
+  "_ITSC_KNOWLEDGE_BASE@EASYOPS" --body '{"fields":["id","name","tags","catalog","status"],"query":{"$and":[{"status":{"$eq":"已发布"}},{"$or":[{"name":{"$like":"网络"}},{"tags":{"$like":"网络"}}]}]},"page":1,"page_size":20}'
+```
+
 ### itsm 表单 e2e 场景 → resource.verb 映射
 
 | 场景 | 挡位 | 流程 |

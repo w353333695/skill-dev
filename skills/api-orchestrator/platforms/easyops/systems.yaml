@@ -608,6 +608,10 @@ systems:
       trigger_notify_dependency: "trigger.config.actionList[].args.notifyPolicyId 引用 notify_policy 实例（13hex）——建触发器前通常先有 notify_policy"
       sla_work_calendar_dependency: "sla.slaConfig[].levelConfig[].workingCalendarId 引用 work_calendar 实例（24hex）——⚠️work_calendar 在【独立微服务 sys_setting:8271】（见 easyops-sys-setting system），非 8134；建 SLA 前通常先有 work_calendar"
       duty_group_id_format: "duty_group/trigger/notify_policy/sla 的 instanceId 均为 13hex（flowable_service 微秒时间戳）；delete path 参数均分号批量"
+      # ---- 知识库（CMDB 模型，2026-11-27 实测）----
+      knowledge_base_model: "知识库不在 flowable_service，走 CMDB 模型 _ITSC_KNOWLEDGE_BASE@EASYOPS（知识）+ _ITSC_KNOWLEDGE_CATALOG@EASYOPS（目录）；读写用 easyops-cmdb 的 object_instance（search/import/delete），完整字段/检索范式见 objects.yaml#itsm_knowledge_base。🔴前端详情 URL 的 id 段=业务属性 id（24hex），不是 instanceId（13hex）"
+      knowledge_status: "status 枚举 审核中/已发布/未发布/已注销（默认 审核中）；检索/推荐只取 已发布。轻量检索字段=标题 name/标签 tags/目录 catalog；正文摘要取 formInfo[].formData（JSON 字符串，content 为 HTML）"
+      knowledge_data_volume: "2026-11-27 实测：知识 2 条（均未发布）、目录 3 个（运维/产品使用/故障处理）——方案验证前先确认生产数据量与已发布比例"
 
     # e2e 验收 URL（前端）—— 表单类操作后在此可视化校验
     acceptance_urls:
@@ -626,6 +630,9 @@ systems:
       sla_detail:      "${EASYOPS_CMDB_FRONTEND_URL}/next/itsc-advanced-settings/service-agreement-list/service-agreement-detail?instanceId={instanceId}"   # SLA 规则 id（13hex）
       duty_group_list: "${EASYOPS_CMDB_FRONTEND_URL}/next/itsc-operation-management/duty-configuration?visible=true&page=1&pageSize=10&q={name}&name={name}&creator={creator}&dutyShiftName={shift}"   # q/name/creator/dutyShiftName 可选
       duty_group_create: "${EASYOPS_CMDB_FRONTEND_URL}/next/itsc-operation-management/duty-configuration/create/duty-basic-info?instanceId={instanceId}"   # 值班组 id（13hex）
+      # ---- 知识库验收 URL（2026-11-27）----
+      knowledge_list:   "${EASYOPS_CMDB_FRONTEND_URL}/next/itsc-knowledge-base/knowledge-list"
+      knowledge_detail: "${EASYOPS_CMDB_FRONTEND_URL}/next/itsc-knowledge-base/knowledge-detail/{id}"   # {id}=知识业务 id（24hex，非 instanceId）
 
   # ===========================================================================
   # 系统设置（sys_setting 微服务）—— 工作日历等平台级配置域
