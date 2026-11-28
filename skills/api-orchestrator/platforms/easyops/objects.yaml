@@ -1132,6 +1132,11 @@ objects:
     relations:
       - { to: itsm_knowledge_catalog, type: composition, cardinality: "1:N", desc: "目录树父子（关系 _ITSC_KNOWLEDGE_CATALOG@EASYOPS_ITSC_KNOWLEDGE_CATALOG_PARENT_ITSC_KNOWLEDGE_CATALOG_CHILDREN__ITSC_KNOWLEDGE_CATALOG@EASYOPS）" }
       - { to: itsm_knowledge_base, type: association, cardinality: "1:N", desc: "目录下的知识" }
+    side_effects:
+      - op: 跨环境导入（🔴目录/知识的 creator 与权限）
+        rule: "① CMDB import 的 creator = 请求头 user（body 的 creator 被忽略，实测）；user 须为目标环境真实用户，否则前端读 creator.nickname 报 null 错。② 知识目录权限存于 flowable_service：GET/POST /api/flowable_service/v1/knowledge_base/catalog/{24hex id}/perm，body {id, visitor:[username...]}，visitor 为空=公开（所有人可见）。③ 🔴CMDB 直写/Excel 导入的目录【不会】写该权限记录——实测同一账号 easyops 在 API 创建的目录下能看到知识，但在 CMDB 导入的目录下 knowledge 列表 total=0，前端提示「无知识目录权限」。④ 补救：对每个导入目录 POST perm 设 visitor（含使用账号），或改用 API 建目录（POST /v1/knowledge_base/catalog 自动建权限记录）。⑤ 目录业务 id 由 API 生成，不能指定。"
+      - op: API 检索（前端同源）
+        rule: "前端知识列表也走 flowable_service：GET /v1/knowledge_base/knowledge?page=&pageSize=&catalogId=（catalogId 为 24hex id），返回 creator 已展开为用户对象；GET /v1/knowledge_base/catalog_tree 返回目录树（不受目录权限过滤，但列表接口受）。"
 
   # ---------- ITSM 默认常用服务（common_service）----------
   itsm_common_service:
