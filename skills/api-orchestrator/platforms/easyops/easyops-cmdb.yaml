@@ -581,7 +581,7 @@ resources:
 
       # ---------- 批量建/改（POST /object/{object_id}/instance/_import）—— 场景1建 + 场景3改 ----------
       import:
-        description: 批量建/改实例（upsert）。keys=联合唯一键的属性 id 列表（仅普通属性，不支持 struct/关系字段）；后端按 keys+datas 组 query——匹配到则 update、没匹配则 insert。datas 每条是一条实例（字段名=模型属性 id；关系字段名=该关系 view 的 Out.Id，值可传对端 instanceId 字符串/对象/数组，传完整对象会嵌套创建对端实例，除非 disableNestedCreateInstance=true）。新建 N 实例、批量补属性都用它。
+        description: 批量建/改实例（upsert）。🔴 creator 取【请求头 user】，body 里的 creator 会被忽略（2026-11-28 实测）——跨环境导入数据前必须确保 user 是目标环境真实用户，否则实例 creator 落成无效用户名，前端按 creator.nickname 渲染的表格会报 TypeError: Cannot read properties of null。keys=联合唯一键的属性 id 列表（仅普通属性，不支持 struct/关系字段）；后端按 keys+datas 组 query——匹配到则 update、没匹配则 insert。datas 每条是一条实例（字段名=模型属性 id；关系字段名=该关系 view 的 Out.Id，值可传对端 instanceId 字符串/对象/数组，传完整对象会嵌套创建对端实例，除非 disableNestedCreateInstance=true）。新建 N 实例、批量补属性都用它。
         method: POST
         path: /object/{object_id}/instance/_import
         params:

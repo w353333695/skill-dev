@@ -820,9 +820,10 @@ items:
   - id: itsm-knowledge-reco
     name: ITSM知识自动推荐
     category: itsm-service
-    files: [ITSM服务_知识自动推荐_1.0.0.zip]
-    version: "1.0.0"
+    files: [ITSM服务_知识自动推荐_1.0.1.zip]
+    version: "1.0.1"
     history:
+      - {ver: "1.0.1", date: "2026-11-28", change: "修复跨环境导入 creator 为 null 前端报错：CMDB 导入 creator 取请求头 user（body 的 creator 被忽略），导入脚本增加用户存在性前置校验，种子数据显式带 creator；creator 事后只能靠派生新版本修正"}
       - {ver: "1.0.0", date: "2026-11-28", change: "初版：afterDataLoad 容器脚本检索已发布知识，按 标题3/标签2/目录1+IDF 打分回填 Top10（评分/标题/日期/可点击链接）；含 2 节点流程（含BPMNDI）+2 表单+1 工具+100 条演示知识；192.168.110.24/org1888 实测"}
     scenario: 工单流程节点表单打开时自动推荐知识 Top10（评分/标题/日期/LINK 跳转），无 LLM、内网可跑；换流程只需把同一工具的 toolId 配到目标表单的 knowledge_reco 容器 onPageLoadId
     notes: "工具 74a3a7535e10e74182da9b0efd857b37（sandboxRun=true，outputDefs=formData）；表单 v1.0.2（评分列 NUMBERINPUT、URL 列 LINK 值 {label,href}）；流程 v1.0.1 含 BPMNDI。导入后需确认 formDefinition 的 onPageLoadId 与导入后新 toolId 一致。演示知识标签=演示数据、名称前缀=【演示】，可整批删除。未验证：客户环境导入、表格内 LINK 渲染（行容器已实测）。"
