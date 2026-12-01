@@ -1,0 +1,181 @@
+<?xml version='1.0' encoding='utf-8'?>
+<mxfile host="app.diagrams.net">
+  <diagram id="city-ems-dataflow" name="地市动环数据流">
+    <mxGraphModel page="1" pageWidth="1560" pageHeight="920" grid="1" gridSize="10" connect="1" arrows="1">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="title" parent="1" vertex="1" value="地市分行机房动环监控系统 · 组件关系与数据流" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontColor=#213650;fontSize=26;fontStyle=1;">
+          <mxGeometry as="geometry" x="30" y="17" width="1500" height="38" />
+        </mxCell>
+        <mxCell id="source" parent="1" vertex="1" value="依据《地市动环架构图》《地市动环组件清单》及已确认的 BWS 接入要求。" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontColor=#213650;fontSize=13;fontStyle=0;">
+          <mxGeometry as="geometry" x="30" y="61" width="1500" height="24" />
+        </mxCell>
+        <mxCell id="access" parent="1" vertex="1" value="" style="fillColor=#EEF1F8;strokeColor=none;connectable=0;">
+          <mxGeometry as="geometry" x="30" y="103" width="1490" height="126" />
+        </mxCell>
+        <mxCell id="access-label" parent="1" vertex="1" value="访问端 / 接入层" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontColor=#213650;fontSize=15;fontStyle=1;">
+          <mxGeometry as="geometry" x="44" y="110" width="1462" height="24" />
+        </mxCell>
+        <mxCell id="biz" parent="1" vertex="1" value="" style="fillColor=#FFF1DF;strokeColor=none;connectable=0;">
+          <mxGeometry as="geometry" x="30" y="293" width="1490" height="123" />
+        </mxCell>
+        <mxCell id="biz-label" parent="1" vertex="1" value="业务微服务 / 代理端微服务" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontColor=#213650;fontSize=15;fontStyle=1;">
+          <mxGeometry as="geometry" x="44" y="300" width="1462" height="24" />
+        </mxCell>
+        <mxCell id="core" parent="1" vertex="1" value="" style="fillColor=#F3F2E8;strokeColor=none;connectable=0;">
+          <mxGeometry as="geometry" x="30" y="528" width="1490" height="122" />
+        </mxCell>
+        <mxCell id="core-label" parent="1" vertex="1" value="核心服务 / 数据与通道" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontColor=#213650;fontSize=15;fontStyle=1;">
+          <mxGeometry as="geometry" x="44" y="535" width="1462" height="24" />
+        </mxCell>
+        <mxCell id="data" parent="1" vertex="1" value="" style="fillColor=#FBF4DA;strokeColor=none;connectable=0;">
+          <mxGeometry as="geometry" x="30" y="701" width="1490" height="105" />
+        </mxCell>
+        <mxCell id="data-label" parent="1" vertex="1" value="数据库" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontColor=#213650;fontSize=15;fontStyle=1;">
+          <mxGeometry as="geometry" x="44" y="708" width="1462" height="24" />
+        </mxCell>
+        <mxCell id="frontend" parent="1" vertex="1" value="&lt;b&gt;前端&lt;/b&gt;&lt;br&gt;地市动环 Web" style="rounded=1;arcSize=16;html=1;whiteSpace=wrap;fillColor=#DFD5E7;strokeColor=#9673A6;strokeWidth=1.6;fontColor=#182633;fontSize=14;spacing=5;">
+          <mxGeometry as="geometry" x="65" y="151" width="170" height="58" />
+        </mxCell>
+        <mxCell id="bws" parent="1" vertex="1" value="&lt;b&gt;BWS&lt;/b&gt;&lt;br&gt;前端统一接入" style="rounded=1;arcSize=16;html=1;whiteSpace=wrap;fillColor=#DAE8FC;strokeColor=#6C8EBF;strokeWidth=1.6;fontColor=#182633;fontSize=14;spacing=5;">
+          <mxGeometry as="geometry" x="345" y="151" width="185" height="58" />
+        </mxCell>
+        <mxCell id="zadmin" parent="1" vertex="1" value="&lt;b&gt;zadmin&lt;/b&gt;&lt;br&gt;管理 API 服务 · :11000" style="rounded=1;arcSize=16;html=1;whiteSpace=wrap;fillColor=#FFE6CC;strokeColor=#D79B00;strokeWidth=1.6;fontColor=#182633;fontSize=14;spacing=5;">
+          <mxGeometry as="geometry" x="328" y="347" width="218" height="58" />
+        </mxCell>
+        <mxCell id="zalert" parent="1" vertex="1" value="&lt;b&gt;zalert&lt;/b&gt;&lt;br&gt;告警处理服务 · :11003" style="rounded=1;arcSize=16;html=1;whiteSpace=wrap;fillColor=#FFE6CC;strokeColor=#D79B00;strokeWidth=1.6;fontColor=#182633;fontSize=14;spacing=5;">
+          <mxGeometry as="geometry" x="565" y="347" width="218" height="58" />
+        </mxCell>
+        <mxCell id="znotifier" parent="1" vertex="1" value="&lt;b&gt;znotifier&lt;/b&gt;&lt;br&gt;通知服务 · :11004" style="rounded=1;arcSize=16;html=1;whiteSpace=wrap;fillColor=#FFE6CC;strokeColor=#D79B00;strokeWidth=1.6;fontColor=#182633;fontSize=14;spacing=5;">
+          <mxGeometry as="geometry" x="802" y="347" width="218" height="58" />
+        </mxCell>
+        <mxCell id="zscrape" parent="1" vertex="1" value="&lt;b&gt;zscrape&lt;/b&gt;&lt;br&gt;数据采集服务 · :11002" style="rounded=1;arcSize=16;html=1;whiteSpace=wrap;fillColor=#FFE6CC;strokeColor=#D79B00;strokeWidth=1.6;fontColor=#182633;fontSize=14;spacing=5;">
+          <mxGeometry as="geometry" x="1039" y="347" width="218" height="58" />
+        </mxCell>
+        <mxCell id="znorthproxy" parent="1" vertex="1" value="&lt;b&gt;znorthproxy&lt;/b&gt;&lt;br&gt;代理端北向数据采集 · :12010" style="rounded=1;arcSize=16;html=1;whiteSpace=wrap;fillColor=#D5E8D4;strokeColor=#82B366;strokeWidth=1.6;fontColor=#182633;fontSize=14;spacing=5;">
+          <mxGeometry as="geometry" x="1280" y="347" width="220" height="58" />
+        </mxCell>
+        <mxCell id="nats" parent="1" vertex="1" value="&lt;b&gt;nats_server&lt;/b&gt;&lt;br&gt;NATS 消息服务 · :14222" style="rounded=1;arcSize=16;html=1;whiteSpace=wrap;fillColor=#F1F3F5;strokeColor=#758595;strokeWidth=1.6;fontColor=#182633;fontSize=14;spacing=5;">
+          <mxGeometry as="geometry" x="95" y="580" width="218" height="58" />
+        </mxCell>
+        <mxCell id="polaris" parent="1" vertex="1" value="&lt;b&gt;polaris_server&lt;/b&gt;&lt;br&gt;Polaris 微服务注册中心 · :18091" style="rounded=1;arcSize=16;html=1;whiteSpace=wrap;fillColor=#F1F3F5;strokeColor=#758595;strokeWidth=1.6;fontColor=#182633;fontSize=14;spacing=5;">
+          <mxGeometry as="geometry" x="405" y="580" width="225" height="58" />
+        </mxCell>
+        <mxCell id="zproxy" parent="1" vertex="1" value="&lt;b&gt;zproxy&lt;/b&gt;&lt;br&gt;数据库代理服务 · :12004" style="rounded=1;arcSize=16;html=1;whiteSpace=wrap;fillColor=#F1F3F5;strokeColor=#758595;strokeWidth=1.6;fontColor=#182633;fontSize=14;spacing=5;">
+          <mxGeometry as="geometry" x="735" y="580" width="218" height="58" />
+        </mxCell>
+        <mxCell id="zstorage" parent="1" vertex="1" value="&lt;b&gt;zstorage&lt;/b&gt;&lt;br&gt;时序指标存储 · :8428" style="rounded=1;arcSize=16;html=1;whiteSpace=wrap;fillColor=#FFF2CC;strokeColor=#D6B656;strokeWidth=1.6;fontColor=#182633;fontSize=14;spacing=5;">
+          <mxGeometry as="geometry" x="1100" y="580" width="218" height="58" />
+        </mxCell>
+        <mxCell id="dm" parent="1" vertex="1" value="&lt;b&gt;达梦数据库&lt;/b&gt;&lt;br&gt;关系数据存储" style="rounded=1;arcSize=16;html=1;whiteSpace=wrap;fillColor=#FFF2CC;strokeColor=#D6B656;strokeWidth=1.6;fontColor=#182633;fontSize=14;spacing=5;">
+          <mxGeometry as="geometry" x="735" y="742" width="218" height="51" />
+        </mxCell>
+        <mxCell id="web" parent="1" edge="1" source="frontend" target="bws" value="页面 / API 请求" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;fontSize=12;fontColor=#283747;labelBackgroundColor=#FFFFFF;strokeColor=#3975B7;strokeWidth=3;endArrow=block;endFill=1;exitX=1;exitY=0.5;entryX=0;entryY=0.5;jumpStyle=arc;jumpSize=6;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="api" parent="1" edge="1" source="bws" target="zadmin" value="管理 API" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;fontSize=12;fontColor=#283747;labelBackgroundColor=#FFFFFF;strokeColor=#3975B7;strokeWidth=3;endArrow=block;endFill=1;exitX=0.5;exitY=1;entryX=0.5;entryY=0;jumpStyle=arc;jumpSize=6;">
+          <mxGeometry as="geometry" relative="1">
+            <mxPoint as="offset" x="48" y="0" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="metrics" parent="1" edge="1" source="zscrape" target="zstorage" value="采集指标写入" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;fontSize=12;fontColor=#283747;labelBackgroundColor=#FFFFFF;strokeColor=#A77C16;strokeWidth=3;endArrow=block;endFill=1;exitX=0.78;exitY=1;entryX=0.5;entryY=0;jumpStyle=arc;jumpSize=6;">
+          <mxGeometry as="geometry" relative="1">
+            <Array as="points">
+              <mxPoint x="1209" y="490" />
+            </Array>
+            <mxPoint as="offset" x="52" y="0" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="db" parent="1" edge="1" source="zproxy" target="dm" value="数据库读写" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;fontSize=12;fontColor=#283747;labelBackgroundColor=#FFFFFF;strokeColor=#A77C16;strokeWidth=3;endArrow=block;endFill=1;exitX=0.5;exitY=1;entryX=0.5;entryY=0;jumpStyle=arc;jumpSize=6;startArrow=block;startFill=1;">
+          <mxGeometry as="geometry" relative="1">
+            <mxPoint as="offset" x="55" y="0" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="registry-admin" parent="1" edge="1" source="zadmin" target="polaris" value="服务发现 / 注册" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;fontSize=12;fontColor=#283747;labelBackgroundColor=#FFFFFF;strokeColor=#657786;strokeWidth=1.5;endArrow=block;endFill=1;exitX=0.48;exitY=1;entryX=0.17;entryY=0;jumpStyle=arc;jumpSize=6;startArrow=block;startFill=1;">
+          <mxGeometry as="geometry" relative="1">
+            <mxPoint as="offset" x="-46" y="0" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="registry-alert" parent="1" edge="1" source="zalert" target="polaris" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;fontSize=12;fontColor=#283747;labelBackgroundColor=#FFFFFF;strokeColor=#657786;strokeWidth=1.5;endArrow=block;endFill=1;exitX=0.29;exitY=1;entryX=0.51;entryY=0;jumpStyle=arc;jumpSize=6;startArrow=block;startFill=1;">
+          <mxGeometry as="geometry" relative="1">
+            <Array as="points">
+              <mxPoint x="628" y="466" />
+              <mxPoint x="520" y="466" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="registry-notifier" parent="1" edge="1" source="znotifier" target="polaris" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;fontSize=12;fontColor=#283747;labelBackgroundColor=#FFFFFF;strokeColor=#657786;strokeWidth=1.5;endArrow=block;endFill=1;exitX=0.25;exitY=1;entryX=0.72;entryY=0;jumpStyle=arc;jumpSize=6;startArrow=block;startFill=1;">
+          <mxGeometry as="geometry" relative="1">
+            <Array as="points">
+              <mxPoint x="857" y="476" />
+              <mxPoint x="567" y="476" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="registry-scrape" parent="1" edge="1" source="zscrape" target="polaris" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;fontSize=12;fontColor=#283747;labelBackgroundColor=#FFFFFF;strokeColor=#657786;strokeWidth=1.5;endArrow=block;endFill=1;exitX=0.2;exitY=1;entryX=0.88;entryY=0;jumpStyle=arc;jumpSize=6;startArrow=block;startFill=1;">
+          <mxGeometry as="geometry" relative="1">
+            <Array as="points">
+              <mxPoint x="1083" y="487" />
+              <mxPoint x="603" y="487" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="nats-admin" parent="1" edge="1" source="zadmin" target="nats" value="消息交互" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;fontSize=12;fontColor=#283747;labelBackgroundColor=#FFFFFF;strokeColor=#AB5654;strokeWidth=1.5;endArrow=block;endFill=1;exitX=0.14;exitY=1;entryX=0.65;entryY=0;jumpStyle=arc;jumpSize=6;dashed=1;dashPattern=6 4;startArrow=block;startFill=1;">
+          <mxGeometry as="geometry" relative="1">
+            <Array as="points">
+              <mxPoint x="359" y="430" />
+              <mxPoint x="237" y="430" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="nats-scrape" parent="1" edge="1" source="zscrape" target="nats" value="采集相关消息" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;fontSize=12;fontColor=#283747;labelBackgroundColor=#FFFFFF;strokeColor=#AB5654;strokeWidth=1.5;endArrow=block;endFill=1;exitX=0.05;exitY=1;entryX=0.35;entryY=0;jumpStyle=arc;jumpSize=6;dashed=1;dashPattern=6 4;startArrow=block;startFill=1;">
+          <mxGeometry as="geometry" relative="1">
+            <Array as="points">
+              <mxPoint x="1050" y="510" />
+              <mxPoint x="171" y="510" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="db-scrape" parent="1" edge="1" source="zscrape" target="zproxy" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;fontSize=12;fontColor=#283747;labelBackgroundColor=#FFFFFF;strokeColor=#A77C16;strokeWidth=1.5;endArrow=block;endFill=1;exitX=0.45;exitY=1;entryX=0.78;entryY=0;jumpStyle=arc;jumpSize=6;startArrow=block;startFill=1;">
+          <mxGeometry as="geometry" relative="1">
+            <Array as="points">
+              <mxPoint x="1137" y="519" />
+              <mxPoint x="905" y="519" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="north-storage" parent="1" edge="1" source="znorthproxy" target="zstorage" value="北向时序数据" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;fontSize=12;fontColor=#283747;labelBackgroundColor=#FFFFFF;strokeColor=#A77C16;strokeWidth=1.5;endArrow=block;endFill=1;exitX=0.25;exitY=1;entryX=0.83;entryY=0;jumpStyle=arc;jumpSize=6;startArrow=block;startFill=1;">
+          <mxGeometry as="geometry" relative="1">
+            <Array as="points">
+              <mxPoint x="1335" y="505" />
+              <mxPoint x="1281" y="505" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="north-db" parent="1" edge="1" source="znorthproxy" target="zproxy" value="北向关系数据" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;fontSize=12;fontColor=#283747;labelBackgroundColor=#FFFFFF;strokeColor=#A77C16;strokeWidth=1.5;endArrow=block;endFill=1;exitX=0.65;exitY=1;entryX=0.94;entryY=0;jumpStyle=arc;jumpSize=6;startArrow=block;startFill=1;">
+          <mxGeometry as="geometry" relative="1">
+            <Array as="points">
+              <mxPoint x="1423" y="551" />
+              <mxPoint x="940" y="551" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="north-admin" parent="1" edge="1" source="zadmin" target="znorthproxy" value="管理服务与北向代理交互" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;fontSize=12;fontColor=#283747;labelBackgroundColor=#FFFFFF;strokeColor=#657786;strokeWidth=1.5;endArrow=block;endFill=1;exitX=0.86;exitY=0;entryX=0.5;entryY=0;jumpStyle=arc;jumpSize=6;startArrow=block;startFill=1;">
+          <mxGeometry as="geometry" relative="1">
+            <Array as="points">
+              <mxPoint x="515" y="270" />
+              <mxPoint x="1390" y="270" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="legend" parent="1" vertex="1" value="粗线表示高亮链路。蓝线表示访问，金线表示数据读写或交换，灰线表示服务交互，红色虚线表示消息交互。" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontColor=#213650;fontSize=13;fontStyle=0;">
+          <mxGeometry as="geometry" x="30" y="826" width="1490" height="24" />
+        </mxCell>
+        <mxCell id="notes" parent="1" vertex="1" value="PPT 多处使用双向箭头，图中沿用其表达。采集指标写入方向按组件职责标注，具体接口与协议待核实。" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontColor=#213650;fontSize=13;fontStyle=0;">
+          <mxGeometry as="geometry" x="30" y="855" width="1490" height="24" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
