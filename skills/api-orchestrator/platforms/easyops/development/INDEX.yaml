@@ -1,6 +1,16 @@
 # 开发源码索引（由原 Hub 脚本条目迁移；不是成品商店索引）
 # category/files 相对本 development 目录；成品包查 ../hub/INDEX.yaml。
 items:
+  - id: sync-deploy-history
+    name: 部署历史同步工具与模型
+    category: scripts
+    files: [scripts/tools/sync_deploy_history.py, scripts/tools/DEPLOY_HISTORY@EASYOPS.json, scripts/tools/README_部署历史同步.md]
+    version: "1.0.0"
+    history:
+      - {ver: "1.0.0", date: "2026-12-01", change: "新增从 notify.oplog 部署历史查询并按 oplog_id 幂等写入 DEPLOY_HISTORY@EASYOPS 模型；离线语法、JSON 与归一化回归通过"}
+    scenario: 部署历史同步到 CMDB 台账
+    notes: "工具包交付物位于 workspace tmp/；Cookie 仅运行时环境变量传入"
+    added: "2026-12-01"
   - id: storage-snmp-huawei-source
     name: 存储SNMP华为校准源码与回归
     category: monitor-kits

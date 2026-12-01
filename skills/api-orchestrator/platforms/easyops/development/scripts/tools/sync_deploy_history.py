@@ -1,0 +1,145 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""同步部署历史到 EasyOps CMDB。
+
+平台工具运行时可注入同名全局变量；本地运行使用环境变量。Cookie 只从
+EASYOPS_DEPLOY_COOKIE 读取，禁止把凭证写入脚本或输出。
+"""
+from __future__ import print_function
+import json
+import logging
+import os
+import sys
+import time
+import traceback
+try:
+    from urllib.parse import urlencode
+except ImportError:  # pragma: no cover
+    from urllib import urlencode
+try:
+    import requests
+except ImportError:
+    requests = None
+
+LOG = logging.getLogger("sync_deploy_history")
+TOPICS = ("instance.deploy,instance.deployStrategy,instance.start,instance.restart,"
+          "instance.checkPackage,instance.stop,instance.uninstall,instance.fileDelivery,"
+          "instance.fileUninstall,instance.deploy.config,instance.deployStrategy.config")
+
+def _value(name, default=""):
+    value = globals().get(name)
+    if value in (None, ""):
+        value = os.environ.get("EASYOPS_" + name.upper(), default)
+    return value
+
+def _pick(item, *names):
+    for name in names:
+        value = item.get(name)
+        if value not in (None, ""):
+            return value
+    return ""
+
+def _flatten(item):
+    """兼容 notify 返回的顶层、ext_info、extra 三种字段位置。"""
+    out = {}
+    for key, value in item.items():
+        if not isinstance(value, dict):
+            out[key] = value
+    for nested_name in ("ext_info", "extra", "detail", "data"):
+        nested = item.get(nested_name)
+        if isinstance(nested, dict):
+            for key, value in nested.items():
+                out.setdefault(key, value)
+    return out
+
+def _normalize(item):
+    raw = _flatten(item)
+    log_id = _pick(raw, "id", "operation_id", "event_id", "oplog_id", "logId")
+    if not log_id:
+        # 没有服务端 ID 时构造稳定键，避免同一日志重复写入。
+        log_id = "%s:%s:%s" % (_pick(raw, "ctime", "mtime", "time"),
+                                _pick(raw, "target_id", "targetId", "target_name"),
+                                _pick(raw, "operator", "user"))
+    def text(*keys):
+        value = _pick(raw, *keys)
+        if isinstance(value, (dict, list)):
+            return json.dumps(value, ensure_ascii=False, sort_keys=True)
+        return value
+    return {
+        "oplog_id": str(log_id),
+        "operation_time": text("ctime", "mtime", "time", "created_at"),
+        "status": text("status", "result", "state"),
+        "operator": text("operator", "user", "username"),
+        "application": text("app_name", "appName", "application", "business"),
+        "target_name": text("target_name", "targetName", "target"),
+        "operation_type": text("topic", "operation", "action", "type"),
+        "request_id": text("request_id", "requestId", "trace_id", "traceId"),
+        "detail": text("message", "detail", "content", "description"),
+        "source_json": json.dumps(item, ensure_ascii=False, sort_keys=True),
+    }
+
+def fetch_logs(base_url, start_time, end_time, page_size, cookie):
+    if requests is None:
+        raise RuntimeError("缺少 requests 依赖")
+    headers = {"Accept": "application/json", "lang": "zh"}
+    if cookie:
+        headers["Cookie"] = cookie
+    page, result = 1, []
+    while page <= 1000:
+        params = {"start_time": start_time, "end_time": end_time, "page": page,
+                  "pageSize": page_size, "system": "deploy", "user": "", "status": "",
+                  "query": "", "ctime_order": "desc", "topic": TOPICS,
+                  "maxResults": page_size, "nextToken": "", "app_name": "",
+                  "business": "", "operator": "", "target_name": ""}
+        response = requests.get(base_url.rstrip("/") + "/next/api/gateway/notify.oplog.ListOperationLog/operation/log",
+                                params=params, headers=headers, timeout=30)
+        response.raise_for_status()
+        payload = response.json()
+        data = payload.get("data") or {}
+        rows = data.get("list") or data.get("items") or []
+        result.extend(rows)
+        token = data.get("nextToken")
+        if not rows or (not token and len(rows) < int(page_size)):
+            break
+        params["nextToken"] = token or ""
+        page += 1
+    return result
+
+def import_instances(base_url, org, user, model_id, rows, cookie):
+    if requests is None:
+        raise RuntimeError("缺少 requests 依赖")
+    headers = {"Content-Type": "application/json", "org": str(org), "user": str(user)}
+    if cookie:
+        headers["Cookie"] = cookie
+    body = {"keys": ["oplog_id"], "datas": rows}
+    url = base_url.rstrip("/") + "/object/%s/instance/_import" % model_id
+    response = requests.post(url, headers=headers, json=body, timeout=60)
+    response.raise_for_status()
+    payload = response.json()
+    if payload.get("code", 0) != 0:
+        raise RuntimeError("CMDB 导入失败: %s" % payload)
+    return payload
+
+def main():
+    try:
+        now = time.strftime("%Y-%m-%d %H:%M:%S")
+        start = _value("START_TIME", time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(time.time() - 30 * 86400)))
+        end = _value("END_TIME", now)
+        base = _value("DEPLOY_URL", "http://172.30.0.90")
+        cmdb = _value("CMDB_BACKEND_URL", base)
+        org, user = _value("ORG", ""), _value("USER", "easyops")
+        model = _value("MODEL_ID", "DEPLOY_HISTORY@EASYOPS")
+        size = int(_value("PAGE_SIZE", "100"))
+        logs = fetch_logs(base, start, end, size, _value("DEPLOY_COOKIE", ""))
+        rows = [_normalize(item) for item in logs]
+        result = import_instances(cmdb, org, user, model, rows, _value("DEPLOY_COOKIE", "")) if rows else {"data": {}}
+        output = {"ok": True, "fetched": len(logs), "imported": len(rows), "result": result}
+        print(json.dumps(output, ensure_ascii=False))
+        return 0
+    except Exception as exc:
+        LOG.error("[sync_deploy_history] %s\n%s", exc, traceback.format_exc())
+        print(json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False))
+        return 1
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,21 @@
+{
+  "objectId": "DEPLOY_HISTORY@EASYOPS",
+  "name": "部署历史",
+  "category": "运维管理.部署",
+  "memo": "从 notify.oplog 部署历史同步的 CMDB 台账，按 oplog_id 幂等更新。",
+  "icon": "fa fa-history",
+  "attrList": [
+    {"id":"oplog_id","name":"日志ID","unique":"true","required":"true","value":{"type":"str"}},
+    {"id":"operation_time","name":"操作时间","value":{"type":"datetime"}},
+    {"id":"status","name":"状态","value":{"type":"str"}},
+    {"id":"operator","name":"操作人","value":{"type":"str"}},
+    {"id":"application","name":"应用/业务","value":{"type":"str"}},
+    {"id":"target_name","name":"目标对象","value":{"type":"str"}},
+    {"id":"operation_type","name":"操作类型","value":{"type":"str"}},
+    {"id":"request_id","name":"请求ID","value":{"type":"str"}},
+    {"id":"detail","name":"详情","value":{"type":"str","mode":"multiple-lines"}},
+    {"id":"source_json","name":"原始日志JSON","value":{"type":"json","mode":"multiple-lines"}}
+  ],
+  "indexList": [{"name":"idx_deploy_history_oplog_id","propertyIds":["oplog_id"],"unique":true}],
+  "view": {"visible": true, "show_key":["oplog_id","operation_time","application","target_name","status"], "attr_order":["oplog_id","operation_time","status","operator","application","target_name","operation_type","request_id","detail","source_json"]}
+}
