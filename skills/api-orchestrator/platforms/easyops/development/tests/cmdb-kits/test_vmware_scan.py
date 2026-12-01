@@ -71,6 +71,12 @@ class IdentityTests(unittest.TestCase):
         for value in ('Chassis Serial Number', 'none', ' NONE ', '', 'Default String'):
             self.assertEqual(namespace['hardware_serial'](host(serials=(('SerialNumberTag', value),))), '')
 
+    def test_invalid_sn_pair_is_removed_at_output_boundary(self):
+        values = {'businessIp': '10.0.0.1', 'sn': ' Chassis Serial Number '}
+        self.assertEqual(namespace['remove_invalid_sn'](values), {'businessIp': '10.0.0.1'})
+        values = {'sn': 'REAL-SN'}
+        self.assertEqual(namespace['remove_invalid_sn'](values), {'sn': 'REAL-SN'})
+
     def test_no_serial_does_not_skip_physical_host(self):
         c = collector([host()])
         c.get_physical_server_list()
