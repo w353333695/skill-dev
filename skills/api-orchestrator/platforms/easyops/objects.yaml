@@ -1134,7 +1134,7 @@ objects:
       - { to: itsm_knowledge_base, type: association, cardinality: "1:N", desc: "目录下的知识" }
     side_effects:
       - op: 跨环境导入（🔴目录/知识的 creator 与权限）
-        rule: "① CMDB import 的 creator = 请求头 user（body 的 creator 被忽略，实测）；user 须为目标环境真实用户，否则前端读 creator.nickname 报 null 错。② 知识目录权限存于 flowable_service：GET/POST /api/flowable_service/v1/knowledge_base/catalog/{24hex id}/perm，body {id, visitor:[username...]}，visitor 为空=公开（所有人可见）。③ 🔴CMDB 直写/Excel 导入的目录【不会】写该权限记录——实测同一账号 easyops 在 API 创建的目录下能看到知识，但在 CMDB 导入的目录下 knowledge 列表 total=0，前端提示「无知识目录权限」。④ 补救：对每个导入目录 POST perm 设 visitor（含使用账号），或改用 API 建目录（POST /v1/knowledge_base/catalog 自动建权限记录）。⑤ 目录业务 id 由 API 生成，不能指定。"
+        rule: "① CMDB import 的 creator = 请求头 user（body 的 creator 被忽略，实测）；user 须为目标环境真实用户，否则前端读 creator.nickname 报 null。② 目录权限存于 flowable_service：GET/POST /api/flowable_service/v1/knowledge_base/catalog/{24hex id}/perm，body {id, visitor:[username...]}；visitor 为空=公开。实测设 visitor=[easyops] 后非该用户列表 total=0，清空后恢复，故「无知识目录权限」先查 perm 是否被设成非空。③ 实测 CMDB import 建目录后列表【正常可见】（easyops/probe 均 total>0，无需补 perm 记录）；因此导入后看不到目录时优先排查：creator 是否为目标环境不存在用户（前端渲染/过滤异常）、catalogs.json 是否真的导入成功（catalog_tree 是否有该目录）、导入批次是否只导了知识没导目录。④ 兜底修复：对目录 POST perm visitor=[]（置公开）。⑤ 目录业务 id 由 API 生成，create 传 id 会被忽略。"
       - op: API 检索（前端同源）
         rule: "前端知识列表也走 flowable_service：GET /v1/knowledge_base/knowledge?page=&pageSize=&catalogId=（catalogId 为 24hex id），返回 creator 已展开为用户对象；GET /v1/knowledge_base/catalog_tree 返回目录树（不受目录权限过滤，但列表接口受）。"
 

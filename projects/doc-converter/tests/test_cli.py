@@ -17,6 +17,12 @@ def test_list():
     assert "json-csv" in r.output
 
 
+def test_check_docx_pdf():
+    r = CliRunner().invoke(main, ["check", "docx", "pdf"])
+    assert r.exit_code == 0
+    assert "docx-pdf" in r.output
+
+
 def test_check_supported():
     r = CliRunner().invoke(main, ["check", "csv", "xlsx"])
     assert r.exit_code == 0

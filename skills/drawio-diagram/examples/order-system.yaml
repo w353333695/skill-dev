@@ -1,0 +1,86 @@
+# 多页写法：一个文件 = 一份 .drawio，pages 下的每一页是一个标签页
+# 两页用了两种常见的图型：树状分解、线性链路
+pages:
+  - name: 模块分解
+    title: 订单系统：模块分解（树）
+    subtitle: 示例（多页之一）—— 左到右的树。父节点用 span 拉高，盖住它所有子节点所在的行，子线才能水平直连
+    lanes:
+      - {id: system,  title: 系统,   kind: biz}
+      - {id: module,  title: 模块,   kind: biz}
+      - {id: feature, title: 功能,   kind: common}
+    nodes:
+      - {id: sys,      lane: system,  row: 0,  span: 11, title: 订单系统}
+      - {id: trade,    lane: module,  row: 0,  span: 3,  title: 交易,     kind: access}
+      - {id: cart,     lane: feature, row: 0,  title: 购物车}
+      - {id: checkout, lane: feature, row: 1,  title: 结算下单}
+      - {id: pay,      lane: feature, row: 2,  title: 支付}
+      - {id: item,     lane: module,  row: 3,  span: 2,  title: 商品,     kind: access}
+      - {id: search,   lane: feature, row: 3,  title: 搜索}
+      - {id: detail,   lane: feature, row: 4,  title: 商品详情}
+      - {id: promo,    lane: module,  row: 5,  span: 2,  title: 营销,     kind: access}
+      - {id: coupon,   lane: feature, row: 5,  title: 优惠券}
+      - {id: flash,    lane: feature, row: 6,  title: 秒杀}
+      - {id: user,     lane: module,  row: 7,  span: 2,  title: 账户,     kind: access}
+      - {id: profile,  lane: feature, row: 7,  title: 个人资料}
+      - {id: address,  lane: feature, row: 8,  title: 收货地址}
+      - {id: base,     lane: module,  row: 9,  span: 2,  title: 基础能力, kind: access}
+      - {id: notify,   lane: feature, row: 9,  title: 消息通知}
+      - {id: oplog,    lane: feature, row: 10, title: 操作日志}
+    edges:
+      # 第一层：系统 -> 模块（一个源扇出 5 条，共用一条主干）
+      - {from: sys,    to: trade, label: 交易域,     type: rpc}
+      - {from: sys,    to: item,  label: 商品域,     type: rpc}
+      - {from: sys,    to: promo, label: 营销域,     type: rpc}
+      - {from: sys,    to: user,  label: 账户域,     type: rpc}
+      - {from: sys,    to: base,  label: 基础能力,   type: rpc}
+      # 第二层：模块 -> 功能
+      - {from: trade,  to: cart,     label: 购物车,   type: rpc}
+      - {from: trade,  to: checkout, label: 下单,     type: rpc}
+      - {from: trade,  to: pay,      label: 支付,     type: rpc}
+      - {from: item,   to: search,   label: 搜索,     type: rpc}
+      - {from: item,   to: detail,   label: 详情,     type: rpc}
+      - {from: promo,  to: coupon,   label: 领券,     type: rpc}
+      - {from: promo,  to: flash,    label: 秒杀,     type: rpc}
+      - {from: user,   to: profile,  label: 资料,     type: rpc}
+      - {from: user,   to: address,  label: 地址,     type: rpc}
+      - {from: base,   to: notify,   label: 通知,     type: rpc}
+      - {from: base,   to: oplog,    label: 日志,     type: rpc}
+      # 跨模块的少量调用（从右往左回流）
+      - {from: checkout, to: promo, label: 计算优惠,       type: rpc}
+      - {from: flash,    to: item,  label: 扣减库存,       type: store}
+      - {from: checkout, to: notify, label: 下单成功通知,  type: event}
+
+  - name: 下单链路
+    title: 订单系统：下单链路（链式）
+    subtitle: 示例（多页之二）—— 一环扣一环的调用链。每一环各占一条通道，主链水平直连，各自的库放在正下方
+    lanes:
+      - {id: buyer,   title: 买家,   kind: source}
+      - {id: gateway, title: 接入,   kind: access}
+      - {id: cart,    title: 购物车, kind: biz}
+      - {id: order,   title: 订单,   kind: biz}
+      - {id: pay,     title: 支付,   kind: biz}
+      - {id: wms,     title: 履约,   kind: external}
+    nodes:
+      - {id: buyer,    lane: buyer,   row: 0, kind: source,   title: 买家}
+      - {id: gw,       lane: gateway, row: 0, kind: access,   title: API 网关}
+      - {id: cart,     lane: cart,    row: 0, kind: biz,      title: 购物车服务}
+      - {id: cart_db,  lane: cart,    row: 1, kind: data,     title: 购物车库, sub: Redis}
+      - {id: order,    lane: order,   row: 0, kind: biz,      title: 订单服务}
+      - {id: order_db, lane: order,   row: 1, kind: data,     title: 订单库, sub: MySQL}
+      - {id: pay,      lane: pay,     row: 0, kind: biz,      title: 支付服务}
+      - {id: pay_db,   lane: pay,     row: 1, kind: data,     title: 支付流水库, sub: MySQL}
+      - {id: wms,      lane: wms,     row: 0, kind: external, title: 履约系统}
+    edges:
+      # 主链：一环扣一环，不要有跳环的连线（它会穿过中间那一环的通道，压到别人的说明）
+      - {from: buyer,     to: gw,       label: 进入结算（HTTPS）,        type: http}
+      - {from: gw,        to: cart,     label: 读取购物车,                type: http}
+      # 方向相反的一对调用合并成一条双向箭头
+      - {from: cart,      to: order,    label: 提交购物车快照 / 下单后清空, type: rpc, both: true}
+      - {from: order,     to: pay,      label: 发起支付 / 支付回调,       type: rpc, both: true}
+      - {from: pay,       to: wms,      label: 支付成功，推送履约,      type: event}
+      # 各服务读写自己的库：上下相邻，走短竖线
+      - {from: cart,      to: cart_db,  label: 购物车读写,             type: store}
+      - {from: order,     to: order_db, label: 订单落库,               type: store}
+      - {from: pay,       to: pay_db,   label: 支付流水,               type: store}
+      # 回流到最左端的长线：从下方空闲的行绕回去
+      - {from: wms,       to: buyer,    label: 发货通知,               type: event}

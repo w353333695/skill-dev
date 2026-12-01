@@ -1,0 +1,6780 @@
+[
+  {
+    "name": "admin",
+    "version": [
+      "3.25.0"
+    ],
+    "versionTime": "2025-11-13T09:52:52",
+    "status": "ok",
+    "statusTime": "2026-08-24 11:07:56",
+    "instanceIps": [
+      "11.66.26.12",
+      "11.66.26.7",
+      "11.66.26.8"
+    ],
+    "serviceList": [
+      {
+        "name": "logic.admin",
+        "port": 8082
+      }
+    ],
+    "installPath": "/usr/local/easyops/admin",
+    "type": "backend-service"
+  },
+  {
+    "name": "agent",
+    "version": [
+      "3.56.22"
+    ],
+    "versionTime": "2025-11-26T03:57:58",
+    "status": "ok",
+    "statusTime": "2026-09-17 14:16:15",
+    "instanceIps": [
+      "11.66.26.8",
+      "11.66.26.12",
+      "11.66.26.7"
+    ],
+    "serviceList": [],
+    "installPath": "/usr/local/easyops/agent",
+    "type": "backend-service"
+  },
+  {
+    "name": "agent_admin",
+    "version": [
+      "1.27.10"
+    ],
+    "versionTime": "2026-08-18T09:33:12",
+    "status": "ok",
+    "statusTime": "2026-09-17 14:16:06",
+    "instanceIps": [
+      "11.66.26.8",
+      "11.66.26.12",
+      "11.66.26.7"
+    ],
+    "serviceList": [
+      {
+        "name": "logic.agent_admin",
+        "port": 8102
+      }
+    ],
+    "installPath": "/usr/local/easyops/agent_admin",
+    "type": "backend-service"
+  },
+  {
+    "name": "agent_download",
+    "version": [
+      "3.56.35"
+    ],
+    "versionTime": "2026-08-07T08:03:32",
+    "status": "ok",
+    "statusTime": "2026-09-17 13:03:32",
+    "instanceIps": [
+      "11.66.26.8",
+      "11.66.26.12",
+      "11.66.26.7"
+    ],
+    "serviceList": [],
+    "installPath": "/usr/local/easyops/agent_download",
+    "type": "backend-service"
+  },
+  {
+    "name": "aggregate_metric_process",
+    "version": [
+      "1.6.21"
+    ],
+    "versionTime": "2026-03-23T07:36:02",
+    "status": "ok",
+    "statusTime": "2026-09-17 14:16:01",
+    "instanceIps": [
+      "11.66.26.7",
+      "11.66.26.12",
+      "11.66.26.8"
+    ],
+    "serviceList": [
+      {
+        "name": "logic.aggregate_metric_process.http",
+        "port": 8299
+      }
+    ],
+    "installPath": "/usr/local/easyops/aggregate_metric_process",
+    "type": "backend-service"
+  },
+  {
+    "name": "air_admin_service",
+    "version": [
+      "1.10.8"
+    ],
+    "versionTime": "2026-06-30T09:43:55",
+    "status": "ok",
+    "statusTime": "2026-09-17 14:17:02",
+    "instanceIps": [
+      "11.66.26.7",
+      "11.66.26.8",
+      "11.66.26.12"
+    ],
+    "serviceList": [
+      {
+        "name": "logic.air_admin_service",
+        "port": 8210
+      }
+    ],
+    "installPath": "/usr/local/easyops/air_admin_service",
+    "type": "backend-service"
+  },
+  {
+    "name": "alert_channel_go",
+    "version": [
+      "1.71.11"
+    ],
+    "versionTime": "2026-06-26T07:02:32",
+    "status": "ok",
+    "statusTime": "2026-09-17 14:16:34",
+    "instanceIps": [
+      "11.66.26.12",
+      "11.66.26.7",
+      "11.66.26.8"
+    ],
+    "serviceList": [
+      {
+        "name": "logic.alert_channel_go",
+        "port": 22
+      }
+    ],
+    "installPath": "/usr/local/easyops/alert_channel_go",
+    "type": "backend-service"
+  },
+  {
+    "name": "alert_metric_process",
+    "version": [
+      "1.8.5"
+    ],
+    "versionTime": "2026-07-14T08:58:14",
+    "status": "ok",
+    "statusTime": "2026-09-17 14:16:34",
+    "instanceIps": [
+      "11.66.26.12",
+      "11.66.26.7",
+      "11.66.26.8"
+    ],
+    "serviceList": [
+      {
+        "name": "logic.alert_metric_process.http",
+        "port": 8297
+      }
+    ],
+    "installPath": "/usr/local/easyops/alert_metric_process",
+    "type": "backend-service"
+  },
+  {
+    "name": "alert_portal",
+    "version": [
+      "1.8.3"
+    ],
+    "versionTime": "2025-11-07T06:11:46",
+    "status": "ok",
+    "statusTime": "2026-09-17 14:16:49",
+    "instanceIps": [
+      "11.66.26.8",
+      "11.66.26.12",
+      "11.66.26.7"
+    ],
+    "serviceList": [
+      {
+        "name": "logic.alert_portal",
+        "port": 8149
+      }
+    ],
+    "installPath": "/usr/local/easyops/alert_portal",
+    "type": "backend-service"
+  },
+  {
+    "name": "alert_service",
+    "version": [
+      "1.64.11"
+    ],
+    "versionTime": "2026-06-11T15:56:47",
+    "status": "ok",
+    "statusTime": "2026-09-17 14:27:01",
+    "instanceIps": [
+      "11.66.26.8",
+      "11.66.26.7",
+      "11.66.26.12"
+    ],
+    "serviceList": [
+      {
+        "name": "logic.alert_service",
+        "port": 8131
+      },
+      {
+        "name": "easyops.api.alert_service.dynamic_alert.GetBaseline",
+        "port": 0
+      },
+      {
+        "name": "easyops.api.alert_service.dynamic_alert.GetPreviewBaseline",
+        "port": 0
+      }
+    ],
+    "installPath": "/usr/local/easyops/alert_service",
+    "type": "backend-service"
+  },
+  {
+    "name": "api_gateway",
+    "version": [
+      "1.109.190"
+    ],
+    "versionTime": "2026-06-08T10:32:17",
+    "status": "ok",
+    "statusTime": "2026-09-18 15:59:25",
+    "instanceIps": [
+      "11.66.26.8",
+      "11.66.26.7",
+      "11.66.26.12"
+    ],
+    "serviceList": [
+      {
+        "name": "logic.api.gateway",
+        "port": 8107
+      },
+      {
+        "name": "logic.api.gateway.inner",
+        "port": 8107
+      },
+      {
+        "name": "logic.api.gateway.auth",
+        "port": 8104
+      },
+      {
+        "name": "web.api-gateway.openapi",
+        "port": 8109
+      },
+      {
+        "name": "web.openapi",
+        "port": 80
+      },
+      {
+        "name": "easyops.api.api_gateway.auth.CheckLoginByName",
+        "port": 0
+      },
+      {
+        "name": "easyops.api.api_gateway.auth.GetCaptcha",
+        "port": 0
+      },
+      {
+        "name": "easyops.api.api_gateway.auth.LoginV2",
+        "port": 0
+      },
+      {
+        "name": "easyops.api.api_gateway.auth.Logout",
+        "port": 0
+      },
+      {
+        "name": "easyops.api.api_gateway.auth.RefreshToken",
+        "port": 0
+      },
+      {
+        "name": "easyops.api.api_gateway.auth.Register",
+        "port": 0
+      },
+      {
+        "name": "easyops.api.api_gateway.auth.RegisterV2",
+        "port": 0
+      },
+      {
+        "name": "easyops.api.api_gateway.auth.SwitchOrg",
+        "port": 0
+      },
+      {
+        "name": "easyops.api.api_gateway.auth.TokenLDAPLogin",
+        "port": 0
+      },
+      {
+        "name": "easyops.api.api_gateway.auth.TokenLogin",
+        "port": 0
+      },
+      {
+        "name": "easyops.api.api_gateway.auth.UserNameAuthorization",
+        "port": 0
+      }
+    ],
+    "installPath": "/usr/local/easyops/api_gateway",
+    "type": "backend-service"
+  },
+  {
+    "name": "api_service",
+    "version": [
+      "1.7.1"
+    ],
+    "versionTime": "2025-10-11T02:30:56",
+    "status": "ok",
+    "statusTime": "2026-09-17 14:17:15",
+    "instanceIps": [
+      "11.66.26.8",
+      "11.66.26.12",
+      "11.66.26.7"
+    ],
+    "serviceList": [
+      {
+        "name": "logic.api_service",
+        "port": 8163
+      }
+    ],
+    "installPath": "/usr/local/easyops/api_service",
+    "type": "backend-service"
+  },
+  {
+    "name": "apm_metric_process",
+    "version": [
+      "1.21.4"
+    ],
+    "versionTime": "2025-12-09T16:44:20",
+    "status": "ok",
+    "statusTime": "2026-09-17 14:17:17",
+    "instanceIps": [
+      "11.66.26.12",
+      "11.66.26.8",
+      "11.66.26.7"
+    ],
+    "serviceList": [
+      {
+        "name": "logic.apm_metric_process.http",
+        "port": 8298
+      }
+    ],
+    "installPath": "/usr/local/easyops/apm_metric_process",
+    "type": "backend-service"
+  },
+  {
+    "name": "app_deploy_service",
+    "version": [
+      "1.45.17"
+    ],
+    "versionTime": "2025-12-15T07:04:52",
+    "status": "ok",
+    "statusTime": "2026-09-17 14:17:26",
+    "instanceIps": [
+      "11.66.26.8",
+      "11.66.26.7",
+      "11.66.26.12"
+    ],
+    "serviceList": [
+      {
+        "name": "logic.app_deploy_service",
+        "port": 8270
+      }
+    ],
+    "installPath": "/usr/local/easyops/app_deploy_service",
+    "type": "backend-service"
+  },
+  {
+    "name": "appconfig",
+    "version": [
+      "1.40.26"
+    ],
+    "versionTime": "2026-06-30T10:57:59",
+    "status": "ok",
+    "statusTime": "2026-09-17 14:13:30",
+    "instanceIps": [
+      "11.66.26.12",
+      "11.66.26.7",
+      "11.66.26.8"
+    ],
+    "serviceList": [
+      {
+        "name": "logic.appconfig",
+        "port": 8100
+      }
+    ],
+    "installPath": "/usr/local/easyops/appconfig",
+    "type": "backend-service"
+  },
+  {
+    "name": "appconfig_init",
+    "version": [
+      "1.18.7"
+    ],
+    "versionTime": "2025-11-08T16:37:13",
+    "status": "ok",
+    "statusTime": "2026-08-17 18:38:01",
+    "instanceIps": [
+      "11.66.26.12"
+    ],
+    "serviceList": [
+      {
+        "name": "logic.appconfig_init",
+        "port": 22
+      }
+    ],
+    "installPath": "/usr/local/easyops/appconfig_init",
+    "type": "backend-service"
+  },
+  {
+    "name": "artifact",
+    "version": [
+      "1.49.16"
+    ],
+    "versionTime": "2026-06-26T06:19:46",
+    "status": "ok",
+    "statusTime": "2026-09-17 14:17:37",
+    "instanceIps": [
+      "11.66.26.7",
+      "11.66.26.12",
+      "11.66.26.8"
+    ],
+    "serviceList": [
+      {
+        "name": "logic.artifact",
+        "port": 8175
+      },
+      {
+        "name": "logic.deploy",
+        "port": 8176
+      },
+      {
+        "name": "deploy.easyops-only.com",
+        "port": 8176
+      },
+      {
+        "name": "easyops.api.artifact.repository.BatchCreateRepositories",
+        "port": 0
+      },
+      {
+        "name": "easyops.api.artifact.repository.CreateHostService",
+        "port": 0
+      },
+      {
+        "name": "easyops.api.artifact.repository.DeleteHostService",
+        "port": 0
+      },
+      {
+        "name": "easyops.api.artifact.repository.GetHostServiceDetail",
+        "port": 0
+      },
+      {
+        "name": "easyops.api.artifact.repository.GetRepositoryDetail",
+        "port": 0
+      },
+      {
+        "name": "easyops.api.artifact.repository.ListHostServices",
+        "port": 0
+      },
+      {
+        "name": "easyops.api.artifact.repository.ListRepositories",
+        "port": 0
+      },
+      {
+        "name": "easyops.api.artifact.repository.UpdateHostService",
+        "port": 0
+      },
+      {
+        "name": "easyops.api.artifact.repository.UpdateRepository",
+        "port": 0
+      }
+    ],
+    "installPath": "/usr/local/easyops/artifact",
+    "type": "backend-service"
+  },
+  {
+    "name": "auto_detect",
+    "version": [
+      "3.17.3"
+    ],
+    "versionTime": "2026-06-16T09:31:54",
+    "status": "ok",
+    "statusTime": "2026-09-17 14:17:39",
+    "instanceIps": [
+      "11.66.26.12",
+      "11.66.26.8",
+      "11.66.26.7"
+    ],
+    "serviceList": [
+      {
+        "name": "logic.auto_detect",
+        "port": 8084
+      }
+    ],
+    "installPath": "/usr/local/easyops/auto_detect",
+    "type": "backend-service"
+  },
+  {
+    "name": "blueprint",
+    "version": [
+      "1.48.4"
+    ],
+    "versionTime": "2026-03-05T02:54:46",
+    "status": "ok",
+    "statusTime": "2026-09-17 14:17:45",
+    "instanceIps": [
+      "11.66.26.8",
+      "11.66.26.7",
+      "11.66.26.12"
+    ],
+    "serviceList": [
+      {
+        "name": "logic.blueprint",
+        "port": 8156
+      }
+    ],
+    "installPath": "/usr/local/easyops/blueprint",
+    "type": "backend-service"
+  },
+  {
+    "name": "brick_next",
+    "version": [
+      "2.98.23"
+    ],
+    "versionTime": "2026-04-22T03:35:20",
+    "status": "ok",
+    "statusTime": "2026-09-17 13:04:06",
+    "instanceIps": [
+      "11.66.26.8",
+      "11.66.26.7",
+      "11.66.26.12"
+    ],
+    "serviceList": [
+      {
+        "name": "web.brick_next",
+        "port": 80
+      }
+    ],
+    "installPath": "/usr/local/easyops/brick_next",
+    "type": "backend-service"
+  },
+  {
+    "name": "brick_next_v3",
+    "version": [
+      "3.23.12"
+    ],
+    "versionTime": "2025-11-28T02:46:11",
+    "status": "ok",
+    "statusTime": "2026-09-17 13:03:52",
+    "instanceIps": [
+      "11.66.26.12",
+      "11.66.26.7",
+      "11.66.26.8"
+    ],
+    "serviceList": [
+      {
+        "name": "web.brick_next",
+        "port": 80
+      }
+    ],
+    "installPath": "/usr/local/easyops/brick_next_v3",
+    "type": "backend-service"
+  },
+  {
+    "name": "clickhouse",
+    "version": [
+      "2.2.12"
+    ],
+    "versionTime": "2025-11-11T03:24:30",
+    "status": "ok",
+    "statusTime": "2026-08-17 18:36:01",
+    "instanceIps": [
+      "11.66.26.7",
+      "11.66.26.12"
+    ],
+    "serviceList": [
+      {
+        "name": "data.clickhouse",
+        "port": 9880
+      },
+      {
+        "name": "data.clickhouse.http",
+        "port": 9880
+      },
+      {
+        "name": "data.clickhouse.tcp",
+        "port": 9800
+      }
+    ],
+    "installPath": "/usr/local/easyops/clickhouse",
+    "type": "backend-service"
+  },
+  {
+    "name": "cmdb_api-PF",
+    "version": [
+      "1.68.17"
+    ],
+    "versionTime": "2026-05-07T11:01:45",
+    "status": "ok",
+    "statusTime": "2026-09-17 14:18:06",
+    "instanceIps": [
+      "11.66.26.7",
+      "11.66.26.8",
+      "11.66.26.12"
+    ],
+    "serviceList": [
+      {
+        "name": "logic.cmdb_api-PF",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.notify.ExecCallBack",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.resource_collector.ListKitsByObjectId",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.job.CreateResourceDiscoveryJob",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.job.UpdateResourceDiscoveryJob",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.job.DeleteResourceDiscoveryJob",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.resource_collector.ListJobsStatisticsByObjectId",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.resouce_config.SearchResourceDiscoveryConfig",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.job.SearchResource",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.overview.ReportedTrends",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.overview.ReportedFrequency",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.resource_collector.ListKitsByGroup",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.job.CreateSmartScanJob",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.job.ListJobsConfigsByKitId",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.job.PeriodicSmartScan",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.job.GetPeriodicSmartScanInfo",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.tree.SetParentSystem",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.clean.GetResourceCleanSwitch",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.clean.BatchEnableResourceClean",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.clean.EnableResourceClean",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.clean.ListResourceOfTheSameType",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.clean.GetResourceType",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.job.DebugScanJob",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.collector_service.jobs.CollectPackageInfo",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.admin.agent_management.SearchSamplerSubTask",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.admin.agent_management.SearchSamplerTask",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.config.GetAgentConfig",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.config.SaveAndPushConfig",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.collector_service.jobs.CollectInstanceInfo",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.collector_service.jobs.CollectKubernetesServiceInfo",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.gf.get_prefix_data.GetPrefixData",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.gf.check_layout.CheckLayout",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.instance.GetInstanceForQrcode",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.instance.ListInstanceByRelationForQrcode",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.cmdb_object.GetObjectForQrcode",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.collector_service.key.UpsetQuicklyAccessedMenu",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.collector_service.key.ListQuicklyAccessedMenu",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.rule.SearchResourceRules",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.rule.SearchResourceRuleDetail",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.rule.UpdateResourceRule",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.rule.BatchSetResourceRule",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.cmdb_object.ListUnstableResourceMetric",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.rule.GetGeneralResourceConfig",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.job.SearchJobHistory",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.instance.GetDetailWithAdmin",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.instance.PostSearchV3WithAdmin",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.instance.RelationCountAggregateWithAdmin",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.instance.UpdateListDisplayView",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.instance.GetListDisplayView",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.cmdb_object.UpsetRelationQueryDisplayView",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.cmdb_object.GetRelationQueryDisplayView",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.collector_service.jobs.GetJobHistory",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.collector_service.jobs.CollectProcessInfo",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.collector_service.jobs.PullKubernetesNode",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.collector_service.jobs.PullKubernetesPod",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.collector_service.jobs.PullKubernetesDeployment",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.collector_service.jobs.PullKubernetesJob",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.collector_service.jobs.PullKubernetesCronJob",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.cmdb_object.BatchListChildObject",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.atlas.SearchAppSystemAtlas",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.atlas.SearchAppAtlas",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.collector_service.jobs.PullKubernetesConfigMap",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.collector_service.jobs.PullKubernetesEndpoint",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.collector_service.jobs.PullKubernetesReplicaSet",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.topo_view.CreateTopoView",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.topo_center.CreateTopoGatherStrategy",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.topo_view.GetTopoView",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.topo_view.ListTopoView",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.topo_center.UpdateTopoGatherStrategy",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.topo_center.DeleteTopoGatherStrategy",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.topo_center.CreateTopoAdjustStrategy",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.topo_center.UpdateTopoAdjustStrategy",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.topo_center.DeleteTopoAdjustStrategy",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.topo_center.CreateTopoViewVersion",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.topo_data_source.ListTopoDataSource",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.topo_center.ListTopoViewVersion",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.topo_baseline.CreateTopoBaseline",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.topo_view.DeleteTopoView",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.topo_center.GenTopoDataByVersion",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.topo_center.DeleteTopoViewVersion",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.topo_baseline.CreateTopoBaselineV2",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.topo_center.GenTopoDataByView",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.topo_baseline.ListTopoBaseline",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.topo_baseline.DeleteTopoBaseline",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.app_system_logic_arch.GetAppSystemLogicArch",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.app_system_logic_arch.UpdateAppSystemLogicArch",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.app_system_logic_arch.SaveWorkspace",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.app_system_logic_arch.ListAppSystemLogicArchVersions",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.app_system_logic_arch.InitLogicArchWorkspace",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.topo_baseline.DeleteTopoBaselineV2",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.app_system_logic_arch.DeleteLogicArchVersion",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.app_system_logic_arch.FallbackWrokspace",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.topo_center.ListTopoGatherStrategy",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.topo_center.GetTopoGatherStrategy",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.topo_center.ProxyGetIdMapName",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.topo_center.ProxyPostSearchV3",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.topo_center.ProxyListObjectBasic",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.topo_center.ProxyGetDetail",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.topo_center.ProxyGetListDisplayView",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.topo_center.UpdateTopoGatherStrategyName",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.topo_center.ProxyUpdateListDisplayView",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.topo_center.ProxyBatchListChildObject",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.topo_center.ListTopoAdjustStrategy",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.topo_center.GetTopoAdjustStrategy",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.topo_center.UpdateTopoAdjustStrategyName",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.topo_center.ProxyGetObjectRef",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.topo_center.ProxyGetObjectAll",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.app_system_running_arch.AnalyzeAppService",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.topo_center.UpdateTopoAdjustStrategySort",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.topo_center.UpdateTopoViewStatus",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.topo_view.UpdateTopoViewSettings",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.dts.consume.SearchConsumeDetail",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.dts.consume.SearchProduceDetail",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.app_system_running_arch.ListAppService",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.topo_center.ResetTopoViewDraft",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.app_system_running_arch.InitAccessArchWorkspace",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.app_system_running_arch.UpdateAppSystemAccessArch",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.app_system_running_arch.GetAppSystemAccessArch",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.app_system_running_arch.SaveAccessArchWorkspace",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.app_system_running_arch.ListAppSystemAccessArchVersions",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.app_system_running_arch.GetAccessArchChange",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.permission.BuildAppDeployAuthorizersQuery",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.app_system_running_arch.UpdateAccessArchAdjustStrategy",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.permission.BuildInstanceAuthorizersQuery",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.permission.BuildAppDeployAuthorizerExistsQuery",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.app_system_arch_document.CreateArchDocument",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.app_system_arch_document.UpdateArchDocument",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.app_system_arch_document.DeleteArchDocument",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.app_system_arch_document.GetDocumentDetail",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.app_system_arch_document.ListArchDocuments",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.topo_center.CreateTopoDataSource",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.topo_center.UpdateTopoDataSource",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.topo_center.DeleteTopoDataSource",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.topo_center.GetTopoViewVersion",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.topo_center.GetTopoBaseline",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.app_system_arch_inspection.ImportArchStandard",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.app_system_arch_inspection.GetArchStandard",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.app_system_arch_inspection.AppSystemArchInspection",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.topo_center.UpdateTopoView",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.topo_center.GenTopoDataByViewAsync",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.topo_center.DataDebug",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.admin.agent_management.SearchSamplerSubTaskV2",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.topo_center.GenTopoDataByVersionAsync",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.app_system_arch_inspection.GetInspectionDetail",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.app_system_arch_inspection.ListInspectionResult",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.resource_cloud.CreateResourceCloudAction",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.app_system_arch_inspection.GetInspectionInfo",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.resource_cloud.DeleteResourceCloudAction",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.resource_cloud.ListResourceCloudAction",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.resource_cloud.UpdateResourceCloudActionSort",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.admin.agent_management.SearchSamplerTaskV2",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.resource_cloud.ExecuteToolAction",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.resource_cloud.UpdateResourceCloudAction",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.resource_cloud.ExecuteComponentInstallAction",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.resource_cloud.GetResourceCloudAction",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.resource_cloud.ListActionHistory",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.resource_cloud.GetNginxApplicationLayerInfo",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.resource_cloud.GetNginxTransportLayerInfo",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.resource_cloud.GetActionHistoryDetail",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.notify.CreateSubscriber",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.notify.ExecFlowCallBack",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.relation.CreateInstanceAutoRelatedRule",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.relation.GetInstanceAutoRelatedRule",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.relation.ListInstanceAutoRelatedRule",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.relation.UpdateInstanceAutoRelatedRule",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.relation.DeleteInstanceAutoRelatedRule",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.relation.ListInstanceAutoRelatedRuleObjectCategory",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.relation.ExecuteInstanceAutoRelatedRule",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.topo_view.ListApproveTopoView",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.topo_view.GetTopoViewTags",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.topo_view.UpdateTopoViewPerm",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.my_resource.TogglePinMyResource",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.topo_view.ApproveTopoViewVersion",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.my_resource.ListMyResource",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.topo_center.ManualGraph",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.topo_center.GetLastTopoBaseline",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.topo_center.ProxyInstanceRelationsCount",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.topo_center.ProxyRelationExist",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.topo_center.ProxyAppendRelation",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.topo_center.FetchSides",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.topo_center.ConvertNode",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.topo_center.ListTopoLastBaseline",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.topo_center.GetTopoBaselineByQuery",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.topo_center.CreateTopoNodeStrategy",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.topo_center.GetTopoNodeStrategy",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.topo_center.UpdateTopoNodeStrategy",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.topo_center.DeleteTopoNodeStrategy",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.topo_center.ListTopoTemplate",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.topo_center.AddNodes",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.topo_center.ProxyInstanceRelationsCountV2",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.topo_view.ListApproveTopoViewV2",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.topo_center.ListTopoViewLastViewVersion",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.topo_center.FetchPaths",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.topo_center.DeleteTopoNodeStrategyBatch",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.collector_service.jobs.PullKubernetesStatefulSet",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.collector_service.jobs.PullKubernetesDaemonSet",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.job.SearchJobHistoryV2",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.job.GetJobHistoryDetail",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.collector_service.jobs.ListJobHistoryDetail",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.service_set.ListParentsSystemServiceSet",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.plugin_manage.ListPlugin",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.plugin_manage.ListArtifactInstanceByHost",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.plugin_manage.ListAgentBySampler",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.custom.CountAppSystemResources",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.custom.GetSystemExprotObjectList",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.app_system.ListHostService",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.app_system.ListPodService",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.app_system.SaveFeature",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.app_system.GetFeature",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.app_system.ListFeatures",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.app_system.DeleteFeature",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.topo_view.CreateTopoViewV2",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.topo_center.FetchNodeConfigs",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.topo_center.ProxyListTopoView",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.topo_center.ProxyGetInstanceDetail",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.topo_center.CreateTopoChangeHistory",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.topo_center.ListTopoChangeHistory",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.app_system_logic_arch.GetIncrementalData",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.app_system_logic_arch.OverwriteAppSystemLogicArch",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.asset.CreateConsumableApplyApproval",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.asset.GetConsumableApplyApproval",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.asset.GetAssetToDoTasksCount",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.asset.GetCreateAssetApproval",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.asset.ApproveConsumableApplyApproval",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.asset.UpdateAsset",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.asset.NewCreateAssetApproval",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.asset.CreateInventoryTask",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.asset.UpdateInventoryTask",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.asset.DeleteInventoryTask",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.asset.ApproveCreateAssetApproval",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.asset.UpdateAssetToDoTaskManager",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.asset.UnapproveCallBack",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.asset.DisagreeCallBack",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.asset.CompleteCallBack",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.asset.GetInventoryTaskAssetStatistics",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.asset.GetAssetInventory",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.asset.CheckAllAssetComplete",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.asset.AgreeCallBack",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.asset.CompleteAssetInventory",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.asset.CancelAssetChangeApproval",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.asset.SubmitAssetChangeApproval",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.asset.BatchCompleteAssetInventory",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.asset.ApproveAssetChangeApply",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.asset.GetInventoryTaskAssetList",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.asset.GetChangeApprovalAssetCount",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.asset.BatchApproveAssetChangeApply",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.asset.GetAssetChangeApproval",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.asset.GetChangeApprovalAssetList",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.app_system.SyncAppService",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.asset.GetAssetInventoryTask",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.asset.ListAfterRelationForQrcode",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.asset.DeleteAsset",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.asset.BatchDeleteAssets",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.asset.DeleteConsumable",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.asset.BatchDeleteConsumables",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.asset.BatchGetInvTaskStatistics",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.asset.GetApprovalsAssetCount",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.asset.BatchCompleteCallBack",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.asset.BatchApproveCallBack",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.topo_center.ListTopoTeam",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.topo_center.CreateTopoTeam",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.topo_center.ListTopoFolder",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.topo_center.CreateTopoFolder",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.topo_center.RenameTopoFolder",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.topo_center.DeleteTopoFolder",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.topo_center.MoveTopoViewFolder",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.topo_center.DeleteTopoTeam",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.topo_center.UpdateTopoFolder",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.topo_view.ListTopoViewV2",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.topo_center.ListDepartment",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.topo_center.SearchConfirmAppData",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.topo_center.ListTopoTeamPolicy",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.topo_center.CreateTopoTeamPolicy",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.topo_center.UpdateTopoTeamPolicy",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.topo_center.DeleteTopoTeamPolicy",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.app_system_logic_arch.GetTechnologyStackBySys",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.app_system_logic_arch.BatchInitEnvironments",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.app_system_logic_arch.GetApplicationServiceList",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.topo_center.ValidPermission",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.topo_center.CollectTeam",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.app_system_arch_manage.GenSysAccessArchView",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.app_system_arch_manage.GenSysLogicArchView",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.app_system_arch_manage.GenNetworkDeployArchView",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.app_system_arch_manage.CreateOverallArchView",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.asset.GetBatchCompleteConfigNum",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.topo_view.InitializeNativeView",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.asset.CreateAsset",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.topo_view.ListTopoViewV3",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.app_system_logic_arch.DeleteRunningArchVersion",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.app_system.ListHostArtifact",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.app_system.ListPodArtifact",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.topo_center.PushStack",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.topo_center.Cancel",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.topo_center.CleanStack",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.topo_center.StackExist",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.topo_center.BatchCreateNodeAndEdge",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.app_system.GetCloudArtifactList",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.app_system.ListArtifactsRelatedServiceSet",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.app_system.GetBaseDeviceCount",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.app_system.ListCloudArtifact",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.asset.BatchCreateAssets",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.asset.GetBatchCopyConfigNum",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.app_system.GetCloudResourceChildObjects",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.collector_service.jobs.PullKubernetesWorkload",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.app_system.GetUpstreamDownstreamServices",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.topo_center.BatchCreateNodeAndEdgeV2",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.relation.ListRelationRelatedRuleTemplateCard",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.relation.ListBuiltInRelationRelatedRule",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.relation.ImportBuiltInRelationRelatedRule",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.topo_center.SearchTopoManualOpHistory",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.topo_center.ConfirmTopoManualOpHistory",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.topo_center.CreateTopoManualOpHistory",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.resource_manage.datafilter.DeleteFilterDatas",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.topo_center.PatchAppData",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.topo_center.ReloadTopoView",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.app_system.RemoveArtifactsAndServices",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.app_system.DeleteArtifactsAndServices",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.app_system.ListDirtyHostArtifactInstance",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api. cmdb.collector_service_v2.job.PullJobStartTime",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.plugin_manage.ListArtifactInstance",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.topo_center.AddNodesV2",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.resource_config.ListResourceDiscoveryObject",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.app_system.DiscoverySystemService",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.app_system.DiscoveryServiceAndArtifact",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.topo_center.SplitInstanceGroup",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.topo_center.BatchCreateTopoNodeStrategy",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.app_system.GetServiceResourcesCount",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.app_system.GetServiceK8SResource",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.app_system.GroupDependServiceAppType",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.ip_management.GetPrefixInfo",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.ip_management.GetChildPrefixList",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.ip_management.ListPrefixChangeHistory",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.ip_management.ListIPChangeHistory",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.ip_management.GetIPHeatmap",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.ip_management.RealtimePingDetect",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.job.GetResourceDiscoveryJob",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.ip_management.GetPingResult",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.ip_management.ListIPScanTaskHistory",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.ip_management.ListIPJobHistoryDetail",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.ip_management.CreateIPAndPrefix",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.app_system.PullPodsWithMultiWorkloads",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.ip_management.SearchPrefixTree",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.app_system.PullNodesWithMultiWorkloads",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.job.ListBusinessInfo",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.job.UpsertBusinessJob",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.job.GetBusinessJobDetail",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.topo_center.ListMaintainedApps",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.topo_center.ListUnmaintainedApps",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.topo_center.BindAppsToServices",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.topo_center.ListBindHistory",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.topo_center.ProxyCreateInstance",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.topo_center.ProxyGetDefaultValueTemplate",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.topo_center.ListTodoTask",
+        "port": 12016
+      },
+      {
+        "name": "easyops.api.cmdb.topo_center.ListAuditLog",
+        "port": 12016
+      }
+    ],
+    "installPath": "/usr/local/easyops/pfs/cmdb_api-PF",
+    "type": "backend-service"
+  },
+  {
+    "name": "cmdb_extend",
+    "version": [
+      "1.17.3"
+    ],
+    "versionTime": "2025-11-06T09:20:46",
+    "status": "ok",
+    "statusTime": "2026-09-17 14:17:59",
+    "instanceIps": [
+      "11.66.26.8",
+      "11.66.26.12",
+      "11.66.26.7"
+    ],
+    "serviceList": [
+      {
+        "name": "logic.cmdb_extend",
+        "port": 8113
+      },
+      {
+        "name": "logic.cmdb",
+        "port": 8113
+      },
+      {
+        "name": "logic.cmdb.toolkit",
+        "port": 8113
+      }
+    ],
+    "installPath": "/usr/local/easyops/cmdb_extend",
+    "type": "backend-service"
+  },
+  {
+    "name": "cmdb_mobile",
+    "version": [
+      "2.2.27"
+    ],
+    "versionTime": "2025-10-31T07:52:37",
+    "status": "ok",
+    "statusTime": "2026-09-17 14:18:00",
+    "instanceIps": [
+      "11.66.26.7",
+      "11.66.26.8",
+      "11.66.26.12"
+    ],
+    "serviceList": [],
+    "installPath": "/usr/local/easyops/cmdb_mobile",
+    "type": "backend-service"
+  },
+  {
+    "name": "cmdb_service",
+    "version": [
+      "2.104.42"
+    ],
+    "versionTime": "2026-06-30T15:33:28",
+    "status": "ok",
+    "statusTime": "2026-09-17 14:14:56",
+    "instanceIps": [
+      "11.66.26.7",
+      "11.66.26.8",
+      "11.66.26.12"
+    ],
+    "serviceList": [
+      {
+        "name": "logic.cmdb.service",
+        "port": 8079
+      },
+      {
+        "name": "logic.cmdb.resource",
+        "port": 8079
+      }
+    ],
+    "installPath": "/usr/local/easyops/cmdb_service",
+    "type": "backend-service"
+  },
+  {
+    "name": "code_service",
+    "version": [
+      "1.2.2"
+    ],
+    "versionTime": "2025-11-14T11:07:39",
+    "status": "ok",
+    "statusTime": "2026-09-17 14:18:17",
+    "instanceIps": [
+      "11.66.26.7",
+      "11.66.26.8",
+      "11.66.26.12"
+    ],
+    "serviceList": [
+      {
+        "name": "logic.code_service",
+        "port": 8267
+      }
+    ],
+    "installPath": "/usr/local/easyops/code_service",
+    "type": "backend-service"
+  },
+  {
+    "name": "collector_center",
+    "version": [
+      "2.16.0"
+    ],
+    "versionTime": "2025-08-19T09:13:04",
+    "status": "ok",
+    "statusTime": "2026-09-17 14:18:19",
+    "instanceIps": [
+      "11.66.26.12",
+      "11.66.26.7",
+      "11.66.26.8"
+    ],
+    "serviceList": [
+      {
+        "name": "logic.collector_center",
+        "port": 8075
+      }
+    ],
+    "installPath": "/usr/local/easyops/collector_center",
+    "type": "backend-service"
+  },
+  {
+    "name": "collector_plugin_service",
+    "version": [
+      "1.18.4"
+    ],
+    "versionTime": "2026-01-13T13:12:27",
+    "status": "ok",
+    "statusTime": "2026-09-17 14:18:25",
+    "instanceIps": [
+      "11.66.26.7",
+      "11.66.26.8",
+      "11.66.26.12"
+    ],
+    "serviceList": [
+      {
+        "name": "logic.collector_plugin_service",
+        "port": 8151
+      }
+    ],
+    "installPath": "/usr/local/easyops/collector_plugin_service",
+    "type": "backend-service"
+  },
+  {
+    "name": "collector_plugins",
+    "version": [
+      "1.11.2"
+    ],
+    "versionTime": "2026-06-25T11:00:21",
+    "status": "ok",
+    "statusTime": "2026-09-17 14:18:33",
+    "instanceIps": [
+      "11.66.26.12",
+      "11.66.26.8",
+      "11.66.26.7"
+    ],
+    "serviceList": [],
+    "installPath": "/usr/local/easyops/collector_plugins",
+    "type": "backend-service"
+  },
+  {
+    "name": "collector_proxy",
+    "version": [
+      "1.14.8"
+    ],
+    "versionTime": "2026-07-16T03:00:49",
+    "status": "ok",
+    "statusTime": "2026-09-17 14:18:38",
+    "instanceIps": [
+      "11.66.26.7",
+      "11.66.26.12",
+      "11.66.26.8"
+    ],
+    "serviceList": [
+      {
+        "name": "logic.collector_proxy.agent_service",
+        "port": 8823
+      },
+      {
+        "name": "logic.collector_proxy.collector_service",
+        "port": 8824
+      },
+      {
+        "name": "logic.collector_proxy.proxy_service",
+        "port": 8825
+      }
+    ],
+    "installPath": "/usr/local/easyops/collector_proxy",
+    "type": "backend-service"
+  },
+  {
+    "name": "collector_proxy_server",
+    "version": [
+      "1.8.7"
+    ],
+    "versionTime": "2025-12-09T16:42:48",
+    "status": "ok",
+    "statusTime": "2026-09-17 14:18:45",
+    "instanceIps": [
+      "11.66.26.12",
+      "11.66.26.7",
+      "11.66.26.8"
+    ],
+    "serviceList": [
+      {
+        "name": "logic.collector_proxy_server.reverse",
+        "port": 8826
+      },
+      {
+        "name": "logic.collector_proxy_server.http",
+        "port": 8179
+      },
+      {
+        "name": "logic.collector_proxy_server.grpc",
+        "port": 8180
+      }
+    ],
+    "installPath": "/usr/local/easyops/collector_proxy_server",
+    "type": "backend-service"
+  },
+  {
+    "name": "collector_service",
+    "version": [
+      "2.86.0"
+    ],
+    "versionTime": "2025-12-09T07:29:14",
+    "status": "ok",
+    "statusTime": "2026-09-17 14:18:53",
+    "instanceIps": [
+      "11.66.26.12",
+      "11.66.26.7",
+      "11.66.26.8"
+    ],
+    "serviceList": [
+      {
+        "name": "logic.collector_service",
+        "port": 8125
+      },
+      {
+        "name": "logic.collector_scheduler",
+        "port": 8125
+      },
+      {
+        "name": "easyops.api.collector_service.collector_job.AlterCollectorJobStatus",
+        "port": 0
+      },
+      {
+        "name": "easyops.api.collector_service.collector_job.CollectContainerLog",
+        "port": 0
+      },
+      {
+        "name": "easyops.api.collector_service.collector_job.CollectLogSync",
+        "port": 0
+      },
+      {
+        "name": "easyops.api.collector_service.collector_job.CreateCollectorDetectJob",
+        "port": 0
+      },
+      {
+        "name": "easyops.api.collector_service.collector_job.CreateCollectorJob",
+        "port": 0
+      },
+      {
+        "name": "easyops.api.collector_service.collector_job.CreateCollectorLogJob",
+        "port": 0
+      },
+      {
+        "name": "easyops.api.collector_service.collector_job.CreateCollectThirdDataJob",
+        "port": 0
+      },
+      {
+        "name": "easyops.api.collector_service.collector_job.DebugCollectorJob",
+        "port": 0
+      },
+      {
+        "name": "easyops.api.collector_service.collector_job.DebugSqlSync",
+        "port": 0
+      },
+      {
+        "name": "easyops.api.collector_service.collector_job.DeleteCollectorJob",
+        "port": 0
+      },
+      {
+        "name": "easyops.api.collector_service.collector_job.DeleteCollectorLogJob",
+        "port": 0
+      },
+      {
+        "name": "easyops.api.collector_service.collector_job.ExportCollectorJob",
+        "port": 0
+      },
+      {
+        "name": "easyops.api.collector_service.collector_job.ExportIndustryDetectAllData",
+        "port": 0
+      },
+      {
+        "name": "easyops.api.collector_service.collector_job.ExportIndustryDetectSceneMetricsData",
+        "port": 0
+      },
+      {
+        "name": "easyops.api.collector_service.collector_job.GetCollectorDetectJob",
+        "port": 0
+      },
+      {
+        "name": "easyops.api.collector_service.collector_job.GetCollectorJob",
+        "port": 0
+      },
+      {
+        "name": "easyops.api.collector_service.collector_job.GetCollectorLogJob",
+        "port": 0
+      },
+      {
+        "name": "easyops.api.collector_service.collector_job.GetCollectorThirdDataJob",
+        "port": 0
+      },
+      {
+        "name": "easyops.api.collector_service.collector_job.ImportCollectorJob",
+        "port": 0
+      },
+      {
+        "name": "easyops.api.collector_service.collector_job.ImportIndustryDetectAllData",
+        "port": 0
+      },
+      {
+        "name": "easyops.api.collector_service.collector_job.ListCollectorDetectJob",
+        "port": 0
+      },
+      {
+        "name": "easyops.api.collector_service.collector_job.ListCollectorJob",
+        "port": 0
+      },
+      {
+        "name": "easyops.api.collector_service.collector_job.ListCollectorJobByMetrics",
+        "port": 0
+      },
+      {
+        "name": "easyops.api.collector_service.collector_job.ListCollectorLogJob",
+        "port": 0
+      },
+      {
+        "name": "easyops.api.collector_service.collector_job.ListCollectorThirdDataJob",
+        "port": 0
+      },
+      {
+        "name": "easyops.api.collector_service.collector_job.ManageCollectorJobMetrics",
+        "port": 0
+      },
+      {
+        "name": "easyops.api.collector_service.collector_job.UpdateCollectorDetectJob",
+        "port": 0
+      },
+      {
+        "name": "easyops.api.collector_service.collector_job.UpdateCollectorJob",
+        "port": 0
+      },
+      {
+        "name": "easyops.api.collector_service.collector_job.UpdateCollectorLogJob",
+        "port": 0
+      },
+      {
+        "name": "easyops.api.collector_service.collector_job.UpdateCollectorThirdDataJob",
+        "port": 0
+      }
+    ],
+    "installPath": "/usr/local/easyops/collector_service",
+    "type": "backend-service"
+  },
+  {
+    "name": "collector_service-PF",
+    "version": [
+      "1.48.24"
+    ],
+    "versionTime": "2026-05-27T22:47:07",
+    "status": "ok",
+    "statusTime": "2026-09-17 14:19:01",
+    "instanceIps": [
+      "11.66.26.12",
+      "11.66.26.8",
+      "11.66.26.7"
+    ],
+    "serviceList": [
+      {
+        "name": "logic.collector_service-PF",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service_v2.job.CreateResourceMonitorJob",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.job.DeleteResourceMonitorJob",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.job.GetResourceMonitorJob",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.job.UpdateResourceMonitorJob",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.job.ListResourceMonitorJob",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.job.ActivateCollectorKit",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.job.ListMonitorKits",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.job.GetKitMonitorInstances",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.job.CreateResourceMonitorJobCustomParams",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.job.GetResourceMonitorJobCustomParams",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.job.UpdateResourceMonitorJobCustomParams",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.job.ListResourceMonitorJobCustomParams",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.job.DeleteResourceMonitorJobCustomParams",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service_v2.job.EnableResourceMonitorJob",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.job.GetCollectorKit",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.job.ListCollectorKitInfo",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.job.ListHotCollectorKit",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.job.ListJobInstances",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.job.ListObjectId",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service_v2.job.SyncConfigNow",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service_v2.job.SetCollectorHost",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service_v2.job.GetMetricsInfo",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service_v2.job.UpdateDefaultCollectorParams",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service_v2.job.UpdateJobCollectorInstanceRange",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.job.RetrySyncConfig",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.monitor.GroupInstanceForHoneycomb",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.agent_job_service.ListAgentMetrics",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.monitor.SearchAgentWithHostInfo",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.job.GetTraceKitByName",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service_v2.job.CheckInstanceType",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.job.SearchCollectorKitMetrics",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.job.SearchCollectorKitAlertRules",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.job.SearchCollectorKitDashboards",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.job.CreateCollectorKitAlertRule",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.job.UpdateCollectorKitAlertRule",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.job.CreateCollectorKitDashboard",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.job.UpdateCollectorKitDashboard",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.job.DeleteCollectorKitAlertRule",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.job.DeleteCollectorKitDashboard",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.job.CloneMonitorAlertRule",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.job.CloneMonitorDashboard",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.job.GetCollectorKitModifications",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.job.ReactivateCollectorKit",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.job.CheckResourceInitial",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.job.GetCollectorDetectJobStatus",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service_v2.job.GetResourceConfig",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service_v2.job.LogMatchParsing",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service_v2.job.CreateFilebeatLogJob",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service_v2.job.UpdateFilebeatLogJob",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.kubernetes-monitor.kubernetes-monitor.EnableKubernetesMonitor",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.kubernetes-monitor.kubernetes-monitor.GetIsKubernetesMonitorEnabled",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.kubernetes-monitor.kubernetes-monitor.GetKubernetesMonitorCollectorJob",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.kubernetes-monitor.kubernetes-monitor.AddKubernetesMonitorCollectorJobClusters",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.kubernetes-monitor.kubernetes-monitor.EnableKubernetesMonitorCollectorJob",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.kubernetes-monitor.kubernetes-monitor.UpdateKubernetesMonitorCollectorJobClusters",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service_v2.job.CreateLogSampleConfig",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.mysql_monitor.GetMySQLCollectorJobs",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.mysql_monitor.EnableMySQLMonitor",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.mysql_monitor.GetIsMySQLMonitorEnabled",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service_v2.job.CreateCommonLogJob",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service_v2.job.LogSampleConfigParsing",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service_v2.job.CommonLogMatchParsing",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service_v2.job.ParsingTimeFormat",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service_v2.job.CommonLogDataCleaning",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service_v2.job.UpdateLogSampleConfig",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service_v2.job.UpdateCommonLogJob",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.mysql_monitor.GetMySQLMonitorCollectorJob",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.mysql_monitor.EnableMySQLMonitorCollectorJob",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.mysql_monitor.UpdateMySQLMonitorResourceCollectorJobInstanceScope",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.mysql_monitor.UpdateMySQLMonitorResourceCollectorJobCollectorParams",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.mysql_monitor.GetMySQLMonitorResourceCollectorKit",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.mysql_monitor.GetMySQLFilesystemInfo",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.mysql_monitor.SearchMySQLServiceArchitecture",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service_v2.job.SetBusinessRelation",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.res_monitor_config.CreateResourceQueryView",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.res_monitor_config.SearchResourceQueryViews",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.res_monitor_config.DeleteResourceQueryView",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.res_monitor_config.SetDefaultResourceQueryView",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.res_monitor_config.UpdateResourceQueryView",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.res_monitor_config.CreateResourceMonitorConfigV2",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.monitor.GetCollectorJobs",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.monitor.GetNetwareCollectorKit",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.monitor.EnableNetwareMonitor",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.monitor.GetNetwareCollectorJobs",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.monitor.UpdateNetwareCollectorJob",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.monitor.UpdateNetwareCollectorJobCollectorParams",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.job.SearchInstanceDetectJobs",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service_v2.job.CreateKeywordLogJob",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service_v2.job.UpdateKeywordLogJob",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service_v2.job.GetKeywordLogJob",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.tools.ListRealTimeCheckTools",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.tools.ExecuteRealTimeCheckTool",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.tools.ListRealTimeCheckToolExecuteHistory",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.job.SearchServiceDetectJobs",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.job.GetServiceArtifactObject",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service_v2.cloud_resource.ConvertCloudOringinalResources",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service_v2.job.GetJobMetrics",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service_v2.business_flow.CreateBusinessFlow",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.job.GetCollectorDetectInstances",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service_v2.business_flow.UpdateBusinessFlowBasic",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.job.GetCollectorInstanceDetectJobs",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service_v2.business_flow.UpdateBusinessFlowGraph",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service_v2.business_flow.ListBusinessFlow",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.job.GetCollectorInstanceDetectJobResults",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service_v2.business_flow.DeleteBusinessFlow",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service_v2.business_flow.SearchBusinessFlowDetail",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.job.DeleteCorporation",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.job.DeleteDetectScene",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.job.CreateIndustrySceneDetectJob",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.job.UpdateIndustrySceneDetectJob",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.job.EnableIndustryDetectScene",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.job.SetDetectSceneStrategy",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.job.ListVirtualAndRealAddresses",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.job.GetMultiStageDetectTopology",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.job.GetMultiStageDetectJobResults",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.monitor_ledger.ListResourceTemplateOverview",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.job.GetDetectJobServiceNameResults",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.monitor_ledger.GetResourceTemplate",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.monitor_ledger.DeleteResourceLedger",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.monitor_ledger.DeleteAlertTemplate",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.monitor_ledger.CreateResourceLedger",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.monitor_ledger.UpdateAlertTemplate",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.monitor_ledger.GetAlertTemplate",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.monitor_ledger.CreateAlertTemplate",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.monitor_ledger.ListAlertTemplate",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.monitor_ledger.UpdateTemplateStatus",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.monitor_ledger.AddAppReletedTemplate",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.monitor_ledger.ListResourceMetrics",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.monitor_ledger.ListAppRelatedTemplate",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.monitor_ledger.AddResourceMetric",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.monitor_ledger.DeleteResourceMetric",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.monitor_ledger.UpdateResourceMetric",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.monitor_ledger.ImportResourceMetrics",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.monitor_ledger.GetResourceMetric",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.monitor_ledger.ResourceMetric",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.data_flow.CheckKafkaConnect",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.data_flow.ListDataSourceConfig",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.data_flow.CreateDataSourceConfig",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.data_flow.UpdateDataSourceConfig",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.data_flow.DeleteDataSourceConfig",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.data_flow.ListCustomDataFlow",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.data_flow.ImportOriginMetricCheck",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.data_flow.UpdateCustomDataFlow",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.data_flow.DeleteCustomDataFlow",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.data_flow.EnableCustomDataFlow",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.data_flow.ImportOriginMetric",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.data_flow.CustomDataSourceMetricPreview",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.data_flow.SaveCustomDataSourceMetric",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.data_flow.SelectDataStep",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.data_flow.CreateDataSourceStep",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.data_flow.UpdateDataSourceStep",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.data_flow.DeleteInstanceMappingStep",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.data_flow.CreateInstanceMappingStep",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.data_flow.GetDataSourceStep",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.data_flow.DataSourceStepMetricList",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.data_flow.CreateMetricTransformStep",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.data_flow.UpdateMetricTransformStep",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.data_flow.GetMetricTransformStep",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.data_flow.DeleteMetricTransformStep",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.data_flow.MetricTransformStepMetricList",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.data_flow.ListOriginMetricNames",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.data_flow.GetInstanceMappingStep",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.data_flow.DeleteStepCheck",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.data_flow.GetAllMetricBySourceId",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.data_flow.CreateCustomDataFlow",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.data_flow.DeleteAggregateStep",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.data_flow.CreateAggregateStep",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.data_flow.CreateMetricCleanStep",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.data_flow.UpdateAggregateStep",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.data_flow.GetCustomDataFlow",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.data_flow.GetAggregateStep",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.data_flow.UpdateMetricCleanStep",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.data_flow.DeleteInstanceMappingMetric",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.data_flow.AggregateStepMetricList",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.data_flow.DeleteMetricCleanStep",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.data_flow.GetMetricCleanStep",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.data_flow.MetricCleanStepMetricList",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.data_flow.GetDataFlowMetricSet",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.data_flow.DeleteOriginMetric",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.data_flow.DataFlowDebugMetricList",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.data_flow.DeleteDataSourceStep",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.data_flow.DebugCustomDataFlow",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.data_flow.CustomDataFlowMetricList",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.data_flow.DeleteCollectorCustomConfigCheck",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.metric.ImportRawMetricMetricsByName",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.monitor_ledger.UpsertAnalysisConfig",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.monitor_ledger.ResourceTemplateConfigCoverage",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.monitor_ledger.TemplateMetricConfigCoverage",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.monitor_ledger.ResourceConfigCoverage",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.monitor_ledger.TemplateMetricConfigInstance",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.monitor_ledger.ResourceConfigInstance",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.monitor_ledger.ListResourceMapping",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.monitor_ledger.AppRelatedResourceConfigCoverage",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service_v2.job.CreateCollectLogJob",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service_v2.job.UpdateCollectLogJob",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.data_flow.ImportAliasMetricCheck",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.data_flow.ImportAliasMetric",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service_v2.job.CreateCollectorJobGroup",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service_v2.job.UpdateCollectorJobGroup",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service_v2.log.ListPredifinedLogPath",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service_v2.log.CreatePredifinedLogPath",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service_v2.log.DeletePredifinedLogPath",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service_v2.log.UpdatePredifinedLogPath",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api. collector_service.job.UpdateCollecotrJobAppSystem",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api. collector_service.job.UpdateDetectJobAppSystem",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api. collector_service.job.UpdateLogJobAppSystem",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api. collector_service.job.GetCollectorDetectResource",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service.res_monitor_config.UpdateResourceMonitorConfig",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.resource_monitor.resource_monitor_config.DetailResourceMonitorConfigV2",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api. collector_service_v2.job.GenEncryptParams",
+        "port": 12000
+      },
+      {
+        "name": "easyops.api.collector_service_v2.job.UpdateAndRefreshJobs",
+        "port": 12000
+      }
+    ],
+    "installPath": "/usr/local/easyops/pfs/collector_service-PF",
+    "type": "backend-service"
+  },
+  {
+    "name": "container",
+    "version": [
+      "1.39.6"
+    ],
+    "versionTime": "2025-03-18T13:15:10",
+    "status": "ok",
+    "statusTime": "2026-08-17 18:42:06",
+    "instanceIps": [
+      "11.66.26.12",
+      "11.66.26.7",
+      "11.66.26.8"
+    ],
+    "serviceList": [
+      {
+        "name": "logic.container",
+        "port": 8121
+      }
+    ],
+    "installPath": "/usr/local/easyops/container",
+    "type": "backend-service"
+  },
+  {
+    "name": "dashboard_service",
+    "version": [
+      "1.2.0"
+    ],
+    "versionTime": "2025-09-28T08:19:07",
+    "status": "ok",
+    "statusTime": "2026-09-17 14:19:04",
+    "instanceIps": [
+      "11.66.26.8",
+      "11.66.26.12",
+      "11.66.26.7"
+    ],
+    "serviceList": [
+      {
+        "name": "logic.dashboard_service",
+        "port": 8153
+      }
+    ],
+    "installPath": "/usr/local/easyops/dashboard_service",
+    "type": "backend-service"
+  },
+  {
+    "name": "dashboard_service-PF",
+    "version": [
+      "1.20.9"
+    ],
+    "versionTime": "2025-12-09T11:50:00",
+    "status": "ok",
+    "statusTime": "2026-09-17 14:25:23",
+    "instanceIps": [
+      "11.66.26.7",
+      "11.66.26.8",
+      "11.66.26.12"
+    ],
+    "serviceList": [
+      {
+        "name": "logic.dashboard_service-PF",
+        "port": 12010
+      },
+      {
+        "name": "easyops.api.dashboard_service.data_compare.GetIncrement",
+        "port": 12010
+      },
+      {
+        "name": "easyops.api.dashboard_service.data_compare.CompareTime",
+        "port": 12010
+      },
+      {
+        "name": "easyops.api.dashboard_service.set_default.SetDefault",
+        "port": 12010
+      },
+      {
+        "name": "easyops.api.dashboard_service.monitor_instance_overview.SetMonitorInstanceOverview",
+        "port": 12010
+      },
+      {
+        "name": "easyops.api.dashboard_service.monitor_instance_overview.UnsetMonitorInstanceOverview",
+        "port": 12010
+      },
+      {
+        "name": "easyops.api.dashboard_service.monitor_instance_overview.GetMonitorInstanceOverview",
+        "port": 12010
+      },
+      {
+        "name": "easyops.api.dashboard_service.instance_dashboard_bind.GetInstanceDashboardBind",
+        "port": 12010
+      },
+      {
+        "name": "easyops.api.dashboard_service.instance_dashboard_bind.SetInstanceDashboardBind",
+        "port": 12010
+      },
+      {
+        "name": "easyops.api.dashboard_service.set_default.UnsetDefault",
+        "port": 12010
+      }
+    ],
+    "installPath": "/usr/local/easyops/pfs/dashboard_service-PF",
+    "type": "backend-service"
+  },
+  {
+    "name": "data_exchange",
+    "version": [
+      "1.29.3"
+    ],
+    "versionTime": "2026-06-30T08:23:24",
+    "status": "ok",
+    "statusTime": "2026-09-17 14:19:15",
+    "instanceIps": [
+      "11.66.26.8",
+      "11.66.26.12",
+      "11.66.26.7"
+    ],
+    "serviceList": [
+      {
+        "name": "logic.data_exchange",
+        "port": 8152
+      },
+      {
+        "name": "easyops.api.data_exchange.olap.GetMetricTagsList",
+        "port": 0
+      },
+      {
+        "name": "easyops.api.data_exchange.olap.Graph",
+        "port": 0
+      },
+      {
+        "name": "easyops.api.data_exchange.olap.Query",
+        "port": 0
+      },
+      {
+        "name": "easyops.api.data_exchange.olap.QueryV2",
+        "port": 0
+      },
+      {
+        "name": "easyops.api.data_exchange.olap.QueryV3",
+        "port": 0
+      },
+      {
+        "name": "easyops.api.data_exchange.olap.Select",
+        "port": 0
+      },
+      {
+        "name": "easyops.api.data_exchange.olap.SelectManyMetrics",
+        "port": 0
+      },
+      {
+        "name": "easyops.api.data_exchange.olap.SelectRawData",
+        "port": 0
+      }
+    ],
+    "installPath": "/usr/local/easyops/data_exchange",
+    "type": "backend-service"
+  },
+  {
+    "name": "data_loader",
+    "version": [
+      "1.26.13"
+    ],
+    "versionTime": "2026-03-31T11:26:31",
+    "status": "ok",
+    "statusTime": "2026-09-17 14:19:19",
+    "instanceIps": [
+      "11.66.26.12",
+      "11.66.26.7",
+      "11.66.26.8"
+    ],
+    "serviceList": [
+      {
+        "name": "logic.data_loader",
+        "port": 22
+      }
+    ],
+    "installPath": "/usr/local/easyops/data_loader",
+    "type": "backend-service"
+  },
+  {
+    "name": "database_delivery",
+    "version": [
+      "2.35.6"
+    ],
+    "versionTime": "2026-06-30T08:04:55",
+    "status": "ok",
+    "statusTime": "2026-09-17 14:19:23",
+    "instanceIps": [
+      "11.66.26.12",
+      "11.66.26.7",
+      "11.66.26.8"
+    ],
+    "serviceList": [
+      {
+        "name": "logic.database_delivery",
+        "port": 8067
+      }
+    ],
+    "installPath": "/usr/local/easyops/database_delivery",
+    "type": "backend-service"
+  },
+  {
+    "name": "deploy_init",
+    "version": [
+      "3.11.5"
+    ],
+    "versionTime": "2025-11-13T09:53:37",
+    "status": "ok",
+    "statusTime": "2026-08-17 18:34:42",
+    "instanceIps": [
+      "11.66.26.12",
+      "11.66.26.8",
+      "11.66.26.7"
+    ],
+    "serviceList": [],
+    "installPath": "/usr/local/easyops/deploy_init",
+    "type": "backend-service"
+  },
+  {
+    "name": "deploy_init_update",
+    "version": [
+      "1.4.1"
+    ],
+    "versionTime": "2020-11-06T13:20:19",
+    "status": "ok",
+    "statusTime": "2026-08-17 18:34:44",
+    "instanceIps": [
+      "11.66.26.7",
+      "11.66.26.12",
+      "11.66.26.8"
+    ],
+    "serviceList": [],
+    "installPath": "/usr/local/easyops/deploy_init_update",
+    "type": "backend-service"
+  },
+  {
+    "name": "detect_proxy",
+    "version": [
+      "1.5.19"
+    ],
+    "versionTime": "2026-08-05T06:31:11",
+    "status": "ok",
+    "statusTime": "2026-09-17 14:19:34",
+    "instanceIps": [
+      "11.66.26.8",
+      "11.66.26.7",
+      "11.66.26.12"
+    ],
+    "serviceList": [],
+    "installPath": "/usr/local/easyops/detect_proxy",
+    "type": "backend-service"
+  },
+  {
+    "name": "easy_columndb",
+    "version": [
+      "1.26.15"
+    ],
+    "versionTime": "2025-01-23T08:26:24",
+    "status": "ok",
+    "statusTime": "2026-08-17 18:35:07",
+    "instanceIps": [
+      "11.66.26.12",
+      "11.66.26.7",
+      "11.66.26.8"
+    ],
+    "serviceList": [
+      {
+        "name": "data.easy_columndb",
+        "port": 8293
+      }
+    ],
+    "installPath": "/usr/local/easyops/easy_columndb",
+    "type": "backend-service"
+  },
+  {
+    "name": "easy_command",
+    "version": [
+      "3.29.7"
+    ],
+    "versionTime": "2026-01-23T10:20:20",
+    "status": "ok",
+    "statusTime": "2026-09-17 14:19:42",
+    "instanceIps": [
+      "11.66.26.7",
+      "11.66.26.8",
+      "11.66.26.12"
+    ],
+    "serviceList": [
+      {
+        "name": "logic.command",
+        "port": 8060
+      },
+      {
+        "name": "command.easyops-only.com",
+        "port": 8060
+      }
+    ],
+    "installPath": "/usr/local/easyops/easy_command",
+    "type": "backend-service"
+  },
+  {
+    "name": "easy_core",
+    "version": [
+      "1.51.4"
+    ],
+    "versionTime": "2025-12-08T09:55:00",
+    "status": "ok",
+    "statusTime": "2026-09-17 14:13:09",
+    "instanceIps": [
+      "11.66.26.12",
+      "11.66.26.8",
+      "11.66.26.7"
+    ],
+    "serviceList": [
+      {
+        "name": "data.easy_core",
+        "port": 8070
+      },
+      {
+        "name": "data.easy_core.http",
+        "port": 8098
+      }
+    ],
+    "installPath": "/usr/local/easyops/easy_core",
+    "type": "backend-service"
+  },
+  {
+    "name": "easy_event_sampler_download",
+    "version": [
+      "1.0.9"
+    ],
+    "versionTime": "2024-03-01T09:32:13",
+    "status": "ok",
+    "statusTime": "2026-08-17 18:59:42",
+    "instanceIps": [
+      "11.66.26.8",
+      "11.66.26.7",
+      "11.66.26.12"
+    ],
+    "serviceList": [],
+    "installPath": "/usr/local/easyops/easy_event_sampler_download",
+    "type": "backend-service"
+  },
+  {
+    "name": "easy_flow",
+    "version": [
+      "3.65.5"
+    ],
+    "versionTime": "2025-12-05T03:24:04",
+    "status": "ok",
+    "statusTime": "2026-09-17 14:19:47",
+    "instanceIps": [
+      "11.66.26.12",
+      "11.66.26.8",
+      "11.66.26.7"
+    ],
+    "serviceList": [
+      {
+        "name": "logic.easyflow",
+        "port": 8061
+      },
+      {
+        "name": "logic.easyflow.arrange",
+        "port": 8061
+      }
+    ],
+    "installPath": "/usr/local/easyops/easy_flow",
+    "type": "backend-service"
+  },
+  {
+    "name": "easy_framework",
+    "version": [
+      "2.12.3"
+    ],
+    "versionTime": "2017-07-14T10:10:30",
+    "status": "ok",
+    "statusTime": "2026-08-17 18:34:43",
+    "instanceIps": [
+      "11.66.26.8",
+      "11.66.26.12",
+      "11.66.26.7"
+    ],
+    "serviceList": [],
+    "installPath": "/usr/local/easyops/easy_framework",
+    "type": "backend-service"
+  },
+  {
+    "name": "easy_log_sampler_download",
+    "version": [
+      "1.2.0"
+    ],
+    "versionTime": "2025-08-19T08:59:03",
+    "status": "ok",
+    "statusTime": "2026-08-17 18:41:13",
+    "instanceIps": [
+      "11.66.26.8",
+      "11.66.26.12",
+      "11.66.26.7"
+    ],
+    "serviceList": [],
+    "installPath": "/usr/local/easyops/easy_log_sampler_download",
+    "type": "backend-service"
+  },
+  {
+    "name": "easy_metric_sampler_download",
+    "version": [
+      "1.29.20"
+    ],
+    "versionTime": "2026-08-17T03:16:11",
+    "status": "ok",
+    "statusTime": "2026-09-17 13:02:44",
+    "instanceIps": [
+      "11.66.26.7",
+      "11.66.26.8",
+      "11.66.26.12"
+    ],
+    "serviceList": [],
+    "installPath": "/usr/local/easyops/easy_metric_sampler_download",
+    "type": "backend-service"
+  },
+  {
+    "name": "easy_process_sampler-PF",
+    "version": [
+      "1.13.10"
+    ],
+    "versionTime": "2025-12-09T11:49:17",
+    "status": "ok",
+    "statusTime": "2026-09-17 14:25:30",
+    "instanceIps": [
+      "11.66.26.7",
+      "11.66.26.12",
+      "11.66.26.8"
+    ],
+    "serviceList": [
+      {
+        "name": "logic.easy_process_sampler-PF",
+        "port": 12008
+      },
+      {
+        "name": "easyops.api.easy_process_sampler.services.ListUnconfiguredSvcNodes",
+        "port": 12008
+      },
+      {
+        "name": "easyops.api.easy_process_sampler.services.UpdateTmpSvcNode",
+        "port": 12008
+      },
+      {
+        "name": "easyops.api.easy_process_sampler.services.MigrateToRealModel",
+        "port": 12008
+      },
+      {
+        "name": "easyops.api.easy_process_sampler.services.ProcessRecognition",
+        "port": 12008
+      },
+      {
+        "name": "easyops.api.easy_process_sampler.services.ReportProcess",
+        "port": 12008
+      },
+      {
+        "name": "easyops.api.easy_process_sampler.discovery.ListServiceInstanceCategory",
+        "port": 12008
+      },
+      {
+        "name": "easyops.api.easy_process_sampler.discovery.ListServiceInstance",
+        "port": 12008
+      },
+      {
+        "name": "easyops.api.easy_process_sampler.discovery.CreateDiscoveryRule",
+        "port": 12008
+      },
+      {
+        "name": "easyops.api.easy_process_sampler.discovery.UpdateDiscoveryRule",
+        "port": 12008
+      },
+      {
+        "name": "easyops.api.easy_process_sampler.discovery.DeleteDiscoveryRule",
+        "port": 12008
+      },
+      {
+        "name": "easyops.api.easy_process_sampler.discovery.GetSevcNodeStat",
+        "port": 12008
+      },
+      {
+        "name": "easyops.api.easy_process_sampler.discovery.SearchDiscoveryRule",
+        "port": 12008
+      },
+      {
+        "name": " easyops.api.easy_process_sampler.discovery.ReportServiceNode",
+        "port": 12008
+      },
+      {
+        "name": "easyops.api. easy_process_sampler.services.Empty",
+        "port": 12008
+      }
+    ],
+    "installPath": "/usr/local/easyops/pfs/easy_process_sampler-PF",
+    "type": "backend-service"
+  },
+  {
+    "name": "easy_process_sampler_download",
+    "version": [
+      "1.54.9"
+    ],
+    "versionTime": "2026-07-15T02:28:26",
+    "status": "ok",
+    "statusTime": "2026-09-17 12:58:22",
+    "instanceIps": [
+      "11.66.26.7",
+      "11.66.26.8",
+      "11.66.26.12"
+    ],
+    "serviceList": [],
+    "installPath": "/usr/local/easyops/easy_process_sampler_download",
+    "type": "backend-service"
+  },
+  {
+    "name": "easy_proxy",
+    "version": [
+      "3.5.2"
+    ],
+    "versionTime": "2025-11-09T04:43:00",
+    "status": "ok",
+    "statusTime": "2026-09-17 14:19:54",
+    "instanceIps": [
+      "11.66.26.12",
+      "11.66.26.8",
+      "11.66.26.7"
+    ],
+    "serviceList": [],
+    "installPath": "/usr/local/easyops/easy_proxy",
+    "type": "backend-service"
+  },
+  {
+    "name": "easy_tsdb",
+    "version": [
+      "1.27.16"
+    ],
+    "versionTime": "2026-07-09T11:45:32",
+    "status": "ok",
+    "statusTime": "2026-09-17 11:44:51",
+    "instanceIps": [
+      "11.66.26.8",
+      "11.66.26.7",
+      "11.66.26.12"
+    ],
+    "serviceList": [
+      {
+        "name": "data.easy_tsdb",
+        "port": 8205
+      }
+    ],
+    "installPath": "/usr/local/easyops/easy_tsdb",
+    "type": "backend-service"
+  },
+  {
+    "name": "easyadmin",
+    "version": [
+      "3.7.0"
+    ],
+    "versionTime": "2024-05-28T11:16:13",
+    "status": "ok",
+    "statusTime": "2026-08-17 18:34:39",
+    "instanceIps": [
+      "11.66.26.12",
+      "11.66.26.8",
+      "11.66.26.7"
+    ],
+    "serviceList": [],
+    "installPath": "/usr/local/easyops/easyadmin",
+    "type": "backend-service"
+  },
+  {
+    "name": "easyhub_client",
+    "version": [
+      "1.24.1"
+    ],
+    "versionTime": "2025-09-05T08:48:38",
+    "status": "ok",
+    "statusTime": "2026-09-17 14:20:03",
+    "instanceIps": [
+      "11.66.26.7",
+      "11.66.26.12",
+      "11.66.26.8"
+    ],
+    "serviceList": [
+      {
+        "name": "logic.easyhub_client",
+        "port": 8212
+      }
+    ],
+    "installPath": "/usr/local/easyops/easyhub_client",
+    "type": "backend-service"
+  },
+  {
+    "name": "easyhub_server",
+    "version": [
+      "1.18.2"
+    ],
+    "versionTime": "2025-11-13T09:52:07",
+    "status": "ok",
+    "statusTime": "2026-09-17 14:20:06",
+    "instanceIps": [
+      "11.66.26.12",
+      "11.66.26.8",
+      "11.66.26.7"
+    ],
+    "serviceList": [
+      {
+        "name": "logic.easyhub_server",
+        "port": 8213
+      }
+    ],
+    "installPath": "/usr/local/easyops/easyhub_server",
+    "type": "backend-service"
+  },
+  {
+    "name": "easyops_exporter",
+    "version": [
+      "1.21.1"
+    ],
+    "versionTime": "2025-10-31T02:29:47",
+    "status": "ok",
+    "statusTime": "2026-09-17 14:20:14",
+    "instanceIps": [
+      "11.66.26.12",
+      "11.66.26.7",
+      "11.66.26.8"
+    ],
+    "serviceList": [
+      {
+        "name": "logic.easyops_exporter.app",
+        "port": 8197
+      },
+      {
+        "name": "logic.easyops_exporter.host",
+        "port": 8200
+      }
+    ],
+    "installPath": "/usr/local/easyops/easyops_exporter",
+    "type": "backend-service"
+  },
+  {
+    "name": "easyops_init",
+    "version": [
+      "3.2.2"
+    ],
+    "versionTime": "2025-11-08T16:48:44",
+    "status": "ok",
+    "statusTime": "2026-08-17 19:28:13",
+    "instanceIps": [
+      "11.66.26.12"
+    ],
+    "serviceList": [],
+    "installPath": "/usr/local/easyops/easyops_init",
+    "type": "backend-service"
+  },
+  {
+    "name": "emergency_ms",
+    "version": [
+      "1.20.5"
+    ],
+    "versionTime": "2025-10-24T04:18:02",
+    "status": "ok",
+    "statusTime": "2026-09-17 14:20:24",
+    "instanceIps": [
+      "11.66.26.7",
+      "11.66.26.12",
+      "11.66.26.8"
+    ],
+    "serviceList": [
+      {
+        "name": "logic.emergency_ms",
+        "port": 8290
+      }
+    ],
+    "installPath": "/usr/local/easyops/emergency_ms",
+    "type": "backend-service"
+  },
+  {
+    "name": "ens_client",
+    "version": [
+      "4.8.16"
+    ],
+    "versionTime": "2026-07-06T02:45:57",
+    "status": "ok",
+    "statusTime": "2026-09-17 11:44:34",
+    "instanceIps": [
+      "11.66.26.12",
+      "11.66.26.8",
+      "11.66.26.7"
+    ],
+    "serviceList": [],
+    "installPath": "/usr/local/easyops/ens_client",
+    "type": "backend-service"
+  },
+  {
+    "name": "ens_sdk_rs",
+    "version": [
+      "1.8.13"
+    ],
+    "versionTime": "2026-06-03T04:06:20",
+    "status": "ok",
+    "statusTime": "2026-09-17 11:45:06",
+    "instanceIps": [
+      "11.66.26.12",
+      "11.66.26.7",
+      "11.66.26.8"
+    ],
+    "serviceList": [],
+    "installPath": "/usr/local/easyops/ens_sdk_rs",
+    "type": "backend-service"
+  },
+  {
+    "name": "event_center-PF",
+    "version": [
+      "1.47.13"
+    ],
+    "versionTime": "2026-08-24T17:50:01",
+    "status": "ok",
+    "statusTime": "2026-09-17 14:20:29",
+    "instanceIps": [
+      "11.66.26.7",
+      "11.66.26.8",
+      "11.66.26.12"
+    ],
+    "serviceList": [
+      {
+        "name": "logic.event_center-PF",
+        "port": 12006
+      },
+      {
+        "name": "easyops.api.event_center.event_track.GetEventTrackDetail",
+        "port": 12006
+      },
+      {
+        "name": "easyops.api.event_center.event_track.UpdateEventTrackStepState",
+        "port": 12006
+      },
+      {
+        "name": "easyops.api.event_center.event_track.UpdateEventTrackStepOperator",
+        "port": 12006
+      },
+      {
+        "name": "easyops.api.event_center.event_track.CreateEventTrackComment",
+        "port": 12006
+      },
+      {
+        "name": "easyops.api.event_center.short_link.BuildShortLink",
+        "port": 12006
+      },
+      {
+        "name": "easyops.api.event_center.event_overview.ListEventOverviewMetric",
+        "port": 12006
+      },
+      {
+        "name": "easyops.api.event_center.event_overview.GetEventCountDistributionByLevel",
+        "port": 12006
+      },
+      {
+        "name": "easyops.api.event_center.event_overview.ListTopNBusinessesByEventCount",
+        "port": 12006
+      },
+      {
+        "name": "easyops.api.event_center.event_overview.GetEventCount",
+        "port": 12006
+      },
+      {
+        "name": "easyops.api.event_center.event_overview.GetEventIncreaseTrend",
+        "port": 12006
+      },
+      {
+        "name": "easyops.api.event_center.event_track.GetEventUserstatistics",
+        "port": 12006
+      },
+      {
+        "name": "easyops.api.event_center.event_overview.GetEventCountDistributionByBusiness",
+        "port": 12006
+      },
+      {
+        "name": "easyops.api.event_center.event_track.SearchTrackEvents",
+        "port": 12006
+      },
+      {
+        "name": "easyops.api.event_center.alert_rule.CreateAlertMetricFillStrategy",
+        "port": 12006
+      },
+      {
+        "name": "easyops.api.event_center.alert_rule.UpdateAlertConditionStrategy",
+        "port": 12006
+      },
+      {
+        "name": "easyops.api.event_center.alert_rule.UpdateAlertMetricFillStrategy",
+        "port": 12006
+      },
+      {
+        "name": "easyops.api.event_center.alert_rule.ListAlertConditionStrategy",
+        "port": 12006
+      },
+      {
+        "name": "easyops.api.event_center.alert_rule.ListAlertNotifyStrategy",
+        "port": 12006
+      },
+      {
+        "name": "easyops.api.event_center.alert_rule.CreateAlertRule",
+        "port": 12006
+      },
+      {
+        "name": "easyops.api.event_center.alert_rule.UpdateAlertNotifyStrategy",
+        "port": 12006
+      },
+      {
+        "name": "easyops.api.event_center.alert_rule.UpdateAlertRule",
+        "port": 12006
+      },
+      {
+        "name": "easyops.api.event_center.alert_rule.CreateAlertNotifyStrategy",
+        "port": 12006
+      },
+      {
+        "name": "easyops.api.event_center.alert_rule.CreateAlertNotifyBlockStrategy",
+        "port": 12006
+      },
+      {
+        "name": "easyops.api.event_center.alert_rule.SearchAlertRule",
+        "port": 12006
+      },
+      {
+        "name": "easyops.api.event_center.alert_rule.DeleteAlertRule",
+        "port": 12006
+      },
+      {
+        "name": "easyops.api.event_center.alert_rule.ListAlertNotifyBlockStrategy",
+        "port": 12006
+      },
+      {
+        "name": "easyops.api.event_center.alert_rule.UpdateAlertNotifyBlockStrategy",
+        "port": 12006
+      },
+      {
+        "name": "easyops.api.event_center.alert_rule.DeleteStrategy",
+        "port": 12006
+      },
+      {
+        "name": "easyops.api.event_center.alert_rule.AlertRuleSecondNotice",
+        "port": 12006
+      },
+      {
+        "name": "easyops.api.event_center.alert_rule.ListCmdbInstancesStrategy",
+        "port": 12006
+      },
+      {
+        "name": "easyops.api.event_center.alert_rule.CreateCmdbInstancesStrategy",
+        "port": 12006
+      },
+      {
+        "name": "easyops.api.event_center.alert_rule.UpdateCmdbInstancesStrategy",
+        "port": 12006
+      },
+      {
+        "name": "easyops.api.event_center.alert_rule.EnableAlertRule",
+        "port": 12006
+      },
+      {
+        "name": "easyops.api.event_center.alert_rule.GetAlertRule",
+        "port": 12006
+      },
+      {
+        "name": "easyops.api.event_center.alert_rule.CreateAlertConditionStrategy",
+        "port": 12006
+      },
+      {
+        "name": "easyops.api.event_center.alert_rule.CreateAlertNotifyInhibitStrategy",
+        "port": 12006
+      },
+      {
+        "name": "easyops.api.event_center.alert_rule.UpdateAlertNotifyInhibitStrategy",
+        "port": 12006
+      },
+      {
+        "name": "easyops.api.event_center.alert_rule.ListAlertNotifyInhibitStrategy",
+        "port": 12006
+      },
+      {
+        "name": "easyops.api.event_center.alert_rule.CreateAlertGroupStrategy",
+        "port": 12006
+      },
+      {
+        "name": "easyops.api.event_center.alert_rule.ListAlertGroupStrategy",
+        "port": 12006
+      },
+      {
+        "name": "easyops.api.event_center.alert_rule.UpdateAlertGroupStrategy",
+        "port": 12006
+      },
+      {
+        "name": "easyops.api.event_center.alert_rule.SearchAlertRulesV2",
+        "port": 12006
+      },
+      {
+        "name": "easyops.api.event_center.event_track.CloseEventTrackStep",
+        "port": 12006
+      },
+      {
+        "name": "easyops.api.event_center.notify_block_rule.CreateNotifyBlockRule",
+        "port": 12006
+      },
+      {
+        "name": "easyops.api.event_center.notify_block_rule.GetNotifyBlockRule",
+        "port": 12006
+      },
+      {
+        "name": "easyops.api.event_center.notify_block_rule.UpdateNotifyBlockRule",
+        "port": 12006
+      },
+      {
+        "name": "easyops.api.event_center.notify_block_rule.EnableNotifyBlockRule",
+        "port": 12006
+      },
+      {
+        "name": "easyops.api.event_center.notify_block_rule.DeleteNotifyBlockRule",
+        "port": 12006
+      },
+      {
+        "name": "easyops.api.event_center.notify_block_rule.SearchNotifyBlockRules",
+        "port": 12006
+      },
+      {
+        "name": "easyops.api.event_center.alert_rule.ValidateDimsRegex",
+        "port": 12006
+      },
+      {
+        "name": "easyops.api.event_center.alert_rule.CloneAlertRule",
+        "port": 12006
+      },
+      {
+        "name": "easyops.api.event_center.alert_group_rule.CreateAlertGroupRuleGroupStrategy",
+        "port": 12006
+      },
+      {
+        "name": "easyops.api.event_center.alert_group_rule.UpdateAlertGroupRuleGroupStrategy",
+        "port": 12006
+      },
+      {
+        "name": "easyops.api.event_center.alert_group_rule.SearchAlertGroupRuleGroupStrategy",
+        "port": 12006
+      },
+      {
+        "name": "easyops.api.event_center.alert_group_rule.DeleteAlertGroupRuleGroupStrategy",
+        "port": 12006
+      },
+      {
+        "name": "easyops.api.event_center.alert_group_rule.GetAlertGroupRuleGroupStrategy",
+        "port": 12006
+      },
+      {
+        "name": "easyops.api.event_center.alert_group_rule.CreateAlertGroupRule",
+        "port": 12006
+      },
+      {
+        "name": "easyops.api.event_center.alert_group_rule.UpdateAlertGroupRule",
+        "port": 12006
+      },
+      {
+        "name": "easyops.api.event_center.alert_group_rule.SearchAlertGroupRules",
+        "port": 12006
+      },
+      {
+        "name": "easyops.api.event_center.alert_group_rule.DeleteAlertGroupRule",
+        "port": 12006
+      },
+      {
+        "name": "easyops.api.event_center.alert_group_rule.GetAlertGroupRule",
+        "port": 12006
+      },
+      {
+        "name": "easyops.api.event_center.alert_group_rule.EnableAlertGroupRule",
+        "port": 12006
+      },
+      {
+        "name": "easyops.api.event_center.event_overview.UpdateEventQueryView",
+        "port": 12006
+      },
+      {
+        "name": "easyops.api.event_center.event_overview.ListEventQueryView",
+        "port": 12006
+      },
+      {
+        "name": "easyops.api.event_center.alert_rule.ParseRelationKeys",
+        "port": 12006
+      },
+      {
+        "name": "easyops.api.event_center.event_track.UpdateEventTrackITSMOrder",
+        "port": 12006
+      },
+      {
+        "name": "easyops.api.event_center.fault_analysis.SupportFaultAnalysis",
+        "port": 12006
+      },
+      {
+        "name": "easyops.api.event_center.alert_rule.CreateAbnormalAlertRule",
+        "port": 12006
+      },
+      {
+        "name": "easyops.api.event_center.alert_rule.DeleteAbnormalAlertRule",
+        "port": 12006
+      },
+      {
+        "name": "easyops.api.event_center.alert_rule.UpdateAbnormalAlertRule",
+        "port": 12006
+      },
+      {
+        "name": "easyops.api.event_center.alert_rule.EnableAbnormalAlertRule",
+        "port": 12006
+      },
+      {
+        "name": "easyops.api.event_center.fault_analysis.GetHostOOMEvent",
+        "port": 12006
+      },
+      {
+        "name": "easyops.api.event_center.fault_analysis.SearchMonitorEventWithTarget",
+        "port": 12006
+      },
+      {
+        "name": "easyops.api.event_center.alert_rule.SearchAlertMetricFillStrategy",
+        "port": 12006
+      },
+      {
+        "name": "easyops.api.event_center.app_system.SearchAppSystemEventTimeline",
+        "port": 12006
+      },
+      {
+        "name": "easyops.api.event_center.event.AssociateEventOrder",
+        "port": 12006
+      },
+      {
+        "name": "easyops.api.event_center.event_overview.GetEventViewDataCount",
+        "port": 12006
+      },
+      {
+        "name": "easyops.api.event_center.event_track.SearchEventTrackComment",
+        "port": 12006
+      },
+      {
+        "name": "easyops.api.alert_service.monitor_event.ResponseMonitorEvent",
+        "port": 12006
+      },
+      {
+        "name": "easyops.api.alert_service.monitor_event.SuspendMonitorEvent",
+        "port": 12006
+      },
+      {
+        "name": "easyops.api.alert_service.monitor_event.ReassginMonitorEvent",
+        "port": 12006
+      },
+      {
+        "name": "easyops.api.alert_service.monitor_event.CountTicketAlert",
+        "port": 12006
+      },
+      {
+        "name": "easyops.api.alert_service.monitor_event.CountMonitorEvent",
+        "port": 12006
+      },
+      {
+        "name": "easyops.api.alert_service.monitor_event.CountResponsedMonitorEvent",
+        "port": 12006
+      },
+      {
+        "name": "easyops.api.event_center.event_overview.CountRecentlyAlert",
+        "port": 12006
+      },
+      {
+        "name": "easyops.api.event_center.event_overview.CountNotRecoverAlert",
+        "port": 12006
+      },
+      {
+        "name": "easyops.api.event_center.event_overview.CountObjectAlert",
+        "port": 12006
+      },
+      {
+        "name": "easyops.api.alert_service.monitor_event.AlertComparison",
+        "port": 12006
+      },
+      {
+        "name": "easyops.api.alert_service.monitor_event.AlertTrend",
+        "port": 12006
+      },
+      {
+        "name": "easyops.api.event_center.alert_rule.CreateAlertRuleByTemplate",
+        "port": 12006
+      },
+      {
+        "name": "easyops.api.event_center.alert_rule.ListAlertTemplateResource",
+        "port": 12006
+      },
+      {
+        "name": "easyops.api.event_center.alert_rule.GetAlertRuleTemplate",
+        "port": 12006
+      },
+      {
+        "name": "easyops.api.event_center.alert_rule.AggregateAlertRuleInfo",
+        "port": 12006
+      },
+      {
+        "name": "easyops.api.event_center.alert_rule.GetAlertRuleRelatedObjectInfo",
+        "port": 12006
+      },
+      {
+        "name": "easyops.api.event_center.event_overview.CountAlertByObjectId",
+        "port": 12006
+      }
+    ],
+    "installPath": "/usr/local/easyops/pfs/event_center-PF",
+    "type": "backend-service"
+  },
+  {
+    "name": "flow_task",
+    "version": [
+      "1.20.0"
+    ],
+    "versionTime": "2025-09-03T02:38:25",
+    "status": "ok",
+    "statusTime": "2026-09-17 14:20:33",
+    "instanceIps": [
+      "11.66.26.12",
+      "11.66.26.8",
+      "11.66.26.7"
+    ],
+    "serviceList": [
+      {
+        "name": "logic.flow_task",
+        "port": 8068
+      }
+    ],
+    "installPath": "/usr/local/easyops/flow_task",
+    "type": "backend-service"
+  },
+  {
+    "name": "flowable_service",
+    "version": [
+      "2.55.21"
+    ],
+    "versionTime": "2026-08-14T08:24:30",
+    "status": "ok",
+    "statusTime": "2026-10-21 14:21:33",
+    "instanceIps": [
+      "11.66.26.12",
+      "11.66.26.7",
+      "11.66.26.8"
+    ],
+    "serviceList": [
+      {
+        "name": "logic.flowable_service",
+        "port": 8134
+      }
+    ],
+    "installPath": "/usr/local/easyops/flowable_service",
+    "type": "backend-service"
+  },
+  {
+    "name": "form_builder_service",
+    "version": [
+      "1.5.0"
+    ],
+    "versionTime": "2025-09-23T03:23:25",
+    "status": "ok",
+    "statusTime": "2026-09-17 14:20:48",
+    "instanceIps": [
+      "11.66.26.8",
+      "11.66.26.12",
+      "11.66.26.7"
+    ],
+    "serviceList": [
+      {
+        "name": "logic.form_builder_service",
+        "port": 8260
+      }
+    ],
+    "installPath": "/usr/local/easyops/form_builder_service",
+    "type": "backend-service"
+  },
+  {
+    "name": "gateway",
+    "version": [
+      "3.16.1"
+    ],
+    "versionTime": "2025-12-10T09:39:43",
+    "status": "ok",
+    "statusTime": "2026-10-09 10:51:47",
+    "instanceIps": [
+      "11.66.26.12",
+      "11.66.26.7",
+      "11.66.26.8"
+    ],
+    "serviceList": [
+      {
+        "name": "logic.gateway",
+        "port": 5513
+      }
+    ],
+    "installPath": "/usr/local/easyops/gateway",
+    "type": "backend-service"
+  },
+  {
+    "name": "hyper-deploy-PF",
+    "version": [
+      "1.15.7"
+    ],
+    "versionTime": "2025-12-09T11:10:14",
+    "status": "ok",
+    "statusTime": "2026-09-17 14:21:06",
+    "instanceIps": [
+      "11.66.26.8",
+      "11.66.26.12",
+      "11.66.26.7"
+    ],
+    "serviceList": [
+      {
+        "name": "logic.hyper-deploy-PF",
+        "port": 12030
+      },
+      {
+        "name": "easyops.api.hyper_deploy.CreateApp",
+        "port": 12030
+      },
+      {
+        "name": "easyops.api.hyper_deploy.GetCodeProjectSummary",
+        "port": 12030
+      },
+      {
+        "name": "easyops.api.hyper_deploy.ListApp",
+        "port": 12030
+      },
+      {
+        "name": "easyops.api.hyper_deploy.AppBindCodeProject",
+        "port": 12030
+      },
+      {
+        "name": "easyops.api.hyper_deploy.AppUnbindCodeProject",
+        "port": 12030
+      },
+      {
+        "name": "easyops.api.hyper_deploy.AppBindArtifact",
+        "port": 12030
+      },
+      {
+        "name": "easyops.api.hyper_deploy.AppUnbindArtifact",
+        "port": 12030
+      },
+      {
+        "name": "easyops.api.hyper_deploy.GetAppDetail",
+        "port": 12030
+      },
+      {
+        "name": "easyops.api.hyper_deploy.CodeProjectListCommits",
+        "port": 12030
+      },
+      {
+        "name": "easyops.api.hyper_deploy.CodeProjectListTags",
+        "port": 12030
+      },
+      {
+        "name": "easyops.api.hyper_deploy.ListBlueprintTemplate",
+        "port": 12030
+      },
+      {
+        "name": "easyops.api.hyper_deploy.GetServiveDetailOfBlueprint",
+        "port": 12030
+      },
+      {
+        "name": "easyops.api.hyper_deploy.ListServicesOfBlueprint",
+        "port": 12030
+      },
+      {
+        "name": "easyops.api.hyper_deploy.CreateAppSystem",
+        "port": 12030
+      },
+      {
+        "name": "easyops.api.hyper_deploy.UpdateAppSystem",
+        "port": 12030
+      },
+      {
+        "name": "easyops.api.hyper_deploy.DeleteAppSystem",
+        "port": 12030
+      },
+      {
+        "name": "easyops.api.hyper_deploy.ListAppSystems",
+        "port": 12030
+      },
+      {
+        "name": "easyops.api.hyper_deploy.UpdateApp",
+        "port": 12030
+      },
+      {
+        "name": "easyops.api.hyper_deploy.DeleteApp",
+        "port": 12030
+      },
+      {
+        "name": "easyops.api.hyper_deploy.BindCluster",
+        "port": 12030
+      },
+      {
+        "name": "easyops.api.hyper_deploy.BindNamespace",
+        "port": 12030
+      },
+      {
+        "name": "easyops.api.hyper_deploy.CreateReleasePlugin",
+        "port": 12030
+      },
+      {
+        "name": "easyops.api.hyper_deploy.UpdateReleasePlugin",
+        "port": 12030
+      },
+      {
+        "name": "easyops.api.hyper_deploy.ListReleasePlugin",
+        "port": 12030
+      },
+      {
+        "name": "easyops.api.hyper_deploy.GetReleasePlugin",
+        "port": 12030
+      },
+      {
+        "name": "easyops.api.hyper_deploy.ListArtifactInstance",
+        "port": 12030
+      },
+      {
+        "name": "easyops.api.hyper_deploy.GetAppSystem",
+        "port": 12030
+      },
+      {
+        "name": "easyops.api.hyper_deploy.CountReleaseOrder",
+        "port": 12030
+      },
+      {
+        "name": "easyops.api.hyper_deploy.pipeline_template.AddAppsToPipelineTemplate",
+        "port": 12030
+      },
+      {
+        "name": "easyops.api.hyper_deploy.pipeline_template.ListAppsForPipelineTemplate",
+        "port": 12030
+      }
+    ],
+    "installPath": "/usr/local/easyops/pfs/hyper-deploy-PF",
+    "type": "backend-service"
+  },
+  {
+    "name": "idc_service",
+    "version": [
+      "1.5.4"
+    ],
+    "versionTime": "2026-07-20T09:18:20",
+    "status": "ok",
+    "statusTime": "2026-09-17 14:21:07",
+    "instanceIps": [
+      "11.66.26.7",
+      "11.66.26.8",
+      "11.66.26.12"
+    ],
+    "serviceList": [
+      {
+        "name": "logic.idc_service",
+        "port": 8306
+      }
+    ],
+    "installPath": "/usr/local/easyops/idc_service",
+    "type": "backend-service"
+  },
+  {
+    "name": "idcmanager",
+    "version": [
+      "1.7.3"
+    ],
+    "versionTime": "2026-06-30T10:59:49",
+    "status": "ok",
+    "statusTime": "2026-09-17 14:21:13",
+    "instanceIps": [
+      "11.66.26.7",
+      "11.66.26.12",
+      "11.66.26.8"
+    ],
+    "serviceList": [
+      {
+        "name": "logic.idcmanager",
+        "port": 8118
+      }
+    ],
+    "installPath": "/usr/local/easyops/idcmanager",
+    "type": "backend-service"
+  },
+  {
+    "name": "inspection",
+    "version": [
+      "1.31.11"
+    ],
+    "versionTime": "2025-11-24T08:28:49",
+    "status": "ok",
+    "statusTime": "2026-09-17 14:21:28",
+    "instanceIps": [
+      "11.66.26.8",
+      "11.66.26.7",
+      "11.66.26.12"
+    ],
+    "serviceList": [
+      {
+        "name": "logic.inspection",
+        "port": 8103
+      }
+    ],
+    "installPath": "/usr/local/easyops/inspection",
+    "type": "backend-service"
+  },
+  {
+    "name": "install_agent",
+    "version": [
+      "3.6.4"
+    ],
+    "versionTime": "2025-09-19T08:16:32",
+    "status": "ok",
+    "statusTime": "2026-08-17 19:29:58",
+    "instanceIps": [
+      "11.66.26.12",
+      "11.66.26.8",
+      "11.66.26.7"
+    ],
+    "serviceList": [],
+    "installPath": "/usr/local/easyops/install_agent",
+    "type": "backend-service"
+  },
+  {
+    "name": "itsc_handler",
+    "version": [
+      "2.55.21"
+    ],
+    "versionTime": "2026-08-14T08:24:22",
+    "status": "ok",
+    "statusTime": "2026-09-17 14:21:27",
+    "instanceIps": [
+      "11.66.26.8",
+      "11.66.26.7",
+      "11.66.26.12"
+    ],
+    "serviceList": [
+      {
+        "name": "logic.itsc_handler",
+        "port": 8134
+      }
+    ],
+    "installPath": "/usr/local/easyops/itsc_handler",
+    "type": "backend-service"
+  },
+  {
+    "name": "itsc_sla",
+    "version": [
+      "2.55.21"
+    ],
+    "versionTime": "2026-08-14T08:23:57",
+    "status": "ok",
+    "statusTime": "2026-09-17 14:21:33",
+    "instanceIps": [
+      "11.66.26.8",
+      "11.66.26.12",
+      "11.66.26.7"
+    ],
+    "serviceList": [
+      {
+        "name": "logic.itsc_sla",
+        "port": 8134
+      }
+    ],
+    "installPath": "/usr/local/easyops/itsc_sla",
+    "type": "backend-service"
+  },
+  {
+    "name": "itsm-PF",
+    "version": [
+      "1.2.21"
+    ],
+    "versionTime": "2026-03-26T14:24:08",
+    "status": "ok",
+    "statusTime": "2026-09-17 14:21:46",
+    "instanceIps": [
+      "11.66.26.7",
+      "11.66.26.12",
+      "11.66.26.8"
+    ],
+    "serviceList": [
+      {
+        "name": "logic.itsm-PF",
+        "port": 16014
+      },
+      {
+        "name": "easyops.api.flowable_service.duty_manager.CreateDutyGroupV2",
+        "port": 16014
+      },
+      {
+        "name": "easyops.api.flowable_service.duty_manager.UpdateDutyGroupV2",
+        "port": 16014
+      },
+      {
+        "name": "easyops.api.flowable_service.duty_manager.GetDutyGroupV2",
+        "port": 16014
+      },
+      {
+        "name": "easyops.api.flowable_service.duty_manager.ListDutyGroupsV2",
+        "port": 16014
+      },
+      {
+        "name": "easyops.api.flowable_service.duty_manager.DeleteDutyGroupsV2",
+        "port": 16014
+      },
+      {
+        "name": "easyops.api.flowable_service.duty_manager.GenerateDutySchedule",
+        "port": 16014
+      },
+      {
+        "name": "easyops.api.flowable_service.duty_manager.ClearDutySchedule",
+        "port": 16014
+      },
+      {
+        "name": "easyops.api.flowable_service.duty_manager.DeleteDutyShiftConf",
+        "port": 16014
+      },
+      {
+        "name": "easyops.api.flowable_service.duty_manager.SearchDutySchedule",
+        "port": 16014
+      },
+      {
+        "name": "easyops.api.flowable_service.duty_manager.ChangeOfDutyPerson",
+        "port": 16014
+      },
+      {
+        "name": "easyops.api.flowable_service.duty_manager.SearchDutyChangeLog",
+        "port": 16014
+      },
+      {
+        "name": "easyops.api.flowable_service.duty_manager.FillDutyLog",
+        "port": 16014
+      },
+      {
+        "name": "easyops.api.flowable_service.duty_manager.SearchDutyLog",
+        "port": 16014
+      },
+      {
+        "name": "easyops.api.flowable_service.duty_manager.CheckBeforeShiftHandover",
+        "port": 16014
+      },
+      {
+        "name": "easyops.api.flowable_service.duty_manager.GetDutyPerson",
+        "port": 16014
+      },
+      {
+        "name": "easyops.api.flowable_service.duty_manager.CreateShiftHandoverLog",
+        "port": 16014
+      },
+      {
+        "name": "easyops.api.flowable_service.duty_manager.SearchShiftHandoverLog",
+        "port": 16014
+      },
+      {
+        "name": "easyops.api.flowable_service.duty_manager.DeleteShiftHandoverLog",
+        "port": 16014
+      },
+      {
+        "name": "easyops.api.flowable_service.duty_manager.ExportDutyScheduleBatch",
+        "port": 16014
+      },
+      {
+        "name": "easyops.api.flowable_service.duty_manager.ImportDutyScheduleBatch",
+        "port": 16014
+      },
+      {
+        "name": "easyops.api.flowable_service.duty_manager.GetDutyLogDetail",
+        "port": 16014
+      },
+      {
+        "name": "easyops.api.flowable_service.duty_manager.SearchCompletedDutyLog",
+        "port": 16014
+      },
+      {
+        "name": "easyops.api.flowable_service.duty_manager.GetShowName",
+        "port": 16014
+      },
+      {
+        "name": "easyops.api.flowable_service.duty_manager.SearchDutyGroupsByDutyUser",
+        "port": 16014
+      },
+      {
+        "name": "easyops.api.flowable_service.duty_manager.GenerateDutyScheduleV2",
+        "port": 16014
+      }
+    ],
+    "installPath": "/usr/local/easyops/pfs/itsm-PF",
+    "type": "backend-service"
+  },
+  {
+    "name": "jdk",
+    "version": [
+      "3.2.14"
+    ],
+    "versionTime": "2025-08-29T07:17:00",
+    "status": "ok",
+    "statusTime": "2026-09-17 11:46:33",
+    "instanceIps": [
+      "11.66.26.8",
+      "11.66.26.7",
+      "11.66.26.12"
+    ],
+    "serviceList": [],
+    "installPath": "/usr/local/easyops/jdk",
+    "type": "backend-service"
+  },
+  {
+    "name": "kafka",
+    "version": [
+      "3.3.18"
+    ],
+    "versionTime": "2026-05-29T05:35:21",
+    "status": "ok",
+    "statusTime": "2026-09-17 11:48:14",
+    "instanceIps": [
+      "11.66.26.7",
+      "11.66.26.12"
+    ],
+    "serviceList": [
+      {
+        "name": "logic.kafka",
+        "port": 9092
+      }
+    ],
+    "installPath": "/usr/local/easyops/kafka",
+    "type": "backend-service"
+  },
+  {
+    "name": "metadata_center",
+    "version": [
+      "2.50.3"
+    ],
+    "versionTime": "2026-06-27T03:38:16",
+    "status": "ok",
+    "statusTime": "2026-09-17 14:21:50",
+    "instanceIps": [
+      "11.66.26.7",
+      "11.66.26.12",
+      "11.66.26.8"
+    ],
+    "serviceList": [
+      {
+        "name": "logic.metadata_center",
+        "port": 8124
+      }
+    ],
+    "installPath": "/usr/local/easyops/metadata_center",
+    "type": "backend-service"
+  },
+  {
+    "name": "metric_table_service",
+    "version": [
+      "1.15.1"
+    ],
+    "versionTime": "2025-10-15T02:14:04",
+    "status": "ok",
+    "statusTime": "2026-09-17 14:21:53",
+    "instanceIps": [
+      "11.66.26.12",
+      "11.66.26.7",
+      "11.66.26.8"
+    ],
+    "serviceList": [
+      {
+        "name": "logic.metric_table_service",
+        "port": 8174
+      }
+    ],
+    "installPath": "/usr/local/easyops/metric_table_service",
+    "type": "backend-service"
+  },
+  {
+    "name": "mfa",
+    "version": [
+      "1.5.2"
+    ],
+    "versionTime": "2025-12-18T07:34:21",
+    "status": "ok",
+    "statusTime": "2026-09-17 14:22:05",
+    "instanceIps": [
+      "11.66.26.7",
+      "11.66.26.8",
+      "11.66.26.12"
+    ],
+    "serviceList": [
+      {
+        "name": "logic.mfa",
+        "port": 8217
+      }
+    ],
+    "installPath": "/usr/local/easyops/mfa",
+    "type": "backend-service"
+  },
+  {
+    "name": "micro_app_service",
+    "version": [
+      "1.40.4"
+    ],
+    "versionTime": "2025-09-24T06:30:03",
+    "status": "ok",
+    "statusTime": "2026-09-17 14:22:10",
+    "instanceIps": [
+      "11.66.26.8",
+      "11.66.26.12",
+      "11.66.26.7"
+    ],
+    "serviceList": [
+      {
+        "name": "logic.micro_app_service",
+        "port": 8146
+      }
+    ],
+    "installPath": "/usr/local/easyops/micro_app_service",
+    "type": "backend-service"
+  },
+  {
+    "name": "micro_app_standalone_service",
+    "version": [
+      "1.13.3"
+    ],
+    "versionTime": "2026-06-29T07:57:50",
+    "status": "ok",
+    "statusTime": "2026-09-17 14:22:13",
+    "instanceIps": [
+      "11.66.26.12",
+      "11.66.26.7",
+      "11.66.26.8"
+    ],
+    "serviceList": [
+      {
+        "name": "logic.micro_app_standalone_service",
+        "port": 8259
+      },
+      {
+        "name": "easyops.api.micro_app_standalone.report.BuildBootstrapStandalone",
+        "port": 0
+      },
+      {
+        "name": "easyops.api.micro_app_standalone.report.GetLackingDependencies",
+        "port": 0
+      },
+      {
+        "name": "easyops.api.micro_app_standalone.report.ReportAfterFactoryUpdate",
+        "port": 0
+      },
+      {
+        "name": "easyops.api.micro_app_standalone.report.ReportMicroAppStandalone",
+        "port": 0
+      },
+      {
+        "name": "easyops.api.micro_app_standalone.report.RestoreMenus",
+        "port": 0
+      },
+      {
+        "name": "easyops.api.micro_app_standalone.report.SyncDependency",
+        "port": 0
+      }
+    ],
+    "installPath": "/usr/local/easyops/micro_app_standalone_service",
+    "type": "backend-service"
+  },
+  {
+    "name": "mock_server",
+    "version": [
+      "1.1.10"
+    ],
+    "versionTime": "2023-02-09T04:18:48",
+    "status": "ok",
+    "statusTime": "2026-09-17 14:22:23",
+    "instanceIps": [
+      "11.66.26.12",
+      "11.66.26.7",
+      "11.66.26.8"
+    ],
+    "serviceList": [
+      {
+        "name": "logic.mock_server",
+        "port": 8245
+      },
+      {
+        "name": "logic.mock_server.proxy",
+        "port": 8247
+      }
+    ],
+    "installPath": "/usr/local/easyops/mock_server",
+    "type": "backend-service"
+  },
+  {
+    "name": "model-center-PF",
+    "version": [
+      "1.27.6"
+    ],
+    "versionTime": "2025-12-09T11:52:04",
+    "status": "ok",
+    "statusTime": "2026-09-17 14:25:32",
+    "instanceIps": [
+      "11.66.26.7",
+      "11.66.26.8",
+      "11.66.26.12"
+    ],
+    "serviceList": [
+      {
+        "name": "logic.model-center-PF",
+        "port": 12014
+      },
+      {
+        "name": "easyops.api.model_center.import_export.ExportModelCheck",
+        "port": 12014
+      },
+      {
+        "name": "easyops.api.model_center.import_export.ImportModelCheck",
+        "port": 12014
+      },
+      {
+        "name": "easyops.api.model_center.import_export.CmdbModelImport",
+        "port": 12014
+      },
+      {
+        "name": "easyops.api.model_center.model_resource.BuildModelResourcePackage",
+        "port": 12014
+      },
+      {
+        "name": "easyops.api.model_center.import_export.DeleteAttribute",
+        "port": 12014
+      },
+      {
+        "name": "easyops.api.model_center.import_export.DeleteRelation",
+        "port": 12014
+      }
+    ],
+    "installPath": "/usr/local/easyops/pfs/model-center-PF",
+    "type": "backend-service"
+  },
+  {
+    "name": "model_resource_tool",
+    "version": [
+      "1.11.21"
+    ],
+    "versionTime": "2025-12-03T06:17:37",
+    "status": "ok",
+    "statusTime": "2026-09-17 14:14:33",
+    "instanceIps": [
+      "11.66.26.12"
+    ],
+    "serviceList": [
+      {
+        "name": "logic.model_resource_service",
+        "port": 8246
+      }
+    ],
+    "installPath": "/usr/local/easyops/model_resource_tool",
+    "type": "backend-service"
+  },
+  {
+    "name": "monthly_collection_service",
+    "version": [
+      "1.9.3"
+    ],
+    "versionTime": "2025-10-14T07:11:00",
+    "status": "ok",
+    "statusTime": "2026-09-17 14:22:30",
+    "instanceIps": [
+      "11.66.26.7",
+      "11.66.26.8",
+      "11.66.26.12"
+    ],
+    "serviceList": [
+      {
+        "name": "logic.monthly_collection_service",
+        "port": 8167
+      }
+    ],
+    "installPath": "/usr/local/easyops/monthly_collection_service",
+    "type": "backend-service"
+  },
+  {
+    "name": "msgsender",
+    "version": [
+      "3.17.4"
+    ],
+    "versionTime": "2026-07-08T03:48:38",
+    "status": "ok",
+    "statusTime": "2026-09-17 14:22:35",
+    "instanceIps": [
+      "11.66.26.8",
+      "11.66.26.7",
+      "11.66.26.12"
+    ],
+    "serviceList": [
+      {
+        "name": "logic.msgsender",
+        "port": 8095
+      }
+    ],
+    "installPath": "/usr/local/easyops/msgsender",
+    "type": "backend-service"
+  },
+  {
+    "name": "mysql",
+    "version": [
+      "3.6.21"
+    ],
+    "versionTime": "2026-08-20T06:41:50",
+    "status": "ok",
+    "statusTime": "2026-09-17 11:46:40",
+    "instanceIps": [
+      "11.66.26.7",
+      "11.66.26.12"
+    ],
+    "serviceList": [
+      {
+        "name": "data.mysql.instance",
+        "port": 3306
+      }
+    ],
+    "installPath": "/usr/local/easyops/mysql",
+    "type": "backend-service"
+  },
+  {
+    "name": "na_package_service",
+    "version": [
+      "1.1.4"
+    ],
+    "versionTime": "2025-12-05T02:07:18",
+    "status": "ok",
+    "statusTime": "2026-09-17 14:22:42",
+    "instanceIps": [
+      "11.66.26.7",
+      "11.66.26.12",
+      "11.66.26.8"
+    ],
+    "serviceList": [
+      {
+        "name": "logic.na_package_service",
+        "port": 8302
+      }
+    ],
+    "installPath": "/usr/local/easyops/na_package_service",
+    "type": "backend-service"
+  },
+  {
+    "name": "next_builder_service",
+    "version": [
+      "1.71.11"
+    ],
+    "versionTime": "2025-12-09T04:21:58",
+    "status": "ok",
+    "statusTime": "2026-09-17 14:22:50",
+    "instanceIps": [
+      "11.66.26.7",
+      "11.66.26.8",
+      "11.66.26.12"
+    ],
+    "serviceList": [
+      {
+        "name": "logic.next_builder_service",
+        "port": 8142
+      }
+    ],
+    "installPath": "/usr/local/easyops/next_builder_service",
+    "type": "backend-service"
+  },
+  {
+    "name": "next_console_service",
+    "version": [
+      "1.39.5"
+    ],
+    "versionTime": "2025-11-09T04:24:10",
+    "status": "ok",
+    "statusTime": "2026-09-17 14:22:53",
+    "instanceIps": [
+      "11.66.26.12",
+      "11.66.26.7",
+      "11.66.26.8"
+    ],
+    "serviceList": [
+      {
+        "name": "logic.next_console_service.console",
+        "port": 8182
+      },
+      {
+        "name": "logic.next_console_service.metrics",
+        "port": 8183
+      },
+      {
+        "name": "logic.next_console_service.logstash",
+        "port": 8188
+      }
+    ],
+    "installPath": "/usr/local/easyops/next_console_service",
+    "type": "backend-service"
+  },
+  {
+    "name": "next_docs_website",
+    "version": [
+      "1.0.80"
+    ],
+    "versionTime": "2022-05-12T09:13:27",
+    "status": "ok",
+    "statusTime": "2026-08-17 18:59:30",
+    "instanceIps": [
+      "11.66.26.12",
+      "11.66.26.8",
+      "11.66.26.7"
+    ],
+    "serviceList": [],
+    "installPath": "/usr/local/easyops/next_docs_website",
+    "type": "backend-service"
+  },
+  {
+    "name": "nginx",
+    "version": [
+      "3.62.10"
+    ],
+    "versionTime": "2026-07-14T08:47:02",
+    "status": "ok",
+    "statusTime": "2026-09-17 11:46:15",
+    "instanceIps": [
+      "11.66.26.7",
+      "11.66.26.8",
+      "11.66.26.12"
+    ],
+    "serviceList": [],
+    "installPath": "/usr/local/easyops/nginx",
+    "type": "backend-service"
+  },
+  {
+    "name": "notify",
+    "version": [
+      "3.51.4"
+    ],
+    "versionTime": "2025-10-14T10:20:29",
+    "status": "ok",
+    "statusTime": "2026-09-17 14:23:14",
+    "instanceIps": [
+      "11.66.26.8",
+      "11.66.26.12",
+      "11.66.26.7"
+    ],
+    "serviceList": [
+      {
+        "name": "logic.notify",
+        "port": 8069
+      },
+      {
+        "name": "logic.event_bus.http",
+        "port": 8315
+      }
+    ],
+    "installPath": "/usr/local/easyops/notify",
+    "type": "backend-service"
+  },
+  {
+    "name": "object_store_service",
+    "version": [
+      "1.11.6"
+    ],
+    "versionTime": "2026-02-02T09:53:41",
+    "status": "ok",
+    "statusTime": "2026-11-26 17:30:03",
+    "instanceIps": [
+      "11.66.26.8",
+      "11.66.26.7",
+      "11.66.26.12"
+    ],
+    "serviceList": [
+      {
+        "name": "logic.object_store_service",
+        "port": 8138
+      }
+    ],
+    "installPath": "/usr/local/easyops/object_store_service",
+    "type": "backend-service"
+  },
+  {
+    "name": "offline_components",
+    "version": [
+      "1.1.2"
+    ],
+    "versionTime": "2025-12-18T04:59:18",
+    "status": "ok",
+    "statusTime": "2026-08-17 19:00:52",
+    "instanceIps": [
+      "11.66.26.8",
+      "11.66.26.7",
+      "11.66.26.12"
+    ],
+    "serviceList": [],
+    "installPath": "/usr/local/easyops/offline_components",
+    "type": "backend-service"
+  },
+  {
+    "name": "one_ticket_service",
+    "version": [
+      "1.8.5"
+    ],
+    "versionTime": "2025-10-21T05:55:19",
+    "status": "ok",
+    "statusTime": "2026-09-17 14:23:11",
+    "instanceIps": [
+      "11.66.26.8",
+      "11.66.26.12",
+      "11.66.26.7"
+    ],
+    "serviceList": [
+      {
+        "name": "logic.one_ticket_service",
+        "port": 8281
+      }
+    ],
+    "installPath": "/usr/local/easyops/one_ticket_service",
+    "type": "backend-service"
+  },
+  {
+    "name": "open_platform-PF",
+    "version": [
+      "1.3.7"
+    ],
+    "versionTime": "2025-12-09T10:55:42",
+    "status": "ok",
+    "statusTime": "2026-09-17 14:23:23",
+    "instanceIps": [
+      "11.66.26.8",
+      "11.66.26.7",
+      "11.66.26.12"
+    ],
+    "serviceList": [
+      {
+        "name": "logic.open_platform-PF",
+        "port": 12101
+      },
+      {
+        "name": "easyops.api.flow_builder_build_service.project_build.SaveFlowContract",
+        "port": 12101
+      },
+      {
+        "name": "easyops.api.open_platform.api_market.CreateApiProject",
+        "port": 12101
+      },
+      {
+        "name": "easyops.api.open_platform.api_market.SearchApiProject",
+        "port": 12101
+      },
+      {
+        "name": "easyops.api.open_platform.api_market.UpdateApiProject",
+        "port": 12101
+      },
+      {
+        "name": "easyops.api.open_platform.api_market.GetApiProject",
+        "port": 12101
+      },
+      {
+        "name": "easyops.api.open_platform.api_market.SearchApiInterfaceCatalog",
+        "port": 12101
+      },
+      {
+        "name": "easyops.api.open_platform.api_market.SearchApiModelCatalog",
+        "port": 12101
+      },
+      {
+        "name": "easyops.api.open_platform.api_market.CreateApiInterfaceCatalog",
+        "port": 12101
+      },
+      {
+        "name": "easyops.api.open_platform.api_market.CreateApiModelCatalog",
+        "port": 12101
+      },
+      {
+        "name": "easyops.api.open_platform.api_market.DeleteApiModelCatalog",
+        "port": 12101
+      },
+      {
+        "name": "easyops.api.open_platform.api_market.UpdateApiModelCatalog",
+        "port": 12101
+      },
+      {
+        "name": "easyops.api.open_platform.api_market.SearchApiModel",
+        "port": 12101
+      },
+      {
+        "name": "easyops.api.open_platform.api_market.GetApiInterface",
+        "port": 12101
+      },
+      {
+        "name": "easyops.api.open_platform.api_market.GetApiModel",
+        "port": 12101
+      },
+      {
+        "name": "easyops.api.open_platform.api_market.UpdateApiModel",
+        "port": 12101
+      },
+      {
+        "name": "easyops.api.open_platform.api_market.CreateApiModel",
+        "port": 12101
+      },
+      {
+        "name": "easyops.api.open_platform.api_market.DeleteApiModel",
+        "port": 12101
+      },
+      {
+        "name": "easyops.api.open_platform.api_market.CreateApiInterface",
+        "port": 12101
+      },
+      {
+        "name": "easyops.api.open_platform.api_market.UpdateApiInterface",
+        "port": 12101
+      },
+      {
+        "name": "easyops.api.open_platform.api_market.DeleteApiInterface",
+        "port": 12101
+      },
+      {
+        "name": "easyops.api.open_platform.api_market.GetApiDataType",
+        "port": 12101
+      },
+      {
+        "name": "easyops.api.open_platform.api_market.CreateApiDataType",
+        "port": 12101
+      },
+      {
+        "name": "easyops.api.open_platform.api_market.UpdateDataType",
+        "port": 12101
+      },
+      {
+        "name": "easyops.api.open_platform.api_market.DeleteApiDataType",
+        "port": 12101
+      },
+      {
+        "name": "easyops.api.open_platform.api_market.SearchApiDataType",
+        "port": 12101
+      },
+      {
+        "name": "easyops.api.open_platform.api_market.UpdateApiInterfaceCatalog",
+        "port": 12101
+      },
+      {
+        "name": "easyops.api.open_platform.api_market.DeleteApiInterfaceCatalog",
+        "port": 12101
+      },
+      {
+        "name": "easyops.api.open_platform.api_market.DeleteApiProject",
+        "port": 12101
+      },
+      {
+        "name": "easyops.api.open_platform.api_market.ImportOpenapiContracts",
+        "port": 12101
+      },
+      {
+        "name": "easyops.api.open_platform.api_market.MigrateData",
+        "port": 12101
+      }
+    ],
+    "installPath": "/usr/local/easyops/pfs/open_platform-PF",
+    "type": "backend-service"
+  },
+  {
+    "name": "ops_automation",
+    "version": [
+      "1.19.5"
+    ],
+    "versionTime": "2025-10-24T04:13:30",
+    "status": "ok",
+    "statusTime": "2026-09-17 14:23:29",
+    "instanceIps": [
+      "11.66.26.12",
+      "11.66.26.7",
+      "11.66.26.8"
+    ],
+    "serviceList": [
+      {
+        "name": "logic.ops_automation",
+        "port": 8112
+      }
+    ],
+    "installPath": "/usr/local/easyops/ops_automation",
+    "type": "backend-service"
+  },
+  {
+    "name": "otelcol",
+    "version": [
+      "1.52.11"
+    ],
+    "versionTime": "2026-01-01T02:29:40",
+    "status": "ok",
+    "statusTime": "2026-09-17 14:23:38",
+    "instanceIps": [
+      "11.66.26.8",
+      "11.66.26.7",
+      "11.66.26.12"
+    ],
+    "serviceList": [
+      {
+        "name": "logic.otelcol.receiver.rsyslog",
+        "port": 8165
+      },
+      {
+        "name": "logic.otelcol.receiver.skywalking6.grpc",
+        "port": 11800
+      },
+      {
+        "name": "logic.otelcol.receiver.skywalking6.http",
+        "port": 12800
+      },
+      {
+        "name": "logic.otelcol.receiver.skywalking8.grpc",
+        "port": 13800
+      },
+      {
+        "name": "logic.otelcol.receiver.skywalking8.http",
+        "port": 14800
+      },
+      {
+        "name": "logic.otelcol.health_check",
+        "port": 8185
+      },
+      {
+        "name": "logic.otelcol.pprof",
+        "port": 8186
+      },
+      {
+        "name": "logic.otelcol.zpages",
+        "port": 8187
+      },
+      {
+        "name": "logic.otelcol.receiver.otlp",
+        "port": 8317
+      }
+    ],
+    "installPath": "/usr/local/easyops/otelcol",
+    "type": "backend-service"
+  },
+  {
+    "name": "permission_service",
+    "version": [
+      "1.16.16"
+    ],
+    "versionTime": "2026-07-08T01:16:54",
+    "status": "ok",
+    "statusTime": "2026-09-17 14:14:13",
+    "instanceIps": [
+      "11.66.26.8",
+      "11.66.26.7",
+      "11.66.26.12"
+    ],
+    "serviceList": [
+      {
+        "name": "logic.permission.audit",
+        "port": 8269
+      },
+      {
+        "name": "logic.permission_go_service",
+        "port": 8269
+      },
+      {
+        "name": "logic.permission",
+        "port": 8269
+      },
+      {
+        "name": "logic.permission.api",
+        "port": 8269
+      },
+      {
+        "name": "logic.dc_console.permission",
+        "port": 8269
+      }
+    ],
+    "installPath": "/usr/local/easyops/permission_service",
+    "type": "backend-service"
+  },
+  {
+    "name": "php_license",
+    "version": [
+      "3.1.3"
+    ],
+    "versionTime": "2019-05-06T05:04:20",
+    "status": "ok",
+    "statusTime": "2026-08-17 18:35:48",
+    "instanceIps": [
+      "11.66.26.7",
+      "11.66.26.12",
+      "11.66.26.8"
+    ],
+    "serviceList": [],
+    "installPath": "/usr/local/easyops/php_license",
+    "type": "backend-service"
+  },
+  {
+    "name": "pipeline",
+    "version": [
+      "2.45.3"
+    ],
+    "versionTime": "2025-10-11T02:40:00",
+    "status": "ok",
+    "statusTime": "2026-09-17 14:23:44",
+    "instanceIps": [
+      "11.66.26.8",
+      "11.66.26.7",
+      "11.66.26.12"
+    ],
+    "serviceList": [
+      {
+        "name": "logic.pipeline",
+        "port": 8108
+      },
+      {
+        "name": "logic.pipeline.arrange",
+        "port": 8108
+      }
+    ],
+    "installPath": "/usr/local/easyops/pipeline",
+    "type": "backend-service"
+  },
+  {
+    "name": "py_script_runner",
+    "version": [
+      "1.0.24"
+    ],
+    "versionTime": "2024-12-30T01:29:31",
+    "status": "ok",
+    "statusTime": "2026-08-17 18:41:27",
+    "instanceIps": [
+      "11.66.26.7",
+      "11.66.26.8",
+      "11.66.26.12"
+    ],
+    "serviceList": [
+      {
+        "name": "logic.py_script_runner",
+        "port": 8319
+      }
+    ],
+    "installPath": "/usr/local/easyops/py_script_runner",
+    "type": "backend-service"
+  },
+  {
+    "name": "python3",
+    "version": [
+      "1.0.12"
+    ],
+    "versionTime": "2026-02-27T09:44:21",
+    "status": "ok",
+    "statusTime": "2026-09-17 11:43:56",
+    "instanceIps": [
+      "11.66.26.8",
+      "11.66.26.12",
+      "11.66.26.7"
+    ],
+    "serviceList": [],
+    "installPath": "/usr/local/easyops/python3",
+    "type": "backend-service"
+  },
+  {
+    "name": "python_download",
+    "version": [
+      "1.7.6"
+    ],
+    "versionTime": "2025-11-10T12:06:27",
+    "status": "ok",
+    "statusTime": "2026-08-17 18:41:39",
+    "instanceIps": [
+      "11.66.26.7",
+      "11.66.26.8",
+      "11.66.26.12"
+    ],
+    "serviceList": [],
+    "installPath": "/usr/local/easyops/python_download",
+    "type": "backend-service"
+  },
+  {
+    "name": "rapid_flowable",
+    "version": [
+      "1.1.25"
+    ],
+    "versionTime": "2026-08-24T10:05:29",
+    "status": "ok",
+    "statusTime": "2026-10-21 15:32:54",
+    "instanceIps": [
+      "11.66.26.8",
+      "11.66.26.12",
+      "11.66.26.7"
+    ],
+    "serviceList": [
+      {
+        "name": "logic.rapid.flowable",
+        "port": 8334
+      }
+    ],
+    "installPath": "/usr/local/easyops/rapid_flowable",
+    "type": "backend-service"
+  },
+  {
+    "name": "raw_metric_process",
+    "version": [
+      "1.17.1"
+    ],
+    "versionTime": "2025-12-10T04:27:03",
+    "status": "ok",
+    "statusTime": "2026-09-17 14:23:55",
+    "instanceIps": [
+      "11.66.26.12",
+      "11.66.26.8",
+      "11.66.26.7"
+    ],
+    "serviceList": [
+      {
+        "name": "logic.raw_metric_process.http",
+        "port": 8292
+      }
+    ],
+    "installPath": "/usr/local/easyops/raw_metric_process",
+    "type": "backend-service"
+  },
+  {
+    "name": "receiver",
+    "version": [
+      "3.23.7"
+    ],
+    "versionTime": "2026-07-07T08:21:43",
+    "status": "ok",
+    "statusTime": "2026-10-14 09:27:25",
+    "instanceIps": [
+      "11.66.26.12",
+      "11.66.26.7",
+      "11.66.26.8"
+    ],
+    "serviceList": [
+      {
+        "name": "logic.receiver",
+        "port": 8820
+      }
+    ],
+    "installPath": "/usr/local/easyops/receiver",
+    "type": "backend-service"
+  },
+  {
+    "name": "redis",
+    "version": [
+      "3.6.7"
+    ],
+    "versionTime": "2026-05-20T03:17:23",
+    "status": "ok",
+    "statusTime": "2026-09-17 11:46:59",
+    "instanceIps": [
+      "11.66.26.7",
+      "11.66.26.12"
+    ],
+    "serviceList": [
+      {
+        "name": "data.redis",
+        "port": 6379
+      }
+    ],
+    "installPath": "/usr/local/easyops/redis",
+    "type": "backend-service"
+  },
+  {
+    "name": "redis-sentinel",
+    "version": [
+      "3.6.7"
+    ],
+    "versionTime": "2026-05-20T03:22:48",
+    "status": "ok",
+    "statusTime": "2026-09-17 13:57:51",
+    "instanceIps": [
+      "11.66.26.7",
+      "11.66.26.12",
+      "11.66.26.8"
+    ],
+    "serviceList": [
+      {
+        "name": "data.redis.sentinel",
+        "port": 26379
+      }
+    ],
+    "installPath": "/usr/local/easyops/redis-sentinel",
+    "type": "backend-service"
+  },
+  {
+    "name": "resource_manage",
+    "version": [
+      "1.35.14"
+    ],
+    "versionTime": "2026-07-16T14:53:54",
+    "status": "ok",
+    "statusTime": "2026-09-17 14:24:12",
+    "instanceIps": [
+      "11.66.26.12",
+      "11.66.26.7",
+      "11.66.26.8"
+    ],
+    "serviceList": [
+      {
+        "name": "logic.resource_manage",
+        "port": 8073
+      },
+      {
+        "name": "easyops.api.resource_manage.data_entry.DeleteTemplate",
+        "port": 0
+      },
+      {
+        "name": "easyops.api.resource_manage.data_entry.ExportTemplate",
+        "port": 0
+      },
+      {
+        "name": "easyops.api.resource_manage.data_entry.ImportAppStructure",
+        "port": 0
+      },
+      {
+        "name": "easyops.api.resource_manage.data_entry.ImportDatacenterStructure",
+        "port": 0
+      },
+      {
+        "name": "easyops.api.resource_manage.data_entry.ImportHardware",
+        "port": 0
+      },
+      {
+        "name": "easyops.api.resource_manage.data_entry.ImportIpStructure",
+        "port": 0
+      },
+      {
+        "name": "easyops.api.resource_manage.data_entry.ImportSystemStructure",
+        "port": 0
+      },
+      {
+        "name": "easyops.api.resource_manage.data_entry.ImportTemplate",
+        "port": 0
+      },
+      {
+        "name": "easyops.api.resource_manage.data_entry.ListTemplate",
+        "port": 0
+      }
+    ],
+    "installPath": "/usr/local/easyops/resource_manage",
+    "type": "backend-service"
+  },
+  {
+    "name": "resource_monitor",
+    "version": [
+      "1.76.7"
+    ],
+    "versionTime": "2026-02-05T08:50:07",
+    "status": "ok",
+    "statusTime": "2026-09-17 14:24:17",
+    "instanceIps": [
+      "11.66.26.7",
+      "11.66.26.8",
+      "11.66.26.12"
+    ],
+    "serviceList": [
+      {
+        "name": "logic.resource_monitor",
+        "port": 8140
+      }
+    ],
+    "installPath": "/usr/local/easyops/resource_monitor",
+    "type": "backend-service"
+  },
+  {
+    "name": "resource_package_tools",
+    "version": [
+      "1.25.5"
+    ],
+    "versionTime": "2025-12-15T07:14:33",
+    "status": "ok",
+    "statusTime": "2026-09-17 14:24:16",
+    "instanceIps": [
+      "11.66.26.12"
+    ],
+    "serviceList": [
+      {
+        "name": "logic.resource_package_service",
+        "port": 8126
+      },
+      {
+        "name": "logic.easy_installer",
+        "port": 8126
+      }
+    ],
+    "installPath": "/usr/local/easyops/resource_package_tools",
+    "type": "backend-service"
+  },
+  {
+    "name": "resource_score_assessor",
+    "version": [
+      "1.12.3"
+    ],
+    "versionTime": "2026-03-20T04:23:56",
+    "status": "ok",
+    "statusTime": "2026-09-17 14:24:21",
+    "instanceIps": [
+      "11.66.26.8",
+      "11.66.26.12",
+      "11.66.26.7"
+    ],
+    "serviceList": [
+      {
+        "name": "logic.resource_score_assessor",
+        "port": 22
+      }
+    ],
+    "installPath": "/usr/local/easyops/resource_score_assessor",
+    "type": "backend-service"
+  },
+  {
+    "name": "scheduler_service",
+    "version": [
+      "1.26.9"
+    ],
+    "versionTime": "2025-12-16T01:52:24",
+    "status": "ok",
+    "statusTime": "2026-09-17 14:24:31",
+    "instanceIps": [
+      "11.66.26.7",
+      "11.66.26.8",
+      "11.66.26.12"
+    ],
+    "serviceList": [
+      {
+        "name": "logic.scheduler",
+        "port": 8226
+      }
+    ],
+    "installPath": "/usr/local/easyops/scheduler_service",
+    "type": "backend-service"
+  },
+  {
+    "name": "seaweedfs",
+    "version": [
+      "1.1.0"
+    ],
+    "versionTime": "2025-09-24T13:43:15",
+    "status": "ok",
+    "statusTime": "2026-09-17 14:15:40",
+    "instanceIps": [
+      "11.66.26.8",
+      "11.66.26.12",
+      "11.66.26.7"
+    ],
+    "serviceList": [
+      {
+        "name": "data.seaweedfs",
+        "port": 9336
+      }
+    ],
+    "installPath": "/usr/local/easyops/seaweedfs",
+    "type": "backend-service"
+  },
+  {
+    "name": "secret_service",
+    "version": [
+      "1.5.5"
+    ],
+    "versionTime": "2025-10-11T02:21:33",
+    "status": "ok",
+    "statusTime": "2026-09-17 14:24:34",
+    "instanceIps": [
+      "11.66.26.12",
+      "11.66.26.7",
+      "11.66.26.8"
+    ],
+    "serviceList": [
+      {
+        "name": "logic.secret_service",
+        "port": 8154
+      }
+    ],
+    "installPath": "/usr/local/easyops/secret_service",
+    "type": "backend-service"
+  },
+  {
+    "name": "service-observe-PF",
+    "version": [
+      "1.29.20"
+    ],
+    "versionTime": "2026-01-05T18:26:47",
+    "status": "ok",
+    "statusTime": "2026-09-17 14:38:25",
+    "instanceIps": [
+      "11.66.26.7",
+      "11.66.26.8",
+      "11.66.26.12"
+    ],
+    "serviceList": [
+      {
+        "name": "logic.service-observe-PF",
+        "port": 12004
+      },
+      {
+        "name": "easyops.api.service_observe.query_view.GetQueryView",
+        "port": 12004
+      },
+      {
+        "name": "easyops.api.service_observe.query_view.AddQueryView",
+        "port": 12004
+      },
+      {
+        "name": "easyops.api.service_observe.query_view.UpdateQueryView",
+        "port": 12004
+      },
+      {
+        "name": "easyops.api.service_observe.query_view.DeleteQueryView",
+        "port": 12004
+      },
+      {
+        "name": "easyops.api.service_observe.span.GetSpanRelatedHostAndProcess",
+        "port": 12004
+      },
+      {
+        "name": "easyops.api.service_observe.span.GetSpanRelatedCollectObjectAndInstance",
+        "port": 12004
+      },
+      {
+        "name": "easyops.api.service_observe.service.GetServiceListByCondition",
+        "port": 12004
+      },
+      {
+        "name": "easyops.api.service_observe.service.GetTypeByInstanceId",
+        "port": 12004
+      },
+      {
+        "name": "easyops.api.service_observe.api_scene.CreateApiCustomScene",
+        "port": 12004
+      },
+      {
+        "name": "easyops.api.service_observe.api_scene.UpdateApiCustomScene",
+        "port": 12004
+      },
+      {
+        "name": "easyops.api.service_observe.api_scene.SearchApiList",
+        "port": 12004
+      },
+      {
+        "name": "easyops.api.service_observe.api_scene.SearchApiCustomSceneList",
+        "port": 12004
+      },
+      {
+        "name": "easyops.api.service_observe.api_scene.GetScenesByApiInstanceId",
+        "port": 12004
+      },
+      {
+        "name": "easyops.api.service_observe.api_clustering.DeleteAPIParameterWhitelist",
+        "port": 12004
+      },
+      {
+        "name": "easyops.api.service_observe.api_clustering.CreateAPIParameterWhitelist",
+        "port": 12004
+      },
+      {
+        "name": "easyops.api.service_observe.api_clustering.SearchAPIParameterWhitelists",
+        "port": 12004
+      },
+      {
+        "name": "easyops.api.service_observe.api_clustering.CreateAPIClusteringBlacklist",
+        "port": 12004
+      },
+      {
+        "name": "easyops.api.service_observe.api_clustering.DeleteAPIClusteringBlacklist",
+        "port": 12004
+      },
+      {
+        "name": "easyops.api.service_observe.api_clustering.SearchAPIClusteringBlacklists",
+        "port": 12004
+      },
+      {
+        "name": "easyops.api.service_observe.api_scene.DeleteApiCustomScene",
+        "port": 12004
+      },
+      {
+        "name": "easyops.api.service_observe.system.ListSystemVisualization",
+        "port": 12004
+      },
+      {
+        "name": "easyops.api.service_observe.application.ListApplicationVisualization",
+        "port": 12004
+      },
+      {
+        "name": "easyops.api.service_observe.system.GetSystemVisualizationDetail",
+        "port": 12004
+      },
+      {
+        "name": "easyops.api.service_observe.service.BatchUpdateApdexConfig",
+        "port": 12004
+      },
+      {
+        "name": "easyops.api.service_observe.service.GetServiceSetBySystemId",
+        "port": 12004
+      },
+      {
+        "name": "easyops.api.service_observe.capacity_management.GetAppSystemBrief",
+        "port": 12004
+      },
+      {
+        "name": "easyops.api.service_observe.capacity_management.EnableCapacityManagement",
+        "port": 12004
+      },
+      {
+        "name": "easyops.api.service_observe.capacity_management.DisableCapacityManagement",
+        "port": 12004
+      },
+      {
+        "name": "easyops.api.service_observe.capacity_management.GetAppSystemStatistics",
+        "port": 12004
+      },
+      {
+        "name": "easyops.api.service_observe.capacity_management.SetServiceCapacityConfig",
+        "port": 12004
+      },
+      {
+        "name": "easyops.api.service_observe.capacity_management.ListServiceCapacityConfig",
+        "port": 12004
+      },
+      {
+        "name": "easyops.api.service_observe.capacity_management.GetAppSystemOverview",
+        "port": 12004
+      },
+      {
+        "name": "easyops.api.service_observe.capacity_management.ListServiceCapacityDetail",
+        "port": 12004
+      },
+      {
+        "name": "easyops.api.service_observe.capacity_management.ListAppSystem",
+        "port": 12004
+      },
+      {
+        "name": "easyops.api.service_observe.application_performance.ListServiceApdex",
+        "port": 12004
+      },
+      {
+        "name": "easyops.api.service_observe.capacity_management.EnableServiceCapacityManagement",
+        "port": 12004
+      },
+      {
+        "name": "easyops.api.service_observe.capacity_management.DisableServiceCapacityManagement",
+        "port": 12004
+      },
+      {
+        "name": "easyops.api.service_observe.capacity_management.GetServiceOverview",
+        "port": 12004
+      },
+      {
+        "name": "easyops.api.service_observe.application_performance.ListSystemApdex",
+        "port": 12004
+      },
+      {
+        "name": "easyops.api.service_observe.capacity_management.ListCapacityManagementService",
+        "port": 12004
+      },
+      {
+        "name": "easyops.api.service_observe.capacity_management.ListAppSystemCapacityConfig",
+        "port": 12004
+      },
+      {
+        "name": "easyops.api.service_observe.application_system.HostRelatedAlertCount",
+        "port": 12004
+      },
+      {
+        "name": "easyops.api.service_observe.application_system.PodRelatedAlertCount",
+        "port": 12004
+      },
+      {
+        "name": "easyops.api.service_observe.application_system.HostRelatedAlertEvent",
+        "port": 12004
+      },
+      {
+        "name": "easyops.api.service_observe.application_system.PodRelatedAlertEvent",
+        "port": 12004
+      },
+      {
+        "name": "easyops.api.service_observe.application_system.ApplicationRelatedAlertCount",
+        "port": 12004
+      },
+      {
+        "name": "easyops.api.service_observe.application_system.ApplicationRelatedAlertEvent",
+        "port": 12004
+      },
+      {
+        "name": "easyops.api.service_observe.application_system.SystemRelatedAlertCount",
+        "port": 12004
+      },
+      {
+        "name": "easyops.api.service_observe.application_system.SystemRelatedAlertEvent",
+        "port": 12004
+      },
+      {
+        "name": "easyops.api.service_observe.system.GetSystemVisualizationHoverDetail",
+        "port": 12004
+      },
+      {
+        "name": "easyops.api.service_observe.application_system.SystemDetailTopo",
+        "port": 12004
+      },
+      {
+        "name": "easyops.api.service_observe.api_scene.UpdateApiCustomSubScene",
+        "port": 12004
+      },
+      {
+        "name": "easyops.api.service_observe.api_scene.SetApiCustomSceneKeyApi",
+        "port": 12004
+      },
+      {
+        "name": "easyops.api.service_observe.api_scene.ListApiCustomSubScene",
+        "port": 12004
+      },
+      {
+        "name": "easyops.api.service_observe.api_scene.ListApiCustomSubSceneTags",
+        "port": 12004
+      },
+      {
+        "name": "easyops.api.service_observe.api_scene.ListApiCustomSceneTags",
+        "port": 12004
+      },
+      {
+        "name": "easyops.api.service_observe.api_scene.ListApiCustomScene",
+        "port": 12004
+      },
+      {
+        "name": "easyops.api.service_observe.api.ListApiCallingCalled",
+        "port": 12004
+      },
+      {
+        "name": "easyops.api.service_observe.api.ListApiCallingCalledWithTrend",
+        "port": 12004
+      },
+      {
+        "name": "easyops.api.service_observe.application_system.CreateMetricGroup",
+        "port": 12004
+      },
+      {
+        "name": "easyops.api.service_observe.application_system.ListMetricGroup",
+        "port": 12004
+      },
+      {
+        "name": "easyops.api.service_observe.application_system.DeleteMetricGroup",
+        "port": 12004
+      },
+      {
+        "name": "easyops.api.service_observe.application_system.CreateMetricView",
+        "port": 12004
+      },
+      {
+        "name": "easyops.api.service_observe.application_system.UpdateMetricView",
+        "port": 12004
+      },
+      {
+        "name": "easyops.api.service_observe.application_system.ListMetricView",
+        "port": 12004
+      },
+      {
+        "name": "easyops.api.service_observe.application_system.DeleteMetricView",
+        "port": 12004
+      },
+      {
+        "name": "easyops.api.service_observe.application_system.CreateDiagnotor",
+        "port": 12004
+      },
+      {
+        "name": "easyops.api.service_observe.application_system.UpdateDiagnotor",
+        "port": 12004
+      },
+      {
+        "name": "easyops.api.service_observe.application_system.GetDiagnotorDetail",
+        "port": 12004
+      },
+      {
+        "name": "easyops.api.service_observe.application_system.ListDiagnotor",
+        "port": 12004
+      },
+      {
+        "name": "easyops.api.service_observe.application_system.DeleteDiagnotor",
+        "port": 12004
+      },
+      {
+        "name": "easyops.api.service_observe.application_system.ExecutiveDiagnosis",
+        "port": 12004
+      },
+      {
+        "name": "easyops.api.service_observe.application_system.ListDiagnosisResult",
+        "port": 12004
+      },
+      {
+        "name": "easyops.api.service_observe.application_system.DeleteEMSSceneAndRemoveDiagnotor",
+        "port": 12004
+      },
+      {
+        "name": "easyops.api.service_observe.api_scene.ListApiCustomSceneTopoVersion",
+        "port": 12004
+      },
+      {
+        "name": "easyops.api.service_observe.api_scene.GetApiCustomSceneTopoCompare",
+        "port": 12004
+      },
+      {
+        "name": "easyops.api.service_observe.application_system.GenerateDiagnosisParameters",
+        "port": 12004
+      },
+      {
+        "name": "easyops.api.service_observe.error_code.ListErrorCode",
+        "port": 12004
+      },
+      {
+        "name": "easyops.api.service_observe.service.UnbindService",
+        "port": 12004
+      },
+      {
+        "name": "easyops.api.service_observe.api.ListApi",
+        "port": 12004
+      },
+      {
+        "name": "easyops.api.service_observe.api.SetKeyApi",
+        "port": 12004
+      },
+      {
+        "name": "easyops.api.service_observe.api_scene.GetApiCustomSceneTopoDiff",
+        "port": 12004
+      },
+      {
+        "name": "easyops.api.service_observe.api_scene.ListApiCallingChange",
+        "port": 12004
+      },
+      {
+        "name": "easyops.api.service_observe.application_system.GetTopMetricInstance",
+        "port": 12004
+      },
+      {
+        "name": "easyops.api.service_observe.application_performance.CreateSkywalkingAuthToken",
+        "port": 12004
+      },
+      {
+        "name": "easyops.api.service_observe.application_performance.DeleteSkywalkingAuthToken",
+        "port": 12004
+      },
+      {
+        "name": "easyops.api.service_observe.application_performance.RefreshSkywalkingAuthToken",
+        "port": 12004
+      },
+      {
+        "name": "easyops.api.service_observe.application_performance.UpdateSkywalkingAuthToken",
+        "port": 12004
+      },
+      {
+        "name": "easyops.api.service_observe.application_performance.ListSkywalkingAuthToken",
+        "port": 12004
+      },
+      {
+        "name": "easyops.api.service_observe.application_performance.EnableSkywalkingAuth",
+        "port": 12004
+      },
+      {
+        "name": "easyops.api.service_observe.application_performance.GetServiceSetBySystem",
+        "port": 12004
+      },
+      {
+        "name": "easyops.api.service_observe.application_system.MixQueryInstanceMetric",
+        "port": 12004
+      },
+      {
+        "name": "easyops.api.service_observe.application_system.ResourceRelatedAlertEvent",
+        "port": 12004
+      },
+      {
+        "name": "easyops.api.service_observe.application_system.CheckAlertInstance",
+        "port": 12004
+      },
+      {
+        "name": "easyops.api.service_observe.application_system.CreateEMSSceneForMonitor",
+        "port": 12004
+      },
+      {
+        "name": "easyops.api.service_observe.application_system.ListEMSSceneForMonitor",
+        "port": 12004
+      },
+      {
+        "name": "easyops.api.service_observe.application_system.UpdateEMSSceneForMonitor",
+        "port": 12004
+      },
+      {
+        "name": "easyops.api.service_observe.application_system.GetApplicationDeploymentStructure",
+        "port": 12004
+      },
+      {
+        "name": "easyops.api.service_observe.resource.GetResourceDisplayInfo",
+        "port": 12004
+      },
+      {
+        "name": "easyops.api.service_observe.application_system.ArtifactRelatedAlertCount",
+        "port": 12004
+      },
+      {
+        "name": "easyops.api.service_observe.service.GetTypeByInstanceIdV2",
+        "port": 12004
+      }
+    ],
+    "installPath": "/usr/local/easyops/pfs/service-observe-PF",
+    "type": "backend-service"
+  },
+  {
+    "name": "service_registration",
+    "version": [
+      "1.1.1"
+    ],
+    "versionTime": "2023-11-01T02:08:49",
+    "status": "ok",
+    "statusTime": "2026-08-17 18:35:30",
+    "instanceIps": [
+      "11.66.26.12",
+      "11.66.26.7",
+      "11.66.26.8"
+    ],
+    "serviceList": [],
+    "installPath": "/usr/local/easyops/service_registration",
+    "type": "backend-service"
+  },
+  {
+    "name": "span_loader",
+    "version": [
+      "1.4.2"
+    ],
+    "versionTime": "2025-12-09T09:44:01",
+    "status": "ok",
+    "statusTime": "2026-09-17 14:24:41",
+    "instanceIps": [
+      "11.66.26.7",
+      "11.66.26.8",
+      "11.66.26.12"
+    ],
+    "serviceList": [
+      {
+        "name": "logic.span_loader.http",
+        "port": 8291
+      }
+    ],
+    "installPath": "/usr/local/easyops/span_loader",
+    "type": "backend-service"
+  },
+  {
+    "name": "sqlextractor",
+    "version": [
+      "1.1.37"
+    ],
+    "versionTime": "2025-12-26T08:37:25",
+    "status": "ok",
+    "statusTime": "2026-09-17 13:03:33",
+    "instanceIps": [
+      "11.66.26.12",
+      "11.66.26.8",
+      "11.66.26.7"
+    ],
+    "serviceList": [
+      {
+        "name": "logic.sqlextractor",
+        "port": 8223
+      }
+    ],
+    "installPath": "/usr/local/easyops/sqlextractor",
+    "type": "backend-service"
+  },
+  {
+    "name": "sso_adapter",
+    "version": [
+      "1.6.3"
+    ],
+    "versionTime": "2026-03-17T06:24:15",
+    "status": "ok",
+    "statusTime": "2026-09-17 12:58:12",
+    "instanceIps": [
+      "11.66.26.7",
+      "11.66.26.8",
+      "11.66.26.12"
+    ],
+    "serviceList": [
+      {
+        "name": "logic.sso_adapter",
+        "port": 8211
+      }
+    ],
+    "installPath": "/usr/local/easyops/sso_adapter",
+    "type": "backend-service"
+  },
+  {
+    "name": "state_workflow_service",
+    "version": [
+      "1.6.2"
+    ],
+    "versionTime": "2025-09-25T02:20:59",
+    "status": "ok",
+    "statusTime": "2026-09-17 14:24:50",
+    "instanceIps": [
+      "11.66.26.8",
+      "11.66.26.12",
+      "11.66.26.7"
+    ],
+    "serviceList": [
+      {
+        "name": "logic.state_workflow_service",
+        "port": 8141
+      }
+    ],
+    "installPath": "/usr/local/easyops/state_workflow_service",
+    "type": "backend-service"
+  },
+  {
+    "name": "sync_center",
+    "version": [
+      "1.9.2"
+    ],
+    "versionTime": "2025-11-07T06:13:46",
+    "status": "ok",
+    "statusTime": "2026-09-17 14:24:52",
+    "instanceIps": [
+      "11.66.26.12",
+      "11.66.26.7",
+      "11.66.26.8"
+    ],
+    "serviceList": [
+      {
+        "name": "logic.sync_center",
+        "port": 8076
+      }
+    ],
+    "installPath": "/usr/local/easyops/sync_center",
+    "type": "backend-service"
+  },
+  {
+    "name": "sys_setting",
+    "version": [
+      "1.18.4"
+    ],
+    "versionTime": "2025-10-16T07:51:29",
+    "status": "ok",
+    "statusTime": "2026-09-17 14:24:59",
+    "instanceIps": [
+      "11.66.26.7",
+      "11.66.26.8",
+      "11.66.26.12"
+    ],
+    "serviceList": [
+      {
+        "name": "logic.sys_setting",
+        "port": 8271
+      }
+    ],
+    "installPath": "/usr/local/easyops/sys_setting",
+    "type": "backend-service"
+  },
+  {
+    "name": "tool_service",
+    "version": [
+      "1.52.13"
+    ],
+    "versionTime": "2026-01-16T04:31:01",
+    "status": "ok",
+    "statusTime": "2026-09-17 14:25:07",
+    "instanceIps": [
+      "11.66.26.8",
+      "11.66.26.12",
+      "11.66.26.7"
+    ],
+    "serviceList": [
+      {
+        "name": "logic.tool_service",
+        "port": 8181
+      }
+    ],
+    "installPath": "/usr/local/easyops/tool_service",
+    "type": "backend-service"
+  },
+  {
+    "name": "user_service",
+    "version": [
+      "1.48.18"
+    ],
+    "versionTime": "2026-07-31T10:27:19",
+    "status": "ok",
+    "statusTime": "2026-09-18 15:57:31",
+    "instanceIps": [
+      "11.66.26.8",
+      "11.66.26.7",
+      "11.66.26.12"
+    ],
+    "serviceList": [
+      {
+        "name": "logic.user_service",
+        "port": 8111
+      },
+      {
+        "name": "easyops.api.user_service.apikey.BatchEncryptApiKey",
+        "port": 0
+      },
+      {
+        "name": "easyops.api.user_service.apikey.CreateApiKey",
+        "port": 0
+      },
+      {
+        "name": "easyops.api.user_service.apikey.CreateServerApiKey",
+        "port": 0
+      },
+      {
+        "name": "easyops.api.user_service.apikey.DeleteApiKey",
+        "port": 0
+      },
+      {
+        "name": "easyops.api.user_service.apikey.DisableApiKey",
+        "port": 0
+      },
+      {
+        "name": "easyops.api.user_service.apikey.EnableApiKey",
+        "port": 0
+      },
+      {
+        "name": "easyops.api.user_service.apikey.GetApiKey",
+        "port": 0
+      },
+      {
+        "name": "easyops.api.user_service.apikey.GetApiKeyByAccessKey",
+        "port": 0
+      },
+      {
+        "name": "easyops.api.user_service.apikey.ListApiKey",
+        "port": 0
+      },
+      {
+        "name": "easyops.api.user_service.apikey.RequestToken",
+        "port": 0
+      },
+      {
+        "name": "easyops.api.user_service.apikey.ResetApiKey",
+        "port": 0
+      },
+      {
+        "name": "easyops.api.user_service.apikey.UpdateApiKey",
+        "port": 0
+      },
+      {
+        "name": "easyops.api.user_service.auth.GetCaptcha",
+        "port": 0
+      },
+      {
+        "name": "easyops.api.user_service.auth.UserAuth",
+        "port": 0
+      },
+      {
+        "name": "easyops.api.user_service.auth.UserNameValidate",
+        "port": 0
+      },
+      {
+        "name": "easyops.api.user_service.auth.UserValidate",
+        "port": 0
+      },
+      {
+        "name": "easyops.api.user_service.auth.ValidateCaptcha",
+        "port": 0
+      }
+    ],
+    "installPath": "/usr/local/easyops/user_service",
+    "type": "backend-service"
+  },
+  {
+    "name": "websocket_service",
+    "version": [
+      "1.5.2"
+    ],
+    "versionTime": "2025-08-26T03:00:50",
+    "status": "ok",
+    "statusTime": "2026-09-17 14:25:11",
+    "instanceIps": [
+      "11.66.26.12",
+      "11.66.26.7",
+      "11.66.26.8"
+    ],
+    "serviceList": [
+      {
+        "name": "logic.websocket_service",
+        "port": 8157
+      }
+    ],
+    "installPath": "/usr/local/easyops/websocket_service",
+    "type": "backend-service"
+  },
+  {
+    "name": "workflow_service",
+    "version": [
+      "1.6.20"
+    ],
+    "versionTime": "2026-06-27T08:53:23",
+    "status": "ok",
+    "statusTime": "2026-09-17 14:25:17",
+    "instanceIps": [
+      "11.66.26.8",
+      "11.66.26.12",
+      "11.66.26.7"
+    ],
+    "serviceList": [
+      {
+        "name": "logic.workflow_service",
+        "port": 8307
+      }
+    ],
+    "installPath": "/usr/local/easyops/workflow_service",
+    "type": "backend-service"
+  },
+  {
+    "name": "zookeeper",
+    "version": [
+      "3.4.6"
+    ],
+    "versionTime": "2026-05-29T11:12:24",
+    "status": "ok",
+    "statusTime": "2026-09-17 11:47:14",
+    "instanceIps": [
+      "11.66.26.12",
+      "11.66.26.7",
+      "11.66.26.8"
+    ],
+    "serviceList": [
+      {
+        "name": "logic.zookeeper",
+        "port": 2181
+      }
+    ],
+    "installPath": "/usr/local/easyops/zookeeper",
+    "type": "backend-service"
+  }
+]

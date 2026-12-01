@@ -1,0 +1,152 @@
+<mxfile host="65bd71144e">
+    <diagram id="easyops-monitor-platform-deploy" name="监控运维一体化平台部署架构">
+        <mxGraphModel dx="1593" dy="1124" grid="0" gridSize="10" guides="1" tooltips="0" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1720" pageHeight="1400" math="0" shadow="0">
+            <root>
+                <mxCell id="0"/>
+                <mxCell id="1" parent="0"/>
+                <mxCell id="title" parent="1" style="text;html=1;align=left;verticalAlign=middle;fontSize=20;fontStyle=1;fontColor=#1f2937;whiteSpace=wrap;fontFamily=Helvetica;" value="业务网统一运维监控平台适配改造项目—— 部署架构与数据流（分布式三节点集群）" vertex="1">
+                    <mxGeometry height="30" width="1640" x="40" y="16" as="geometry"/>
+                </mxCell>
+                <mxCell id="subtitle" parent="1" style="text;html=1;align=left;verticalAlign=middle;fontSize=11;fontStyle=0;fontColor=#666666;whiteSpace=wrap;fontFamily=Helvetica;" value="节点口径：采集代理 11.66.18.39 / 11.66.17.75 · 配套子系统 11.66.26.9（:10089 / :8880）· 平台主控 11.66.26.12 · 业务节点 11.66.26.7 / .8 · 达梦主备 11.66.26.9 / .10 · 短信 11.66.19.198:8060　｜　实线＝同步调用 · 虚线＝异步 / 同步任务　｜　2026-11-27" vertex="1">
+                    <mxGeometry height="18" width="1640" x="40" y="48" as="geometry"/>
+                </mxCell>
+                <mxCell id="cProxy" parent="1" style="rounded=1;arcSize=4;html=1;whiteSpace=wrap;fillColor=#eaf2fd;strokeColor=#6c8ebf;strokeWidth=1.5;fontSize=13;fontStyle=1;fontColor=#333333;align=left;verticalAlign=top;spacingLeft=12;spacingTop=6;container=1;collapsible=0;fontFamily=Helvetica;" value="采集代理服务器（EasyOps Proxy）" vertex="1">
+                    <mxGeometry height="170" width="600" x="60" y="90" as="geometry"/>
+                </mxCell>
+                <mxCell id="nProxyBiz" parent="cProxy" style="rounded=1;arcSize=10;html=1;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#6c8ebf;strokeWidth=1.5;fontSize=11;fontColor=#1f2937;align=center;verticalAlign=middle;spacing=4;fontFamily=Helvetica;" value="&lt;b&gt;业务网 Proxy 节点&lt;/b&gt;&lt;br&gt;11.66.18.39&lt;br&gt;EasyOps Proxy 服务" vertex="1">
+                    <mxGeometry height="100" width="260" x="20" y="50" as="geometry"/>
+                </mxCell>
+                <mxCell id="nProxyDmz" parent="cProxy" style="rounded=1;arcSize=10;html=1;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#6c8ebf;strokeWidth=1.5;fontSize=11;fontColor=#1f2937;align=center;verticalAlign=middle;spacing=4;fontFamily=Helvetica;" value="&lt;b&gt;DMZ Proxy 节点&lt;/b&gt;&lt;br&gt;11.66.17.75&lt;br&gt;EasyOps Proxy 服务" vertex="1">
+                    <mxGeometry height="100" width="260" x="320" y="50" as="geometry"/>
+                </mxCell>
+                <mxCell id="cHost" parent="1" style="rounded=1;arcSize=4;html=1;whiteSpace=wrap;fillColor=#eaf2fd;strokeColor=#6c8ebf;strokeWidth=1.5;fontSize=13;fontStyle=1;fontColor=#333333;align=left;verticalAlign=top;spacingLeft=12;spacingTop=6;container=1;collapsible=0;fontFamily=Helvetica;" value="服务器主机（被采集端，安装 Agent）" vertex="1">
+                    <mxGeometry height="170" width="600" x="740" y="90" as="geometry"/>
+                </mxCell>
+                <mxCell id="nAgent1" parent="cHost" style="rounded=1;arcSize=10;html=1;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#6c8ebf;strokeWidth=1.5;fontSize=11;fontColor=#1f2937;align=center;verticalAlign=middle;spacing=4;fontFamily=Helvetica;" value="&lt;b&gt;主机 Agent&lt;/b&gt;&lt;br&gt;指标 / 日志 / 事件采集" vertex="1">
+                    <mxGeometry height="100" width="260" x="20" y="50" as="geometry"/>
+                </mxCell>
+                <mxCell id="nAgent2" parent="cHost" style="rounded=1;arcSize=10;html=1;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#6c8ebf;strokeWidth=1.5;fontSize=11;fontColor=#1f2937;align=center;verticalAlign=middle;spacing=4;fontFamily=Helvetica;" value="&lt;b&gt;主机 Agent&lt;/b&gt;&lt;br&gt;指标 / 日志 / 事件采集" vertex="1">
+                    <mxGeometry height="100" width="260" x="320" y="50" as="geometry"/>
+                </mxCell>
+                <mxCell id="e1" edge="1" parent="1" source="cHost" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;fontSize=11;labelBackgroundColor=#ffffff;strokeColor=#6c8ebf;strokeWidth=1.5;exitX=0;exitY=0.5;entryX=1;entryY=0.5;" target="nProxyDmz" value="采集数据">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="cDh" parent="1" style="rounded=1;arcSize=4;html=1;whiteSpace=wrap;fillColor=#fff3e0;strokeColor=#d79b00;strokeWidth=1.5;fontSize=13;fontStyle=1;fontColor=#333333;align=left;verticalAlign=top;spacingLeft=12;spacingTop=6;container=1;collapsible=0;fontFamily=Helvetica;" value="地市分行机房动环监控系统（单节点）" vertex="1">
+                    <mxGeometry height="140" width="340" x="380" y="330" as="geometry"/>
+                </mxCell>
+                <mxCell id="nDh" parent="cDh" style="rounded=1;arcSize=10;html=1;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#d79b00;strokeWidth=1.5;fontSize=11;fontColor=#1f2937;align=center;verticalAlign=middle;spacing=4;fontFamily=Helvetica;" value="&lt;b&gt;节点 11.66.26.9&lt;/b&gt;&lt;br&gt;Web 服务 :10089" vertex="1">
+                    <mxGeometry height="80" width="300" x="20" y="45" as="geometry"/>
+                </mxCell>
+                <mxCell id="cCcpc" parent="1" style="rounded=1;arcSize=4;html=1;whiteSpace=wrap;fillColor=#fff3e0;strokeColor=#d79b00;strokeWidth=1.5;fontSize=13;fontStyle=1;fontColor=#333333;align=left;verticalAlign=top;spacingLeft=12;spacingTop=6;container=1;collapsible=0;fontFamily=Helvetica;" value="CCPC 辅助管理系统（单节点）" vertex="1">
+                    <mxGeometry height="140" width="340" x="980" y="330" as="geometry"/>
+                </mxCell>
+                <mxCell id="nCcpc" parent="cCcpc" style="rounded=1;arcSize=10;html=1;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#d79b00;strokeWidth=1.5;fontSize=11;fontColor=#1f2937;align=center;verticalAlign=middle;spacing=4;fontFamily=Helvetica;" value="&lt;b&gt;节点 11.66.26.9&lt;/b&gt;&lt;br&gt;Web 服务 :8880" vertex="1">
+                    <mxGeometry height="80" width="300" x="20" y="45" as="geometry"/>
+                </mxCell>
+                <mxCell id="e2" edge="1" parent="1" source="nProxyBiz" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;fontSize=11;labelBackgroundColor=#ffffff;strokeColor=#6c8ebf;strokeWidth=1.5;exitX=0.5;exitY=1;entryX=0.1154;entryY=0;" target="cPlatform" value="采集代理">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e3" edge="1" parent="1" source="nProxyDmz" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;fontSize=11;labelBackgroundColor=#ffffff;strokeColor=#6c8ebf;strokeWidth=1.5;exitX=0.5;exitY=1;entryX=0.3824;entryY=0;" target="cDh" value="采集代理">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e4" edge="1" parent="1" source="cDh" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;fontSize=11;labelBackgroundColor=#ffffff;strokeColor=#d79b00;strokeWidth=1.5;dashed=1;exitX=0.2353;exitY=1;entryX=0.3077;entryY=0;" target="cPlatform" value="CMDB 数据同步">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e5" edge="1" parent="1" source="cDh" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;fontSize=11;labelBackgroundColor=#ffffff;strokeColor=#d79b00;strokeWidth=1.5;exitX=0.5;exitY=1;entryX=0.3769;entryY=0;" target="cPlatform" value="复用通知渠道">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e6" edge="1" parent="1" source="cPlatform" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;fontSize=11;labelBackgroundColor=#ffffff;strokeColor=#82b366;strokeWidth=1.5;exitX=0.4462;exitY=0;entryX=0.7647;entryY=1;" target="cDh" value="登录跳转">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e7" edge="1" parent="1" source="cCcpc" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;fontSize=11;labelBackgroundColor=#ffffff;strokeColor=#d79b00;strokeWidth=1.5;dashed=1;exitX=0.2353;exitY=1;entryX=0.7692;entryY=0;" target="cPlatform" value="CMDB 数据同步">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e8" edge="1" parent="1" source="cCcpc" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;fontSize=11;labelBackgroundColor=#ffffff;strokeColor=#82b366;strokeWidth=1.5;exitX=0.5;exitY=1;entryX=0.8385;entryY=0;" target="cPlatform" value="登录跳转">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e9" edge="1" parent="1" source="cCcpc" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;fontSize=11;labelBackgroundColor=#ffffff;strokeColor=#d79b00;strokeWidth=1.5;exitX=0.7647;exitY=1;entryX=0.9077;entryY=0;" target="cPlatform" value="复用通知渠道">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="cPlatform" parent="1" style="rounded=1;arcSize=4;html=1;whiteSpace=wrap;fillColor=#eaf6e8;strokeColor=#82b366;strokeWidth=2;fontSize=14;fontStyle=1;fontColor=#333333;align=left;verticalAlign=top;spacingLeft=12;spacingTop=6;container=1;collapsible=0;fontFamily=Helvetica;" value="监控运维一体化平台（分布式三节点集群）" vertex="1">
+                    <mxGeometry height="380" width="1300" x="60" y="540" as="geometry"/>
+                </mxCell>
+                <mxCell id="nMaster" parent="cPlatform" style="rounded=1;arcSize=10;html=1;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#82b366;strokeWidth=1.5;fontSize=11;fontColor=#1f2937;align=center;verticalAlign=middle;spacing=4;fontFamily=Helvetica;" value="&lt;b&gt;主控节点&lt;/b&gt;&lt;br&gt;11.66.26.12" vertex="1">
+                    <mxGeometry height="70" width="260" x="60" y="45" as="geometry"/>
+                </mxCell>
+                <mxCell id="nBiz1" parent="cPlatform" style="rounded=1;arcSize=10;html=1;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#82b366;strokeWidth=1.5;fontSize=11;fontColor=#1f2937;align=center;verticalAlign=middle;spacing=4;fontFamily=Helvetica;" value="&lt;b&gt;业务节点 1&lt;/b&gt;&lt;br&gt;11.66.26.7" vertex="1">
+                    <mxGeometry height="70" width="260" x="520" y="45" as="geometry"/>
+                </mxCell>
+                <mxCell id="nBiz2" parent="cPlatform" style="rounded=1;arcSize=10;html=1;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#82b366;strokeWidth=1.5;fontSize=11;fontColor=#1f2937;align=center;verticalAlign=middle;spacing=4;fontFamily=Helvetica;" value="&lt;b&gt;业务节点 2&lt;/b&gt;&lt;br&gt;11.66.26.8" vertex="1">
+                    <mxGeometry height="70" width="260" x="980" y="45" as="geometry"/>
+                </mxCell>
+                <mxCell id="cMid" parent="cPlatform" style="rounded=1;arcSize=4;html=1;whiteSpace=wrap;fillColor=#f5faf3;strokeColor=#82b366;strokeWidth=1.5;fontSize=12;fontStyle=1;fontColor=#333333;align=left;verticalAlign=top;spacingLeft=12;spacingTop=6;container=1;collapsible=0;fontFamily=Helvetica;" value="中间件（三节点部署）" vertex="1">
+                    <mxGeometry height="200" width="580" x="20" y="150" as="geometry"/>
+                </mxCell>
+                <mxCell id="nBcs" parent="cMid" style="rounded=1;arcSize=10;html=1;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#82b366;strokeWidth=1.5;fontSize=11;fontColor=#1f2937;align=center;verticalAlign=middle;spacing=4;fontFamily=Helvetica;" value="&lt;b&gt;宝兰德 CacheServer&lt;/b&gt;&lt;br&gt;缓存 · 端口 :6379" vertex="1">
+                    <mxGeometry height="120" width="250" x="20" y="50" as="geometry"/>
+                </mxCell>
+                <mxCell id="nBws" parent="cMid" style="rounded=1;arcSize=10;html=1;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#82b366;strokeWidth=1.5;fontSize=11;fontColor=#1f2937;align=center;verticalAlign=middle;spacing=4;fontFamily=Helvetica;" value="&lt;b&gt;宝兰德 WebServer&lt;/b&gt;&lt;br&gt;Web 入口 / 静态资源 / 反向代理" vertex="1">
+                    <mxGeometry height="120" width="250" x="300" y="50" as="geometry"/>
+                </mxCell>
+                <mxCell id="cDb" parent="cPlatform" style="rounded=1;arcSize=4;html=1;whiteSpace=wrap;fillColor=#f5faf3;strokeColor=#82b366;strokeWidth=1.5;fontSize=12;fontStyle=1;fontColor=#333333;align=left;verticalAlign=top;spacingLeft=12;spacingTop=6;container=1;collapsible=0;fontFamily=Helvetica;" value="内部数据库（三节点部署）" vertex="1">
+                    <mxGeometry height="200" width="640" x="640" y="150" as="geometry"/>
+                </mxCell>
+                <mxCell id="nCore" parent="cDb" style="rounded=1;arcSize=10;html=1;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#82b366;strokeWidth=1.5;fontSize=11;fontColor=#1f2937;align=center;verticalAlign=middle;spacing=4;fontFamily=Helvetica;" value="&lt;b&gt;图数据库 EasyCore&lt;/b&gt;&lt;br&gt;CMDB 资源关系 / 拓扑 / 依赖分析" vertex="1">
+                    <mxGeometry height="120" width="190" x="20" y="50" as="geometry"/>
+                </mxCell>
+                <mxCell id="nTsdb" parent="cDb" style="rounded=1;arcSize=10;html=1;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#82b366;strokeWidth=1.5;fontSize=11;fontColor=#1f2937;align=center;verticalAlign=middle;spacing=4;fontFamily=Helvetica;" value="&lt;b&gt;时序库 EasyTsdb&lt;/b&gt;&lt;br&gt;监控指标 / 拨测结果 / 性能数据" vertex="1">
+                    <mxGeometry height="120" width="190" x="230" y="50" as="geometry"/>
+                </mxCell>
+                <mxCell id="nColumnDb" parent="cDb" style="rounded=1;arcSize=10;html=1;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#82b366;strokeWidth=1.5;fontSize=11;fontColor=#1f2937;align=center;verticalAlign=middle;spacing=4;fontFamily=Helvetica;" value="&lt;b&gt;EasyColumnDB&lt;/b&gt;" vertex="1">
+                    <mxGeometry height="120" width="190" x="440" y="50" as="geometry"/>
+                </mxCell>
+                <mxCell id="nUser" parent="1" style="rounded=1;arcSize=10;html=1;whiteSpace=wrap;fillColor=#f5f5f5;strokeColor=#666666;strokeWidth=1.5;fontSize=12;fontColor=#1f2937;align=center;verticalAlign=middle;spacing=4;fontFamily=Helvetica;" value="&lt;b&gt;运维人员&lt;/b&gt;&lt;br&gt;浏览器登录" vertex="1">
+                    <mxGeometry height="80" width="200" x="1487" y="690" as="geometry"/>
+                </mxCell>
+                <mxCell id="e10" edge="1" parent="1" source="nUser" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;fontSize=11;labelBackgroundColor=#ffffff;strokeColor=#666666;strokeWidth=1.5;exitX=0;exitY=0.5;entryX=1;entryY=0.5;" target="cPlatform" value="登录访问">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="cDm" parent="1" style="rounded=1;arcSize=4;html=1;whiteSpace=wrap;fillColor=#fffbe6;strokeColor=#d6b656;strokeWidth=1.5;fontSize=13;fontStyle=1;fontColor=#333333;align=left;verticalAlign=top;spacingLeft=12;spacingTop=6;container=1;collapsible=0;fontFamily=Helvetica;" value="达梦数据库（主备高可用）" vertex="1">
+                    <mxGeometry height="300" width="760" x="60" y="1000" as="geometry"/>
+                </mxCell>
+                <mxCell id="nPrimary" parent="cDm" style="rounded=1;arcSize=10;html=1;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#d6b656;strokeWidth=1.5;fontSize=11;fontColor=#1f2937;align=center;verticalAlign=middle;spacing=4;fontFamily=Helvetica;" value="&lt;b&gt;Primary 节点&lt;/b&gt;&lt;br&gt;11.66.26.10" vertex="1">
+                    <mxGeometry height="100" width="280" x="40" y="120" as="geometry"/>
+                </mxCell>
+                <mxCell id="nStandby" parent="cDm" style="rounded=1;arcSize=10;html=1;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#d6b656;strokeWidth=1.5;fontSize=11;fontColor=#1f2937;align=center;verticalAlign=middle;spacing=4;fontFamily=Helvetica;" value="&lt;b&gt;Standby 节点&lt;/b&gt;&lt;br&gt;11.66.26.11" vertex="1">
+                    <mxGeometry height="100" width="280" x="440" y="120" as="geometry"/>
+                </mxCell>
+                <mxCell id="e11" edge="1" parent="1" source="nPrimary" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;fontSize=10;labelBackgroundColor=#ffffff;strokeColor=#d6b656;strokeWidth=1.5;exitX=0.7;exitY=0;entryX=0.5;entryY=0;" target="nStandby" value="高可用通信：MAL 5336 · DW 5436 · MAL_INST_DW_PORT 5236">
+                    <mxGeometry relative="1" as="geometry">
+                        <Array as="points">
+                            <mxPoint x="296" y="1075"/>
+                            <mxPoint x="640" y="1075"/>
+                        </Array>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="e12" edge="1" parent="1" source="nStandby" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;fontSize=10;labelBackgroundColor=#ffffff;strokeColor=#d6b656;strokeWidth=1.5;exitX=0.5;exitY=1;entryX=0.7;entryY=1;" target="nPrimary" value="高可用通信：MAL 5336 · DW 5436 · MAL_INST_DW_PORT 5236">
+                    <mxGeometry relative="1" as="geometry">
+                        <Array as="points">
+                            <mxPoint x="640" y="1265"/>
+                            <mxPoint x="296" y="1265"/>
+                        </Array>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="cSms" parent="1" style="rounded=1;arcSize=4;html=1;whiteSpace=wrap;fillColor=#f4eef8;strokeColor=#9673a6;strokeWidth=1.5;fontSize=13;fontStyle=1;fontColor=#333333;align=left;verticalAlign=top;spacingLeft=12;spacingTop=6;container=1;collapsible=0;fontFamily=Helvetica;" value="短信通知服务器" vertex="1">
+                    <mxGeometry height="200" width="340" x="920" y="1000" as="geometry"/>
+                </mxCell>
+                <mxCell id="nSms" parent="cSms" style="rounded=1;arcSize=10;html=1;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#9673a6;strokeWidth=1.5;fontSize=11;fontColor=#1f2937;align=center;verticalAlign=middle;spacing=4;fontFamily=Helvetica;" value="&lt;b&gt;节点 11.66.19.198&lt;/b&gt;&lt;br&gt;服务端口 :8060" vertex="1">
+                    <mxGeometry height="100" width="300" x="20" y="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="e13" edge="1" parent="1" source="cPlatform" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;fontSize=11;labelBackgroundColor=#ffffff;strokeColor=#d6b656;strokeWidth=1.5;exitX=0.2692;exitY=1;entryX=0.4605;entryY=0;" target="cDm" value="数据存储 :15236">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e14" edge="1" parent="1" source="cPlatform" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;fontSize=11;labelBackgroundColor=#ffffff;strokeColor=#9673a6;strokeWidth=1.5;exitX=0.7923;exitY=1;entryX=0.5;entryY=0;" target="cSms" value="短信通知 :8060">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="legend" parent="1" style="text;html=1;align=left;verticalAlign=middle;fontSize=11;fontStyle=0;fontColor=#444444;whiteSpace=wrap;fontFamily=Helvetica;" value="&lt;b&gt;图例&lt;/b&gt;：实线＝同步调用 / 长连接 · 虚线＝异步同步任务 · 端口＝监听端口　｜　分区：采集侧（业务网 / DMZ Proxy · 主机 Agent）→ 配套子系统（地市动环 :10089 · CCPC :8880，均从平台同步 CMDB 数据、复用通知渠道，支持平台登录跳转）→ 核心平台（主控 + 业务节点 ×2 · 中间件 CacheServer :6379 / WebServer · 内部库 EasyCore / EasyTsdb / EasyColumnDB）→ 外部依赖（达梦主备 · 短信通知 :8060）　｜　运维人员经浏览器登录访问平台" vertex="1">
+                    <mxGeometry height="50" width="1640" x="40" y="1320" as="geometry"/>
+                </mxCell>
+            </root>
+        </mxGraphModel>
+    </diagram>
+</mxfile>

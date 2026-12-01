@@ -12,6 +12,8 @@
 | `[render]` | `pip install 'doc-converter[render]'` | md/html→pdf 的 playwright 路径、mermaid/代码→图片 |
 | `[pdf]` | `pip install 'doc-converter[pdf]'` | PDF→Word（拖 opencv-python ~60MB） |
 
+Word→PDF 使用系统或工作区内的 LibreOffice，不随 whl 打包。`doctor` 会显示实际检测到的 `soffice`；也可用 `DOC_CONVERTER_LIBREOFFICE` 指向可执行文件或安装目录。
+
 > **md→pdf 默认走系统 pandoc+xelatex（免 chromium、支持中文）**；缺 pandoc/xelatex 时回退 `[render]` 的 playwright。详见 `doctor`。
 
 ## 安装
@@ -41,6 +43,7 @@ doc-converter install-deps    # 封装 playwright install chromium
 | Markdown -> HTML | `convert x.md -t html` | 核心，含样式/Mermaid/**代码高亮** |
 | Markdown -> Word | `convert x.md -t docx` | 核心 |
 | Word -> Markdown | `convert x.docx -t md` | 核心，需系统 pandoc；图片提取到 `_assets/<文件名>/` |
+| Word -> PDF | `convert x.docx -t pdf` | 需 LibreOffice；直接渲染 OOXML，保留标题/表格/图片/分页 |
 | Markdown -> Excel | `convert x.md -t xlsx` | 核心，`--extract table` |
 | Markdown -> 纯文本 | `convert x.md -t txt` | 核心，去标记保留段落结构 |
 | Markdown -> JSON | `convert x.md -t json` | 核心，`--extract outline/links/images/code` |
@@ -124,6 +127,18 @@ doc-converter convert 手册.docx -t md -o 手册.md --options media_dir=assets/
 ```
 > 依赖系统 `pandoc`（`doctor` 会检测；缺失时按提示安装：macOS `brew install pandoc`，Debian `apt install pandoc`）。
 
+**Word 转 PDF（LibreOffice 高保真渲染）**:
+```bash
+doc-converter convert 手册.docx -t pdf -o 手册.pdf
+# DOCX 元数据标题为空时，默认从 Title / Heading 1 推断 PDF 标题
+doc-converter convert 手册.docx -t pdf --options infer_title=false
+# 大文档超时时可调整秒数（默认 120）
+doc-converter convert 手册.docx -t pdf --options timeout=240
+```
+> 依赖系统 `soffice`（macOS `brew install --cask libreoffice`；Debian/Ubuntu `apt install libreoffice-writer`）。
+> 也可设置 `DOC_CONVERTER_LIBREOFFICE=/path/to/soffice` 或 `/path/to/libreoffice-install`。
+> 当前仅支持 `--options engine=libreoffice`；缺失依赖时不会静默降级到低保真链路。
+
 ### 额外选项
 
 通过 `--options` 传递:
@@ -132,6 +147,9 @@ doc-converter convert 手册.docx -t md -o 手册.md --options media_dir=assets/
 --options theme=dark            # Mermaid 主题
 --options encoding=gbk          # CSV 编码
 --options media_dir=assets/img  # Word->MD 图片目录
+--options engine=libreoffice    # Word->PDF：显式指定 LibreOffice（当前唯一引擎）
+--options infer_title=false     # Word->PDF：不从 Title / Heading 1 推断 PDF 标题
+--options timeout=240           # Word->PDF：LibreOffice 超时秒数（默认 120）
 --options cover=true            # md->Word：首个 H1 转封面页
 --options toc=true              # md->Word：生成目录页（原生 TOC 域）
 --options toc_title=目录        # md->Word：目录标题

@@ -61,7 +61,12 @@ def main() -> None:
 @click.option("-s", "--source", default=None, help="源格式 (默认从扩展名推断)")
 @click.option("-o", "--output", default=None, help="输出文件路径")
 @click.option("--extract", default=None, help="提取模式 (mermaid/table/outline/links/images/code)")
-@click.option("--options", "options", multiple=True, help="额外选项 key=value")
+@click.option(
+    "--options",
+    "options",
+    multiple=True,
+    help="额外选项 key=value；docx→pdf 支持 engine/infer_title/timeout",
+)
 def convert(input, target, source, output, extract, options):
     """执行转换。"""
     input_path = Path(input)
@@ -77,7 +82,12 @@ def convert(input, target, source, output, extract, options):
     ok, missing = converter.check_dependencies()
     if not ok:
         click.echo(f"[ERROR] 缺少依赖: {', '.join(missing)}", err=True)
-        click.echo(f"安装: pip install {' '.join(missing)}", err=True)
+        install_hint = getattr(
+            converter,
+            "install_hint",
+            f"pip install {' '.join(missing)}",
+        )
+        click.echo(f"处理: {install_hint}", err=True)
         raise SystemExit(1)
 
     output_path = Path(output) if output else input_path.with_suffix(f".{target_fmt}")
@@ -132,6 +142,9 @@ def check(source, target):
         click.echo(f"✅ {source_fmt} -> {target_fmt} ({converter.name}) 就绪")
     else:
         click.echo(f"⚠️ {source_fmt} -> {target_fmt} ({converter.name}) 缺少依赖: {', '.join(missing)}")
+        install_hint = getattr(converter, "install_hint", None)
+        if install_hint:
+            click.echo(f"处理: {install_hint}")
 
 
 @main.command()
@@ -181,6 +194,13 @@ def doctor():
         click.echo("  pandoc ✅ (docx→md 用)")
     else:
         click.echo("  pandoc ❌ 未装（docx→md 需要；brew/apt install pandoc）")
+    from .converters.docx_pdf import find_libreoffice
+
+    soffice = find_libreoffice()
+    if soffice:
+        click.echo(f"  LibreOffice ✅ ({soffice})")
+    else:
+        click.echo("  LibreOffice ❌ 未装（docx→pdf 高保真路径需要；或设置 DOC_CONVERTER_LIBREOFFICE）")
 
 
 @main.command("install-deps")

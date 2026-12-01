@@ -1,0 +1,155 @@
+linux:~ # snmpd -f -Lo -Dread_config -c /etc/snmp/snmpd.conf
+read_config: reading premib configuration tokens
+read_config: config path used:/etc:/usr/share/snmp:/usr/lib/snmp:/root/.snmp:/var/lib/net-snmp
+read_config: /etc/snmpd.conf: No such file or directory
+read_config: /etc/snmpd.local.conf: No such file or directory
+read_config: /usr/share/snmp/snmpd.conf: No such file or directory
+read_config: /usr/share/snmp/snmpd.local.conf: No such file or directory
+read_config: /usr/lib/snmp/snmpd.conf: No such file or directory
+read_config: /usr/lib/snmp/snmpd.local.conf: No such file or directory
+read_config: /root/.snmp/snmpd.conf: No such file or directory
+read_config: /root/.snmp/snmpd.local.conf: No such file or directory
+read_config: Reading configuration /var/lib/net-snmp/snmpd.conf
+read_config: /var/lib/net-snmp/snmpd.conf:32 examining: engineBoots 13
+read_config: /var/lib/net-snmp/snmpd.conf:33 examining: oldEngineID 0x800007e580bbd5245e830f2a50
+read_config: Found a parser.  Calling it: oldEngineID / 0x800007e580bbd5245e830f2a50
+read_config: /var/lib/net-snmp/snmpd.local.conf: No such file or directory
+read_config: config path used:/etc:/usr/share/snmp:/usr/lib/snmp:/root/.snmp:/var/lib/net-snmp
+read_config: /etc/snmp.conf: No such file or directory
+read_config: /etc/snmp.local.conf: No such file or directory
+read_config: /usr/share/snmp/snmp.conf: No such file or directory
+read_config: /usr/share/snmp/snmp.local.conf: No such file or directory
+read_config: /usr/lib/snmp/snmp.conf: No such file or directory
+read_config: /usr/lib/snmp/snmp.local.conf: No such file or directory
+read_config: /root/.snmp/snmp.conf: No such file or directory
+read_config: /root/.snmp/snmp.local.conf: No such file or directory
+read_config: /var/lib/net-snmp/snmp.conf: No such file or directory
+read_config: /var/lib/net-snmp/snmp.local.conf: No such file or directory
+read_configs_optional: reading optional configuration tokens for snmpd
+read_config: Reading optional config file: "/etc/snmp/snmpd.conf"
+read_config: Reading configuration /etc/snmp/snmpd.conf
+read_config: /etc/snmp/snmpd.conf:12 examining: syslocation Server Room
+read_config: /etc/snmp/snmpd.conf:13 examining: syscontact Sysadmin (root@localhost)
+read_config: /etc/snmp/snmpd.conf:20 examining: rocommunity public 127.0.0.1
+read_config: reading normal configuration tokens
+read_config: config path used:/etc:/usr/share/snmp:/usr/lib/snmp:/root/.snmp:/var/lib/net-snmp
+read_config: /etc/snmpd.conf: No such file or directory
+read_config: /etc/snmpd.local.conf: No such file or directory
+read_config: /usr/share/snmp/snmpd.conf: No such file or directory
+read_config: /usr/share/snmp/snmpd.local.conf: No such file or directory
+read_config: /usr/lib/snmp/snmpd.conf: No such file or directory
+read_config: /usr/lib/snmp/snmpd.local.conf: No such file or directory
+read_config: /root/.snmp/snmpd.conf: No such file or directory
+read_config: /root/.snmp/snmpd.local.conf: No such file or directory
+read_config: Reading configuration /var/lib/net-snmp/snmpd.conf
+read_config: /var/lib/net-snmp/snmpd.conf:32 examining: engineBoots 13
+read_config: Found a parser.  Calling it: engineBoots / 13
+read_config: /var/lib/net-snmp/snmpd.conf:33 examining: oldEngineID 0x800007e580bbd5245e830f2a50
+read_config: /var/lib/net-snmp/snmpd.local.conf: No such file or directory
+read_config: config path used:/etc:/usr/share/snmp:/usr/lib/snmp:/root/.snmp:/var/lib/net-snmp
+read_config: /etc/snmp.conf: No such file or directory
+read_config: /etc/snmp.local.conf: No such file or directory
+read_config: /usr/share/snmp/snmp.conf: No such file or directory
+read_config: /usr/share/snmp/snmp.local.conf: No such file or directory
+read_config: /usr/lib/snmp/snmp.conf: No such file or directory
+read_config: /usr/lib/snmp/snmp.local.conf: No such file or directory
+read_config: /root/.snmp/snmp.conf: No such file or directory
+read_config: /root/.snmp/snmp.local.conf: No such file or directory
+read_config: /var/lib/net-snmp/snmp.conf: No such file or directory
+read_config: /var/lib/net-snmp/snmp.local.conf: No such file or directory
+read_configs_optional: reading optional configuration tokens for snmpd
+read_config: Reading optional config file: "/etc/snmp/snmpd.conf"
+read_config: Reading configuration /etc/snmp/snmpd.conf
+read_config: /etc/snmp/snmpd.conf:12 examining: syslocation Server Room
+read_config: Found a parser.  Calling it: syslocation / Server Room
+read_config: /etc/snmp/snmpd.conf:13 examining: syscontact Sysadmin (root@localhost)
+read_config: Found a parser.  Calling it: syscontact / Sysadmin (root@localhost)
+read_config: /etc/snmp/snmpd.conf:20 examining: rocommunity public 127.0.0.1
+read_config: Found a parser.  Calling it: rocommunity / public 127.0.0.1
+read_config: storing: #
+# net-snmp (or ucd-snmp) persistent data file.
+#
+############################################################################
+# STOP STOP STOP STOP STOP STOP STOP STOP STOP
+#
+#          **** DO NOT EDIT THIS FILE ****
+#
+# STOP STOP STOP STOP STOP STOP STOP STOP STOP
+############################################################################
+#
+# DO NOT STORE CONFIGURATION ENTRIES HERE.
+# Please save normal configuration tokens for snmpd in SNMPCONFPATH/snmpd.conf.
+# Only "createUser" tokens should be placed here by snmpd administrators.
+# (Did I mention: do not edit this file?)
+#
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+read_config: storing: engineBoots 14
+read_config: storing: oldEngineID 0x800007e580bbd5245e830f2a50
+NET-SNMP version 5.1.3.1
+Connection from 127.0.0.1 REFUSED
+Connection from 127.0.0.1 REFUSED
+Connection from 127.0.0.1 REFUSED
+Connection from 127.0.0.1 REFUSED
+Connection from 127.0.0.1 REFUSED
+Connection from 127.0.0.1 REFUSED
+Connection from 127.0.0.1 REFUSED
+Connection from 127.0.0.1 REFUSED
+Connection from 127.0.0.1 REFUSED
+Connection from 127.0.0.1 REFUSED
+Connection from 127.0.0.1 REFUSED
+Connection from 127.0.0.1 REFUSED
+Connection from 127.0.0.1 REFUSED
+Connection from 127.0.0.1 REFUSED
+Connection from 127.0.0.1 REFUSED
+Connection from 127.0.0.1 REFUSED
+Connection from 127.0.0.1 REFUSED
+Connection from 127.0.0.1 REFUSED
+Received TERM or STOP signal...  shutting down...
+read_config: storing: #
+# net-snmp (or ucd-snmp) persistent data file.
+#
+############################################################################
+# STOP STOP STOP STOP STOP STOP STOP STOP STOP
+#
+#          **** DO NOT EDIT THIS FILE ****
+#
+# STOP STOP STOP STOP STOP STOP STOP STOP STOP
+############################################################################
+#
+# DO NOT STORE CONFIGURATION ENTRIES HERE.
+# Please save normal configuration tokens for snmpd in SNMPCONFPATH/snmpd.conf.
+# Only "createUser" tokens should be placed here by snmpd administrators.
+# (Did I mention: do not edit this file?)
+#
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+read_config: storing: engineBoots 14
+read_config: storing: oldEngineID 0x800007e580bbd5245e830f2a50
+linux:~ # 

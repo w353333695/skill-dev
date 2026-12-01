@@ -1,0 +1,46 @@
+# 单页写法：lanes / nodes / edges 直接写在顶层（多页见 order-system.yaml）
+# 从左到右：调用端 -> 接入层 -> 业务服务 -> 存储与中间件
+name: web-order
+title: 订单系统：组件调用关系与数据流
+subtitle: 示例（单页）—— 分层架构图。节点只写"在哪条通道、第几行"，坐标、走线、说明位置、跨线都由程序算
+lanes:
+  - {id: client,  title: 调用端,       kind: source}      # kind -> 通道底色取主题里该类型的浅色
+  - {id: access,  title: 接入层,       kind: access}
+  - {id: service, title: 业务服务,     kind: biz}
+  - {id: store,   title: 存储与中间件, kind: data}
+nodes:
+  - {id: web,    lane: client,  row: 0, kind: source,   title: Web 前端}
+  - {id: app,    lane: client,  row: 1, kind: source,   title: 移动 App}
+  - {id: open,   lane: client,  row: 2, kind: external, title: 开放平台调用方}
+  - {id: nginx,  lane: access,  row: 0, span: 3, kind: access, title: Nginx / API 网关, sub: ':80 / :443 TLS 终止 · 限流'}
+  # 同一通道里上下相邻的节点用短竖线相连：被两条竖线夹在中间的节点放中间（order），线才不会绕过别的节点
+  - {id: pay,    lane: service, row: 0, kind: biz, title: pay_service}
+  - {id: order,  lane: service, row: 1, kind: biz, title: order_service}
+  - {id: stock,  lane: service, row: 2, kind: biz, title: stock_service}
+  - {id: notify, lane: service, row: 3, kind: biz, title: notify_service, sub: 站内信 / 短信}
+  # 被多个服务读写的枢纽做成高节点（span），让调用方都能水平直连，说明文字才放得下
+  - {id: mysql,  lane: store,   row: 0, span: 3, kind: data, title: MySQL, sub: 订单 / 支付 / 库存表}
+  - {id: mq,     lane: store,   row: 3, kind: data, title: Kafka, sub: order.created / pay.succeeded}
+  - {id: redis,  lane: store,   row: 4, kind: data, title: Redis, sub: '缓存 / 库存预扣'}
+edges:
+  - {from: web,    to: nginx,  label: 页面 / API 请求, type: http}
+  - {from: app,    to: nginx,  label: HTTPS API, type: http}
+  - {from: open,   to: nginx,  label: 开放 API, type: http}
+  - {from: nginx,  to: order,  label: /order 路由, type: http}
+  - {from: nginx,  to: pay,    label: /pay 路由, type: http}
+  - {from: nginx,  to: stock,  label: /stock 路由, type: http}
+  - {from: order,  to: mysql,  label: 订单读写, type: store}
+  - {from: pay,    to: mysql,  label: 支付流水读写, type: store}
+  - {from: stock,  to: mysql,  label: 库存读写, type: store}
+  # 一进一出的两条短线会抢说明位置：合并成一条双向箭头
+  - {from: order,  to: pay,    label: 创建支付单 / 支付结果回调, type: rpc, both: true}
+  - {from: order,  to: stock,  label: 扣减库存 / 查询可用量, type: rpc, both: true}
+  - {from: order,  to: mq,     label: 发布 order.created, type: kafka}
+  - {from: pay,    to: mq,     label: 发布 pay.succeeded, type: kafka}
+  - {from: mq,     to: notify, label: 消费业务事件, type: kafka}
+  - {from: order,  to: redis,  label: 读缓存 / 加分布式锁, type: store}
+  - {from: stock,  to: redis,  label: 预扣缓存库存, type: store}
+  - {from: notify, to: app,    label: 推送通知, type: event}
+notes:
+  - nginx 按 URL 前缀把请求转发到三个业务服务；服务之间经注册中心按服务名调用。
+  - 订单与支付服务只向 Kafka 发布事实事件，通知服务负责消费，两条线互不直连。

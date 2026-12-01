@@ -1,0 +1,66 @@
+# EasyOps 图集用的主题：图例文字按 EasyOps 的叫法，颜色与内置主题一致
+name: easyops
+kinds:
+  access:
+    fill: '#DAE8FC'
+    stroke: '#6C8EBF'
+    legend: 接入层
+  biz:
+    fill: '#FFE6CC'
+    stroke: '#D79B00'
+    legend: 本页业务组件
+  channel:
+    fill: '#D5E8D4'
+    stroke: '#82B366'
+    legend: Agent 通道组件
+  agent:
+    fill: '#D5E8D4'
+    stroke: '#82B366'
+    legend: 采集端（被管主机）
+  common:
+    fill: '#F5F5F5'
+    stroke: '#666666'
+    legend: 其他模块 / 公共组件
+  data:
+    fill: '#FFF2CC'
+    stroke: '#D6B656'
+    legend: 数据存储 / 中间件
+  source:
+    fill: '#E1D5E7'
+    stroke: '#9673A6'
+    legend: 访问端
+  external:
+    fill: '#F8CECC'
+    stroke: '#B85450'
+    legend: 外部系统
+edge_types:
+  http:
+    color: '#6C8EBF'
+    width: 1.6
+    dashed: false
+    legend: HTTP 调用（前端 API / 组件间 HTTP）
+  rpc:
+    color: '#595959'
+    width: 1.2
+    dashed: false
+    legend: gRPC / RPC 同步调用
+  kafka:
+    color: '#9673A6'
+    width: 1.4
+    dashed: true
+    legend: Kafka 消息（生产 / 消费）
+  tcp:
+    color: '#82B366'
+    width: 2.2
+    dashed: false
+    legend: TCP 长连接（Agent 命令 / 数据通道）
+  store:
+    color: '#D6B656'
+    width: 1.4
+    dashed: false
+    legend: 数据读写
+  event:
+    color: '#B85450'
+    width: 1.3
+    dashed: true
+    legend: 事件 / 通知（异步）

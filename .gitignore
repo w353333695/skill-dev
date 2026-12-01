@@ -66,3 +66,9 @@ apps/fintech-sync/
 .knodo/
 .mettings/
 .pytest_cache/
+
+# git worktree 实现工作区（根目录形态，机制产物不入库——嵌套仓库会破坏 git）
+.worktrees/
+
+# zabbix 全量导出大数据（参考资料，772M 不入库）
+apps/zabbix-template-export/

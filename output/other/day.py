@@ -25,12 +25,12 @@ def days_from_date(target_date_str, date_format="%Y-%m-%d"):
     except ValueError as e:
         raise ValueError(f"日期格式错误，请确保日期格式为 {date_format}。错误: {e}")
 
+def print_msg(start_day_str,period,subtract_days,add_days):
+    result = days_from_date(start_day_str)
+    print(f"{start_day_str} 到今天的天数差: {result} 天,距离下一个{period}天周期还有{(result+add_days-subtract_days) % period - period}天")
+
+
 # 使用示例
 if __name__ == "__main__":
-    start_day_str = "2025-05-06"
-    result = days_from_date(start_day_str)
-    # 需要减去的天数，漏服
-    subtract_days = 5 
-    # 需要增加的天数，丢失
-    add_days = 1
-    print(f"{start_day_str} 到今天的天数差: {result} 天,距离下一个30天周期还有{(result+add_days-subtract_days) % 30 - 30}天")
+    print_msg("2025-05-06",30,5,2)
+    print_msg("2026-11-23",28,0,1)

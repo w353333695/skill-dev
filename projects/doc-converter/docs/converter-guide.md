@@ -116,6 +116,8 @@ html_to_image(html_string, output_path, selector="body", width=1200, device_scal
 - `pymupdf`（pip 名）→ 探测 import `fitz`
 - `Pillow`（pip 名）→ 探测 import `PIL`
 
+外部程序依赖不放入 `dependencies`，应覆盖 `check_dependencies()` 并提供 `install_hint`，避免 CLI 误提示用 pip 安装系统组件。示例见 `docx_pdf.py` 对 LibreOffice 的处理。
+
 ### 文件结构
 
 ```
@@ -131,6 +133,7 @@ doc_converter/converters/
 ├── md_extract.py        # Markdown → JSON（提取大纲/链接/图片/代码）
 ├── md_txt.py            # Markdown → 纯文本
 ├── docx_md.py           # Word → Markdown
+├── docx_pdf.py          # Word → PDF（LibreOffice）
 ├── html_pdf.py          # HTML → PDF
 ├── pdf_docx.py          # PDF → Word
 ├── csv_excel.py         # CSV ↔ Excel

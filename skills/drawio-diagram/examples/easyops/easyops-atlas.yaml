@@ -1,0 +1,615 @@
+theme: theme.yaml
+pages:
+  - name: CMDB
+    title: EasyCMDB 资源管理：组件调用关系与数据流
+    subtitle: 依据：easyops-backend.json（版本/节点/端口）+ 共享源码库（api_gateway 路由表、receiver 路由表、data_loader / collector_center / cmdb_service 等组件 conf 与 main.go 客户端装配、cmdb_api-PF state_flow 定义）。端口为该环境实际注册端口。
+    lanes:
+      - {id: client, title: 访问端 / 采集端, fill: '#F3EDF7'}
+      - {id: access, title: 接入层 / Agent 通道, fill: '#E9F0FA'}
+      - {id: gateway, title: 网关 / 通道后台, fill: '#F2F5F8'}
+      - {id: biz, title: CMDB 业务组件, fill: '#FDEBD6'}
+      - {id: core, title: 核心 / 关联组件, fill: '#FDEBD6'}
+      - {id: common, title: 公共组件, fill: '#EEF2F5'}
+      - {id: data, title: 数据层, fill: '#FFF6CC'}
+    nodes:
+      - {id: browser, lane: client, row: 0, kind: source, title: 浏览器, sub: CMDB 前端 / 移动端 cmdb_mobile}
+      - {id: agent, lane: client, row: 9, kind: agent, title: 被管主机 Agent, sub: easyAgent + 采集插件, span: 2}
+      - {id: nginx, lane: access, row: 0, kind: access, sub: ':80 / :443 统一入口'}
+      - {id: receiver, lane: access, row: 7, kind: channel, sub: '数据通道 :8820', span: 2}
+      - {id: gateway, lane: access, row: 10, kind: channel, sub: '命令通道 :5511 / :5513'}
+      - {id: gw, lane: gateway, row: 0, kind: access, title: api_gateway, sub: '认证 :8104 / 路由 :8107 / OpenAPI :8109', span: 7}
+      - {id: kafka, lane: gateway, row: 8, kind: data, sub: '消息队列 :9092'}
+      - {id: sync, lane: gateway, row: 9, kind: biz, title: sync_center, sub: '采集任务同步 :8076（将废弃）'}
+      - {id: cmd, lane: gateway, row: 10, kind: channel, title: easy_command, sub: '命令通道后台 :8060'}
+      - {id: extend, lane: biz, row: 0, kind: biz, title: cmdb_extend, sub: '定制接口 :8113'}
+      - {id: cmdbpf, lane: biz, row: 1, kind: biz, title: cmdb_api-PF, sub: '新接口编排 :12016'}
+      - {id: modelpf, lane: biz, row: 2, kind: external, title: model-center-PF, sub: '低代码模块 · 模型中心 :12014'}
+      - {id: resmng, lane: biz, row: 3, kind: biz, title: resource_manage, sub: '入库审批 / 服务发现 :8073'}
+      - {id: colcenter, lane: biz, row: 4, kind: biz, title: collector_center, sub: '自动采集配置 :8075'}
+      - {id: idcsvc, lane: biz, row: 5, kind: biz, title: idc_service, sub: '数据中心 API :8306'}
+      - {id: idcmgr, lane: biz, row: 6, kind: biz, title: idcmanager, sub: '机房机柜 :8118'}
+      - {id: autodetect, lane: biz, row: 7, kind: biz, title: auto_detect, sub: '主机自动录入 :8084'}
+      - {id: dataloader, lane: biz, row: 8, kind: biz, title: data_loader, sub: 采集数据处理（无监听端口）}
+      - {id: colsvc, lane: core, row: 4, kind: external, title: collector_service, sub: '监控模块 · 采集配置 :8125'}
+      - {id: agentadm, lane: core, row: 5, kind: common, title: agent_admin, sub: 'Agent 管理 :8102'}
+      - {id: cmdb, lane: core, row: 6, kind: biz, title: cmdb_service, sub: 'CMDB 核心接口 :8079', span: 4}
+      - {id: perm, lane: common, row: 6, kind: common, title: permission_service, sub: '统一权限 :8269'}
+      - {id: monthly, lane: common, row: 8, kind: common, title: monthly_collection_service, sub: '历史数据网关 :8167'}
+      - {id: notify, lane: common, row: 9, kind: common, sub: '变更通知 / 事件总线 :8069'}
+      - {id: core, lane: data, row: 7, kind: data, title: easy_core, sub: '图数据库 :8070 / :8098'}
+      - {id: cdb, lane: data, row: 8, kind: data, title: easy_columndb, sub: '列存库 :8293'}
+      - {id: redis, lane: data, row: 10, kind: data, sub: '缓存 / 锁 :6379'}
+    edges:
+      - {id: c01, from: browser, to: nginx, label: 页面 / API 请求, type: http}
+      - {id: c02, from: nginx, to: gw, label: /next/api/gateway/*, type: http}
+      - {id: c03, from: gw, to: cmdb, label: cmdb.*（模型 / 实例 / 关系）, type: http}
+      - {id: c04, from: gw, to: extend, label: cmdb_extend.*, type: http}
+      - {id: c05, from: gw, to: cmdbpf, label: easyops.api.cmdb.*, type: http}
+      - {id: c06, from: gw, to: modelpf, label: easyops.api.model_center.*, type: http}
+      - {id: c07, from: gw, to: resmng, label: resource_manage.*, type: http}
+      - {id: c08, from: gw, to: colcenter, label: collector_center.*, type: http}
+      - {id: c09, from: gw, to: idcsvc, label: idc_service.*, type: http}
+      - {id: c10, from: gw, to: idcmgr, label: idcmanager.*, type: http}
+      - {id: c11, from: cmdbpf, to: cmdb, label: logic.cmdb.service, type: rpc}
+      - {id: c12, from: extend, to: cmdb, label: easyops.api.cmdb.*, type: rpc}
+      - {id: c13, from: modelpf, to: cmdb, label: 模型导入导出, type: rpc}
+      - {id: c14, from: resmng, to: cmdb, label: 入库审批 / 服务发现, type: rpc}
+      - {id: c15, from: colcenter, to: cmdb, label: 采集配置读写, type: rpc}
+      - {id: c16, from: idcsvc, to: cmdb, label: 资源查询, type: rpc}
+      - {id: c17, from: idcmgr, to: cmdb, label: 机房 / 机柜读写, type: rpc}
+      - {id: c18, from: cmdb, to: core, label: 'gRPC :8070', type: store}
+      - {id: c19, from: cmdb, to: monthly, label: 变更历史, type: store}
+      - {id: c20, from: monthly, to: cdb, label: 写入, type: store}
+      - {id: c21, from: cmdb, to: notify, label: 变更事件 publish, type: event}
+      - {id: c22, from: cmdb, to: perm, label: 鉴权, type: rpc}
+      - {id: c23, from: cmdb, to: redis, label: 缓存 / 锁, type: store}
+      - {id: c24, from: cmdbpf, to: perm, label: BatchValidatePermission, type: rpc}
+      - {id: c25, from: colcenter, to: colsvc, label: 采集任务 RPC, type: rpc}
+      - {id: c26, from: colcenter, to: cmd, label: 调试 / 立即采集, type: rpc}
+      - {id: c27, from: colcenter, to: sync, label: 任务同步, type: rpc}
+      - {id: c28, from: sync, to: cmd, label: 下发采集任务, type: rpc}
+      - {id: c29, from: cmd, to: gateway, label: 'easy 协议 :5511', type: rpc}
+      - id: c30
+        from: gateway
+        to: agent
+        label: |-
+          长连接 :5511
+          命令下发 / 结果回传
+        type: tcp
+        both: true
+      - {id: c31, from: agent, to: receiver, label: '采集数据上报 :8820', type: tcp}
+      - {id: c32, from: receiver, to: autodetect, label: 主机 / 进程 / 拓扑上报, type: http}
+      - {id: c33, from: receiver, to: kafka, label: 采集数据入队, type: kafka}
+      - id: c34
+        from: kafka
+        to: dataloader
+        label: |-
+          cmdb_collector_json
+          process_json / resource_json
+        type: kafka
+      - {id: c35, from: dataloader, to: cmdb, label: 资源发现数据入库, type: rpc}
+      - {id: c36, from: autodetect, to: cmdb, label: 主机自动发现入库, type: rpc}
+      - {id: c37, from: receiver, to: sync, label: forAgent 任务同步请求, type: http}
+      - {id: c38, from: extend, to: agentadm, label: Agent 安装 / 密钥接口代理, type: rpc}
+      - {id: c39, from: agentadm, to: cmd, label: 安装 / 插件部署命令, type: rpc}
+    notes:
+      - 页面主链：浏览器 → nginx → api_gateway（按 URL 首段路由到 logic.cmdb.service 等）→ cmdb_service → easy_core（模型 / 实例 / 关系），变更历史经 monthly_collection_service 落 easy_columndb。
+      - 采集入库两条路：① Agent → receiver:8820 → HTTP 直送 auto_detect（主机 / 进程 / 拓扑，data_id 1100/1205/1301/1302）→ cmdb_service；② receiver → Kafka（cmdb_collector_json / process_json / resource_json）→ data_loader → cmdb_service。
+      - 命令下发链：collector_center / sync_center / agent_admin → easy_command → gateway:5511 → Agent。7.x 的 Agent 实际经 receiver:8820 TLS 隧道接入，命令帧由 receiver 转给 gateway。
+      - cmdb_service 的变更经 notify 发布（Kafka topic notify.cmdb），供权限、告警适配、工具、调度、部署等模块订阅；sync_center 官方标注将废弃，但本环境仍在部署清单中。
+      - 组件间 RPC / HTTP 调用均按注册服务名经名字服务（ENS）寻址，注册名与端口见《EasyOps后台组件清单.xlsx》。
+  - name: 监控
+    title: HyperInsight 监控可观测：组件调用关系与数据流
+    subtitle: 依据：easyops-backend.json + 共享源码库（api_gateway 路由表、receiver 路由表、各 *_metric_process 的 flow/*.yaml、otelcol / alert_channel_go / metadata_center 配置与 main.go 客户端装配）。端口为该环境实际注册端口。
+    options:
+      gutter: 300
+    lanes:
+      - {id: source, title: 访问端 / 采集端 / 外部, fill: '#F3EDF7'}
+      - {id: access, title: 接入层, fill: '#E9F0FA'}
+      - {id: biz, title: 监控业务组件 / 消息队列, fill: '#FDEBD6'}
+      - {id: related, title: 关联组件 / 流处理, fill: '#F2F5F8'}
+      - {id: data, title: 数据层 / 通知 / 通道, fill: '#FFF6CC'}
+    nodes:
+      - {id: browser, lane: source, row: 0, kind: source, title: 浏览器, sub: HyperInsight 前端}
+      - {id: nginx, lane: access, row: 0, kind: access, sub: ':80 / :443 统一入口'}
+      - {id: gw, lane: access, row: 1, kind: access, title: api_gateway, sub: '认证 :8104 / 路由 :8107 / OpenAPI :8109', span: 8}
+      - {id: colsvc, lane: biz, row: 1, kind: biz, title: collector_service, sub: '监控采集配置 :8125', span: 2}
+      - {id: colpf, lane: biz, row: 3, kind: biz, title: collector_service-PF, sub: '监控台账 / 日志任务 :12000'}
+      - {id: colplug, lane: biz, row: 4, kind: biz, title: collector_plugin_service, sub: '采集套件 :8151'}
+      - {id: resmon, lane: biz, row: 5, kind: biz, title: resource_monitor, sub: '资源监控 :8140'}
+      - {id: alertsvc, lane: biz, row: 6, kind: biz, title: alert_service, sub: '告警策略 :8131'}
+      - {id: eventpf, lane: biz, row: 7, kind: biz, title: event_center-PF, sub: '告警中心 :12006'}
+      - {id: dashpf, lane: biz, row: 8, kind: biz, title: dashboard_service-PF, sub: '监控大盘 :12010'}
+      - {id: observepf, lane: biz, row: 9, kind: biz, title: service-observe-PF, sub: '服务观测 / APM 场景 :12004'}
+      - {id: meta, lane: biz, row: 10, kind: biz, title: metadata_center, sub: '监控元数据同步 :8124'}
+      - {id: cmdb, lane: related, row: 0, kind: common, title: cmdb_service, sub: 'CMDB 接口 :8079', span: 6}
+      - {id: core, lane: data, row: 0, kind: data, title: easy_core, sub: '图数据库 :8070 / :8098', span: 2}
+      - {id: flowable, lane: data, row: 6, kind: external, title: flowable_service, sub: 'ITSM 模块 · 流程服务 :8134'}
+      - {id: cdb, lane: data, row: 7, kind: data, title: easy_columndb, sub: '列存库 :8293'}
+      - id: host
+        lane: source
+        row: 11
+        kind: agent
+        title: 被管主机
+        sub: |-
+          easyAgent + collector_plugins 采集套件
+          easy_metric / log / event / process_sampler
+        span: 3
+      - {id: probe, lane: source, row: 15, kind: external, title: APM 探针, sub: 应用侧 SkyWalking / OpenTelemetry SDK}
+      - {id: third, lane: source, row: 17, kind: external, title: 第三方告警源, sub: Zabbix / Prometheus 等}
+      - {id: receiver, lane: access, row: 11, kind: channel, sub: '数据通道 :8820', span: 2}
+      - id: otelcol
+        lane: access
+        row: 14
+        kind: biz
+        sub: |-
+          Trace 接入 :11800 / :12800
+          :13800 / :14800 / :8317
+        span: 2
+      - {id: alertportal, lane: access, row: 17, kind: biz, title: alert_portal, sub: '第三方告警接入 :8149'}
+      - {id: gateway, lane: access, row: 20, kind: channel, sub: '命令通道 :5511 / :5513'}
+      - {id: kafka, lane: biz, row: 12, kind: data, sub: '消息队列 :9092', span: 5}
+      - {id: rawmp, lane: related, row: 11, kind: biz, title: raw_metric_process, sub: '原始指标入库 :8292'}
+      - {id: aggmp, lane: related, row: 12, kind: biz, title: aggregate_metric_process, sub: '指标聚合 :8299'}
+      - {id: alertmp, lane: related, row: 13, kind: biz, title: alert_metric_process, sub: '阈值判断 :8297'}
+      - {id: apmmp, lane: related, row: 14, kind: biz, title: apm_metric_process, sub: 'APM 指标计算 :8298'}
+      - {id: spanloader, lane: related, row: 15, kind: biz, title: span_loader, sub: 'Trace 入库 :8291'}
+      - {id: score, lane: related, row: 16, kind: biz, title: resource_score_assessor, sub: 健康评分（无监听端口）}
+      - {id: alertchan, lane: related, row: 17, kind: biz, title: alert_channel_go, sub: 告警丰富 / 分组 / 屏蔽 / 通知, span: 2}
+      - {id: mtsvc, lane: data, row: 9, kind: biz, title: metric_table_service, sub: '指标库定义 :8174'}
+      - {id: epspf, lane: data, row: 10, kind: biz, title: easy_process_sampler-PF, sub: '进程采样 / 服务节点发现 :12008'}
+      - {id: tsdb, lane: data, row: 11, kind: data, title: easy_tsdb, sub: '时序库 :8205'}
+      - {id: ck, lane: data, row: 14, kind: data, title: clickhouse, sub: 'APM 分析库 :9800 / :9880'}
+      - {id: notify, lane: data, row: 17, kind: common, sub: '变更通知 / 事件总线 :8069'}
+      - {id: sender, lane: data, row: 18, kind: common, title: msgsender, sub: '消息发送 :8095'}
+      - {id: tool, lane: data, row: 19, kind: common, title: tool_service, sub: '工具库 / 执行 :8181'}
+      - {id: cmd, lane: data, row: 20, kind: channel, title: easy_command, sub: '命令通道后台 :8060'}
+    edges:
+      - {id: m01, from: browser, to: nginx, label: 页面 / API 请求, type: http}
+      - {id: m02, from: nginx, to: gw, label: /next/api/gateway/*, type: http}
+      - {id: m03, from: gw, to: colsvc, label: collector_service.*, type: http}
+      - {id: m04, from: gw, to: colpf, label: easyops.api.collector_service_v2.*, type: http}
+      - {id: m05, from: gw, to: colplug, label: collector_plugin_service.*, type: http}
+      - {id: m06, from: gw, to: resmon, label: resource_monitor.*, type: http}
+      - {id: m07, from: gw, to: alertsvc, label: alert_service.*, type: http}
+      - {id: m08, from: gw, to: eventpf, label: easyops.api.event_center.*, type: http}
+      - {id: m09, from: gw, to: dashpf, label: easyops.api.dashboard_service.*, type: http}
+      - {id: m10, from: gw, to: observepf, label: easyops.api.service_observe.*, type: http}
+      - {id: m11, from: colsvc, to: cmdb, label: 采集配置 / 套件, type: rpc}
+      - {id: m12, from: colpf, to: cmdb, label: 监控台账 / 日志任务, type: rpc}
+      - {id: m13, from: resmon, to: cmdb, label: 资源监控配置, type: rpc}
+      - {id: m14, from: alertsvc, to: cmdb, label: 告警 / 通知策略, type: rpc}
+      - {id: m15, from: eventpf, to: cmdb, label: 事件 / 事件轨, type: rpc}
+      - {id: m16, from: dashpf, to: cmdb, label: 大盘定义, type: rpc}
+      - {id: m17, from: observepf, to: cmdb, label: 场景 / 诊断配置, type: rpc}
+      - {id: m18, from: cmdb, to: core, label: 'gRPC :8070', type: store}
+      - {id: m19, from: meta, to: cmdb, label: 同步监控配置, type: rpc}
+      - {id: m20, from: colsvc, to: meta, label: 触发状态同步, type: rpc}
+      - id: m21
+        from: meta
+        to: kafka
+        label: |-
+          广播 *.states
+          指标 / 聚合 / 告警 / 任务
+        type: kafka
+      - {id: m60, from: colsvc, to: mtsvc, label: 指标库定义, type: rpc}
+      - {id: m61, from: mtsvc, to: core, label: 同步指标定义, type: store, exit: w}
+      - {id: m62, from: resmon, to: epspf, label: 进程识别, type: rpc}
+      - {id: m22, from: alertsvc, to: flowable, label: 告警关联 / 转工单, type: event}
+      - {id: m23, from: alertsvc, to: cdb, label: 事件历史, type: store}
+      - {id: m24, from: host, to: receiver, label: '指标 / 日志 / Trace 上报 :8820', type: tcp}
+      - id: m25
+        from: host
+        to: gateway
+        label: |-
+          长连接 :5511
+          心跳 / 状态上报 · 命令执行
+        type: tcp
+        both: true
+      - {id: m26, from: receiver, to: kafka, label: monitor.metric.message.json 等, type: kafka}
+      - {id: m27, from: gateway, to: kafka, label: Agent 状态指标, type: kafka}
+      - {id: m28, from: kafka, to: rawmp, label: 消费 monitor.metric.message.json, type: kafka}
+      - {id: m29, from: rawmp, to: tsdb, label: 'gRPC :8205', type: store}
+      - id: m30
+        from: kafka
+        to: aggmp
+        label: |-
+          消费 aggregate.metric.message.json
+          产出 monitor.metric.message.json
+        type: kafka
+        both: true
+      - id: m32
+        from: kafka
+        to: alertmp
+        label: |-
+          消费 alert.metric.message.json
+          + monitor.alert.states · 产出 monitor.event
+        type: kafka
+        both: true
+      - {id: m34, from: kafka, to: alertchan, label: 消费 monitor.event, type: kafka}
+      - {id: m35, from: alertchan, to: notify, label: 通知事件, type: event}
+      - {id: m36, from: alertchan, to: sender, label: 告警通知, type: event}
+      - {id: m37, from: alertchan, to: tool, label: 自愈 / 自动处置, type: rpc}
+      - {id: m38, from: alertchan, to: alertsvc, label: 告警处置 / 屏蔽, type: rpc, exit: e}
+      - {id: m39, from: probe, to: otelcol, label: SkyWalking / OTLP, type: tcp}
+      - id: m40
+        from: otelcol
+        to: kafka
+        label: |-
+          产出 tracing.stream.message.proto
+          消费 monitor.trace / log.message.json
+        type: kafka
+        both: true
+      - {id: m41, from: kafka, to: spanloader, label: 消费 trace, type: kafka}
+      - {id: m42, from: spanloader, to: ck, label: 写入 span, type: store}
+      - id: m43
+        from: kafka
+        to: apmmp
+        label: |-
+          消费 trace / 服务指标流
+          产出服务 / 接口指标
+        type: kafka
+        both: true
+      - {id: m44, from: apmmp, to: ck, label: 调用关系 / 指标, type: store}
+      - {id: m47, from: third, to: alertportal, label: 'Webhook / API :8149', type: event}
+      - {id: m48, from: alertportal, to: kafka, label: monitor.event, type: kafka}
+      - {id: m49, from: kafka, to: score, label: 指标 → 健康评分, type: kafka}
+      - {id: m50, from: tool, to: cmd, label: gRPC：脚本下发, type: rpc}
+      - {id: m51, from: cmd, to: gateway, label: 'easy 协议 :5511', type: rpc}
+    notes:
+      - 配置面：浏览器 → nginx → api_gateway → 监控各后台；采集 / 告警 / 大盘等配置均以 CMDB 模型存储（经 cmdb_service → easy_core），变更由 metadata_center 广播到 Kafka(*.states)。
+      - 指标流：sampler → Agent → receiver:8820 → Kafka(monitor.metric.message.json) → raw_metric_process → easy_tsdb；聚合与阈值判断分别由 aggregate_metric_process / alert_metric_process 完成。
+      - 告警流：alert_metric_process 产出 monitor.event → alert_channel_go（丰富 / 分组 / 屏蔽 / 关联工单）→ notify / msgsender 通知，或 → tool_service → easy_command → gateway → Agent 自愈。
+      - APM：应用探针 → otelcol → Kafka(tracing.stream.message.proto) → span_loader → clickhouse；apm_metric_process 计算服务 / 接口指标并回写 monitor.metric.message.json。第三方告警经 alert_portal 写入 monitor.event。
+      - 双向箭头表示两个方向都有数据：Kafka 与流处理组件之间为“消费输入 topic / 产出输出 topic”，被管主机与 gateway 之间为命令下发与状态上报共用的长连接。
+      - 采集任务下发（图中未画）：collector_service → collector_proxy_server:8179 → receiver:8820 插件隧道 → Agent；采样器安装包由 easy_metric / log / event / process_sampler_download 四个资源包提供，detect_proxy 为拨测代理进程。
+      - 组件间 RPC / HTTP 调用均按注册服务名经名字服务（ENS）寻址，注册名与端口见《EasyOps后台组件清单.xlsx》。
+  - name: ITSM
+    title: EasyITSC 流程服务：组件调用关系与数据流
+    subtitle: 依据：easyops-backend.json（版本/节点/端口）+ 共享源码库各组件 conf.default.yaml、cmd/*/main.go 客户端装配、rapid_flowable 配置、itsm-PF state_flow 定义。端口为该环境实际注册端口。
+    lanes:
+      - {id: source, title: 访问端 / 关联模块, fill: '#F3EDF7'}
+      - {id: access, title: 接入层, fill: '#E9F0FA'}
+      - {id: biz, title: ITSM 业务组件, fill: '#FDEBD6'}
+      - {id: related, title: 关联组件, fill: '#EEF2F5'}
+      - {id: channel, title: 数据 / 通道, fill: '#F7F1DC'}
+      - {id: data, title: 数据层, fill: '#FFF6CC'}
+    nodes:
+      - {id: browser, lane: source, row: 0, kind: source, title: 浏览器, sub: ITSM PC 端 / 移动端}
+      - {id: alert, lane: source, row: 9, kind: external, title: alert_service, sub: '监控模块 · 告警服务 :8131'}
+      - {id: nginx, lane: access, row: 0, kind: access, sub: ':80 / :443 统一入口'}
+      - {id: gw, lane: biz, row: 0, kind: access, title: api_gateway, sub: '认证 :8104 / 路由 :8107 / OpenAPI :8109'}
+      - {id: flow, lane: biz, row: 2, kind: biz, title: flowable_service, sub: 'ITSM 核心后台 :8134', span: 3}
+      - {id: itsmpf, lane: biz, row: 6, kind: biz, title: itsm-PF, sub: '值守管理编排 :16014'}
+      - {id: sla, lane: biz, row: 8, kind: biz, title: itsc_sla, sub: SLA 定时 worker（无监听端口）}
+      - {id: rapid, lane: related, row: 0, kind: biz, title: rapid_flowable, sub: 'Flowable 引擎(Java) :8334'}
+      - {id: tool, lane: related, row: 2, kind: common, title: tool_service, sub: '工具库 / 执行 :8181'}
+      - {id: perm, lane: related, row: 3, kind: common, title: permission_service, sub: '统一权限 :8269'}
+      - {id: notify, lane: related, row: 5, kind: common, sub: '变更通知 / 事件总线 :8069'}
+      - {id: handler, lane: related, row: 6, kind: biz, title: itsc_handler, sub: 触发器 worker（无监听端口）}
+      - {id: dex, lane: related, row: 7, kind: common, title: data_exchange, sub: '指标 / 列存查询 :8152'}
+      - {id: user, lane: related, row: 9, kind: common, title: user_service, sub: '用户 / 组织 :8111'}
+      - {id: mysql, lane: channel, row: 0, kind: data, sub: 'flowable 库（ACT_* 表）:3306'}
+      - {id: cmdb, lane: channel, row: 1, kind: common, title: cmdb_service, sub: 'CMDB 接口 :8079'}
+      - {id: runner, lane: channel, row: 2, kind: common, title: py_script_runner, sub: 'Python 工具执行 :8319'}
+      - {id: cmd, lane: channel, row: 3, kind: channel, title: easy_command, sub: '命令通道后台 :8060'}
+      - {id: redis, lane: channel, row: 4, kind: data, sub: '缓存 / 锁 :6379'}
+      - {id: sender, lane: channel, row: 5, kind: common, title: msgsender, sub: '消息发送 :8095'}
+      - {id: cdb, lane: channel, row: 7, kind: data, title: easy_columndb, sub: '列存库 :8293'}
+      - {id: core, lane: data, row: 1, kind: data, title: easy_core, sub: '图数据库 :8070 / :8098'}
+      - {id: gateway, lane: data, row: 3, kind: channel, sub: '命令通道 :5511 / :5513'}
+      - {id: agent, lane: data, row: 4, kind: agent, title: Agent, sub: 目标主机执行脚本 / 回传结果}
+    edges:
+      - {id: itsm_e01, from: browser, to: nginx, label: 页面 / API 请求, type: http}
+      - {id: itsm_e02, from: nginx, to: gw, label: /next/api/gateway/*, type: http}
+      - {id: itsm_e03, from: gw, to: flow, label: flowable_service.*, type: http, exit: s}
+      - {id: itsm_e04, from: gw, to: itsmpf, label: duty_manager.*（值守管理）, type: http, zone: dst}
+      - {id: itsm_e05, from: flow, to: rapid, label: REST：流程实例流转, type: rpc, zone: dst}
+      - {id: itsm_e06, from: rapid, to: mysql, label: JDBC：流程定义 / 运行时表, type: store}
+      - {id: itsm_e07, from: flow, to: cmdb, label: 流程 / 服务 / 表单配置, type: rpc, zone: dst}
+      - {id: itsm_e08, from: cmdb, to: core, label: 'gRPC :8070', type: store}
+      - {id: itsm_e09, from: flow, to: dex, label: logic.data_exchange, type: rpc, zone: dst}
+      - {id: itsm_e10, from: dex, to: cdb, label: 工单记录（itsm_ticket 等）, type: store}
+      - {id: itsm_e11, from: flow, to: redis, label: Redis Streams：异步 / 状态, type: store, zone: dst}
+      - {id: itsm_e12, from: flow, to: tool, label: 工具节点 logic.tool, type: rpc}
+      - {id: itsm_e13, from: tool, to: runner, label: Python 工具执行, type: rpc}
+      - {id: itsm_e14, from: tool, to: cmd, label: gRPC：脚本下发, type: rpc}
+      - {id: itsm_e15, from: cmd, to: gateway, label: 'easy 协议 :5511', type: rpc}
+      - {id: itsm_e16, from: gateway, to: agent, label: 长连接：目标机执行, type: tcp, exit: s}
+      - {id: itsm_e17, from: flow, to: notify, label: 流程事件发布, type: event}
+      - {id: itsm_e18, from: flow, to: sender, label: 待办 / 抄送通知, type: event, zone: dst}
+      - {id: itsm_e19, from: notify, to: handler, label: Redis Stream 触发事件, type: event, exit: s}
+      - {id: itsm_e20, from: notify, to: sender, label: 消息分发, type: event}
+      - {id: itsm_e21, from: handler, to: sender, label: 触发器动作通知, type: event, zone: dst}
+      - {id: itsm_e22, from: sla, to: dex, label: SLA 定时计算, type: rpc, zone: dst}
+      - {id: itsm_e23, from: itsmpf, to: cmdb, label: 值守 / 交接班数据, type: rpc, zone: dst}
+      - {id: itsm_e24, from: flow, to: perm, label: 鉴权, type: rpc}
+      - {id: itsm_e25, from: flow, to: user, label: 处理人 / 组织, type: rpc}
+      - {id: itsm_e26, from: alert, to: flow, label: 告警关联 / 转工单, type: event, entry: w}
+    notes:
+      - 工单流转主链：浏览器 → nginx → api_gateway → flowable_service → rapid_flowable（BPMN 引擎）→ mysql（flowable 库）。
+      - itsc_handler / itsc_sla 与 flowable_service 同仓库、同端口注册（8134），是后台 worker：前者消费 notify 的 Redis Stream 触发事件，后者定时计算 SLA（读写工单数据）。
+      - 脚本类节点执行：flowable_service → tool_service → py_script_runner（Python）或 easy_command → gateway → Agent（Shell）。
+      - 组件间 RPC / HTTP 调用均按注册服务名经名字服务（ENS）寻址，注册名与端口见《EasyOps后台组件清单.xlsx》。
+  - name: 运维自动化
+    title: EasyAutoOps 运维自动化：组件调用关系与数据流
+    subtitle: 依据：easyops-backend.json + 共享源码库（api_gateway 路由表、tool_service / easy_command / gateway 配置与 main.go 客户端装配、各组件 conf.default.yaml 的 service_name）。端口为该环境实际注册端口。
+    lanes:
+      - {id: source, title: 访问端, fill: '#F3EDF7'}
+      - {id: access, title: 接入层, fill: '#E9F0FA'}
+      - {id: gateway, title: 网关, fill: '#E9F0FA'}
+      - {id: biz, title: 运维自动化组件, fill: '#FDEBD6'}
+      - {id: tools, title: 工具 / 关联组件, fill: '#FDEBD6'}
+      - {id: common, title: 通道 / 公共组件, fill: '#EEF2F5'}
+      - {id: data, title: 数据层 / Agent 通道, fill: '#F7F1DC'}
+    nodes:
+      - {id: browser, lane: source, row: 0, kind: source, title: 浏览器, sub: 运维自动化前端}
+      - {id: nginx, lane: access, row: 0, kind: access, sub: ':80 / :443 统一入口'}
+      - {id: gw, lane: gateway, row: 0, kind: access, title: api_gateway, sub: '认证 :8104 / 路由 :8107 / OpenAPI :8109', span: 6}
+      - {id: opsauto, lane: biz, row: 0, kind: biz, title: ops_automation, sub: '作业编排 / 执行 :8112', span: 2}
+      - {id: flowtask, lane: biz, row: 2, kind: biz, title: flow_task, sub: '自动化方案库 :8068'}
+      - {id: insp, lane: biz, row: 3, kind: biz, title: inspection, sub: '巡检 :8103'}
+      - {id: sched, lane: biz, row: 4, kind: biz, title: scheduler_service, sub: '定时任务 :8226'}
+      - {id: emerg, lane: biz, row: 5, kind: biz, title: emergency_ms, sub: '应急管理 :8290'}
+      - {id: cmdb, lane: tools, row: 0, kind: common, title: cmdb_service, sub: 'CMDB 接口 :8079'}
+      - id: tool
+        lane: tools
+        row: 1
+        kind: biz
+        title: tool_service
+        sub: |-
+          工具库 / 流程库 :8181
+          作业 / 巡检 / 定时任务 / 应急的执行入口
+        span: 6
+      - {id: oneticket, lane: data, row: 5, kind: external, title: one_ticket_service, sub: 'CICD 模块 · 发布单 :8281'}
+      - {id: runner, lane: common, row: 3, kind: common, title: py_script_runner, sub: 'Python 工具执行 :8319'}
+      - {id: cmd, lane: common, row: 7, kind: channel, title: easy_command, sub: '命令通道后台 :8060'}
+      - {id: dex, lane: common, row: 8, kind: common, title: data_exchange, sub: '指标 / 列存查询 :8152'}
+      - {id: monthly, lane: common, row: 9, kind: common, title: monthly_collection_service, sub: '历史数据网关 :8167'}
+      - {id: notify, lane: common, row: 10, kind: common, sub: '变更通知 / 事件总线 :8069'}
+      - {id: core, lane: data, row: 0, kind: data, title: easy_core, sub: '图数据库 :8070 / :8098'}
+      - {id: gateway, lane: data, row: 7, kind: channel, sub: '命令通道 :5511 / :5513'}
+      - {id: agent, lane: data, row: 8, kind: agent, title: Agent, sub: 目标主机执行脚本 / 回传结果}
+      - {id: cdb, lane: data, row: 9, kind: data, title: easy_columndb, sub: '列存库 :8293'}
+      - {id: sender, lane: data, row: 10, kind: common, title: msgsender, sub: '消息发送 :8095'}
+    edges:
+      - {id: a01, from: browser, to: nginx, label: 页面 / API 请求, type: http}
+      - {id: a02, from: nginx, to: gw, label: /next/api/gateway/*, type: http}
+      - {id: a03, from: gw, to: opsauto, label: ops_automation.*, type: http}
+      - {id: a04, from: gw, to: flowtask, label: flow_task.*, type: http}
+      - {id: a05, from: gw, to: insp, label: inspection.*, type: http}
+      - {id: a06, from: gw, to: sched, label: scheduler.*, type: http}
+      - {id: a07, from: gw, to: emerg, label: emergency_ms.*, type: http}
+      - {id: a09, from: opsauto, to: tool, label: 作业步骤引用工具, type: rpc}
+      - {id: a10, from: opsauto, to: cmdb, label: 作业定义读写, type: rpc}
+      - {id: a11, from: cmdb, to: core, label: 'gRPC :8070', type: store}
+      - {id: a12, from: opsauto, to: cmd, label: 脚本步骤直接下发, type: rpc, exit: s}
+      - id: a13
+        from: tool
+        to: cmd
+        label: |-
+          gRPC 下发任务
+          HTTP 回调执行结果
+        type: rpc
+        both: true
+        exit: e
+      - {id: a15, from: tool, to: runner, label: Python 工具执行, type: rpc}
+      - {id: a16, from: tool, to: monthly, label: 执行历史, type: store, exit: e}
+      - {id: a17, from: monthly, to: cdb, label: 写入, type: store}
+      - {id: a18, from: cmd, to: gateway, label: 'easy 协议 :5511', type: rpc}
+      - {id: a19, from: gateway, to: agent, label: '长连接 :5511 执行 / 回传', type: tcp, both: true}
+      - {id: a20, from: sched, to: tool, label: 定时触发工具, type: rpc}
+      - {id: a21, from: sched, to: opsauto, label: 定时执行作业, type: rpc, exit: w, entry: w}
+      - {id: a22, from: insp, to: cmd, label: 巡检脚本采集, type: rpc}
+      - {id: a23, from: insp, to: tool, label: 巡检工具, type: rpc}
+      - {id: a24, from: insp, to: sched, label: 定时巡检, type: rpc}
+      - {id: a25, from: insp, to: dex, label: 指标查询比对, type: rpc}
+      - {id: a26, from: flowtask, to: tool, label: 方案流程 flow.*, type: rpc}
+      - {id: a27, from: flowtask, to: cmdb, label: 方案定义 / 状态, type: rpc}
+      - {id: a28, from: emerg, to: tool, label: 应急处置流程, type: rpc}
+      - {id: a29, from: emerg, to: sched, label: 定时演练, type: rpc}
+      - {id: a30, from: emerg, to: oneticket, label: 应急发布, type: event}
+      - {id: a31, from: opsauto, to: notify, label: 执行通知, type: event, exit: s}
+      - {id: a32, from: insp, to: notify, label: 巡检结果通知, type: event}
+      - {id: a33, from: notify, to: sender, label: 消息分发, type: event}
+    notes:
+      - 执行主链：浏览器 → nginx → api_gateway → ops_automation / tool_service / inspection / scheduler_service / emergency_ms → tool_service → easy_command → gateway:5511 → Agent（目标主机执行并回传）。
+      - tool_service 与 easy_command 之间是双向的：tool_service 通过 gRPC 创建任务（受理即返回 taskId），easy_command 执行完成后回调 tool_service 的 /tools/execution/callback 回写结果。
+      - 定时任务 scheduler_service 只是多一跳：先调用 tool_service / ops_automation，之后的链路与手动执行完全相同；应急管理 emergency_ms 的处置同样落到工具与定时任务，并可发起 CICD 的发布单。
+      - 作业 / 工具 / 定时任务的定义存 CMDB 模型（经 cmdb_service → easy_core），执行历史经 monthly_collection_service 落 easy_columndb。
+      - 组件间 RPC / HTTP 调用均按注册服务名经名字服务（ENS）寻址，注册名与端口见《EasyOps后台组件清单.xlsx》。
+  - name: CICD
+    title: EasyDevOps 持续交付：组件调用关系与数据流
+    subtitle: 依据：easyops-backend.json + 共享源码库（api_gateway 路由表、pipeline / artifact / easy_flow / app_deploy_service 等组件 conf 与 main.go 客户端装配、hyper-deploy-PF state_flow 定义、app_deploy_service 部署脚本 pkg_download.py）。端口为该环境实际注册端口。
+    options:
+      gutter: 280
+    lanes:
+      - {id: source, title: 访问端 / 外部, fill: '#F3EDF7'}
+      - {id: access, title: 接入层, fill: '#E9F0FA'}
+      - {id: gateway, title: 网关, fill: '#E9F0FA'}
+      - {id: biz, title: 持续交付组件, fill: '#FDEBD6'}
+      - {id: related, title: 关联组件 / 通道, fill: '#EEF2F5'}
+      - {id: common, title: 公共组件 / 数据层 / Agent 通道, fill: '#F7F1DC'}
+      - {id: agent, title: 采集端, fill: '#E6F2E4'}
+    nodes:
+      - {id: browser, lane: source, row: 0, kind: source, title: 浏览器, sub: 持续交付前端}
+      - {id: git, lane: source, row: 2, kind: external, title: Git 仓库, sub: 代码 / 配置库（Webhook 触发构建）}
+      - {id: nginx, lane: access, row: 0, kind: access, sub: ':80 / :443 统一入口', span: 2}
+      - {id: gw, lane: gateway, row: 0, kind: access, title: api_gateway, sub: '认证 :8104 / 路由 :8107 / OpenAPI :8109', span: 10}
+      - {id: pipeline, lane: biz, row: 0, kind: biz, sub: 'CI 流水线 :8108', span: 2}
+      - {id: artifact, lane: biz, row: 2, kind: biz, sub: '制品库 :8175 / 部署仓库 :8176', span: 2}
+      - {id: appconfig, lane: biz, row: 4, kind: biz, sub: '应用配置中心 :8100'}
+      - {id: easyflow, lane: biz, row: 5, kind: biz, title: easy_flow, sub: '应用部署 :8061', span: 2}
+      - {id: appdep, lane: biz, row: 7, kind: biz, title: app_deploy_service, sub: '双态部署 :8270', span: 4}
+      - {id: oneticket, lane: biz, row: 11, kind: biz, title: one_ticket_service, sub: '发布单 :8281'}
+      - {id: blueprint, lane: biz, row: 12, kind: biz, sub: '蓝图 :8156'}
+      - {id: hyperpf, lane: biz, row: 13, kind: biz, title: hyper-deploy-PF, sub: '部署编排 :12030'}
+      - {id: dbdeliv, lane: biz, row: 14, kind: biz, title: database_delivery, sub: '数据库变更 :8067'}
+      - {id: container, lane: biz, row: 15, kind: biz, sub: '容器管理 :8121'}
+      - {id: websocket, lane: related, row: 0, kind: common, title: websocket_service}
+      - {id: sched, lane: related, row: 1, kind: external, title: scheduler_service, sub: '运维自动化模块 · 定时任务 :8226'}
+      - {id: secret, lane: related, row: 2, kind: common, title: secret_service, sub: '密钥管理 :8154'}
+      - {id: monthly, lane: related, row: 3, kind: common, title: monthly_collection_service, sub: '历史数据网关 :8167'}
+      - {id: cmdb, lane: related, row: 4, kind: common, title: cmdb_service, sub: 'CMDB 接口 :8079', span: 3}
+      - {id: notify, lane: related, row: 8, kind: common, sub: '变更通知 / 事件总线 :8069'}
+      - {id: colsvc, lane: related, row: 9, kind: external, title: collector_service, sub: '监控模块 · 采集配置 :8125'}
+      - {id: tool, lane: related, row: 10, kind: common, title: tool_service, sub: '工具库 / 执行 :8181'}
+      - {id: sqlextractor, lane: related, row: 14, kind: common, sub: 'SQL 解析 :8223'}
+      - {id: cmd, lane: related, row: 15, kind: channel, title: easy_command, sub: '命令通道后台 :8060'}
+      - {id: core, lane: common, row: 4, kind: data, title: easy_core, sub: '图数据库 :8070 / :8098', span: 2}
+      - {id: cdb, lane: common, row: 3, kind: data, title: easy_columndb, sub: '列存库 :8293'}
+      - {id: sender, lane: common, row: 8, kind: common, title: msgsender, sub: '消息发送 :8095'}
+      - {id: wfs, lane: common, row: 11, kind: common, title: workflow_service, sub: '工作流通用服务 :8307'}
+      - {id: statewf, lane: common, row: 13, kind: common, title: state_workflow_service, sub: '状态工作流 :8141'}
+      - {id: gateway, lane: common, row: 15, kind: channel, sub: '命令通道 :5511 / :5513'}
+      - {id: agent, lane: agent, row: 15, kind: agent, title: Agent, sub: 拉取部署包 / 执行部署脚本}
+    edges:
+      - {id: d01, from: browser, to: nginx, label: 页面 / API 请求, type: http}
+      - {id: d02, from: git, to: nginx, label: Webhook 触发构建, type: http}
+      - {id: d03, from: nginx, to: gw, label: /next/api/gateway/*, type: http}
+      - {id: d04, from: gw, to: pipeline, label: pipeline.*, type: http}
+      - {id: d05, from: gw, to: artifact, label: artifact.*, type: http}
+      - {id: d06, from: gw, to: appconfig, label: appconfig.*, type: http}
+      - {id: d07, from: gw, to: easyflow, label: easy_flow.*, type: http}
+      - {id: d08, from: gw, to: appdep, label: app_deploy_service.*, type: http}
+      - {id: d09, from: gw, to: blueprint, label: blueprint.*, type: http}
+      - {id: d10, from: gw, to: hyperpf, label: easyops.api.hyper_deploy.*, type: http}
+      - {id: d11, from: gw, to: oneticket, label: one_ticket_service.*, type: http}
+      - {id: d12, from: gw, to: dbdeliv, label: database_delivery.*, type: http}
+      - {id: d13, from: gw, to: container, label: container.*, type: http}
+      - {id: d14, from: nginx, to: artifact, label: 'deployrepo vhost → :8176（Agent 经 :80 拉包）', type: http}
+      - {id: d15, from: pipeline, to: artifact, label: 构建产物入库, type: rpc}
+      - {id: d16, from: pipeline, to: cmdb, label: 流水线 / 项目定义, type: rpc}
+      - {id: d17, from: pipeline, to: sched, label: 定时构建, type: rpc}
+      - {id: d18, from: pipeline, to: secret, label: 构建凭据, type: rpc}
+      - {id: d19, from: pipeline, to: websocket, label: 构建日志推送, type: rpc}
+      - {id: d20, from: pipeline, to: notify, label: 构建结果通知, type: event}
+      - {id: d21, from: pipeline, to: monthly, label: 构建历史, type: store}
+      - {id: d22, from: appconfig, to: artifact, label: 配置包存制品库, type: rpc}
+      - {id: d23, from: appconfig, to: cmdb, label: 配置读写, type: rpc}
+      - {id: d24, from: easyflow, to: artifact, label: 拉取部署包, type: rpc, exit: e, entry: e}
+      - {id: d25, from: easyflow, to: appconfig, label: 配置包渲染, type: rpc}
+      - {id: d26, from: easyflow, to: cmd, label: 部署命令下发, type: rpc}
+      - {id: d28, from: appdep, to: artifact, label: 拉取部署包 / 脚本, type: rpc, exit: e, entry: e}
+      - {id: d29, from: appdep, to: cmd, label: 部署命令下发, type: rpc}
+      - {id: d30, from: appdep, to: oneticket, label: 发布单状态回写, type: rpc}
+      - {id: d31, from: appdep, to: tool, label: 部署前后置工具, type: rpc}
+      - {id: d56, from: appdep, to: wfs, label: 部署工作流, type: rpc}
+      - {id: d32, from: appdep, to: colsvc, label: 部署后开通监控, type: rpc}
+      - {id: d34, from: appdep, to: notify, label: 部署通知, type: event}
+      - {id: d35, from: appdep, to: monthly, label: 部署历史, type: store}
+      - {id: d36, from: blueprint, to: appdep, label: 蓝图 apply → 部署, type: rpc, exit: e, entry: e}
+      - {id: d37, from: blueprint, to: artifact, label: 制品引用, type: rpc, exit: e, entry: e}
+      - {id: d38, from: blueprint, to: cmdb, label: 应用 / 应用系统, type: rpc}
+      - {id: d39, from: hyperpf, to: cmdb, label: 应用系统 / 应用 / 绑定关系, type: rpc}
+      - {id: d40, from: hyperpf, to: appdep, label: 触发部署, type: rpc, exit: e, entry: e}
+      - {id: d41, from: hyperpf, to: blueprint, label: 蓝图模板, type: rpc}
+      - {id: d42, from: oneticket, to: cmdb, label: 发布单数据, type: rpc}
+      - {id: d43, from: oneticket, to: statewf, label: 发布单状态流转, type: rpc}
+      - {id: d44, from: dbdeliv, to: sqlextractor, label: SQL 解析, type: rpc}
+      - {id: d45, from: dbdeliv, to: cmd, label: 目标库执行, type: rpc}
+      - {id: d46, from: dbdeliv, to: artifact, label: SQL 包, type: rpc, exit: e, entry: e}
+      - {id: d48, from: container, to: cmdb, label: workload / service, type: rpc}
+      - {id: d50, from: tool, to: cmd, label: gRPC：脚本下发, type: rpc}
+      - {id: d51, from: cmd, to: gateway, label: 'easy 协议 :5511', type: rpc}
+      - id: d52
+        from: gateway
+        to: agent
+        label: |-
+          长连接 :5511
+          部署脚本执行 / 回传
+        type: tcp
+        both: true
+      - {id: d53, from: notify, to: sender, label: 消息分发, type: event}
+      - {id: d54, from: monthly, to: cdb, label: 写入, type: store}
+      - {id: d55, from: cmdb, to: core, label: 'gRPC :8070', type: store}
+    notes:
+      - CI：浏览器 / Git Webhook → nginx → api_gateway → pipeline；构建产物入 artifact（制品库 :8175 / 部署仓库 :8176），构建日志经 websocket_service 实时推送。
+      - CD：easy_flow（应用部署）或 app_deploy_service（双态部署，可由蓝图 / hyper-deploy-PF 编排触发）→ 拉取部署包 → easy_command → gateway:5511 → Agent 执行部署脚本。
+      - 目标机 Agent 拉取部署包不走 8820：pkg_download.py 读 Agent 配置的 file.servers，以 HTTP :80 + vhost deployrepo.easyops-only.com 经入口 nginx 到 artifact 的 /archive/{pkg}/{ver}。
+      - 应用 / 应用系统 / 发布单等数据存 CMDB（经 cmdb_service → easy_core）；构建 / 部署历史经 monthly_collection_service 落 easy_columndb；数据库变更由 database_delivery → sqlextractor 解析后经 easy_command 执行。
+      - 为保持图面清晰，以下已核实的次要调用未画出：app_deploy_service → database_delivery（SQL 变更）/ scheduler / appconfig，container / database_delivery / easy_flow → notify，pipeline → tool_service。
+      - 组件间 RPC / HTTP 调用均按注册服务名经名字服务（ENS）寻址，注册名与端口见《EasyOps后台组件清单.xlsx》。
+  - name: 低代码
+    title: EasyMABuilder 低代码：组件调用关系与数据流
+    subtitle: 依据：easyops-backend.json + 共享源码库（api_gateway 路由表、next_builder_service / micro_app_service / easyhub_* / air_admin_service 等组件 conf 与 main.go 客户端装配）。端口为该环境实际注册端口。
+    options:
+      gutter: 280
+    lanes:
+      - {id: source, title: 访问端, fill: '#F3EDF7'}
+      - {id: access, title: 接入层, fill: '#E9F0FA'}
+      - {id: gateway, title: 网关, fill: '#E9F0FA'}
+      - {id: biz, title: 低代码组件, fill: '#FDEBD6'}
+      - {id: common, title: 公共组件 / 关联模块, fill: '#EEF2F5'}
+      - {id: external, title: 数据层 / 外部, fill: '#F7F1DC'}
+      - {id: data, title: 数据层, fill: '#FFF6CC'}
+    nodes:
+      - {id: browser, lane: source, row: 0, kind: source, title: 浏览器, sub: MABuilder 设计器 / 应用运行时}
+      - {id: nginx, lane: access, row: 0, kind: access, sub: ':80 / :443 统一入口'}
+      - {id: gw, lane: gateway, row: 0, kind: access, title: api_gateway, sub: '认证 :8104 / 路由 :8107 / OpenAPI :8109', span: 10}
+      - {id: builder, lane: biz, row: 0, kind: biz, title: next_builder_service, sub: '可视化构建后台 :8142', span: 3}
+      - {id: codesvc, lane: biz, row: 3, kind: biz, title: code_service, sub: 'Git 对接 :8267'}
+      - {id: microapp, lane: biz, row: 4, kind: biz, title: micro_app_service, sub: '微应用管理 :8146', span: 2}
+      - {id: standalone, lane: biz, row: 6, kind: biz, title: micro_app_standalone_service, sub: '独立微应用（NA 包）:8259'}
+      - {id: formbuilder, lane: biz, row: 7, kind: biz, title: form_builder_service, sub: '表单搭建 :8260'}
+      - {id: modelpf, lane: biz, row: 8, kind: biz, title: model-center-PF, sub: '数据建模 / 模型导入导出 :12014'}
+      - {id: openpf, lane: biz, row: 9, kind: biz, title: open_platform-PF, sub: '开放平台 / API 市场 :12101'}
+      - {id: mock, lane: biz, row: 10, kind: biz, title: mock_server, sub: 'Mock 服务 :8245 / :8247'}
+      - {id: easyhubc, lane: biz, row: 11, kind: biz, title: easyhub_client, sub: '资源市场客户端 :8212'}
+      - {id: easyhubs, lane: biz, row: 12, kind: biz, title: easyhub_server, sub: '资源市场服务端 :8213'}
+      - {id: napkg, lane: common, row: 3, kind: common, title: na_package_service, sub: 'NA 包处理 :8302'}
+      - {id: airflow, lane: common, row: 4, kind: common, title: air_admin_service, sub: 'org 初始化 :8210'}
+      - {id: websocket, lane: common, row: 5, kind: common, title: websocket_service}
+      - {id: pipeline, lane: common, row: 6, kind: external, sub: 'CICD 模块 · 流水线 :8108'}
+      - {id: cmdb, lane: common, row: 8, kind: common, title: cmdb_service, sub: 'CMDB 接口 :8079', span: 2}
+      - {id: oss, lane: common, row: 11, kind: common, title: object_store_service, sub: '对象存储服务 :8138'}
+      - {id: artifact, lane: common, row: 12, kind: external, sub: 'CICD 模块 · 制品库 :8175'}
+      - {id: gitea, lane: external, row: 2, kind: external, title: 外部 Git 仓库, sub: logic.gitea}
+      - {id: core, lane: external, row: 8, kind: data, title: easy_core, sub: '图数据库 :8070 / :8098', span: 2}
+      - {id: market, lane: external, row: 10, kind: external, title: 各模块资源安装, sub: tool_service / pipeline / collector_service / flowable_service / inspection / ops_automation}
+      - {id: seaweed, lane: external, row: 11, kind: data, title: seaweedfs, sub: '对象存储 :9336'}
+      - {id: tsdb, lane: data, row: 10, kind: data, title: easy_tsdb, sub: '时序库 :8205'}
+    edges:
+      - {id: l01, from: browser, to: nginx, label: 页面 / API 请求, type: http}
+      - {id: l02, from: nginx, to: gw, label: /next/api/gateway/*, type: http}
+      - {id: l03, from: gw, to: builder, label: next_builder.*, type: http}
+      - {id: l04, from: gw, to: codesvc, label: code_service.*, type: http}
+      - {id: l05, from: gw, to: microapp, label: micro_app.*, type: http}
+      - {id: l06, from: gw, to: standalone, label: micro_app_standalone.*, type: http}
+      - {id: l07, from: gw, to: formbuilder, label: form_builder_service.*, type: http}
+      - {id: l08, from: gw, to: modelpf, label: easyops.api.model_center.*, type: http}
+      - {id: l09, from: gw, to: openpf, label: easyops.api.open_platform.*, type: http}
+      - {id: l10, from: gw, to: mock, label: mock_server.register / proxy, type: http}
+      - {id: l11, from: gw, to: easyhubc, label: easyhub_client.*, type: http}
+      - {id: l12, from: gw, to: easyhubs, label: easyhub_server.*, type: http}
+      - {id: l13, from: builder, to: codesvc, label: git 拉取 / 提交, type: rpc}
+      - {id: l14, from: codesvc, to: gitea, label: logic.gitea, type: rpc}
+      - {id: l15, from: builder, to: microapp, label: 构建 / 发布微应用 · 回调构建, type: rpc, both: true, exit: e, entry: e}
+      - {id: l16, from: builder, to: pipeline, label: 触发 CI 构建打包, type: rpc}
+      - {id: l17, from: builder, to: artifact, label: 构建产物入库, type: rpc}
+      - {id: l18, from: builder, to: oss, label: 静态资源 / 图标, type: store}
+      - {id: l20, from: builder, to: cmdb, label: 数据模型绑定, type: rpc}
+      - {id: l21, from: builder, to: websocket, label: 构建日志推送, type: rpc}
+      - {id: l22, from: microapp, to: standalone, label: 独立打包（NA 包）, type: rpc}
+      - {id: l24, from: microapp, to: oss, label: 包资源, type: store}
+      - {id: l25, from: microapp, to: artifact, label: 微应用包, type: rpc}
+      - {id: l26, from: microapp, to: cmdb, label: 安装信息 / 路由配置, type: rpc}
+      - {id: l29, from: formbuilder, to: cmdb, label: 表单定义, type: rpc}
+      - {id: l30, from: modelpf, to: cmdb, label: 模型导入导出, type: rpc}
+      - {id: l31, from: openpf, to: cmdb, label: API 市场数据, type: rpc}
+      - {id: l32, from: mock, to: tsdb, label: mock 指标数据, type: store}
+      - {id: l33, from: napkg, to: microapp, label: NA 包处理, type: rpc, exit: w, entry: e}
+      - {id: l34, from: easyhubc, to: easyhubs, label: 资源下载 / 校验, type: rpc}
+      - {id: l35, from: easyhubc, to: market, label: 按资源类型安装, type: event}
+      - {id: l36, from: easyhubs, to: artifact, label: 资源包存制品库, type: rpc}
+      - {id: l38, from: cmdb, to: core, label: 'gRPC :8070', type: store}
+      - {id: l39, from: oss, to: seaweed, label: 'S3 API :9336', type: store}
+      - {id: l40, from: airflow, to: microapp, label: org 初始化：内置微应用, type: rpc, exit: w, entry: e}
+      - {id: l41, from: airflow, to: napkg, label: 导入 NA 包, type: rpc}
+    notes:
+      - 设计态：浏览器 → nginx → api_gateway → next_builder_service（可视化构建）/ form_builder_service / model-center-PF；代码经 code_service 对接 Git。
+      - 发布态：next_builder_service ↔ micro_app_service → pipeline / artifact（CI 构建打包入制品库）或 micro_app_standalone_service（独立 NA 包）；静态资源经 object_store_service 落 seaweedfs。
+      - 数据模型、表单定义、微应用安装信息均以 CMDB 模型存储（经 cmdb_service → easy_core）；微应用包运行时仍经 nginx → api_gateway 调用各业务组件。
+      - 资源市场：easyhub_client → easyhub_server 下载资源包后，按资源类型调用各模块安装（工具 / 流水线 / 采集套件 / 服务 / 巡检 / 作业）。低代码模块自身不涉及 Agent 采集链路。
+      - 为保持图面清晰，以下已核实的次要调用未画出：next_builder_service → mock_server / easyhub_client，micro_app_service → api_gateway（bootstrap 刷新）/ easyhub_client，easyhub_server → object_store_service；next_docs_website 为纯静态文档站点。
+      - 组件间 RPC / HTTP 调用均按注册服务名经名字服务（ENS）寻址，注册名与端口见《EasyOps后台组件清单.xlsx》。
