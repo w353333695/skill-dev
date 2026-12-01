@@ -106,3 +106,17 @@ Windows SNMP 通常不提供 Linux UCD-SNMP-MIB 的 load average；缺失指标�
 - 基础 SNMP 连通性失败（`sysDescr` 无法读取）时，stdout 输出 `COLLECT_ERROR:` 和完整 traceback，进程退出码保持 `0`，前端可直接展示错误正文。
 - 单个可选 OID 不支持时继续采集其他指标；只有真实执行错误才写入基础记录的 `os.snmp.error`，`noSuchName`/变量不存在按能力缺失处理。
 - traceback 输出到 stdout，不写 stderr；正常采集时 stdout 仍是纯 JSON 数组。
+
+
+## 0.1.13 更新（2026-12-01）
+
+**修复网卡流量恒为 32 的问题**：snmpwalk 对 Counter32/Gauge32 类型的输出形如
+`= Counter32: 123456789`，旧版解析正则会在类型前缀 `Counter32:` 里先匹配到 "32"，
+导致所有主机网卡流量/错误计数/接口速率全部恒为 32（CPU/内存为 INTEGER 类型不受影响，
+因此历史验收未暴露）。现在先剥类型前缀再取数值，Counter32 返回真实累计计数。
+
+**新增 logLevel 参数（默认 ERROR）**：DEBUG 模式把结构化诊断按 COLLECT_ERROR: 协议
+整体输出到 stdout——前端任务输出里直接复制（免登执行主机取日志），内容包括每个 OID
+请求的原始返回（含行数与原文摘录）、各表解析行数与索引数、前 3 个接口的原始行与解析值
+对照、最终记录统计；指标 JSON 保留在末尾 METRICS: 标记之后可提取复验。排障完成后恢复
+默认 ERROR。团体名/密钥任何级别不入日志。

@@ -1,6 +1,6 @@
 type: simple-script
 name: 操作系统SNMP监控
-version: "0.1.12"
+version: "0.1.13"
 command:
     collect:
         interpreter: ""
@@ -22,6 +22,7 @@ params:
     - privKey
     - contextName
     - fsExcludePaths
+    - logLevel
 paramDefine:
     - {name: ip, valueType: string, defaultValue: $.ip, display: true, displayName: "操作系统IP", description: "取HOST模型的ip属性，不是BMC管理口IP", use: collectParams, optional: false, isFromSecret: false, isEncrypt: false, extraArgs: null}
     - {name: snmpPort, valueType: int, defaultValue: $.snmp_conf.snmpPort, display: true, displayName: "SNMP端口", description: "取HOST.snmp_conf.snmpPort，默认161", use: collectParams, optional: true, isFromSecret: false, isEncrypt: false, extraArgs: null}
@@ -35,10 +36,11 @@ paramDefine:
     - {name: privKey, valueType: cmdb, defaultValue: $.snmp_conf.privKey, display: true, displayName: "SNMPv3加密密钥", description: "取HOST.snmp_conf.privKey", use: collectParams, optional: true, isFromSecret: false, isEncrypt: false, extraArgs: null}
     - {name: contextName, valueType: string, defaultValue: $.snmp_conf.contextName, display: true, displayName: "SNMPv3上下文", description: "取HOST.snmp_conf.contextName", use: collectParams, optional: true, isFromSecret: false, isEncrypt: false, extraArgs: null}
     - {name: fsExcludePaths, valueType: string, defaultValue: "/boot,/boot/efi", display: true, displayName: "排除分区", description: "按规范化分区名精确排除；Linux为挂载点，Windows为盘符，多个值用逗号分隔，none表示不排除", use: collectParams, optional: true, isFromSecret: false, isEncrypt: false, extraArgs: null}
+    - {name: logLevel, valueType: string, defaultValue: "ERROR", display: true, displayName: "日志级别", description: "默认ERROR零输出；DEBUG把结构化诊断按COLLECT_ERROR:协议整体输出到stdout（前端任务输出直接复制，免登执行主机），指标JSON保留在METRICS:之后，不含团体名/密钥", use: collectParams, optional: true, isFromSecret: false, isEncrypt: false, extraArgs: null}
 agentType: easyops
 category: 操作系统.带内监控
 scriptType: python
 interpreter: ""
-memo: "通过操作系统IP上的标准SNMP Agent采集Linux和Windows带内指标，不包含BMC硬件管理口指标"
+memo: "通过操作系统IP上的标准SNMP Agent采集Linux和Windows带内指标，不包含BMC硬件管理口指标。0.1.13修复Counter32/Gauge32类型值解析（网卡流量恒32的问题）并支持logLevel=DEBUG诊断直达前端任务输出"
 icon: null
 relateObjectId: HOST

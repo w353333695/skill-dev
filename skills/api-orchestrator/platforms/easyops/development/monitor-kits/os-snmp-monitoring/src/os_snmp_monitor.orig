@@ -95,6 +95,49 @@ STORAGE_FIXED_DISK = "1.3.6.1.2.1.25.2.1.4"
 STORAGE_RAM = "1.3.6.1.2.1.25.2.1.2"
 
 
+LOG_LEVELS = {"DEBUG": 10, "INFO": 20, "WARN": 30, "ERROR": 40}
+
+
+def ascii_line(text):
+    """一行文本压成 ASCII 安全（py2 unicode_escape 兜底，JSON 日志不炸）。"""
+    text = to_text(text)
+    if sys.version_info[0] < 3 and isinstance(text, text_type):
+        try:
+            text.encode("ascii")
+            return text
+        except UnicodeEncodeError:
+            return text.encode("unicode_escape").decode("ascii", "replace")
+    return text
+
+
+class DebugLog(object):
+    """DEBUG 诊断日志：内存缓冲，采集结束后由 main() 按 COLLECT_ERROR: 协议
+    整体输出到 stdout（前端任务输出直接复制，免登执行主机），指标 JSON 保留在
+    METRICS: 之后；非 DEBUG 级别零缓冲零输出；团体名/密钥任何级别不入日志。"""
+
+    def __init__(self, level_name):
+        self.level = LOG_LEVELS.get((level_name or "ERROR").upper(), 40)
+        self.enabled = self.level <= LOG_LEVELS["DEBUG"]
+        self.entries = []
+
+    def event(self, level, stage, **fields):
+        if not self.enabled or LOG_LEVELS.get(level, 40) < self.level:
+            return
+        entry = {"ts": time.strftime("%Y-%m-%dT%H:%M:%S"), "level": level, "stage": stage}
+        for key, value in fields.items():
+            if isinstance(value, bytes):
+                value = to_text(value)
+            entry[key] = value
+        self.entries.append(entry)
+
+    def traceback_event(self, level, stage, marker):
+        detail = ascii_line(traceback.format_exc())
+        self.event(level, stage, error=marker, traceback=detail)
+
+    def dump_lines(self):
+        return ["[DEBUG] %s" % json.dumps(entry, default=ascii_line) for entry in self.entries]
+
+
 def env(name, default=""):
     return os.environ.get("EASYOPS_COLLECTOR_" + name, default)
 
@@ -130,16 +173,22 @@ def command_args():
     return [to_bytes(arg) for arg in args]
 
 
-def run_snmp(oid, walk=False):
+def run_snmp(oid, walk=False, log=None):
     cmd = ["snmpwalk" if walk else "snmpget", "-On", "-t", "3", "-r", "1"] + command_args() + [oid]
     try:
         proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         stdout, stderr = proc.communicate()
         output = to_text(stdout).strip()
+        if log is not None:
+            log.event("DEBUG", "snmp.raw", op="walk" if walk else "get", oid=oid,
+                      lines=len(output.splitlines()), raw=ascii_line(output[:4000]),
+                      stderr=ascii_line(to_text(stderr).strip()[:500]))
         if proc.returncode != 0:
             return [], to_text(stderr).strip() or output
         return output.splitlines(), ""
     except Exception:
+        if log is not None:
+            log.traceback_event("WARN", "snmp.exception", "[run_snmp]")
         return [], u"[run_snmp]\n%s" % to_text(traceback.format_exc())
 
 
@@ -155,6 +204,11 @@ def parse_value(text):
     if value.startswith("Timeticks:"):
         match = re.search(r"\(([-+]?\d+)\)", value)
         return float(match.group(1)) / 100.0 if match else 0.0
+    # 0.1.13 修复：先剥 SNMP 类型前缀再取数字。Counter32:/Gauge32: 里的 "32"
+    # 会被旧正则先匹配到，导致网卡流量/速率恒为 32（0.1.12 真机实证）。
+    match = re.match(r"^[A-Za-z][A-Za-z0-9]*\d*:\s*(.*)$", value)
+    if match:
+        value = match.group(1).strip()
     match = re.search(r"[-+]?\d+(?:\.\d+)?", value)
     if match:
         number = float(match.group(0))
@@ -173,8 +227,8 @@ def parse_table(lines):
     return result
 
 
-def scalar(oid):
-    lines, error = run_snmp(oid)
+def scalar(oid, log=None):
+    lines, error = run_snmp(oid, log=log)
     return (parse_value(lines[0]) if lines else None), error
 
 
@@ -217,14 +271,20 @@ def main():
         return 0
     now = int(time.time() * 1000)
     ip = env("ip", "127.0.0.1")
+    log = DebugLog((env("logLevel") or "ERROR").upper())
+    log.event("DEBUG", "config.ready", ip=ip,
+              snmpVersion=(env_any("snmpVersion", "version") or "2c"),
+              snmpPort=(env_any("snmpPort", "port") or "161"),
+              securityLevel=(env_any("securityLevel") or "noAuthNoPriv"),
+              logLevel=(env("logLevel") or "ERROR").upper())
     tags = {"ip": ip, "osType": "unknown"}
     vals = {}
     errors = []
-    descr, error = scalar(BASE["sys_descr"])
+    descr, error = scalar(BASE["sys_descr"], log)
     append_error(errors, error)
-    uptime, error = scalar(BASE["hr_system_uptime"])
+    uptime, error = scalar(BASE["hr_system_uptime"], log)
     if uptime is None:
-        uptime, error = scalar(BASE["sys_uptime"])
+        uptime, error = scalar(BASE["sys_uptime"], log)
     append_error(errors, error)
     if descr is None:
         detail = to_text(error) or u"snmpget sysDescr returned no value"
@@ -233,7 +293,7 @@ def main():
     if re.search(r"windows|microsoft", descr_text, re.I):
         tags["osType"] = "windows"
     else:
-        load_probe, _ = scalar(BASE["load_5"])
+        load_probe, _ = scalar(BASE["load_5"], log)
         tags["osType"] = "linux" if load_probe is not None else "unknown"
     vals["os_snmp_available"] = 1
     vals["os_info_sys_descr"] = descr
@@ -241,7 +301,7 @@ def main():
     for name, oid in BASE.items():
         if name in ("sys_descr", "sys_uptime", "hr_system_uptime"):
             continue
-        value, error = scalar(oid)
+        value, error = scalar(oid, log)
         if value is not None:
             vals["os_%s" % name] = numeric(value)
         elif error:
@@ -266,7 +326,12 @@ def main():
         vals["os_cpu_util"] = sum(processor_loads) / len(processor_loads)
         vals["os_cpu_count"] = len(processor_loads)
     records = [{"dims": tags, "vals": vals, "timestamp": now}]
-    storage = {key: parse_table(run_snmp(oid, walk=True)[0]) for key, oid in TABLES.items() if key.startswith("storage_")}
+    storage = {}
+    for key, oid in TABLES.items():
+        if key.startswith("storage_"):
+            lines = run_snmp(oid, walk=True, log=log)[0]
+            storage[key] = parse_table(lines)
+            log.event("DEBUG", "table.parsed", table=key, rows=len(lines), indexes=len(storage[key]))
     excludes = excluded_partitions(tags["osType"])
     memory_storage = None
     for index, size in storage["storage_size"].items():
@@ -289,15 +354,48 @@ def main():
         vals["os_mem_total_real"] = size * unit / 1024.0
         vals["os_mem_used"] = used * unit / 1024.0
         vals["os_mem_pused"] = used * 100.0 / size
-    interfaces = {key: parse_table(run_snmp(oid, walk=True)[0]) for key, oid in TABLES.items() if key.startswith("if_")}
+    interfaces = {}
+    for key, oid in TABLES.items():
+        if key.startswith("if_"):
+            lines = run_snmp(oid, walk=True, log=log)[0]
+            interfaces[key] = parse_table(lines)
+            log.event("DEBUG", "table.parsed", table=key, rows=len(lines), indexes=len(interfaces[key]))
+    interface_logged = 0
     for index, name in interfaces["if_descr"].items():
         resource = dict(tags, resourceType="interface", resourceIndex=index, resourceName=to_text(name))
-        records.append({"dims": resource, "vals": {"os_if_speed_bps": numeric(interfaces["if_speed"].get(index)), "os_if_oper_status": numeric(interfaces["if_oper"].get(index)), "os_if_in_octets": numeric(interfaces["if_in_octets"].get(index)), "os_if_out_octets": numeric(interfaces["if_out_octets"].get(index)), "os_if_in_errors": numeric(interfaces["if_in_errors"].get(index)), "os_if_out_errors": numeric(interfaces["if_out_errors"].get(index))}, "timestamp": now})
+        in_octets = interfaces["if_in_octets"].get(index)
+        out_octets = interfaces["if_out_octets"].get(index)
+        vals_if = {"os_if_speed_bps": numeric(interfaces["if_speed"].get(index)), "os_if_oper_status": numeric(interfaces["if_oper"].get(index)), "os_if_in_octets": numeric(in_octets), "os_if_out_octets": numeric(out_octets), "os_if_in_errors": numeric(interfaces["if_in_errors"].get(index)), "os_if_out_errors": numeric(interfaces["if_out_errors"].get(index))}
+        if interface_logged < 3:
+            log.event("DEBUG", "interface.sample", index=str(index), name=ascii_line(to_text(name)),
+                      raw_in=ascii_line(to_text(in_octets)), raw_out=ascii_line(to_text(out_octets)),
+                      parsed_in=vals_if["os_if_in_octets"], parsed_out=vals_if["os_if_out_octets"])
+            interface_logged += 1
+        records.append({"dims": resource, "vals": vals_if, "timestamp": now})
+    log.event("DEBUG", "interfaces.summary", interfaces=len(interfaces["if_descr"]),
+              records=len(records))
     if errors:
         records[0]["vals"]["os_snmp_error"] = u"; ".join(to_text(item) for item in errors[:3])
+    log.event("DEBUG", "collect.summary", records=len(records),
+              errors=len(errors), error_sample=ascii_line(u"; ".join(errors[:3])))
+    if log.enabled:
+        # DEBUG 模式：故意按 COLLECT_ERROR: 协议输出，前端把 stdout 全文当错误
+        # 正文直接展示（免登执行主机取日志），指标 JSON 保留在 METRICS: 之后
+        write_stdout(u"COLLECT_ERROR:\n")
+        for line in log.dump_lines():
+            write_out(line + u"\n")
+        write_stdout(u"METRICS:\n")
     write_stdout(json.dumps(records))
     write_stdout("\n")
     return 0
+
+
+def write_out(text):
+    """COLLECT_ERROR 正文写出：py2 写 UTF-8 字节串且非 ASCII 先转义（本地编码不炸）。"""
+    if sys.version_info[0] < 3:
+        sys.stdout.write(to_bytes(ascii_line(text)))
+    else:
+        sys.stdout.write(to_text(text))
 
 
 if __name__ == "__main__":
@@ -305,6 +403,6 @@ if __name__ == "__main__":
         sys.exit(main())
     except Exception:
         write_stdout(u"COLLECT_ERROR:\n")
-        write_stdout(traceback.format_exc())
+        write_out(ascii_line(traceback.format_exc()) + u"\n")
         sys.stdout.flush()
         sys.exit(0)

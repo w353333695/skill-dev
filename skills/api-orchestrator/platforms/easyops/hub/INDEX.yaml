@@ -757,9 +757,10 @@ items:
   - id: os-snmp-monitoring-kit
     name: 操作系统SNMP监控套件
     category: monitor-kits
-    files: [操作系统SNMP监控套件_0.1.12.zip, 操作系统SNMP监控_告警规则模板_0.1.12.xlsx]
-    version: "0.1.12"
+    files: [操作系统SNMP监控套件_0.1.13.zip, 操作系统SNMP监控_告警规则模板_0.1.12.xlsx]
+    version: "0.1.13"
     history:
+      - {ver: "0.1.13", date: "2026-12-01", change: "修复网卡流量恒为32的解析bug：Counter32/Gauge32类型前缀里的32被旧解析正则先匹配（所有主机os_if_in/out_octets与if_speed恒32，INTEGER类指标不受影响）——先剥SNMP类型前缀再取数值；新增logLevel参数（默认ERROR），DEBUG按COLLECT_ERROR:协议输出到前端任务输出（每个OID原始返回/各表解析行数/接口原值对照/记录统计），指标JSON保留在METRICS:之后"}
       - {ver: "0.1.12", date: "2026-11-19", change: "内存使用率改为去除Shared/Buffer/Cache的有效口径并新增已用与共享内存指标；分区仅采集固定磁盘，规范Linux挂载点和Windows盘符，默认排除/boot与/boot/efi"}
       - {ver: "0.1.11", date: "2026-11-06", change: "指标存储ID保持下划线格式；别名displayName和description改为带操作系统SNMP前缀的中文；补充别名本地化知识"}
       - {ver: "0.1.10", date: "2026-11-05", change: "按OLAP指标存储规范将多级点号指标ID统一改为下划线，并同步脚本、指标定义、告警JSON/XLSX；补充知识约束"}
