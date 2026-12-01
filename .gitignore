@@ -72,3 +72,7 @@ apps/fintech-sync/
 
 # zabbix 全量导出大数据（参考资料，772M 不入库）
 apps/zabbix-template-export/
+
+# 用户指定忽略（2026-12-01）
+.meetings/
+tmp/drawio/
