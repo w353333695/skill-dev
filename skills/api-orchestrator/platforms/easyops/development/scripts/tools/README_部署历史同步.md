@@ -1,6 +1,6 @@
 # 部署历史同步工具
 
-`sync_deploy_history.py` 查询 `notify.oplog.ListOperationLog` 的 `system=deploy` 数据，
+`sync_deploy_history.py` 使用 EasyOps SDK 风格客户端封装查询 `notify.oplog.ListOperationLog` 的 `system=deploy` 数据，
 并通过 CMDB `/object/DEPLOY_HISTORY@EASYOPS/instance/_import` 按 `oplog_id` 幂等写入；每次运行后按保留年限清理过期实例。
 
 ## 运行参数

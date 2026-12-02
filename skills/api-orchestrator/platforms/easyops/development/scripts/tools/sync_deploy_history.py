@@ -26,6 +26,62 @@ TOPICS = ("instance.deploy,instance.deployStrategy,instance.start,instance.resta
           "instance.checkPackage,instance.stop,instance.uninstall,instance.fileDelivery,"
           "instance.fileUninstall,instance.deploy.config,instance.deployStrategy.config")
 
+class EasyOpsApi(object):
+    """轻量 EasyOps SDK 风格客户端：封装认证、请求和 CMDB 资源方法。"""
+    def __init__(self, base_url, org, user, cookie):
+        self.base_url = base_url.rstrip("/")
+        self.headers = {"Accept": "application/json", "Content-Type": "application/json",
+                        "org": str(org), "user": str(user), "lang": "zh"}
+        if cookie:
+            self.headers["Cookie"] = cookie
+
+    def _request(self, method, path, **kwargs):
+        if requests is None:
+            raise RuntimeError("缺少 requests 依赖")
+        headers = dict(self.headers)
+        headers.update(kwargs.pop("headers", {}) or {})
+        response = requests.request(method, self.base_url + path, headers=headers,
+                                    timeout=kwargs.pop("timeout", 60), **kwargs)
+        response.raise_for_status()
+        payload = response.json()
+        if payload.get("code", 0) not in (0, None):
+            raise RuntimeError("EasyOps API %s %s: %s" % (method, path, payload))
+        return payload
+
+    def list_operation_logs(self, start_time, end_time, page_size):
+        page, result = 1, []
+        while page <= 1000:
+            params = {"start_time": start_time, "end_time": end_time, "page": page,
+                      "pageSize": page_size, "system": "deploy", "user": "", "status": "",
+                      "query": "", "ctime_order": "desc", "topic": TOPICS,
+                      "maxResults": page_size, "nextToken": "", "app_name": "",
+                      "business": "", "operator": "", "target_name": ""}
+            payload = self._request("GET", "/next/api/gateway/notify.oplog.ListOperationLog/operation/log",
+                                    params=params, timeout=30)
+            data = payload.get("data") or {}
+            rows = data.get("list") or data.get("items") or []
+            result.extend(rows)
+            token = data.get("nextToken")
+            if not rows or (not token and len(rows) < int(page_size)):
+                break
+            page += 1
+        return result
+
+    def import_instances(self, model_id, rows):
+        return self._request("POST", "/object/%s/instance/_import" % model_id,
+                             json={"keys": ["oplog_id"], "datas": rows})
+
+    def find_expired_instances(self, model_id, cutoff):
+        payload = self._request("POST", "/v3/object/%s/instance/_search" % model_id,
+                                json={"fields": ["instanceId", "operation_time"],
+                                      "page": 1, "page_size": 3000,
+                                      "query": {"operation_time": {"$lt": cutoff}}})
+        return ((payload.get("data") or {}).get("list") or [])
+
+    def delete_instances(self, model_id, instance_ids):
+        return self._request("DELETE", "/object/%s/instance_batch" % model_id,
+                             params={"instanceIds": ";".join(instance_ids)})
+
 def _value(name, default=""):
     value = globals().get(name)
     if value in (None, ""):
@@ -79,46 +135,10 @@ def _normalize(item):
     }
 
 def fetch_logs(base_url, start_time, end_time, page_size, cookie):
-    if requests is None:
-        raise RuntimeError("缺少 requests 依赖")
-    headers = {"Accept": "application/json", "lang": "zh"}
-    if cookie:
-        headers["Cookie"] = cookie
-    page, result = 1, []
-    while page <= 1000:
-        params = {"start_time": start_time, "end_time": end_time, "page": page,
-                  "pageSize": page_size, "system": "deploy", "user": "", "status": "",
-                  "query": "", "ctime_order": "desc", "topic": TOPICS,
-                  "maxResults": page_size, "nextToken": "", "app_name": "",
-                  "business": "", "operator": "", "target_name": ""}
-        response = requests.get(base_url.rstrip("/") + "/next/api/gateway/notify.oplog.ListOperationLog/operation/log",
-                                params=params, headers=headers, timeout=30)
-        response.raise_for_status()
-        payload = response.json()
-        data = payload.get("data") or {}
-        rows = data.get("list") or data.get("items") or []
-        result.extend(rows)
-        token = data.get("nextToken")
-        if not rows or (not token and len(rows) < int(page_size)):
-            break
-        params["nextToken"] = token or ""
-        page += 1
-    return result
+    return EasyOpsApi(base_url, "", "easyops", cookie).list_operation_logs(start_time, end_time, page_size)
 
 def import_instances(base_url, org, user, model_id, rows, cookie):
-    if requests is None:
-        raise RuntimeError("缺少 requests 依赖")
-    headers = {"Content-Type": "application/json", "org": str(org), "user": str(user)}
-    if cookie:
-        headers["Cookie"] = cookie
-    body = {"keys": ["oplog_id"], "datas": rows}
-    url = base_url.rstrip("/") + "/object/%s/instance/_import" % model_id
-    response = requests.post(url, headers=headers, json=body, timeout=60)
-    response.raise_for_status()
-    payload = response.json()
-    if payload.get("code", 0) != 0:
-        raise RuntimeError("CMDB 导入失败: %s" % payload)
-    return payload
+    return EasyOpsApi(base_url, org, user, cookie).import_instances(model_id, rows)
 
 def _cutoff(retention_years):
     """按自然年计算保留边界，默认 5 年。"""
@@ -134,30 +154,15 @@ def _cutoff(retention_years):
 
 def cleanup_expired(base_url, org, user, model_id, retention_years, cookie):
     """查找并删除超过保留期的实例；返回删除统计。"""
-    if requests is None:
-        raise RuntimeError("缺少 requests 依赖")
     cutoff = _cutoff(retention_years)
-    headers = {"Content-Type": "application/json", "org": str(org), "user": str(user)}
-    if cookie:
-        headers["Cookie"] = cookie
-    search_url = base_url.rstrip("/") + "/v3/object/%s/instance/_search" % model_id
-    body = {"fields": ["instanceId", "operation_time"], "page": 1, "page_size": 3000,
-            "query": {"operation_time": {"$lt": cutoff.strftime("%Y-%m-%d %H:%M:%S")}}}
-    response = requests.post(search_url, headers=headers, json=body, timeout=60)
-    response.raise_for_status()
-    payload = response.json()
-    rows = ((payload.get("data") or {}).get("list") or [])
+    api = EasyOpsApi(base_url, org, user, cookie)
+    rows = api.find_expired_instances(model_id, cutoff.strftime("%Y-%m-%d %H:%M:%S"))
     ids = [str(row.get("instanceId")) for row in rows if row.get("instanceId")]
     deleted = 0
     failed = []
     for offset in range(0, len(ids), 100):
         batch = ";".join(ids[offset:offset + 100])
-        delete_url = base_url.rstrip("/") + "/object/%s/instance_batch" % model_id
-        result = requests.delete(delete_url, params={"instanceIds": batch}, headers=headers, timeout=60)
-        result.raise_for_status()
-        delete_payload = result.json()
-        if delete_payload.get("code", 0) != 0:
-            raise RuntimeError("CMDB 清理失败: %s" % delete_payload)
+        delete_payload = api.delete_instances(model_id, ids[offset:offset + 100])
         batch_failed = ((delete_payload.get("data") or {}).get("deleteFailedInstances") or [])
         failed.extend(batch_failed)
         deleted += len(ids[offset:offset + 100]) - len(batch_failed)
