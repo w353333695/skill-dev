@@ -5,8 +5,9 @@ items:
     name: IBM MQ REST API监控套件源码
     category: monitor-kits
     files: [monitor-kits/ibmmq-api-monitoring/plugin.yaml, monitor-kits/ibmmq-api-monitoring/src/ibmmq_api_monitor.py, monitor-kits/ibmmq-api-monitoring/metric_set.json, monitor-kits/ibmmq-api-monitoring/origin_metric.json, monitor-kits/ibmmq-api-monitoring/alias_metric.json]
-    version: "0.1.0"
+    version: "0.1.1"
     history:
+      - {ver: "0.1.1", date: "2026-12-02", change: "补齐EasyOps导入预检所需的.orig和Secret参数，生成可导入版本"}
       - {ver: "0.1.0", date: "2026-12-02", change: "新增基于IBM MQ REST Admin API的队列管理器、队列、监听器和通道监控采集器；复用现有IBM MQ指标定义，进程资源指标不由API采集"}
     scenario: IBM MQ远程REST API监控
     notes: "需要IBM MQ REST Admin API地址、队列管理器和只读认证；未执行真实环境调用"

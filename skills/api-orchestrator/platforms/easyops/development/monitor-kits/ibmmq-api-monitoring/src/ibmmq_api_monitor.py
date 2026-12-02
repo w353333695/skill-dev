@@ -1,7 +1,6 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
 """通过 IBM MQ REST Admin API 采集队列、通道、监听器和队列管理器指标。"""
-from __future__ import print_function
 import base64, json, logging, os, re, ssl, sys, time, traceback
 try:
     from urllib.request import Request, urlopen
@@ -87,7 +86,7 @@ def main():
         except Exception:
             failed += 1; LOG.exception("[main] %s request failed", resource)
     result.append(emit("ibmmq_sc_command_success", 1 if failed == 0 else 0))
-    print(json.dumps(result, ensure_ascii=False, separators=(",", ":")))
+    print(json.dumps(result, separators=(",", ":")))
 
 if __name__ == "__main__":
     try: main()
