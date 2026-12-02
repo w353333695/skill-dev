@@ -832,3 +832,13 @@ items:
     scenario: 工单流程节点表单打开时自动推荐知识 Top10（评分/标题/日期/LINK 跳转），无 LLM、内网可跑；换流程只需把同一工具的 toolId 配到目标表单的 knowledge_reco 容器 onPageLoadId
     notes: "工具 74a3a7535e10e74182da9b0efd857b37（sandboxRun=true，outputDefs=formData）；表单 v1.0.2（评分列 NUMBERINPUT、URL 列 LINK 值 {label,href}）；流程 v1.0.1 含 BPMNDI。导入后需确认 formDefinition 的 onPageLoadId 与导入后新 toolId 一致。演示知识标签=演示数据、名称前缀=【演示】，可整批删除。未验证：客户环境导入、表格内 LINK 渲染（行容器已实测）。"
     added: "2026-11-28"
+  - id: switch-info-cmdb-kit
+    name: 交换机信息采集
+    category: cmdb-kits
+    files: [CMDB采集套件_交换机信息采集_1763436788.zip]
+    version: "1763436788"
+    history:
+      - {ver: "1763436788", date: "2026-12-02", change: "从EasyOps环境导出并归档；支持交换机设备信息、端口、MAC、ARP、LLDP及端口拓扑关系采集"}
+    scenario: 交换机 SNMP CMDB 信息采集，覆盖设备信息、端口、MAC、ARP、LLDP 和端口拓扑关系
+    notes: "环境192.168.110.24/org1888，instanceId=65dc3d967d801；agentType=easyops，samplerType=process_sampler，关联 SWITCH@ONEMODEL；包内含 SWITCH/NETDPORT/PREFIX/VLAN 模型配置、脚本及 readme。导入后需按目标环境配置SNMP参数并验证网络策略。"
+    added: "2026-12-02"
