@@ -25,7 +25,11 @@ except ImportError:
     from urllib import urlencode
 
 LOG = logging.getLogger("sync_deploy_history")
-logging.basicConfig(level=logging.INFO, format="[%(levelname)s] %(message)s")
+if not LOG.handlers:
+    _handler = logging.StreamHandler()
+    _handler.setFormatter(logging.Formatter("[%(levelname)s] %(message)s"))
+    LOG.addHandler(_handler)
+LOG.setLevel(logging.INFO)
 TOPICS = ("instance.deploy,instance.deployStrategy,instance.start,instance.restart,"
           "instance.checkPackage,instance.stop,instance.uninstall,instance.fileDelivery,"
           "instance.fileUninstall,instance.deploy.config,instance.deployStrategy.config")
