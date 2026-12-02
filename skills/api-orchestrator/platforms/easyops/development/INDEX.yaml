@@ -1,6 +1,16 @@
 # 开发源码索引（由原 Hub 脚本条目迁移；不是成品商店索引）
 # category/files 相对本 development 目录；成品包查 ../hub/INDEX.yaml。
 items:
+  - id: ibmmq-api-monitor-source
+    name: IBM MQ REST API监控套件源码
+    category: monitor-kits
+    files: [monitor-kits/ibmmq-api-monitoring/plugin.yaml, monitor-kits/ibmmq-api-monitoring/src/ibmmq_api_monitor.py, monitor-kits/ibmmq-api-monitoring/metric_set.json, monitor-kits/ibmmq-api-monitoring/origin_metric.json, monitor-kits/ibmmq-api-monitoring/alias_metric.json]
+    version: "0.1.0"
+    history:
+      - {ver: "0.1.0", date: "2026-12-02", change: "新增基于IBM MQ REST Admin API的队列管理器、队列、监听器和通道监控采集器；复用现有IBM MQ指标定义，进程资源指标不由API采集"}
+    scenario: IBM MQ远程REST API监控
+    notes: "需要IBM MQ REST Admin API地址、队列管理器和只读认证；未执行真实环境调用"
+    added: "2026-12-02"
   - id: sync-deploy-history
     name: 部署历史同步工具与模型
     category: scripts

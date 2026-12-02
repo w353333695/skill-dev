@@ -1,0 +1,14 @@
+IBM MQ API监控套件
+
+版本：0.1.0。基于 IBM MQ REST Admin API 采集队列管理器、队列、传输队列、死信队列、监听器和通道指标，维度与现有 IBM MQ 监控保持一致。API 地址示例为 `https://mq.example.com:9443/ibmmq/rest/v1/admin`，脚本会请求 `qmgr/{qmgrName}`、`queue`、`listener` 和 `channel` 资源。
+
+该套件不采集进程 CPU、内存、线程和句柄，这些指标只能由执行主机本地采集。队列、监听器和通道的局部请求失败会记录带 traceback 的错误并继续输出其他结果。生产环境应启用 TLS 校验，用户名密码使用平台加密参数注入。
+
+离线校验：
+
+```bash
+python3 -m py_compile src/ibmmq_api_monitor.py
+python3 -m json.tool metric_set.json >/dev/null
+python3 -m json.tool origin_metric.json >/dev/null
+python3 -m json.tool alias_metric.json >/dev/null
+```

@@ -1,0 +1,22 @@
+type: simple-script
+name: IBM MQ API监控
+version: "0.1.0"
+command:
+    collect:
+        interpreter: ""
+        scriptPath: [src, ibmmq_api_monitor.py]
+        type: python
+        user: ""
+params: [instanceId, hostIp, apiBaseUrl, qmgrName, username, password, verifyTls, queueFilter, includeSystemQueues, logLevel, commandTimeout]
+paramDefine:
+    - {name: instanceId, valueType: string, defaultValue: "$.instanceId", display: false, displayName: "IBM MQ实例ID", description: "监控维度", use: collectParams, optional: false, isFromSecret: false, isEncrypt: false, extraArgs: null}
+    - {name: hostIp, valueType: string, defaultValue: "$.ip", display: false, displayName: "部署主机IP", description: "监控维度", use: collectParams, optional: false, isFromSecret: false, isEncrypt: false, extraArgs: null}
+    - {name: apiBaseUrl, valueType: string, defaultValue: "", display: true, displayName: "IBM MQ REST地址", description: "例如 https://mq.example.com:9443/ibmmq/rest/v1/admin；不要填入密码", use: collectParams, optional: false, isFromSecret: false, isEncrypt: false, extraArgs: null}
+    - {name: qmgrName, valueType: string, defaultValue: "", display: true, displayName: "队列管理器", description: "目标队列管理器名称", use: collectParams, optional: false, isFromSecret: false, isEncrypt: false, extraArgs: null}
+    - {name: username, valueType: string, defaultValue: "", display: true, displayName: "API用户名", description: "建议使用只读账号", use: collectParams, optional: false, isFromSecret: false, isEncrypt: false, extraArgs: null}
+    - {name: password, valueType: string, defaultValue: "", display: false, displayName: "API密码", description: "使用加密参数或密钥注入，不要写入任务名称和日志", use: collectParams, optional: false, isFromSecret: true, isEncrypt: true, extraArgs: null}
+    - {name: verifyTls, valueType: string, defaultValue: "true", display: true, displayName: "校验TLS证书", description: "生产环境保持true", use: collectParams, optional: true, isFromSecret: false, isEncrypt: false, extraArgs: null}
+    - {name: queueFilter, valueType: string, defaultValue: ".*", display: true, displayName: "队列过滤正则", description: "默认全部非SYSTEM队列", use: collectParams, optional: true, isFromSecret: false, isEncrypt: false, extraArgs: null}
+    - {name: includeSystemQueues, valueType: string, defaultValue: "false", display: true, displayName: "包含系统队列", description: "是否纳入SYSTEM.前缀队列", use: collectParams, optional: true, isFromSecret: false, isEncrypt: false, extraArgs: null}
+    - {name: logLevel, valueType: string, defaultValue: "ERROR", display: true, displayName: "日志级别", description: "DEBUG用于排障", use: collectParams, optional: true, isFromSecret: false, isEncrypt: false, extraArgs: null}
+    - {name: commandTimeout, valueType: string, defaultValue: "10", display: true, displayName: "请求超时秒数", description: "1-60秒", use: collectParams, optional: true, isFromSecret: false, isEncrypt: false, extraArgs: null}
