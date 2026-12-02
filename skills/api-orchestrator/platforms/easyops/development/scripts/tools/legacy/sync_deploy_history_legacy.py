@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/local/easyops/python/bin/python
 # -*- coding: utf-8 -*-
 """同步部署历史到 EasyOps CMDB。
 
@@ -16,10 +16,7 @@ try:
     from urllib.parse import urlencode
 except ImportError:  # pragma: no cover
     from urllib import urlencode
-try:
-    import requests
-except ImportError:
-    requests = None
+import requests
 try:
     from urllib.request import Request, urlopen
     from urllib.parse import urlencode
@@ -28,6 +25,7 @@ except ImportError:
     from urllib import urlencode
 
 LOG = logging.getLogger("sync_deploy_history")
+logging.basicConfig(level=logging.INFO, format="[%(levelname)s] %(message)s")
 TOPICS = ("instance.deploy,instance.deployStrategy,instance.start,instance.restart,"
           "instance.checkPackage,instance.stop,instance.uninstall,instance.fileDelivery,"
           "instance.fileUninstall,instance.deploy.config,instance.deployStrategy.config")
@@ -42,19 +40,10 @@ class EasyOpsApi(object):
             self.headers["Cookie"] = cookie
 
     def _request(self, method, path, **kwargs):
-        headers = dict(self.headers)
-        headers.update(kwargs.pop("headers", {}) or {})
-        params = kwargs.pop("params", {}) or {}
-        url = self.base_url + path
-        if params:
-            url += ("&" if "?" in url else "?") + urlencode(params)
-        body = kwargs.pop("json", None)
-        if body is not None:
-            body = json.dumps(body, ensure_ascii=False).encode("utf-8")
-        req = Request(url, data=body, headers=headers)
-        req.get_method = lambda: method
-        response = urlopen(req, timeout=kwargs.pop("timeout", 60))
-        payload = json.loads(response.read().decode("utf-8"))
+        headers = dict(self.headers); headers.update(kwargs.pop("headers", {}) or {})
+        response = requests.request(method, self.base_url + path, headers=headers,
+                                    timeout=kwargs.pop("timeout", 60), **kwargs)
+        response.raise_for_status(); payload = response.json()
         if payload.get("code", 0) not in (0, None):
             raise RuntimeError("EasyOps API %s %s: %s" % (method, path, payload))
         return payload
@@ -79,15 +68,12 @@ class EasyOpsApi(object):
         return result
 
     def import_instances(self, model_id, rows):
-        payload = json.dumps(rows, ensure_ascii=False).encode("utf-8")
-        boundary = "----easyops-deploy-history"
-        body = ("--%s\r\nContent-Disposition: form-data; name=\"keys[0]\"\r\n\r\noplog_id\r\n" % boundary).encode("utf-8")
-        body += ("--%s\r\nContent-Disposition: form-data; name=\"attachment\"; filename=\"deploy_history.json\"\r\nContent-Type: application/json\r\n\r\n" % boundary).encode("utf-8") + payload
-        body += ("\r\n--%s--\r\n" % boundary).encode("utf-8")
+        payload = json.dumps(rows, ensure_ascii=False)
+        files = {"attachment": ("deploy_history.json", payload, "application/json")}
         headers = dict((k,v) for k,v in self.headers.items() if k != "Content-Type")
-        headers["Content-Type"] = "multipart/form-data; boundary=%s" % boundary
-        req = Request(self.base_url + "/import/object/%s/instance/json" % model_id, data=body, headers=headers)
-        response = urlopen(req, timeout=60); result=json.loads(response.read().decode("utf-8"))
+        response = requests.post(self.base_url + "/import/object/%s/instance/json" % model_id,
+                                 headers=headers, data=[("keys[0]", "oplog_id")], files=files, timeout=60)
+        response.raise_for_status(); result=response.json()
         if result.get("code",0) not in (0,None): raise RuntimeError("[import_instances] %s" % result)
         failures=[x for x in (result.get("data") or []) if x.get("code",0)!=0]
         if failures: raise RuntimeError("[import_instances] 导入失败: %s" % failures)
