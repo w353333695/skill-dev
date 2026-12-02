@@ -156,8 +156,22 @@ def _normalize(item):
         "source_json": json.dumps(item, ensure_ascii=False, sort_keys=True),
     }
 
-def fetch_logs(base_url, start_time, end_time, page_size, cookie):
-    return EasyOpsApi(base_url, "", "easyops", cookie).list_operation_logs(start_time, end_time, page_size)
+def agent_config():
+    import yaml
+    path = r"C:\easyops\agent\easyAgent\conf\conf.yaml" if os.name == "nt" else "/usr/local/easyops/agent/easyAgent/conf/conf.yaml"
+    with open(path) as stream:
+        config = yaml.safe_load(stream)
+    groups = (config.get("command") or {}).get("server_groups") or []
+    hosts = (groups[0].get("hosts") or []) if groups else []
+    host = (hosts[0].get("ip") if hosts else "") or ""
+    host = host.split(",")[0].strip()
+    org = str((config.get("base") or {}).get("client_id") or "").strip()
+    if not host or not org:
+        raise RuntimeError("Agent配置缺少 command.server_groups.hosts.ip 或 base.client_id")
+    return host, org
+
+def fetch_logs(base_url, org, start_time, end_time, page_size, cookie):
+    return EasyOpsApi(base_url, org, "easyops", cookie).list_operation_logs(start_time, end_time, page_size)
 
 def import_instances(base_url, org, user, model_id, rows, cookie):
     return EasyOpsApi(base_url, org, user, cookie).import_instances(model_id, rows)
@@ -196,13 +210,14 @@ def main():
         now = time.strftime("%Y-%m-%d %H:%M:%S")
         start = _value("START_TIME", time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(time.time() - 30 * 86400)))
         end = _value("END_TIME", now)
-        base = _value("DEPLOY_URL", "http://172.30.0.90")
-        cmdb = _value("CMDB_BACKEND_URL", base)
-        org, user = _value("ORG", ""), _value("USER", "easyops")
-        model = _value("MODEL_ID", "DEPLOY_HISTORY@EASYOPS")
+        host, org = agent_config()
+        base = "http://%s:8069" % host
+        cmdb = "http://%s:8079" % host
+        user = _value("USER", "easyops")
+        model = _value("MODEL_ID", "DEPLOY_HISTORY")
         size = int(_value("PAGE_SIZE", "100"))
         retention_years = _value("RETENTION_YEARS", "5")
-        logs = fetch_logs(base, start, end, size, _value("DEPLOY_COOKIE", ""))
+        logs = fetch_logs(base, org, start, end, size, _value("DEPLOY_COOKIE", ""))
         rows = [_normalize(item) for item in logs]
         result = import_instances(cmdb, org, user, model, rows, _value("DEPLOY_COOKIE", "")) if rows else {"data": {}}
         cleanup = cleanup_expired(cmdb, org, user, model, retention_years, _value("DEPLOY_COOKIE", ""))
