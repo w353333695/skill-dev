@@ -5,13 +5,13 @@
 平台工具运行时可注入同名全局变量；本地运行使用环境变量。Cookie 只从
 EASYOPS_DEPLOY_COOKIE 读取，禁止把凭证写入脚本或输出。
 """
-from __future__ import print_function
 import json
 import logging
 import os
 import sys
 import time
 import traceback
+from datetime import datetime
 try:
     from urllib.parse import urlencode
 except ImportError:  # pragma: no cover
@@ -120,6 +120,50 @@ def import_instances(base_url, org, user, model_id, rows, cookie):
         raise RuntimeError("CMDB 导入失败: %s" % payload)
     return payload
 
+def _cutoff(retention_years):
+    """按自然年计算保留边界，默认 5 年。"""
+    now = datetime.utcnow()
+    try:
+        years = max(1, int(retention_years))
+    except (TypeError, ValueError):
+        years = 5
+    try:
+        return now.replace(year=now.year - years)
+    except ValueError:  # 2 月 29 日
+        return now.replace(month=2, day=28, year=now.year - years)
+
+def cleanup_expired(base_url, org, user, model_id, retention_years, cookie):
+    """查找并删除超过保留期的实例；返回删除统计。"""
+    if requests is None:
+        raise RuntimeError("缺少 requests 依赖")
+    cutoff = _cutoff(retention_years)
+    headers = {"Content-Type": "application/json", "org": str(org), "user": str(user)}
+    if cookie:
+        headers["Cookie"] = cookie
+    search_url = base_url.rstrip("/") + "/v3/object/%s/instance/_search" % model_id
+    body = {"fields": ["instanceId", "operation_time"], "page": 1, "page_size": 3000,
+            "query": {"operation_time": {"$lt": cutoff.strftime("%Y-%m-%d %H:%M:%S")}}}
+    response = requests.post(search_url, headers=headers, json=body, timeout=60)
+    response.raise_for_status()
+    payload = response.json()
+    rows = ((payload.get("data") or {}).get("list") or [])
+    ids = [str(row.get("instanceId")) for row in rows if row.get("instanceId")]
+    deleted = 0
+    failed = []
+    for offset in range(0, len(ids), 100):
+        batch = ";".join(ids[offset:offset + 100])
+        delete_url = base_url.rstrip("/") + "/object/%s/instance_batch" % model_id
+        result = requests.delete(delete_url, params={"instanceIds": batch}, headers=headers, timeout=60)
+        result.raise_for_status()
+        delete_payload = result.json()
+        if delete_payload.get("code", 0) != 0:
+            raise RuntimeError("CMDB 清理失败: %s" % delete_payload)
+        batch_failed = ((delete_payload.get("data") or {}).get("deleteFailedInstances") or [])
+        failed.extend(batch_failed)
+        deleted += len(ids[offset:offset + 100]) - len(batch_failed)
+    return {"cutoff": cutoff.strftime("%Y-%m-%d %H:%M:%S"), "matched": len(ids),
+            "deleted": max(0, deleted), "failed": failed}
+
 def main():
     try:
         now = time.strftime("%Y-%m-%d %H:%M:%S")
@@ -130,10 +174,12 @@ def main():
         org, user = _value("ORG", ""), _value("USER", "easyops")
         model = _value("MODEL_ID", "DEPLOY_HISTORY@EASYOPS")
         size = int(_value("PAGE_SIZE", "100"))
+        retention_years = _value("RETENTION_YEARS", "5")
         logs = fetch_logs(base, start, end, size, _value("DEPLOY_COOKIE", ""))
         rows = [_normalize(item) for item in logs]
         result = import_instances(cmdb, org, user, model, rows, _value("DEPLOY_COOKIE", "")) if rows else {"data": {}}
-        output = {"ok": True, "fetched": len(logs), "imported": len(rows), "result": result}
+        cleanup = cleanup_expired(cmdb, org, user, model, retention_years, _value("DEPLOY_COOKIE", ""))
+        output = {"ok": True, "fetched": len(logs), "imported": len(rows), "cleanup": cleanup, "result": result}
         print(json.dumps(output, ensure_ascii=False))
         return 0
     except Exception as exc:
