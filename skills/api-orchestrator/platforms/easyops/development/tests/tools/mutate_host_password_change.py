@@ -4,10 +4,11 @@
 用法（任意目录）：
   python3 development/tests/tools/mutate_host_password_change.py
 退出码 0=全部变异体被抓住；1=有变异体存活（说明对应行为没有被测试覆盖，需要补断言）。
-变异体写到系统临时目录，不污染仓库。
+变异体写到仓库内 tmp/host-password-change-tests/（可用环境变量 TMPDIR 改），跑完即删，不污染仓库。
 """
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -40,7 +41,12 @@ MUTS = [
  ('工具直接调用不校验用户是否本地用户', 'check_local_user(user)\n    except ValueError', 'pass\n    except ValueError'),
  ('不接受负数长度校验缺失', "if wanted < 0:\n        raise ValueError", "if False:\n        raise ValueError"),
 ]
-out_dir = tempfile.mkdtemp(prefix='hpc-mutants-')
+_base = os.environ.get('TMPDIR') or os.path.join(os.path.normpath(os.path.join(DEVELOPMENT, *['..'] * 5)), 'tmp', 'host-password-change-tests')   # development→easyops→platforms→api-orchestrator→skills→仓库根
+try:
+    os.makedirs(_base, exist_ok=True)
+    out_dir = tempfile.mkdtemp(prefix='hpc-mutants-', dir=_base)
+except OSError:
+    out_dir = tempfile.mkdtemp(prefix='hpc-mutants-')
 survived = []
 for i, (name, old, new) in enumerate(MUTS):
     count = base.count(old)
@@ -56,5 +62,6 @@ for i, (name, old, new) in enumerate(MUTS):
         print('✓ 被抓住 [%02d] %s —— %d 个用例失败，如 %s' % (i, name, len(bad), bad[0].split('.')[-1]))
     else:
         print('✗ 存活   [%02d] %s —— 没有任何测试失败' % (i, name)); survived.append(name)
+shutil.rmtree(out_dir, ignore_errors=True)
 print('\n变异体 %d 个，存活 %d 个' % (len(MUTS), len(survived)))
 sys.exit(1 if survived else 0)

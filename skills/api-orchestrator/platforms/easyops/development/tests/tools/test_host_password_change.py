@@ -7,8 +7,9 @@
   C. 主流程：打桩主机侧（root / 用户 / shadow / chpasswd）与密钥服务（内存实现），覆盖预览、
      前置检查失败、执行成功、各类失败与密钥库回滚，并断言密码明文不进输出与日志
 
+临时文件：默认放仓库内 tmp/host-password-change-tests/（可用环境变量 TMPDIR 改），用完即删。
 运行：
-  python3 -m unittest development/tests/tools/test_host_password_change.py
+  python3 development/tests/tools/test_host_password_change.py
 """
 import base64
 import crypt
@@ -16,6 +17,7 @@ import importlib.util
 import json
 import logging
 import os
+import shutil
 import ssl
 import subprocess
 import sys
@@ -35,6 +37,23 @@ FIXED_PASSWORD = 'Known#Passw0rdXy'      # 打桩 generate_password 的固定返
 KV = '/api/v1/secret_service/data/kv'
 KV_DATA = '/api/v1/secret_service/data/kv-data'
 DELETE = '/api/v1/secret_service/data/data'
+
+
+def _tmp_base():
+    """临时目录的父目录：优先环境变量 TMPDIR；否则用仓库内的 tmp/host-password-change-tests
+    （工作空间约定：临时文件放项目内，不往系统目录写）；项目内不可写时回退系统默认。"""
+    if os.environ.get('TMPDIR'):
+        return os.environ['TMPDIR']
+    root = os.path.normpath(os.path.join(HERE, *['..'] * 7))     # tools→tests→development→easyops→platforms→api-orchestrator→skills→仓库根
+    base = os.path.join(root, 'tmp', 'host-password-change-tests')
+    try:
+        if not os.path.isdir(base):
+            os.makedirs(base)
+        probe = tempfile.mkdtemp(dir=base)
+        os.rmdir(probe)
+        return base
+    except OSError:
+        return None
 
 
 def load_tool():
@@ -459,7 +478,7 @@ class MiscTests(ToolCase):
         self.assertFalse(cls(400, 100000, u'data不合法', '/x').not_found)
 
     def test_find_cert_explicit_dir(self):
-        folder = tempfile.mkdtemp()
+        folder = tempfile.mkdtemp(dir=_tmp_base())
         try:
             for name in ('client.cer', 'client.key'):
                 open(os.path.join(folder, name), 'w').close()
@@ -471,7 +490,7 @@ class MiscTests(ToolCase):
             os.rmdir(folder)
 
     def test_find_cert_explicit_dir_missing_key(self):
-        folder = tempfile.mkdtemp()
+        folder = tempfile.mkdtemp(dir=_tmp_base())
         try:
             open(os.path.join(folder, 'client.cer'), 'w').close()
             with self.assertRaises(RuntimeError) as caught:
@@ -483,7 +502,7 @@ class MiscTests(ToolCase):
 
     def test_find_cert_default_dirs(self):
         original = list(self.tool.CERT_DIRS)
-        folder = tempfile.mkdtemp()
+        folder = tempfile.mkdtemp(dir=_tmp_base())
         try:
             for name in ('client.cer', 'client.key'):
                 open(os.path.join(folder, name), 'w').close()
@@ -505,17 +524,19 @@ class MiscTests(ToolCase):
 class MtlsHttpTests(ToolCase):
     @classmethod
     def setUpClass(cls):
-        folder = tempfile.mkdtemp(prefix='hpc-certs-')
+        folder = tempfile.mkdtemp(prefix='hpc-certs-', dir=_tmp_base())
         make_certs(folder)
         for name in ('ca.cer', 'server.cer', 'server.key', 'client.cer', 'client.key', 'rogue.cer', 'rogue.key'):
             CERTS[name] = os.path.join(folder, name)
         cls.server, port = start_mtls_server()
         cls.port = port
+        cls.cert_dir = os.path.dirname(CERTS['ca.cer'])
 
     @classmethod
     def tearDownClass(cls):
         cls.server.shutdown()
         cls.server.server_close()
+        shutil.rmtree(cls.cert_dir, ignore_errors=True)
 
     def setUp(self):
         ToolCase.setUp(self)
