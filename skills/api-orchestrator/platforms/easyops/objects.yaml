@@ -1877,6 +1877,103 @@ objects:
              ⚠️USER 的 import 必须带 `name`（否则 300303「property name is required」）；ROLE 传 instanceId 数组。
           「管理员」判定：角色列表含 `系统管理员` 即为平台管理员（非名为「管理员」的那个角色）。
 
+  # ===========================================================================
+  # EasyOps 密钥管理（secret_service:8154）—— 密钥（KV）对象。
+  # 权威结构：kv/validators/request_validate_trees.go（ValidateTree）+ kv/kv_service.go:37-113
+  #   + internal/secret/kv/kv.go（v1 行为）+ internal/secret/base/{base,types}.go（CMDB 落库字段）。
+  # 2026-12-07 在 192.168.110.24 org=1888 对 v1 七个端点做了完整 e2e（建→读→改→删 + 各错误路径）；
+  # 与源码字面推断不一致之处【以实测为准】并在规则里注明。接入面/鉴权/mTLS/调用姿势见
+  # systems.yaml#secret_service.runtime。
+  # ===========================================================================
+  secret_kv:
+    description: |
+      密钥管理·密钥对象（v1，按 name 操作）。一个密钥 = 元信息（name/alias/description/category）+ data
+      （key → base64 的值）+ 白名单 + metadata。落库为 CMDB 模型 `_SECRET_SERVICE_DATA` 的实例（name 唯一索引）；
+      值由 secret_service 加密后存 CMDB，API 返回前解密再 base64。前端 /next/key-management 编辑的就是 v1 对象。
+      平台消费方（采集任务/工具/流程输入的密钥引用）由 tool_service 服务端调 get_value 取值。
+      🔴响应里的值等同明文（仅 base64）：编排时不落盘、不回显、不写进日志/工单。
+    source: resources/源代码/secret_service/kv/{route.go:7-12, kv_service.go:37-113, validators/request_validate_trees.go} + internal/secret/{kv/kv.go, base/base.go, base/types.go} + 2026-12-07 现网 e2e（192.168.110.24 org=1888）
+    api: kv
+    fields:
+      name:        { type: string, required: true, anchor: true, pattern: '^[\w.-]{1,255}$', desc: "密钥名，创建后不可改（kv update / kv_v2 update 均以原值为准）。非法字符报 400『校验参数name失败，不符合正则』。前端表单只允许 ^[\\w-]{1,255}$（比后端窄，不含点）" }
+      alias:       { type: string, desc: "别名，1~255 字符，创建可选。kv update 不传即被清空" }
+      description: { type: string, required: true, desc: "描述。create / kv update 必填，缺失报 400『必填key description 不存在』（按 name→data→description→category 的检查顺序报第一个缺的，kv/validators/api_validator.go:58-59）；空串是否等同缺失【未知—未测】" }
+      category:    { type: string, required: true, desc: "分类，后端无枚举校验。前端下拉的显示名即存储值：OS系统 / 数据库 / 消息队列 / 存储设备 / 硬件设备 / 服务监测 / 其他（创建时从中取值，前端筛选项按此精确匹配）", source: "前端 key-management 1.4.5 bootstrap-mini.json 的 i18n 键 + 现网实测存储值 'OS系统'" }
+      data:        { type: object, required: true, desc: "key → 值。key 须 ^[\\w.-]{1,255}$（非法报 400『key`x`不符合正则』）；值在请求与响应里都是【标准 base64】，非法 base64 报 400『data不合法』。list 接口里值恒为空串" }
+      permission:  { type: object, desc: "白名单，三个数组 readAuthorizers / updateAuthorizers / deleteAuthorizers；每项 = 用户名(3~32) 或 ':<13位instanceId>'(用户组)，非法报 400『校验参数readAuthorizers失败，不符合正则…』。由 CMDB 实例级访问控制在后端强制；管理员身份不受限。不传时的默认值 create 与 update 不同（见 side_effects）" }
+      metadata:    { type: object, desc: "只读回显：instanceId(13 位 [0-9a-z]) / ctime / mtime / creator / modifier。create 不返回 instanceId，要 id 随后 get/list" }
+      instanceId:  { type: string, anchor: true, pattern: '^[0-9a-z]{13}$', desc: "CMDB 实例 id（metadata.instanceId）。v1 全部按 name 操作；v2 的 get/update/delete 按它操作" }
+      creator:     { type: string, desc: "创建人 = 创建请求头里的 user。密钥派生因子（creator:name[+salt]），事后改不了" }
+      type:        { type: string, enum: [kv, kv_v2], desc: "后端内部标记，不出现在 API 响应里：v1 创建=kv，v2 创建/升级=kv_v2。v1 list 只返 kv、v2 list 只返 kv_v2", source: "internal/secret/kv/types.go:5-6（常量）+ kv.go/kv_v2.go 的 List 过滤；现网仅见 kv" }
+    relations:
+      - { to: autoops_tool, type: reference, cardinality: "N:M", via: "工具输入 type=secretKey（secretName + secretKey）——平台在执行前调 kv.get_value 取值注入脚本（tool_service internal/remotes/secret/secret.go:41）" }
+    constraints:
+      - "name 在 org 内唯一（CMDB 唯一索引 u&name）：重名创建不会覆盖也不会产生第二条。"
+      - "同一 org 的密钥才互相可见；其他 org 没有该模型（报『Can not find _SECRET_SERVICE_DATA object』）。"
+      - "前端只认 v1 对象：前端 key-management 1.4.5 只调 v1 的 list/get/create/update/delete，v2 创建或被升级为 v2 的密钥在前端不可见。"
+      - "改密钥值的最小风险路径是 kv_data.update（只换 data）；kv.update 是全量覆盖，少传 data 就清空。"
+    side_effects:
+      - op: kv.list
+        rule: |
+          只读。值字段置空串（只返 key 名）；只含 type=kv 的密钥；按 _ts 倒序（新建在前）。
+          筛选：category 精确匹配，name/alias/description 各自 $like %x%，q = 三者任一 $like。
+          分页上限与 page/page_size 约束见 systems.yaml#secret_service.runtime.page_size_max。
+          api-cli 分页输出 NDJSON，总数在 stderr 的 _meta.total；0 条时无输出、exit 0。
+      - op: kv.get / kv.get_value
+        rule: |
+          只读，返回解密后的值（base64）。get_value 只取一个 key（平台消费密钥走的就是它）。
+          调用方须在该密钥的 readAuthorizers 内（否则『操作无权限』，管理员除外），鉴权细节见 systems.yaml#secret_service.runtime.auth。
+      - op: kv.create
+        rule: |
+          建密钥（写）。required name/data/description/category，alias 可选。成功返回 {code:0,data:{}}。
+          白名单：不传 permission → 三类白名单都只有创建者；传了 permission → 创建者被无条件追加进每个数组
+          （实测 updateAuthorizers 传 [] 得到 [创建者]）。用户组写法 ':<13位instanceId>' 实测被接受。
+          重名 → HTTP 500『Duplicated index value…index_name: u&name…已存在重复的实例』，原密钥不变。
+      - op: kv.update
+        rule: |
+          🔴全量覆盖（写；2026-12-07 实测，推翻源码字面推断）。按 name 提交什么就覆盖什么：
+          • data 不回传会把密钥值【清空】——不传 data、传 {}、传 null 三种写法实测结果都是 data={}，且不可恢复。
+            （源码 base.go dataToUpdateFields 写的是『data 非 nil 才写入』，现网行为不是这样——以实测为准，机制未查。）
+          • alias 不传 → 清空；description / category 必填并按提交值覆盖。
+          • permission 不传 → 保留原白名单；传了 → 三个数组按提交值覆盖，不会自动补创建者
+            （实测把创建者移出后它仍能读写，是因其管理员身份，不是白名单失效）。
+          • 不更新 modifier，mtime 由 CMDB 更新。
+          正确姿势：先 kv.get 取回 → 改元数据 → data 原样回传（值已是 base64，不必解码再编码）→ 一次提交完整内容。
+          只想换值请走 kv_data.update。
+      - op: kv_data.update
+        rule: |
+          只换 data（写）。required data（缺失报 400『必填key data 不存在』）。data 整体替换：提交的就是新的完整 data，
+          漏掉的 key 被删、传 {} 清空全部值；name/alias/description/category/白名单/创建人都不动。
+          增量改一个 key 的做法：kv.get 取回原 data → 改/加目标 key → 整体提交。
+      - op: kv.delete
+        rule: |
+          删除整个密钥（含全部 key，不可恢复）。成功返回 {code:0,data:{}}，之后 get 报『实例不存在』。
+          ⚠️密钥被采集任务/工具/流程输入引用（secretName）时，删除后引用方执行会取值失败——删前先确认无引用。
+      - op: kv_v2.*（现网未部署）
+        rule: "现网 404，不可用；仅源码语义，见 api_behavior.v2_source_only。"
+    api_behavior:
+      not_found_shape: |
+        资源不存在时 v1 的形态不统一（2026-12-07 实测）：kv.get / kv.update / kv_data.update / kv.delete → HTTP 500
+        {code:500, codeExplain:ERR_UNKNOWN_ERROR, error:实例不存在}；kv.get_value → HTTP 404
+        {code:100005, codeExplain:ERR_NOT_FOUND, error:实例不存在或用户没有权限查看}；key 不存在 → HTTP 404『该密钥不存在此key』。
+        编排时「不存在」的判定要把 HTTP 500 + error 含『实例不存在』也算进去，不能只看 404。
+      validation_shape: |
+        入参校验失败统一 HTTP 400 + {code:100000, codeExplain:ERR_INVALID_ARGUMENT}，error 原文：
+        缺必填『必填key <字段> 不存在』；name/白名单项不合法『参数校验错误, 错误详情：…校验参数<字段>失败，不符合正则…』；
+        key 非法『key`<k>`不符合正则^[\w.-]{1,255}$』；值非法『data不合法』；page 非法『校验参数page失败…gte』。
+      frontend_base64_mismatch: |
+        前端编码把 base64 的 / 换成 _，后端按标准 base64 解码 → 含 / 的值被后端拒（400『data不合法』）。
+        影响、概率与规避见 systems.yaml#secret_service.runtime.value_encoding（权威处）。
+      v2_source_only: |
+        ⚠️以下为源码语义（internal/secret/kv_v2/kv_v2.go、kv_v2/kv_v2_service.go），现网未部署 v2、【全部未实测】：
+        • v2 create：不传 permission 或三个数组全空 = 不开启白名单（所有人可访问），与 v1 默认相反；非空时创建者才被追加。
+        • v2 update（按 instanceId）：body 的 name 以原值为准（改不了名）；permission 被忽略（service 层不读）；data 传了整体替换。
+        • v2 对 v1 密钥 update 会把它升级为 v2（换盐、type=kv_v2），之后前端不可见。
+        • 只改元数据不传 data 的 v2 update：源码上旧密文不会重新加密但盐已更换 → 存在解密失败风险（推断，未实测）。
+        • v2 get 兼容 v1/v2；v2 list 只返 type=kv_v2。
+        源码 base.go 与 kv_v2_service.go 对 CMDB 对象 id 的写法不一致（SECRET_DATA@EASYOPS / _SECRET_SERVICE_DATA），
+        现网实测为 _SECRET_SERVICE_DATA。
+
 api_behavior:
   pagination:
     rule: "list/search 分页时 api-cli 以流式 NDJSON 输出——每行一个完整对象，非 {data:{list:[...]}} 包装。解析须逐行 json.loads。单对象接口（detail）才是 {code,data:{...}}。"

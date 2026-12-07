@@ -285,6 +285,37 @@ entities:
     anchor: true
     used_by: [flow_execution.run, flow_execution.get_result]
 
+  # ---- 密钥管理域锚（secret_service:8154，2026-12-07 接入）----
+  secret_name:
+    description: 密钥名（v1 的操作主键；前端详情 URL 的 {name} 段）。
+    format: '字母 / 数字 / 下划线 / 点 / 连字符（正则 [\w.-]），1~255；不含中文、空格、@；创建后不可改；org 内唯一'
+    pattern: '^[\w.-]{1,255}$'
+    anchor: true
+    used_by: [kv.list, kv.get, kv.get_value, kv.update, kv_data.update, kv.delete, 前端URL]
+  secret_key:
+    description: 密钥 data 里的 key 名（一个密钥可含多个 key）。
+    format: "同 secret_name 字符集，1~255"
+    pattern: '^[\w.-]{1,255}$'
+    anchor: true
+    used_by: [kv.get_value, "kv.create/update 的 data 对象键", kv_data.update]
+    rules:
+      - "约定用法（现网 password 密钥实证）：key = 主机 IP 把点换成下划线，如 192_168_110_24；要区分系统用户时在后面拼 _<用户名>（如 192_168_110_24_root）——@ 不在允许字符集内"
+  secret_instance_id:
+    description: 密钥的 CMDB 实例 id（metadata.instanceId）。
+    format: "13 位 [0-9a-z]"
+    pattern: '^[0-9a-z]{13}$'
+    anchor: true
+    used_by: [kv.get, kv.list, "kv_v2.get/update/delete（现网未部署）"]
+  secret_b64_value:
+    description: data 的值 / get_value 的 value——标准 base64 编码的明文。
+    format: "标准 base64（含 + / =），不是 URL-safe 变体"
+    anchor: false
+    used_by: [kv.create, kv.update, kv_data.update, kv.get, kv.get_value]
+    rules:
+      - "写入：printf %s '明文' | base64 -w0。读取：echo '<value>' | base64 -d。"
+      - "回传已取回的值时不必解码再编码，原样放回 data 即可。"
+      - "前端把 / 换成 _ 的变体后端不认；含 / 的值对前端编辑的影响见 systems.yaml#secret_service.runtime.value_encoding。"
+
 transitions:
   - from: object_model.list
     pick: objectId
@@ -508,3 +539,30 @@ transitions:
         pick: data.taskId
         to: [flow_execution.get_result]
         how: "保存 taskId，按退避轮询；totalStatus 成功且每个关键步骤成功才算通过"
+
+  # ---- 密钥管理域 transitions（secret_service，2026-12-07）----
+  - name: secret_kv_write_back
+    desc: "往已有密钥写/改一个 key（主机改密后回写密码等增量场景）"
+    steps:
+      - from: kv.get
+        pick: data.data（整个对象，值为 base64）
+        to: [kv_data.update]
+        how: "取回原 data → 加上/替换目标 key（新值 base64）→ 整体作为 kv_data.update 的 body.data 提交；不能用 kv.update 改（见 objects.yaml#secret_kv.side_effects）"
+      - from: kv.list
+        pick: stderr 的 _meta.total
+        to: ["分支判断"]
+        how: "total=0（无输出、exit 0）= 该 name 不存在 → 走 kv.create；否则走上面的 get→kv_data.update"
+  - name: secret_kv_first_create
+    desc: "密钥不存在时首建"
+    steps:
+      - from: 用户参数（name/alias/description/category + 初始 key→明文）
+        pick: 明文逐个 base64
+        to: [kv.create]
+        how: "body={name,alias?,description,category,data:{key:b64}}；不传 permission 则仅创建者可见——要让别人/别的账号能用需显式给 permission（创建者会被追加进每个数组）"
+  - name: secret_to_tool_input
+    desc: "密钥被工具/流程消费（只读方向，平台原生密钥引用）"
+    steps:
+      - from: kv.create / 已存在的 secret_name + secret_key
+        pick: "{secretName, secretKey}"
+        to: ["autoops 工具输入 type=secretKey", "流程输入 FlowInput.secretName/secretKey"]
+        how: "平台在执行前由 tool_service 服务端调 kv.get_value 解密并注入脚本，脚本拿到的已是明文；编排侧与脚本都无需自己连密钥服务"

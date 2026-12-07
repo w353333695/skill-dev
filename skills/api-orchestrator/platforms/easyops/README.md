@@ -12,10 +12,20 @@
 | **easyops-itsm** | flowable_service:8134 | easyops-itsm.yaml | 表单/流程/服务/工单 + 触发器/通知/SLA/值班组（2026-08-11）+ sso-adapter provider 交付知识（2026-08-13）|
 | **easyops-sys-setting** | sys_setting:8271 | easyops-sys-setting.yaml | 工作日历 work_calendar（2026-08-11）|
 | **easyops-user** | user_service:8111 | easyops-user.yaml | 用户账号 user（注册/注销/列表/详情）+ password（改密/重置）（2026-10-13）|
+| **secret_service** | secret_service:8154（HTTPS+mTLS） | easyops-secret-service.yaml | 密钥 kv（list/get/get_value/create/update/delete）+ kv_data（update）+ kv_v2（现网未部署）（2026-12-07）|
 
 > ⚠️ itsm 的 notify_policy 前缀是 `/api/itsc_trigger/v1`（非 flowable_service）但仍走 8134。
 > ⚠️ sys-setting 独立 spec：sys_setting:8271 ≠ flowable_service:8134，api-cli endpoint 是 service 级不支持 per-resource 绑端口，故 work_calendar 另起 spec。work_calendar 被 itsm 的 sla（workingCalendarId, 24hex）跨 system 引用。
 > ⚠️ user 独立 spec：user_service:8111 亦独立端口（同 sys-setting 理由）。admin 建号走 `/api/v1/users/register`，与 UI 自助注册（网关 `/api/auth/register`，需邀请码）不同。
+> ⚠️ secret_service 独立 spec：8154 是 HTTPS 且强制客户端证书，其它后端是免证书 HTTP。调用姿势、证书前提与读写陷阱见下「密钥管理域」。
+
+## 密钥管理域（secret_service:8154，2026-12-07 接入）
+
+- 常用编排（查 / 取值 / 新建 / 增量写回 / 改元数据 / 删除）→ `flows/secret-kv-manage.yaml`
+- 接入面、mTLS、鉴权三层、调用姿势、报错总形态 → `systems.yaml#secret_service.runtime`
+- 对象字段、覆盖/清空语义、v2 源码语义 → `objects.yaml#secret_kv`
+- name / key / base64 值的字段锚与约定 → `entities.yaml#secret_name` `#secret_key` `#secret_b64_value`，接力见 transitions 的 `secret_*`
+- 前端验收：`${EASYOPS_CMDB_FRONTEND_URL}/next/key-management/list`、`/next/key-management/edit/{name}`
 
 ## CMDB 采集任务调试
 
@@ -37,7 +47,7 @@
 | **objects.yaml** | 4 系统对象模型 + 副作用：cmdb(模型/实例) + autoops(工具/内置变量/工具包) + itsm(表单/版本/容器/控件/脚本/继承/条件显示 + 触发器/通知/SLA/值班组 + sso_provider 交付契约) + sys-setting(工作日历) | 「对象规则」「接口行为」|
 | **entities.yaml** | 字段锚 + 转换：4 系统主键格式 + 跨实体/跨 system step 接力（含 work_calendar 24hex → sla） | 「字段格式」「编排接线」|
 | **flows/*.yaml** | e2e 流程模板：cmdb(模型/实例/链路) + autoops(工具) + itsm(表单 build/add-version/delete/list + sso-adapter provider 交付 build-sso-provider) | 「规划挡 build/change」「直通挡 读/链路」|
-| **easyops-{cmdb,autoops,itsm,sys-setting}.yaml** | 各系统 api-cli 清单：命令树 + body schema | 「实际调用」|
+| **easyops-{cmdb,autoops,itsm,sys-setting,user,secret-service}.yaml** | 各系统 api-cli 清单：命令树 + body schema | 「实际调用」|
 | **sdk/** | 编排侧 Python SDK（api-cli 缺口补丁）：`easyops_client.py`（自包含 py2/3，双模式 openapi AK/SK 签名 + 内网直连，补 multipart/binary 缺口）。【编排侧 tool_package 导入导出/openapi 用；非 agent 工具脚本依赖，属 platform_conventions 例外】| 「编排侧 tool_package 导入导出」「外网 AK/SK 调用」|
 | formats/ | 跨部署复用的格式包：collector-kit（采集器插件 schema）+ sso-provider（sso-adapter 标准 provider 实物范本 oauth2/cas，交付新 provider 直接仿写） | 「格式范本」「sso provider 实物」|
 | development/docs/common/ | 所有套件类型共享的开发、调试、打包、导入和版本维护知识；先读这里再读类型专属文档 | 「公共套件开发知识」「permission denied」「导入失败」 |

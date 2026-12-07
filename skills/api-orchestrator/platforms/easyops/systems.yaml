@@ -753,6 +753,124 @@ systems:
       user_management_list:   "${EASYOPS_CMDB_FRONTEND_URL}/next/permission-center/user-management/user"   # 用户管理页（真实录制 20261010-133954 实测）
       user_detail:            "${EASYOPS_CMDB_FRONTEND_URL}/next/permission-center/user-management/user?username={username}"
 
+  secret_service:
+    description: |
+      EasyOps 密钥管理（secret_service:8154）—— 密钥（KV）对象的 CRUD；前端 /next/key-management。
+      • kv        —— v1，按 name：list / get / get_value / create / update / delete（前端用的就是这套）
+      • kv_data   —— v1 只换 data（PUT …/kv-data/:name），单独成资源以受 api-cli 写闸门保护
+      • kv_v2     —— v2，按 13 位 instanceId；⚠️现网未部署（实测 404），仅供已升级环境
+      一个密钥 = 元信息（name/alias/description/category/白名单）+ data（key → base64 的值）。
+      平台自身的密钥消费（采集/工具参数的 secretName+secretKey 引用）由 tool_service 服务端调 get_value 解密注入。
+      🔴安全属性：响应里的值只是 base64（非加密），get/get_value 等同明文——不落盘、不进对话与日志。
+
+    spec: easyops-secret-service.yaml        # api-cli 清单，相对本目录
+    default_endpoint: backend                # 直连 secret_service :8154（HTTPS + mTLS）
+
+    endpoints:
+      backend:
+        base_url: ${EASYOPS_SECRET_SERVICE_URL}
+        tls:                                 # mTLS 客户端证书（路径，不是证书内容）
+          client_cert: ${EASYOPS_SECRET_MTLS_CERT}
+          client_key: ${EASYOPS_SECRET_MTLS_KEY}
+          ca_cert: ${EASYOPS_SECRET_MTLS_CA}
+
+    auth: none                                # 内部 API：不依赖 cookie；鉴权 = mTLS 客户端证书 + org/user header（见 runtime.auth）
+
+    env:                                      # 环境变量契约（值在部署根 env.d/<dep>.env，勿从此处取）
+      EASYOPS_SECRET_SERVICE_URL: ""          # https://<ip>:8154
+      EASYOPS_SECRET_MTLS_CERT: ""            # 客户端证书路径（部署根 auth.d/secret-service-mtls/client.cer）
+      EASYOPS_SECRET_MTLS_KEY: ""             # 客户端私钥路径（同目录 client.key）
+      EASYOPS_SECRET_MTLS_CA: ""              # CA 路径（同目录 ca.cer；--insecure 时不参与）
+      EASYOPS_ORG: ""                         # 租户 org（int）
+      EASYOPS_USER: ""                        # 调用者用户名（决定白名单归属与创建人）
+
+    capabilities:
+      kv:
+        list:      "密钥列表（分页；只返 key 名不返值；可按 name/alias/category/description/q 筛选；总数读 stderr _meta.total）"
+        get:       "密钥详情（含 data 的 base64 值；⚠️等同明文）——GET /api/v1/secret_service/data/kv/{name}"
+        get_value: "取单个 key 的值（base64）——GET /api/v1/secret_service/data/kv/{name}/key/{key}"
+        create:    "创建密钥——required name/data/description/category；不传 permission 默认白名单仅创建者"
+        update:    "全量更新（🔴必须回传完整 data，否则密钥值被清空）——PUT /api/v1/secret_service/data/kv/{name}"
+        delete:    "删除整个密钥——DELETE /api/v1/secret_service/data/data/{name}"
+      kv_data:
+        update:    "只替换 data（整体替换），元数据/白名单不变——PUT /api/v1/secret_service/data/kv-data/{name}"
+      kv_v2:
+        list:   "v2 列表（只含 type=kv_v2；现网 404）"
+        get:    "v2 详情（按 instanceId；现网 404）"
+        create: "v2 创建（现网 404；建出的密钥前端不可见）"
+        update: "v2 更新（现网 404；会把 v1 密钥升级为 v2）"
+        delete: "v2 删除（按 instanceId；现网 404）"
+
+    runtime:
+      ens_name: logic.secret_service           # ENS 名；agent 工具脚本注入的 EASYOPS_SECRET_HOST 即它解析出的 ip:port
+      ports: { secret_service: 8154, frontend: 443 }
+      cmdb_object: _SECRET_SERVICE_DATA        # 密钥落库的 CMDB 模型（实测重名报错里的 object_id）；name 唯一索引 u&name；org=1 等其他租户无此模型
+      env_required:                            # 调用前就位（run.sh 自动 source 部署根 env.d）
+        - EASYOPS_SECRET_SERVICE_URL
+        - EASYOPS_SECRET_MTLS_CERT
+        - EASYOPS_SECRET_MTLS_KEY
+        - EASYOPS_SECRET_MTLS_CA
+        - EASYOPS_ORG
+        - EASYOPS_USER
+      tls: |
+        8154 是 HTTPS 且强制客户端证书（main.go:128-130 ClientAuth=RequireAndVerifyClientCert）：不带证书握手即被重置
+        （curl exit 56 / 旧版 api-cli 报 net: EOF）。必须用 2026-12-07 及之后的 api-cli 二进制（支持清单 endpoint.tls
+        与 --cert/--key/--cacert），证书路径经 ${ENV} 指向部署根 auth.d/secret-service-mtls/。
+        现网服务端证书与源码包内置 conf/ssl/server.cer 指纹一致（无 IP/SAN）→ IP 直连须加 --insecure 跳过服务端
+        主机名校验（不加报 x509: cannot validate certificate … doesn't contain any IP SANs，exit 5）；服务端身份由双向认证兜底。
+        证书环境变量缺失 → api-cli 报 tls_config（exit 1）；路径不存在/非 PEM → tls_cert（exit 1）。
+      auth: |
+        鉴权三层（2026-12-07 实测，直调二进制换身份验证）：
+        ① mTLS 客户端证书——没有它连 TLS 都握不上；
+        ② header org + user 必须非空，缺任一 → HTTP 500「[100003]empty org: 未授权」；org 必须是有 _SECRET_SERVICE_DATA 模型的租户
+          （org=1 → HTTP 500「Can not find _SECRET_SERVICE_DATA object: 对象不存在」）；
+        ③ CMDB 实例级访问控制按白名单强制：不在 readAuthorizers 的用户 get/list/write → HTTP 500
+          「[130600]cmdb:_SECRET_SERVICE_DATA_instance_access:error unknown: 操作无权限」（list 得 0 条）。
+        ⚠️后端不校验请求头 user 的真实性（无 token/签名）：持有客户端证书即可冒充任意用户名。
+        ⚠️管理员身份不受白名单限制（实测 easyops、wwh 可读写不在其白名单内的密钥）。
+        🔴安全结论：客户端证书 = 密钥库的万能钥匙，等同明文密钥库的访问权——只放受控主机（部署根 auth.d 或明确授权的执行机），
+        不进 git、不随工具包分发到未授权主机。
+      call_recipe: |
+        scripts/run.sh --spec $PLATFORMS_ROOT/easyops/easyops-secret-service.yaml kv list --page 1 --page_size 20 --insecure
+        （--insecure 必带，见 runtime.tls；写操作再加 --yes；--print-curl 会附带 --cert/--key 可直接复现。）
+        ⚠️经 run.sh 调用时部署根 env.d 的值【总是覆盖】shell 里的同名变量（实测 `EASYOPS_USER=x scripts/run.sh …` 无效，
+        仍是 env.d 里的 easyops）——run.sh 注释里「想临时覆盖，调用前 export」与实际不符。要换身份做鉴权验证，
+        须绕开 run.sh 直接调 bin/api-cli-linux-amd64 并手工导出全部 EASYOPS_SECRET_* 变量。
+      api_cli_write_gate: "api-cli 写闸门只认动词名恰为 create/update/delete 的操作；自定义动词（如 update_data）不受保护。故「只换 data」端点单独成资源 kv_data（verb=update）。新增写端点时遵守同一约束。"
+      page_size_max: "list 的 page 1..∞、page_size 1..3000（实测 1000 可用；5000/100000 → HTTP 500「[100000]page_size validate failed…lte=3000」；page=0 → HTTP 400「校验参数page失败…gte」）"
+      response_wrapper: "标准响应 {code, codeExplain, error, data}；code=0 成功。v1 list 的 data 为 {page, page_size, total, list[]}（注意是 page_size 下划线，与 user_service 的 pageSize 不同）。成功写操作返回 data:{}，create 不回 instanceId（随后 get/list 取）"
+      error_shape: "业务校验失败 = HTTP 400 + {code:100000, codeExplain:ERR_INVALID_ARGUMENT, error:<原因>}；资源不存在 = HTTP 500 + {code:500, codeExplain:ERR_UNKNOWN_ERROR, error:实例不存在}（是 500 不是 404；仅 get_value 是 HTTP 404/100005 ERR_NOT_FOUND）；各校验的具体报错原文见 objects.yaml#secret_kv.api_behavior"
+      value_encoding: |
+        data 的值 = 标准 base64（StdEncoding），请求与响应皆然；key 须 ^[\w.-]{1,255}$。
+        ⚠️前端缺陷（后端实测 + 前端 bundle）：前端编码函数 b64EncodeUnicode 把 base64 里的 / 换成 _ 再提交，而后端按标准 base64 解码
+        → 值的 base64 含 / 时后端报 400「data不合法」（实测提交 "Pz8_" 被拒；含 + / = 的值正常）。
+        影响：① API 写入值时一律用标准 base64，绝不用前端的 _ 变体；② 经 API 写入、base64 恰好含 / 的密码，用户之后在前端编辑
+        该密钥并回传该值时可能保存失败（需改掉该值）——生成密码后可检查 base64 是否含 /（12 字节随机值约 22% 概率）。
+        （前端调用点为 bundle 中的函数定义推断，未在浏览器逐请求核实；后端拒绝为实测。）
+      category_values: "后端对 category 无枚举校验；前端下拉显示名即存储值（实测现网存 'OS系统'）：OS系统 / 数据库 / 消息队列 / 存储设备 / 硬件设备 / 服务监测 / 其他。前端筛选项按这些值精确匹配，创建时从中取值"
+      frontend: |
+        前端入口 https://<host>/next/key-management/list、/next/key-management/edit/{name}（http 80 入口 301 跳 https；未登录 302 到 /next/auth/login）。
+        前端应用 key-management 1.4.5 只调用 v1 的 list/get/create/update/delete 五个 provider（不用 v2、kv-data、get-value），
+        详情页按 name 取数 → v1 创建的密钥前端可见可编辑；v2 创建/升级后的密钥前端不可见。
+      update_semantics: "kv update / kv_data update 的覆盖语义与清空陷阱是本域最高危行为，权威规则见 objects.yaml#secret_kv.side_effects"
+      v2_not_deployed: "⚠️现网（192.168.110.24，2026-12-07 实测）运行的 secret_service 只含 v1：/api/v2/secret_service/data/kv* 五个端点全部 HTTP 404「404 page not found」。源码仓库（kv_v2/）已有 v2 实现，升级后的环境才可用；调用前先 kv_v2 list 探测。v2 的语义差异（白名单默认全开、update 改名无效/忽略 permission、v1→v2 升级）见 objects.yaml#secret_kv.api_behavior.v2_source_only"
+      tool_script_access: |
+        agent 工具脚本要直连本服务须【自带客户端证书】——agent 主机默认没有（Agent-P 源码无证书引用；平台注入的
+        EASYOPS_SECRET_HOST 只给 ip:port 地址，不给证书）。其余写通道均不可用或需平台变更：OpenAPI 默认仅放行
+        GET list（api_gateway/cmd/api_gateway/conf/openapi.default.yaml:716-724）；前端网关 /next/api/gateway
+        属平台公约禁止项（见 platform_conventions.internal_api_requests）。读取方向可用平台原生密钥引用
+        （流程/工具输入 {secretKey, secretName}，由 tool_service 服务端解密注入），无需脚本自己连本服务。
+      why_separate_system: "secret_service:8154 独立端口 + mTLS，与其他后端（HTTP、免证书）接入面不同，故独立 spec + system"
+
+    acceptance_urls:
+      key_list:   "${EASYOPS_CMDB_FRONTEND_URL}/next/key-management/list"            # 密钥列表（https 入口；http 自动 301）
+      key_detail: "${EASYOPS_CMDB_FRONTEND_URL}/next/key-management/edit/{name}"     # {name} = 密钥 name（不是 instanceId）
+
+    export_recipe: |
+      🔴本域【不导出密钥值】——get/get_value 的响应等同明文，任何离线交付物都不得包含。
+      可交付的只有元数据清单：kv list --all（stdout NDJSON，值字段本就为空串）→ 转表格/JSON，含 name/alias/category/
+      description/创建人/白名单/key 名。导入（换环境迁移密钥）须由持有明文的一方逐条 kv create，不做"导出-导入"包。
+
   collector_plugin_service:
     description: |
       EasyOps 采集套件管理（collector_plugin_service:8151）—— 4 能力域 23 端点：
