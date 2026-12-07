@@ -138,7 +138,8 @@ resources:
 		t.Fatal(err)
 	}
 	// 1. root 上所有全局 Persistent flag 注册到位（这是 cobracli 的责任）。
-	for _, name := range []string{"endpoint", "format", "help-format", "dry-run", "print-curl", "yes", "limit", "all"} {
+	for _, name := range []string{"endpoint", "format", "help-format", "dry-run", "print-curl", "yes", "limit", "all",
+		"cert", "key", "cacert"} {
 		if root.PersistentFlags().Lookup(name) == nil {
 			t.Errorf("root 缺少全局 Persistent flag --%s", name)
 		}

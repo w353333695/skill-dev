@@ -115,6 +115,8 @@ verb（create/read/update/delete）有**默认 method**（POST/GET/PATCH/DELETE�
 | `--body-file <path\|->` | 请求 body（JSON 文件，支持嵌套/复杂；`-` 读 stdin） |
 | `--reveal-auth` | print-curl 显示真实 auth 值（默认遮蔽 `<redacted>`） |
 | `--insecure` | 跳过 TLS 证书校验（自签证书） |
+| `--cert <path>` / `--key <path>` | mTLS 客户端证书 / 私钥路径（PEM），**须成对**；非空覆盖清单 `endpoints.<name>.tls`（默认空=用清单声明或不用） |
+| `--cacert <path>` | 校验服务端证书的 CA（PEM，可选）；`--insecure` 时不生效（默认空=系统根证书） |
 | `--timeout 30s` | HTTP 超时 |
 | `--output, -o <path>` | 输出到文件（binary 响应落盘 / 文本写文件，默认 stdout） |
 
@@ -212,6 +214,10 @@ service:
       auth: my-auth                    # 引用 ~/.api-cli/auth.d/my-auth.yaml
       path_prefix: /api/v1             # 所有 path 前的前缀
       # host: admin.x.local            # 可选：自定义 Host header（IP 直连 + 改 host 场景）
+      # tls:                           # 可选：服务端要求客户端证书（mTLS）时声明，见下方「mTLS」
+      #   client_cert: ${MTLS_CERT}
+      #   client_key: ${MTLS_KEY}
+      #   ca_cert: ${MTLS_CA}
     frontend:
       base_url: ${API_FRONT}
       auth: my-auth-front
@@ -284,6 +290,42 @@ resources:
 - **`required` 双义（别混）**：`params` 里 `required: true` 是 **bool**（path/query 参数）；`body`/`response`（schema 对象）里 `required` 是 **[]string**（父对象列出哪些子字段必填，如 `required: [id, name]`）。在 schema **属性**上写 `required: true` 会解析报错 `cannot unmarshal !!bool into []string`。
 
 > 嵌套 resource 的 `children` 仅用于 **URL 真嵌套**（子真实 URL = 父 URL + 子段）。非嵌套结构用平级 resource。
+
+### mTLS（客户端证书）
+
+服务端要求客户端证书（TLS 双向认证，握手时 `RequireAndVerifyClientCert`）时，普通请求会表现为**连接被重置 / `net: ... EOF`**——不是网络问题，是没带证书。在清单的 endpoint 上声明 `tls`：
+
+```yaml
+service:
+  endpoints:
+    backend:
+      base_url: ${SECRET_SERVICE_URL}          # https://…
+      auth: none
+      tls:
+        client_cert: ${SECRET_MTLS_CERT}       # 客户端证书路径（PEM）
+        client_key: ${SECRET_MTLS_KEY}         # 客户端私钥路径（PEM，未加密）
+        ca_cert: ${SECRET_MTLS_CA}             # 可选：校验服务端证书的 CA（PEM）
+```
+
+```bash
+# 清单已声明：证书路径来自环境变量，调用方零传输。内置证书常无 IP/SAN，IP 直连需 --insecure 跳过服务端主机名校验
+api-cli --spec secret.yaml kv list --page 1 --page_size 20 --insecure
+
+# 临时换证书 / 清单没声明 tls 时直接用 flag（须成对）
+api-cli --spec secret.yaml kv list --cert /auth.d/mtls/client.cer --key /auth.d/mtls/client.key --insecure
+
+# 看一眼将用的证书参数（只输出路径，不读私钥内容）
+api-cli --spec secret.yaml kv list --print-curl --insecure
+# → curl -X GET 'https://…/kv?…' -H '…' --insecure --cert '/auth.d/mtls/client.cer' --key '/auth.d/mtls/client.key'
+```
+
+规则：
+- **只对声明了 `tls`（或给了 `--cert`/`--key`）的请求生效**，其余端点行为不变。
+- **证书与私钥必须成对**：只给一个直接报 `tls_config`（参数错，exit 1），不会带着半套配置去握手。
+- **清单声明了 `tls` 但 `${ENV}` 未设置**（展开为空）同样报 `tls_config` 并点名 endpoint——防止静默不带证书。flag 逐项覆盖清单：没给的项回退清单值。
+- 三个值都是**路径**：私钥内容不进日志、不进 `--print-curl` 预览。证书材料属密钥，放部署根 `auth.d/`，清单只写 `${ENV}` 占位。
+- 仅支持 **PEM** 格式、未加密私钥。`--insecure` 时跳过服务端证书校验（`ca_cert`/`--cacert` 不参与）；不加 `--insecure` 则用 `ca_cert`（没给用系统根）校验服务端。
+- 同一进程内相同证书参数只加载一次（MCP 长驻复用）；**证书轮换后 MCP 进程需重启**才用新证书。
 
 ### 文件上传 / 下载（iter4）
 
@@ -363,6 +405,10 @@ Claude Desktop / Cursor 等配置示例（stdio）：
 | `endpoint "x" 不存在` | `--endpoint` 名字与清单 `endpoints` 的 key 对不上 |
 | 写操作被拦要确认 | 加 `--yes` 跳过，或这是设计（写操作默认需确认） |
 | TLS 证书报错（自签） | 加 `--insecure` |
+| `net: ... EOF` / 连接被重置（HTTPS 端点） | 服务端可能要求**客户端证书**（mTLS）：在清单 endpoint 声明 `tls`，或临时加 `--cert <cert> --key <key>`；内置证书通常无 IP/SAN，IP 直连需再配 `--insecure` |
+| `tls_config: 客户端证书与私钥必须成对提供` | `--cert` 与 `--key` 只给了一个——两个一起给 |
+| `tls_config: endpoint "x" 声明了 tls，但 … 路径为空` | 清单 `tls` 里的 `${ENV}` 未设置——导出对应环境变量，或用 `--cert/--key` 指定 |
+| `tls_cert: 加载客户端证书失败` | 路径不存在 / 不是 PEM / 私钥与证书不匹配 / 私钥带口令（不支持加密私钥） |
 | 请求超时 | 加 `--timeout 30s` |
 | `--help-format=json` 没出 JSON | iter3 已修复（单独给即触发 help）；确认二进制是新版 |
 | 全局 flag 放子命令前不生效 | iter3 已修复（`--spec x --endpoint y inst read` 现在可用）；旧版需把全局 flag 放子命令后 |

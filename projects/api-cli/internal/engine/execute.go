@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/tls"
+	"crypto/x509"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -11,6 +12,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -24,21 +26,26 @@ import (
 
 // Options 单次执行选项（来自全局/命令 flag）。
 type Options struct {
-	Format    string        // json|yaml|table（空 = json）
-	DryRun    bool          // 不真发，打印请求预览
-	PrintCurl bool          // 不真发，打印等价 curl 命令
-	Yes       bool          // 跳过写操作确认
-	All       bool          // 分页：拉到尽头（受 paging.MaxItems 硬上限约束）
-	Limit     int           // 分页：拉够 N 条就停（0 = 不限）
-	BodyFile  string        // 请求 body JSON 文件路径（覆盖 body 参数；支持复杂/嵌套 body）
-	BodyBytes []byte        // 请求 body 字节（MCP _body marshal 后注入；优先级最高，覆盖 --body-file/body flag）
-	Insecure  bool          // 跳过 TLS 证书校验（自签证书场景）
-	Timeout   time.Duration // HTTP 超时（0 = 不限）；用 context.WithTimeout 包装 ctx，http.Do 尊重 deadline
-	Out       io.Writer     // 输出目标（默认 os.Stdout；测试注入 bytes.Buffer）
-	OutCloser io.Closer     // 非空时调用方（cobracli RunE）在 Execute 后 Close（--output 指向文件场景）
-	Err       io.Writer     // stderr（total / warning 输出；空则 engine 内部用 os.Stderr）
-	Body      string        // inline JSON body（--body flag；优先级：Body > BodyFile > body 参数）
-	RevealAuth bool         // print-curl 显示真实 auth 值（默认遮蔽 <redacted>）
+	Format     string        // json|yaml|table（空 = json）
+	DryRun     bool          // 不真发，打印请求预览
+	PrintCurl  bool          // 不真发，打印等价 curl 命令
+	Yes        bool          // 跳过写操作确认
+	All        bool          // 分页：拉到尽头（受 paging.MaxItems 硬上限约束）
+	Limit      int           // 分页：拉够 N 条就停（0 = 不限）
+	BodyFile   string        // 请求 body JSON 文件路径（覆盖 body 参数；支持复杂/嵌套 body）
+	BodyBytes  []byte        // 请求 body 字节（MCP _body marshal 后注入；优先级最高，覆盖 --body-file/body flag）
+	Insecure   bool          // 跳过 TLS 证书校验（自签证书场景）
+	Timeout    time.Duration // HTTP 超时（0 = 不限）；用 context.WithTimeout 包装 ctx，http.Do 尊重 deadline
+	Out        io.Writer     // 输出目标（默认 os.Stdout；测试注入 bytes.Buffer）
+	OutCloser  io.Closer     // 非空时调用方（cobracli RunE）在 Execute 后 Close（--output 指向文件场景）
+	Err        io.Writer     // stderr（total / warning 输出；空则 engine 内部用 os.Stderr）
+	Body       string        // inline JSON body（--body flag；优先级：Body > BodyFile > body 参数）
+	RevealAuth bool          // print-curl 显示真实 auth 值（默认遮蔽 <redacted>）
+	// mTLS 客户端证书（服务端要求客户端证书的场景）。非空即覆盖清单 endpoint.tls 的同名字段；
+	// 清单未声明 tls 时也可以只靠这三个 flag 启用。证书与私钥必须成对，见 resolveTLS。
+	ClientCert string // 客户端证书路径（PEM）；--cert
+	ClientKey  string // 客户端私钥路径（PEM，未加密）；--key
+	CACert     string // 校验服务端证书的 CA 路径（PEM，可选）；--cacert
 }
 
 // Engine 执行器。可被 cobracli/mcp 共用。
@@ -47,11 +54,101 @@ type Engine struct {
 	hc         *http.Client // 默认安全 client
 	insecureHC *http.Client // --insecure 时用（lazy，sync.Once）
 	once       sync.Once
+
+	tlsMu      sync.Mutex              // 保护 tlsClients（cobracli 单请求 / MCP 长驻并发都要安全）
+	tlsClients map[string]*http.Client // mTLS client 缓存：key=cert\0key\0ca\0insecure（lazy，按需构建）
 }
 
 // New 构造执行器。
 func New(tr *tree.OperationTree) *Engine {
 	return &Engine{tr: tr, hc: &http.Client{}}
+}
+
+// tlsConfig 某端点本次请求生效的 mTLS 参数（resolveTLS 的产物）。
+type tlsConfig struct {
+	cert, key, ca string
+}
+
+// resolveTLS 求本端点生效的 mTLS 参数：全局 flag（opts.ClientCert/ClientKey/CACert）
+// 逐项覆盖清单 endpoint.tls；两边都为空 = 本端点不做客户端证书认证，返回 (nil, nil)。
+//
+// 成对校验在此做，而不是等握手：证书与私钥只给其一时，现象是服务端握手被重置
+// （curl exit 56 / Go "EOF"），极难定位——这里直接报参数错并说明缺哪一半。
+// 清单声明了 tls 但 ${ENV} 未设置（展开为空）同样报错并提示设置环境变量，
+// 防止"静默不带证书"把问题推迟到网络层。
+func resolveTLS(ep *tree.Endpoint, opts Options) (*tlsConfig, error) {
+	badTLS := func(msg string) error {
+		return &output.APIError{Code: "tls_config", Message: msg, ExitCode: output.ExitParamError}
+	}
+	cert, key, ca := opts.ClientCert, opts.ClientKey, opts.CACert
+	declared := ep != nil && ep.TLS != nil
+	if declared {
+		if cert == "" {
+			cert = ep.TLS.ClientCert
+		}
+		if key == "" {
+			key = ep.TLS.ClientKey
+		}
+		if ca == "" {
+			ca = ep.TLS.CACert
+		}
+	}
+	if cert == "" && key == "" {
+		if ca == "" {
+			if declared {
+				return nil, badTLS(fmt.Sprintf(
+					"endpoint %q 声明了 tls，但 client_cert/client_key 路径为空（清单里的 ${ENV} 未设置？）——请在环境里导出对应变量，或用 --cert/--key 指定", ep.Name))
+			}
+			return nil, nil
+		}
+		return nil, badTLS("只提供了 CA 证书（--cacert / tls.ca_cert），客户端证书与私钥须成对提供（--cert + --key）")
+	}
+	if cert == "" || key == "" {
+		return nil, badTLS(fmt.Sprintf(
+			"客户端证书与私钥必须成对提供：client_cert=%q client_key=%q（--cert 与 --key 要同时给）", cert, key))
+	}
+	return &tlsConfig{cert: cert, key: key, ca: ca}, nil
+}
+
+// tlsClient lazy 构建带客户端证书的 http.Client（mTLS 场景），按 (cert, key, ca, insecure) 缓存复用
+// （MCP 长驻高频不重复读盘/握手配置）。加载失败（文件不存在、非 PEM、私钥不匹配）转参数错并带路径。
+// insecure=true 时跳过服务端证书校验（内置证书常无 IP/SAN，IP 直连校验不过）；
+// 此时 ca 不参与校验，仅在 insecure=false 时作为信任根（不给则用系统根）。
+// ⚠️ 证书文件轮换后，同进程内的缓存 client 仍持旧证书——MCP 长驻进程需重启才生效。
+func (e *Engine) tlsClient(cfg *tlsConfig, insecure bool) (*http.Client, error) {
+	cacheKey := strings.Join([]string{cfg.cert, cfg.key, cfg.ca, strconv.FormatBool(insecure)}, "\x00")
+	e.tlsMu.Lock()
+	defer e.tlsMu.Unlock()
+	if c, ok := e.tlsClients[cacheKey]; ok {
+		return c, nil
+	}
+	pair, err := tls.LoadX509KeyPair(cfg.cert, cfg.key)
+	if err != nil {
+		return nil, &output.APIError{Code: "tls_cert", ExitCode: output.ExitParamError,
+			Message: fmt.Sprintf("加载客户端证书失败 cert=%q key=%q: %v（仅支持 PEM 格式、私钥未加密）", cfg.cert, cfg.key, err)}
+	}
+	tc := &tls.Config{Certificates: []tls.Certificate{pair}, MinVersion: tls.VersionTLS12}
+	if insecure {
+		tc.InsecureSkipVerify = true //nolint:gosec // 用户显式 --insecure；服务端身份由客户端证书双向认证兜底
+	} else if cfg.ca != "" {
+		pem, err := os.ReadFile(cfg.ca)
+		if err != nil {
+			return nil, &output.APIError{Code: "tls_cert", ExitCode: output.ExitParamError,
+				Message: fmt.Sprintf("读取 CA 证书失败 ca=%q: %v", cfg.ca, err)}
+		}
+		pool := x509.NewCertPool()
+		if !pool.AppendCertsFromPEM(pem) {
+			return nil, &output.APIError{Code: "tls_cert", ExitCode: output.ExitParamError,
+				Message: fmt.Sprintf("CA 证书文件无可解析的 PEM 证书 ca=%q", cfg.ca)}
+		}
+		tc.RootCAs = pool
+	}
+	c := &http.Client{Transport: &http.Transport{TLSClientConfig: tc}}
+	if e.tlsClients == nil {
+		e.tlsClients = map[string]*http.Client{}
+	}
+	e.tlsClients[cacheKey] = c
+	return c, nil
 }
 
 // insecureClient lazy 构造跳过 TLS 校验的 client（自签证书场景）。
@@ -152,9 +249,16 @@ func (e *Engine) Execute(ctx context.Context, ep *tree.Endpoint, r *tree.Resourc
 		}
 	}
 
+	// mTLS 参数求解（纯字符串、不读盘）：放在 preview 之前——让 dry-run/print-curl 也能看到
+	// 证书参数，且"证书私钥不成对 / 清单 ${ENV} 未设置"在发请求前就以参数错报出。
+	tcfg, err := resolveTLS(ep, opts)
+	if err != nil {
+		return err
+	}
+
 	// dry-run / print-curl：渲染预览，不发请求（auth 已在上完成，curl 可见鉴权头）。
 	if opts.DryRun || opts.PrintCurl {
-		fmt.Fprintln(opts.Out, renderPreview(req, opts))
+		fmt.Fprintln(opts.Out, renderPreview(req, opts, tcfg))
 		return nil
 	}
 
@@ -163,9 +267,14 @@ func (e *Engine) Execute(ctx context.Context, ep *tree.Endpoint, r *tree.Resourc
 		return err
 	}
 
-	// 选 client：--insecure 用跳过 TLS 校验的（自签证书）。
+	// 选 client：mTLS（清单 endpoint.tls 或 --cert+--key）优先——此处才读盘加载证书；
+	// 其次 --insecure 用跳过 TLS 校验的（自签证书）；否则默认安全 client。
 	hc := e.hc
-	if opts.Insecure {
+	if tcfg != nil {
+		if hc, err = e.tlsClient(tcfg, opts.Insecure); err != nil {
+			return err
+		}
+	} else if opts.Insecure {
 		hc = e.insecureClient()
 	}
 
@@ -360,10 +469,12 @@ func (e *Engine) do(ctx context.Context, req *resolvedReq, hc *http.Client) ([]b
 
 // renderPreview 渲染 dry-run / curl 预览。
 // multipart body 含文件字节，直接 string(req.Body) 会刷屏；检测到 multipart 时省略 body。
+// tcfg 非 nil（mTLS）时：curl 预览追加 --cert/--key（及未 --insecure 时的 --cacert），语义与 curl 同名
+// 参数一致、可直接复现；只输出路径不读文件内容，私钥本体不进预览。
 //
 // 精确重建 `-F file=@<path>` 需把 flags 透传进 renderPreview（当前签名 `(req, opts)` 无 flags），
 // 影响面大，本迭代取「省略 + 注释」，留 TODO。
-func renderPreview(req *resolvedReq, opts Options) string {
+func renderPreview(req *resolvedReq, opts Options, tcfg *tlsConfig) string {
 	isMultipart := strings.HasPrefix(req.ContentType, "multipart/form-data")
 	if opts.PrintCurl {
 		curl := "curl -X " + req.Method + " '" + buildCurlURL(req) + "'"
@@ -387,14 +498,30 @@ func renderPreview(req *resolvedReq, opts Options) string {
 		if opts.Insecure {
 			curl += " --insecure"
 		}
+		if tcfg != nil {
+			// --insecure 时 curl 忽略 --cacert，故不输出，保证预览与真实行为一致。
+			curl += " --cert " + shellQuote(tcfg.cert) + " --key " + shellQuote(tcfg.key)
+			if tcfg.ca != "" && !opts.Insecure {
+				curl += " --cacert " + shellQuote(tcfg.ca)
+			}
+		}
 		return curl
 	}
 	bodyRepr := fmt.Sprintf("%v", req.Body)
 	if isMultipart {
 		bodyRepr = "<multipart body omitted>"
 	}
-	return fmt.Sprintf("DRY-RUN %s %s insecure=%v query=%v header=%v body=%s",
+	out := fmt.Sprintf("DRY-RUN %s %s insecure=%v query=%v header=%v body=%s",
 		req.Method, req.URL, opts.Insecure, req.Query, req.Header, bodyRepr)
+	if tcfg != nil {
+		out += fmt.Sprintf(" mtls=on client_cert=%q", tcfg.cert)
+	}
+	return out
+}
+
+// shellQuote 单引号包裹并转义内部单引号（POSIX shell 安全），用于 curl 预览里的文件路径。
+func shellQuote(s string) string {
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }
 
 // buildCurlURL 把 req.Query 拼进 URL（print-curl 显示用；真请求在 do() 拼）。

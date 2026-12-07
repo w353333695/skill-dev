@@ -23,6 +23,15 @@ type yamlEndpoint struct {
 	Host            string            `yaml:"host"`
 	AllowOperations []string          `yaml:"allow_operations"`
 	Headers         map[string]string `yaml:"headers"` // endpoint 级固定 header（每个请求都带，如 easyops 的 org/user）
+	TLS             *yamlTLS          `yaml:"tls"`     // 可选：mTLS 客户端证书（服务端要求客户端证书时声明）
+}
+
+// yamlTLS endpoint 级 mTLS 声明。三个值都是文件路径，支持 ${ENV} 占位——
+// 证书/私钥属密钥材料，路径经环境变量指向部署根 auth.d，清单本身不写死路径。
+type yamlTLS struct {
+	ClientCert string `yaml:"client_cert"` // 客户端证书路径（PEM）
+	ClientKey  string `yaml:"client_key"`  // 客户端私钥路径（PEM，未加密）
+	CACert     string `yaml:"ca_cert"`     // 校验服务端证书用的 CA 路径（PEM，可选）
 }
 
 type yamlResource struct {

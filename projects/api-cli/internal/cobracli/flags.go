@@ -107,6 +107,9 @@ func bindGlobalFlags(root *cobra.Command) {
 	root.PersistentFlags().String("body", "", "请求 body JSON（内联；优先级高于 --body-file）")
 	root.PersistentFlags().Bool("reveal-auth", false, "print-curl 时显示真实 auth 值（默认遮蔽）")
 	root.PersistentFlags().Bool("insecure", false, "跳过 TLS 证书校验（自签证书）")
+	root.PersistentFlags().String("cert", "", "mTLS 客户端证书路径（PEM）。服务端要求客户端证书时用；非空覆盖清单 endpoint.tls.client_cert。须与 --key 成对（默认空=用清单声明或不用）")
+	root.PersistentFlags().String("key", "", "mTLS 客户端私钥路径（PEM，未加密）。须与 --cert 成对；只传路径，私钥内容不落日志（默认空）")
+	root.PersistentFlags().String("cacert", "", "校验服务端证书的 CA 路径（PEM，可选）。覆盖清单 endpoint.tls.ca_cert；--insecure 时不生效（默认空=系统根证书）")
 	root.PersistentFlags().Duration("timeout", 0, "HTTP 超时（如 30s、500ms；0=不限）")
 	root.PersistentFlags().StringP("output", "o", "", "输出到文件（binary 响应落盘 / 文本写文件，默认 stdout）")
 }
@@ -119,18 +122,22 @@ func bindGlobalFlags(root *cobra.Command) {
 func globalOpts(cmd *cobra.Command) (engine.Options, error) {
 	f := cmd.Flags()
 	opts := engine.Options{
-		Format:    strFlag(f, "format"),
-		DryRun:    boolFlag(f, "dry-run"),
-		PrintCurl: boolFlag(f, "print-curl"),
-		Yes:       boolFlag(f, "yes"),
-		All:       boolFlag(f, "all"),
-		Limit:     intFlag(f, "limit"),
-		BodyFile:  strFlag(f, "body-file"),
-		Body:      strFlag(f, "body"),
+		Format:     strFlag(f, "format"),
+		DryRun:     boolFlag(f, "dry-run"),
+		PrintCurl:  boolFlag(f, "print-curl"),
+		Yes:        boolFlag(f, "yes"),
+		All:        boolFlag(f, "all"),
+		Limit:      intFlag(f, "limit"),
+		BodyFile:   strFlag(f, "body-file"),
+		Body:       strFlag(f, "body"),
 		RevealAuth: boolFlag(f, "reveal-auth"),
-		Insecure:  boolFlag(f, "insecure"),
-		Timeout:   durationFlag(f, "timeout"),
-		Out:       stdout(),
+		Insecure:   boolFlag(f, "insecure"),
+		Timeout:    durationFlag(f, "timeout"),
+		Out:        stdout(),
+		// mTLS：仅透传路径；成对校验与证书加载在 engine.resolveTLS/tlsClient。
+		ClientCert: strFlag(f, "cert"),
+		ClientKey:  strFlag(f, "key"),
+		CACert:     strFlag(f, "cacert"),
 	}
 	// --output/-o：非空 → 落盘。os.Create 失败（权限/路径不存在）转 APIError 退 param 错。
 	// engine 不持有文件句柄，只写 opts.Out；句柄由 cobracli RunE defer Close。

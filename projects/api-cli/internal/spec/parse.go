@@ -48,7 +48,7 @@ func Parse(raw []byte) (*tree.OperationTree, error) {
 		tr.Service.Endpoints[name] = &tree.Endpoint{
 			Name: name, BaseURL: expandEnv(ep.BaseURL), Auth: ep.Auth,
 			PathPrefix: ep.PathPrefix, Host: ep.Host, AllowOperations: ep.AllowOperations,
-			Headers: headers,
+			Headers: headers, TLS: convertTLS(ep.TLS),
 		}
 	}
 	for name, r := range y.Resources {
@@ -119,6 +119,20 @@ func lintParentKey(r *tree.Resource, w io.Writer) {
 				r.Name, r.ParentKey, c.Name, c.Path)
 		}
 		lintParentKey(c, w)
+	}
+}
+
+// convertTLS 转换 endpoint 级 mTLS 声明：nil 进 nil 出（未声明 tls 块的端点 TLS=nil）；
+// 声明了则逐字段展开 ${ENV}。展开后为空不在 parse 期报错——运行期允许 --cert/--key 覆盖，
+// 成对校验放在 engine 选 client 时做（见 engine.resolveTLS）。
+func convertTLS(y *yamlTLS) *tree.EndpointTLS {
+	if y == nil {
+		return nil
+	}
+	return &tree.EndpointTLS{
+		ClientCert: expandEnv(y.ClientCert),
+		ClientKey:  expandEnv(y.ClientKey),
+		CACert:     expandEnv(y.CACert),
 	}
 }
 

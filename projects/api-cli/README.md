@@ -18,6 +18,7 @@
 - **MVP（iter1）**：声明式清单 → cobra 命令树 + MCP tools；CRUD + 自定义 action + 分页（cursor/offset/implicit）+ 鉴权可插拔（bearer/oauth2/hmac + go-plugin 外部 adapter）+ endpoint 多接入面。
 - **iter2（schema 驱动 LLM + 真实翻页 + 体验打磨）**：inputSchema 展开嵌套 body（`_body` 完整 JSON Schema）+ outputSchema 解释响应 + `--explain` 子命令 + table 中文表头；分页 page-in-body（EasyOps/ES 风格）+ `--format`（json 流式 NDJSON / table-yaml 缓冲）；`--timeout`；MCP inputSchema.required 聚合；dry-run 移写闸门前。
 - **iter3（LLM 抉择富化 + N 层 path）**：MCP tool description 富化（祖先链用途 · operation 用途 · 行为标签 `[写操作]`/`[可分页]`），cobra Short 用 resource/operation `description`；N 层相对 path（`ResolveURL` 沿祖先链拼接 + parent_key 占位填充 + 缺占位 lint）；修 `--help-format=json` 隐含 `--help`、全局 flag 放子命令前生效。
+- **mTLS（2026-12-07）**：清单 endpoint 级 `tls`（`client_cert`/`client_key`/`ca_cert`，路径支持 `${ENV}`）+ 全局 `--cert/--key/--cacert` 覆盖——对接要求客户端证书的服务（如 EasyOps `secret_service`）；证书私钥不成对或清单 `${ENV}` 未设置直接报参数错 `tls_config`，`--print-curl` 输出可直接复现的 `--cert/--key`。
 
 ## 快速开始
 ```bash
@@ -98,6 +99,7 @@ scripts/pack-go.sh api-cli -o dist/ --targets linux/amd64,darwin/arm64 --version
 - MVP 设计：`docs/2026-08-07-api-cli-design.md` / 计划：`docs/2026-08-07-api-cli-plan.md`
 - iter2 设计：`docs/2026-08-07-api-cli-iter2-design.md`（schema 驱动 LLM + 真实翻页 + 体验打磨）
 - iter3 设计：`docs/2026-08-08-api-cli-iter3-design.md` / 计划：`docs/2026-08-08-api-cli-iter3-plan.md`（2 bug + LLM 抉择富化 + N 层 path）
+- mTLS 设计：`docs/2026-12-07-api-cli-mtls-design.md`（客户端证书：endpoint `tls` 块 + `--cert/--key/--cacert`）
 
 ## MVP 边界（不做）
 OpenAPI importer、批量 create、长任务轮询、并发分页、静态代码生成、非 Go adapter SDK——见设计文档 §2.2 / §16。

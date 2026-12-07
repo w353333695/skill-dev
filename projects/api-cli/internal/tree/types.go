@@ -22,9 +22,18 @@ type Endpoint struct {
 	BaseURL         string // 支持 ${ENV} 占位（parse 阶段展开）
 	Auth            string // 引用 ~/.api-cli/auth.d/<name>.yaml
 	PathPrefix      string
-	Host            string   // 自定义 Host header（如 openapi 走 IP 直连 + 改 host 的场景）
-	AllowOperations []string // 预留，MVP 不启用
+	Host            string            // 自定义 Host header（如 openapi 走 IP 直连 + 改 host 的场景）
+	AllowOperations []string          // 预留，MVP 不启用
 	Headers         map[string]string // endpoint 级固定 header（每个请求都带）；值支持 ${ENV}，operation 级 header 参数可覆盖
+	TLS             *EndpointTLS      // 可选：mTLS 客户端证书（nil = 该端点不做客户端证书认证）
+}
+
+// EndpointTLS 端点级 mTLS 客户端证书声明（清单 endpoints.<name>.tls）。
+// 只有声明了的端点才加载客户端证书；证书与私钥须成对，运行期由 --cert/--key 覆盖。
+type EndpointTLS struct {
+	ClientCert string // 客户端证书路径（PEM）；支持 ${ENV}
+	ClientKey  string // 客户端私钥路径（PEM）；支持 ${ENV}
+	CACert     string // 校验服务端证书的 CA 路径（PEM，可选）；支持 ${ENV}
 }
 
 // Resource 资源定义（命令树节点）。
@@ -86,6 +95,6 @@ type Schema struct {
 	Items                *Schema // type=array 时
 	Description          string
 	Format               string // 空 = 普通；"binary" = 二进制流响应（仅 response 用）
-	Example              any   // 动态结构示例（LLM 理解核心）
-	AdditionalProperties *bool // 允许任意 key（MongoDB query 等）；nil = 不出现该字段
+	Example              any    // 动态结构示例（LLM 理解核心）
+	AdditionalProperties *bool  // 允许任意 key（MongoDB query 等）；nil = 不出现该字段
 }

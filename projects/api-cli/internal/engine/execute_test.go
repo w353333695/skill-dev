@@ -406,7 +406,7 @@ func TestRenderPreviewMultipartCurlOmitted(t *testing.T) {
 		ContentType: "multipart/form-data; boundary=x",
 		Body:        []byte("raw-bytes"),
 	}
-	out := renderPreview(req, Options{PrintCurl: true})
+	out := renderPreview(req, Options{PrintCurl: true}, nil)
 	if strings.Contains(out, "raw-bytes") {
 		t.Errorf("curl 预览不应含 raw body 字节，got: %s", out)
 	}
@@ -424,7 +424,7 @@ func TestRenderPreviewMultipartDryRunOmitted(t *testing.T) {
 		ContentType: "multipart/form-data; boundary=x",
 		Body:        []byte("raw-bytes"),
 	}
-	out := renderPreview(req, Options{})
+	out := renderPreview(req, Options{}, nil)
 	if strings.Contains(out, "raw-bytes") {
 		t.Errorf("dry-run 预览不应含 raw body 字节，got: %s", out)
 	}
