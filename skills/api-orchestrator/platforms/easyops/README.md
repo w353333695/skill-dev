@@ -25,6 +25,7 @@
 - 接入面、mTLS、鉴权三层、调用姿势、报错总形态 → `systems.yaml#secret_service.runtime`
 - 对象字段、覆盖/清空语义、v2 源码语义 → `objects.yaml#secret_kv`
 - name / key / base64 值的字段锚与约定 → `entities.yaml#secret_name` `#secret_key` `#secret_b64_value`，接力见 transitions 的 `secret_*`
+- 主机密码修改流程（工具 + 流程 + e2e 的建法）→ `flows/build-host-password-change-flow.yaml`；工具源码与本地测试在 `development/scripts/tools/` 与 `development/tests/tools/`
 - 前端验收：`${EASYOPS_CMDB_FRONTEND_URL}/next/key-management/list`、`/next/key-management/edit/{name}`
 
 ## CMDB 采集任务调试
@@ -270,6 +271,7 @@ object_model.list(查证objectId) → collector_metric.list(查证指标名) →
 - 包格式与兼容性：`formats/flow-kit/package-format.yaml`。
 - 24 环境包预处理：`formats/flow-kit/normalize_flow_package.py`；V2 导入链为 `flow_package.import_check` → 人工确认 `flows/tools` → `flow_package.import_v2`。
 - JDK 场景模板：`flows/build-jdk-install-flow.yaml`。
+- 🔴建任何工具流程前先读流程输入对接规则（aliasName 必填、@agents 型工具的输入名、默认值继承、两种失败形态）→ `objects.yaml#autoops_flow.api_behavior.flow_input_mapping` / `exec_failure_shapes`；执行前查 agent 是否在线 → `systems.yaml#easyops-autoops.runtime.agent_status_check`。
 
 ### 文件包分发能力
 

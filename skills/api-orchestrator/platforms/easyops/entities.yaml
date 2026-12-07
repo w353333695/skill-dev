@@ -45,7 +45,7 @@ entities:
   # ===========================================================================
   tool_id:
     description: 工具主键锚（tool_service）。前端详情页 URL 的 <id> 即此；≠ CMDB instanceId。
-    format: "32 位 hex md5（服务端生成，如 e292a31864662200d85a6a72ec89854a）"
+    format: "32 位 hex md5（服务端生成）。预置工具（如 run_cmd）的 toolId 也逐环境不同，不可跨环境复用——先 tool.list --name <名> 重查"
     pattern: '^[a-fA-F0-9]{32}$'
     used_by:
       - tool.get / tool.update / tool.delete / tool_package.export / tool_package.export_check（path 参数 {toolId}）

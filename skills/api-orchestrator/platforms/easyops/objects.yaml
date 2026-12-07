@@ -2513,10 +2513,39 @@ api_behavior:
       - op: flow_package.import_v2
         rule: "V2 导入要求包内 _easyops_flow_info.json、_easyops_tar_meta.json、tool_batch_export.tar.gz 位于解压根部，并提交 import_check 返回的 flows/tools JSON；缺 tool_batch_export.tar.gz 直接 NotFound。"
       - op: flow_execution.run
-        rule: "异步执行，成功返回 taskId；流程输入必须匹配 flowInputs，目标主机通常放在 @agents。"
+        rule: "异步执行，成功返回 taskId；流程输入必须匹配 flowInputs，目标主机通常放在 @agents。键名怎么填见 api_behavior.flow_input_mapping"
       - op: flow_package.export
         rule: "导出为 tar.gz 二进制；24 环境已发现单一顶层目录布局与 V2 导入根路径要求不兼容，导入前须规范化。"
     api_behavior:
+      flow_input_mapping: |
+        【工具节点 ↔ 流程输入 的对接规则，2026-12-08 在 24 环境建「主机密码修改」流程时实测确立】
+        1. flow.create 时【flowInputs 不用传】：后端从 stepList 自动推导并保存（flow_basic/flow_convert_from_pb.go
+           PbFlowToFlowVersion → flow_convert.go assembleFlowInputs；请求里带的只在导入/割接路径才被采用）。
+           推导方式：节点 inputs 里每个 mappingType=flowInput 的键 → 复制该工具入参定义的全部字段
+           （type/label/enum/default/required/regex/CMDB 选择器…），流程输入名与标签取 aliasName/aliasLabel，顺序取 order。
+        2. 🔴节点输入必须带 aliasName，且 aliasName 就是想要的流程输入名：节点执行取值是按 aliasName 到流程输入里找
+           （internal/types/flow/convert.go convertWorkflowStepInput：flow.input[aliasName]）。漏了 aliasName → 取到空，
+           执行报「execute tool <toolId> fail, error: ERR_INVALID_ARGUMENT: agents字段类型错误, 数据:<nil>」。
+        3. 🔴执行目标：工具入参名为 @agents 时，aliasName（=流程输入名）必须是 "@agents"。执行入口只按
+           flowInputs["@agents"] 解析执行目标，并对名为 @agents 的流程输入有专门分支
+           （internal/flow_execution/flow_execution.go internalRunFlow / getFlowExecuteInputs）。
+           hub/flow 范本「文件自动分发、安装、校验」把主机起名 agents，那是因为它的工具入参名本来就是 agents
+           （旧式写法）——不能照搬到 @agents 型工具上。
+        4. 推论：流程输入的【默认值只能等于工具入参的默认值】（由推导决定）。想让流程默认「执行」而工具默认「预览」
+           做不到——要改就改工具入参的 default（tool.update 派生新版本后重建/更新流程）。
+        5. 执行请求（flow_execution.run）的 flowInputs 直接用流程输入名作键，执行目标用 "@agents"，取值形态四选一
+           （internal/execution/agent/render.go ParseFlowExecuteAgents）：IP 数组 / [{"ip":…}] /
+           [{"_environment":"","_object_id":"HOST","instanceId":…,"ip":…}]（与前端一致）/ 空格分隔的 IP 字符串。
+           未传的输入由平台补流程输入定义里的默认值（结果的 flowExecuteInputs 可核对）。
+        最小可用请求体（单工具节点）与节点字段清单见 flows/build-host-password-change-flow.yaml。
+      exec_failure_shapes: |
+        流程执行失败时按 stepList[].error 区分失败环节（2026-12-08 实测）：
+        • 「http response error status:500 … agents字段类型错误, 数据:<nil>」——流程层就没拿到执行目标：
+          节点 @agents 的映射/流程输入名不对（见 flow_input_mapping 第 2、3 条），工具任务尚未创建（execId 为空）。
+        • 「tool exec error,status:failed,output:{"<ip>":{}}」且 stepList[].execId 非空——输入映射正确、工具执行任务已下发，
+          失败在主机执行环节：拿 execId 调 tool_execution.get_result 看 agentData.<ip>.agentError。
+          「gateway connect err: EOF」= 该主机 agent 离线，排查入口见 systems.yaml#easyops-autoops.runtime.agent_status_check。
+        流程结果的 standardOutputs / flowOutputsData 在节点失败时为空串，节点输出要看 agentOutputs。
       package_v1_v2: "V1 /flows/import 读取【包根】._easyPackageConfig.dat（流程 JSON；不递归子目录；不导入工具，目标环境须已有 stepList 引用的 toolId/vId）；V2 /flows/v2/import 读取 _easyops_flow_info.json + _easyops_tar_meta.json + tool_batch_export.tar.gz。双兼容包 = 两者同放压缩包根目录（V1 忽略三件套、V2 忽略 dat）。只在包根缺 dat 时 V1 报『解析导入流程文件... ._easyPackageConfig.dat no such file or directory』。详见 formats/flow-kit/package-format.yaml#compatibility"
       package_root: "V2 importer 解压后直接 Join(tempDir, filename)，不递归查找；单一顶层目录必须先展平。规范化工具见 formats/flow-kit/normalize_flow_package.py。"
       layout: "流程节点布局由 stepList[].x/y/dx/dy/styles.width 和 parents[].sourcePoint/targetPoint 共同决定。水平链建议同一 y、x 递增、边缘间距约 50px；root 首节点必须避开前端开始节点，保留前端保存回读的非零 _dx，不要把首节点 _dx 强制归零。布局调整后必须 flow.get 回读确认。详见 formats/flow-kit/package-format.yaml#layout。"
@@ -2533,6 +2562,9 @@ api_behavior:
       stepStatus: { type: array, items: object, desc: "步骤状态与输出" }
       outputs: { type: object, additional_properties: true, desc: "流程输出" }
       flowOutputs: { type: object, additional_properties: true, desc: "声明的流程输出" }
+      flowExecuteInputs: { type: object, additional_properties: true, desc: "本次执行实际生效的流程输入（已补默认值）；核对参数是否传对看这里", source: "2026-12-08 现网 flow_execution.get_result 实测响应" }
+      stepList: { type: array, items: object, desc: "执行结果里的步骤列表：每项含 stepId/stepName/exitStatus/execId（工具执行任务 ID，可拿去调 tool_execution.get_result）/error/agents/agentOutputs/agentData" }
+      standardOutputs: { type: object, additional_properties: true, desc: "流程级标量输出（输出 id → 值）；节点失败时为空串" }
     relations:
       - { to: autoops_flow, type: reference, cardinality: "N:1", via: flowId }
     side_effects:
