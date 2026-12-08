@@ -266,7 +266,7 @@ object_model.list(查证objectId) → collector_metric.list(查证指标名) →
 
 # AutoOps 流程库（flow_basic / flow_execute）
 
-- API 清单：`easyops-autoops.yaml` 的 `flow`、`flow_execution`、`flow_package` 资源；流程更新/导出/导入统一使用 V2 接口。
+- API 清单：`easyops-autoops.yaml` 的 `flow`、`flow_execution`、`flow_package` 资源；导出/导入使用 V2 接口；**改节点（stepList）用 `flow.update`（PUT /flows/{flowId}，创建新版本，body 平铺）**，`flow.update_meta` 才是 V2 的元信息接口（两个不同端点）。
 - 对象与副作用：`objects.yaml#autoops_flow`、`objects.yaml#autoops_flow_execution`。
 - 包格式与兼容性：`formats/flow-kit/package-format.yaml`。
 - 24 环境包预处理：`formats/flow-kit/normalize_flow_package.py`；V2 导入链为 `flow_package.import_check` → 人工确认 `flows/tools` → `flow_package.import_v2`。

@@ -5,7 +5,7 @@
 #   bash skills/api-orchestrator/platforms/easyops/development/tests/tools/e2e_host_password_change.sh --host <目标主机IP> [选项]
 #
 # 选项:
-#   --host <ip>            e2e 目标主机（必填；须是 CMDB HOST 且 agent 在线）
+#   --host <ip>            e2e 目标主机（必填；须是 CMDB HOST，agent 能下发命令）
 #   --flow-id <32hex>      流程 ID；不填则按名称「主机密码修改」在平台上查找（默认）
 #   --version <int>        流程版本时间戳；不填用流程当前版本（默认）
 #   --run-cmd-id <32hex>   平台 run_cmd 工具的 toolId；不填则 tool.list 查找（默认）
@@ -14,22 +14,23 @@
 #   --keep                 结束后保留测试用户与 e2e 密钥（排障用；默认清理）
 #   -h, --help             显示本说明
 #
-# 步骤（对应 flows/build-host-password-change-flow.yaml 步骤 10~14）:
-#   0/5 环境检查：目标是 CMDB HOST、agent 在线、run_cmd 与流程存在且流程输入齐全
+# 步骤:
+#   0/5 环境检查：目标是 CMDB HOST；下发一条只读命令确认 agent 可用；run_cmd 与流程存在且流程输入齐全
 #   1/5 用平台 run_cmd 在目标主机创建测试用户 e2e_pwd_<时间戳>
 #   2/5 执行「主机密码修改」流程（动作=执行；密钥名用独立的 e2e_pwd_<时间戳>，不碰现网密钥）
-#   3/5 从密钥管理取回写入的值（只在内存里用，不打印）
-#   4/5 在目标主机上用取回的密码对测试用户的 shadow 做反算——等价于「新密码可登录」
+#   3/5 从密钥管理确认该 key 已写入（只看能否取到与长度，不显示、不保留密码）
+#   4/5 把同目录的 host_side_verify.sh 下发到目标主机：它自己从密钥管理取值，在本机做 shadow 反算并以测试用户登录
 #   5/5 清理：删除测试用户与 e2e 密钥（失败时同样清理）
 #
 # 安全:
 #   · 只在 --host 指定的主机上、只对脚本自己创建的测试用户操作，不修改任何既有用户。
-#   · 测试密码及其 base64 不打印到终端。步骤 4 把 base64 值作为 run_cmd 的脚本内容传到目标主机，
-#     因此它会出现在那一次工具执行记录的入参里——仅限一次性测试账号，清理后即失效。
+#   · 密码不进命令行、下发的脚本与任何执行记录：一致性校验（步骤 4）由目标主机自己完成取值与校验。
+#
+# 判断 agent 能否下发以步骤 0 的实测为准：agent_admin 状态接口的 alive 字段并不可靠。
 #
 # 依赖: 部署根（$PWD/.api-orchestrator 或 $API_CLI_DEPLOYMENT_ROOT）已配置 env.d/<dep>.env；
 #       api-cli 二进制支持清单 endpoint.tls（2026-12-07 及之后版本，密钥管理走 mTLS）。
-# 退出码: 0=全部通过；1=校验失败；2=环境或参数不满足（含 agent 离线）；3=平台调用失败
+# 退出码: 0=全部通过；1=校验失败；2=环境或参数不满足（含 agent 无法下发）；3=平台调用失败
 set -euo pipefail
 
 HOST_IP=""; FLOW_ID=""; VERSION=""; RUNCMD_ID=""; RUNCMD_VID=""; COMPLEXITY="中"; KEEP=0
@@ -42,7 +43,7 @@ while [ $# -gt 0 ]; do
     --run-cmd-vid) RUNCMD_VID="$2"; shift 2;;
     --complexity) COMPLEXITY="$2"; shift 2;;
     --keep) KEEP=1; shift;;
-    -h|--help) sed -n '2,/^set -euo/p' "$0" | sed '$d'; exit 0;;
+    -h|--help) sed -n '2,/^set -euo pipefail/p' "$0" | sed '$d'; exit 0;;
     *) echo "未知参数: $1（用 --help 看用法）" >&2; exit 2;;
   esac
 done
@@ -52,7 +53,8 @@ case "$COMPLEXITY" in 低|中|高) ;; *) echo "--complexity 只支持 低/中/�
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SKILL_ROOT="$(cd "$SCRIPT_DIR/../../../../.." && pwd)"       # tools→tests→development→easyops→platforms→api-orchestrator
 RUN_SH="$SKILL_ROOT/scripts/run.sh"
-[ -f "$RUN_SH" ] || { echo "找不到统一执行入口: $RUN_SH" >&2; exit 2; }
+VERIFY_SH="$SCRIPT_DIR/host_side_verify.sh"
+for f in "$RUN_SH" "$VERIFY_SH"; do [ -f "$f" ] || { echo "找不到文件: $f" >&2; exit 2; }; done
 export API_CLI_DEPLOYMENT_ROOT="${API_CLI_DEPLOYMENT_ROOT:-${PWD}/.api-orchestrator}"
 export API_CLI_PLATFORMS_DIR="${API_CLI_PLATFORMS_DIR:-$SKILL_ROOT/platforms}"
 ENV_FILE="$API_CLI_DEPLOYMENT_ROOT/env.d/${API_CLI_DEPLOYMENT:-demo}.env"
@@ -105,7 +107,7 @@ PY
   for i in $(seq 1 60); do
     status=$(api "$SPEC_AUTO" tool_execution get_status "$exec_id" 2>/dev/null \
       | python3 -c "import sys,json; d=json.load(sys.stdin).get('data') or {}; print(d.get('totalStatus') or '')" 2>/dev/null || true)
-    case "$status" in ''|running|pending|waiting|executing) sleep 3;; *) break;; esac
+    case "$status" in ''|run|running|pending|wait*|executing) sleep 3;; *) break;; esac
   done
   api_json "$SPEC_AUTO" tool_execution get_result "$exec_id" || return 3
   python3 - "$STATE_DIR/resp.json" "$HOST_IP" <<'PY'
@@ -163,24 +165,6 @@ print(rows[0]['instanceId'] if rows else '')" "$STATE_DIR/host.jsonl")
 [ -n "$HOST_INSTANCE" ] || die "CMDB 里没有 IP 为 $HOST_IP 的 HOST 实例" 2
 log "  目标主机 $HOST_IP：CMDB HOST，instanceId=$HOST_INSTANCE"
 
-PLATFORM_HOST=$(printf '%s' "${EASYOPS_CMDB_BACKEND_URL:-}" | sed -E 's#^https?://##; s#[:/].*##')
-[ -n "$PLATFORM_HOST" ] || die "环境变量 EASYOPS_CMDB_BACKEND_URL 为空，无法确定平台地址" 2
-AGENT_STATE=$(curl -s -m 15 -H "org: ${EASYOPS_ORG:?env 文件缺 EASYOPS_ORG}" -H "user: ${EASYOPS_USER:?env 文件缺 EASYOPS_USER}" \
-  -H 'Host: admin.easyops.local' "http://$PLATFORM_HOST:8102/api/v1/agent_management/agent_status?page=1&page_size=3000" 2>/dev/null \
-  | python3 -c "
-import json, sys
-try:
-    d = json.load(sys.stdin)
-except Exception:
-    print('UNKNOWN'); raise SystemExit
-for it in d.get('data') or []:
-    if it.get('ip') == '$HOST_IP':
-        print('alive' if it.get('alive') else 'offline'); break
-else:
-    print('NOT_FOUND')" || echo UNKNOWN)
-log "  agent 状态（agent_admin 查询）: $AGENT_STATE"
-[ "$AGENT_STATE" = "alive" ] || { SUMMARY="目标主机 agent 未在线（$AGENT_STATE）：先恢复 agent 再跑 e2e"; die "$SUMMARY" 2; }
-
 if [ -z "$RUNCMD_ID" ] || [ -z "$RUNCMD_VID" ]; then
   api "$SPEC_AUTO" tool list --name run_cmd --page 1 --pageSize 5 > "$STATE_DIR/runcmd.jsonl" 2> /dev/null || die "查找 run_cmd 失败"
   RUNCMD_ID=$(python3 -c "
@@ -194,6 +178,13 @@ for l in open(sys.argv[1]):
 fi
 [ -n "$RUNCMD_ID" ] && [ -n "$RUNCMD_VID" ] || die "平台上找不到 run_cmd 工具" 2
 log "  run_cmd：toolId=$RUNCMD_ID vId=$RUNCMD_VID"
+
+# agent 能否下发以实测为准（agent_admin 状态接口的 alive 字段不可靠）
+AGENT_MSG=$(run_cmd_exec "echo agent-ok; id -u; uname -s" 2>"$STATE_DIR/agent.err") || {
+  SUMMARY="目标主机 agent 无法下发命令：$(head -c 300 "$STATE_DIR/agent.err")"
+  die "$SUMMARY" 2
+}
+log "  agent 可下发：$(echo "$AGENT_MSG" | tr '\n' ' ')"
 
 if [ -z "$FLOW_ID" ]; then
   api "$SPEC_AUTO" flow list --page 1 --pageSize 50 > "$STATE_DIR/flows.json" 2> /dev/null || die "查询流程列表失败"
@@ -242,7 +233,7 @@ STATUS=""
 for i in $(seq 1 60); do
   STATUS=$(api "$SPEC_AUTO" flow_execution get_status "$TASK_ID" 2>/dev/null \
     | python3 -c "import sys,json; d=json.load(sys.stdin).get('data') or {}; print(d.get('totalStatus') or '')" 2>/dev/null || true)
-  case "$STATUS" in ''|running|pending|waiting|executing) sleep 3;; *) break;; esac
+  case "$STATUS" in ''|run|running|pending|wait*|executing) sleep 3;; *) break;; esac
 done
 api_json "$SPEC_AUTO" flow_execution get_result "$TASK_ID" || die "读取流程结果失败"
 python3 - "$STATE_DIR/resp.json" > "$STATE_DIR/flow_out.txt" <<'PY'
@@ -263,24 +254,25 @@ sed 's/^/  /' "$STATE_DIR/flow_out.txt"
 grep -q '^result=success' "$STATE_DIR/flow_out.txt" || { SUMMARY="流程未成功（totalStatus=$STATUS），详见上方 report/步骤错误"; die "$SUMMARY" 1; }
 grep -q '结果=成功' "$STATE_DIR/flow_out.txt" || { SUMMARY="流程输出里没有「结果=成功」"; die "$SUMMARY" 1; }
 
-step "3/5 从密钥管理取回写入的值"
+step "3/5 确认密钥管理里已有该 key（不显示、不保留密码）"
 KEY_NAME="${HOST_IP//./_}_${TEST_USER}"
 api_json "$SPEC_SECRET" kv get_value "$SECRET_NAME" "$KEY_NAME" || { SUMMARY="密钥 $SECRET_NAME 里没有 key $KEY_NAME"; die "$SUMMARY" 1; }
-PASS_B64=$(python3 -c "import base64, json, sys
-v = json.load(open(sys.argv[1]))['data']['value']
-base64.b64decode(v)               # 必须是合法 base64
-print(v)" "$STATE_DIR/resp.json") || { SUMMARY="取回的值不是合法 base64"; die "$SUMMARY" 1; }
-PASS_LEN=$(printf '%s' "$PASS_B64" | base64 -d | wc -c)
-log "  key=$KEY_NAME 已写入（密码长度 $PASS_LEN；值不显示）"
+KEY_NAME="$KEY_NAME" python3 - "$STATE_DIR/resp.json" "$COMPLEXITY" <<'PY' || { SUMMARY="取回的值不是合法 base64"; die "$SUMMARY" 1; }
+import base64, json, os, sys
+raw = base64.b64decode(json.load(open(sys.argv[1]))['data']['value'])          # 只用来确认可取到，不输出、不保留
+length = {'低': 8, '中': 12, '高': 16}[sys.argv[2]]
+print('  key=%s 已写入（密码长度 %d，档位默认长度 %d；值不显示、不保留）' % (os.environ['KEY_NAME'], len(raw), length))
+PY
 
-step "4/5 在目标主机上用取回的密码反算 shadow（等价于「新密码可登录」）"
-PW_FILE="/dev/shm/.e2e_pw_${TS}"
-VERIFY_CMD=$(printf '%s' "printf %s $PASS_B64 | base64 -d > $PW_FILE && python -c \"import spwd, crypt; pw = open('$PW_FILE').read(); h = spwd.getspnam('$TEST_USER').sp_pwdp; print('MATCH' if crypt.crypt(pw, h.rsplit(chr(36), 1)[0] + chr(36)) == h else 'DIFF')\"; rm -f $PW_FILE")
-MATCH=$(run_cmd_exec "$VERIFY_CMD" | tail -1) || { SUMMARY="主机侧校验命令执行失败"; die "$SUMMARY" 1; }
-log "  主机侧校验: $MATCH"
-[ "$MATCH" = "MATCH" ] || { SUMMARY="主机上 $TEST_USER 的密码与密钥库不一致（$MATCH）"; die "$SUMMARY" 1; }
+step "4/5 主机侧独立校验（目标主机自己从密钥管理取值 → shadow 反算 → 以测试用户登录本机）"
+{ printf 'cat > /dev/shm/.hsv_$$.sh <<'"'"'HSV_EOF'"'"'\n'; cat "$VERIFY_SH"
+  printf '\nHSV_EOF\nbash /dev/shm/.hsv_$$.sh %s %s %s; rc=$?; rm -f /dev/shm/.hsv_$$.sh; echo "校验脚本退出码=$rc（残留: $(ls /dev/shm/.hsv_* 2>/dev/null | wc -l)）"\n' "$SECRET_NAME" "$KEY_NAME" "$TEST_USER"
+} > "$STATE_DIR/verify.sh"
+VERIFY_OUT=$(run_cmd_exec "$(cat "$STATE_DIR/verify.sh")" 2>"$STATE_DIR/verify.err") || { SUMMARY="主机侧校验未通过：$(head -c 400 "$STATE_DIR/verify.err")"; die "$SUMMARY" 1; }
+printf '%s\n' "$VERIFY_OUT" | sed 's/^/  /' | cut -c1-200
+printf '%s\n' "$VERIFY_OUT" | grep -q '^RESULT=一致' || { SUMMARY="密钥管理里的密码与主机密码不一致，见上方校验输出"; die "$SUMMARY" 1; }
 
 step "5/5 结论"
-SUMMARY="e2e 通过：$HOST_IP / 用户 $TEST_USER / 复杂度 $COMPLEXITY；密钥 $SECRET_NAME 的 key $KEY_NAME 与主机密码一致"
+SUMMARY="e2e 通过：$HOST_IP / 用户 $TEST_USER / 复杂度 $COMPLEXITY；密钥 $SECRET_NAME 的 key $KEY_NAME 与主机密码一致（反算 + 登录均通过）"
 log "$SUMMARY"
 exit 0

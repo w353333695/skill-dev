@@ -513,8 +513,35 @@ resources:
             metadata: { type: object, description: "元数据，如 desc/type/labels", additional_properties: true }
             tags: { type: array, description: "流程标签", items: { type: string } }
         response: { type: object, description: "标准 wrapper；data 通常含 flowId/version。", properties: { code: { type: integer }, data: { type: object, additional_properties: true } } }
+      # ---------- 更新流程定义并创建新版本（PUT /flows/:flowId）—— 工具发新版后让流程指向新 vId 就走它 ----------
       update:
-        description: "更新已有流程（V2）。高版本接口要求 body 使用 {flow:{...}} 包装；当前后端 V2 仅支持有限元数据字段（name/level/type/flowEnv/notice/isSeparated/approvers），不支持 stepList/布局坐标修改。流程版本内容和节点布局需使用后端兼容的流程更新端点。"
+        description: "更新流程定义并创建新版本（PUT /flows/{flowId}，flow_basic/route.go:16）。改 stepList（节点、toolId/vId、输入映射、布局坐标）、metadata、tags、vName 等；flowInputs 由平台从 stepList 重新推导（请求里带的不起作用，同 flow.create）。工具发了新版本、要让流程指向新 vId 时用本接口。⚠️body 是【平铺】的完整 Flow（不要套 {flow:{…}}），flowId 必须带且与路径一致；stepList 里的 toolId/vId 必须已存在。⚠️响应 data 只含 flowId/name/metadata，【不含 version】——更新后用 flow.versions 或 flow.get 回读真实版本号再执行。只想改 name/level/type/flowEnv/notice/isSeparated/approvers 这些元信息用 update_meta。"
+        method: PUT
+        path: /flows/{flowId}
+        params: { flowId: { in: path, type: string, required: true, pattern: '^[a-fA-F0-9]{32}$', description: "流程 ID（须与 body.flowId 一致）" } }
+        body:
+          type: object
+          required: [flowId, stepList]
+          description: "完整 Flow 定义，字段同 flow.create 的 body，另加 flowId（平铺，不要套 flow 包裹）。最省事的做法：flow.get 回读现有定义 → 只改要改的字段 → 原样提交"
+          properties:
+            flowId:   { type: string, description: "流程 ID，与路径参数一致（必填，已列在父级 required）" }
+            name:     { type: string, description: "流程名称" }
+            type:     { type: string, description: "流程类型，如 默认" }
+            category: { type: string, description: "流程分类，如 flow" }
+            vName:    { type: string, description: "新版本的版本名" }
+            vDesc:    { type: string, description: "新版本的说明" }
+            stepList: { type: array, description: "流程步骤（完整节点列表，整体替换；必填，已列在父级 required）", items: { type: object, additional_properties: true } }
+            metadata: { type: object, description: "元数据，如 description", additional_properties: true }
+            tags:     { type: array, description: "流程标签", items: { type: string } }
+        response:
+          type: object
+          description: "标准 wrapper；data 只含 flowId/name/metadata，不含 version（真实版本号用 flow.versions / flow.get 回读）。"
+          properties:
+            code: { type: integer }
+            data: { type: object, additional_properties: true }
+      # ---------- 只改流程元信息（V2，不改节点）----------
+      update_meta:
+        description: "只改流程的元信息（PUT /api/tool_service/v2/flows/{flowId}，V2）：name / level / type / flowEnv / notice / isSeparated / approvers。⚠️body 要套一层 {flow:{…}}（flowId 必填且与路径一致）。【不支持】改 stepList 与布局坐标——改节点请用 flow.update（创建新版本）。"
         method: PUT
         path: /api/tool_service/v2/flows/{flowId}
         params: { flowId: { in: path, type: string, required: true, pattern: '^[a-fA-F0-9]{32}$', description: "流程 ID" } }
@@ -522,8 +549,8 @@ resources:
           type: object
           required: [flow]
           properties:
-            flow: { type: object, required: [flowId], additional_properties: true, description: "完整 Flow；flowId 必须与 path 一致" }
-        response: { type: object, properties: { code: { type: integer }, data: { type: object, additional_properties: true } } }
+            flow: { type: object, required: [flowId], additional_properties: true, description: "Flow 的元信息字段；flowId 必须与 path 一致" }
+        response: { type: object, description: "标准 wrapper；响应 version 不可信，用 flow.get 回读。", properties: { code: { type: integer }, data: { type: object, additional_properties: true } } }
       delete:
         description: "删除流程定义；有版本或被引用时可能被后端拒绝，先列版本并确认影响。"
         method: DELETE

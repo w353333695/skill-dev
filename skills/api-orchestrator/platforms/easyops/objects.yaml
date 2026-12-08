@@ -1943,7 +1943,9 @@ objects:
       - op: kv_data.update
         rule: |
           只换 data（写）。required data（缺失报 400『必填key data 不存在』）。data 整体替换：提交的就是新的完整 data，
-          漏掉的 key 被删、传 {} 清空全部值；name/alias/description/category/白名单/创建人都不动。
+          漏掉的 key 被删、传 {} 清空全部值；name/alias/description/category/白名单/创建人都不动，
+          但 metadata.modifier 与 mtime 会更新（2026-12-08 实测：modifier 变为请求头 user 的值，mtime 更新到当前时间
+          ——与 kv.update「不更新 modifier」不同）。
           增量改一个 key 的做法：kv.get 取回原 data → 改/加目标 key → 整体提交。
       - op: kv.delete
         rule: |
@@ -2507,7 +2509,18 @@ api_behavior:
       - op: flow.create
         rule: "创建流程及首个版本；name/stepList 缺失由 validator 拒绝，type 不传默认‘默认’。"
       - op: flow.update
-        rule: "更新已有流程；flowId 必须是 path 参数，body 平铺 Flow，不要包一层 flow。"
+        rule: |
+          更新流程定义并创建新版本（PUT /flows/{flowId}，flow_basic/route.go:16 → manager.Update）。
+          flowId 必须是 path 参数，body 是【平铺】的完整 Flow（不要包一层 flow），且 flowId 要带在 body 里并与路径一致；
+          stepList 整体替换，其中的 toolId/vId 必须已存在；flowInputs 由平台从 stepList 重新推导（同 create）。
+          ⚠️响应 data 只含 flowId/name/metadata，不含 version——更新后用 flow.versions / flow.get 回读真实版本号再执行
+          （2026-10-22 实测响应里的 version 不可信）。
+          典型用法：工具派生了新版本 → flow.get 回读流程 → 只改 stepList[].vId 与 vName/vDesc/metadata → flow.update。
+          （2026-12-08 实测走通：tool.update 派生 1.0.1/1.0.2 → tool_version.list 取新 vId → flow.update
+          提交「flow.get 回读的定义 + 新 vId」→ flow.versions 多出一个版本、flow.get 确认节点已指向新 vId、
+          flowInputs 仍由平台重新推导且与工具入参一致。）
+          只改 name/level/type/flowEnv/notice/isSeparated/approvers 这些元信息、不动节点，用 flow.update_meta（V2，
+          body 才需要 {flow:{…}} 包装）；它与 flow.update 是两个不同端点，别混。
       - op: flow.delete
         rule: "有版本或引用时可能拒绝；删除前先 versions/get 确认影响。"
       - op: flow_package.import_v2
