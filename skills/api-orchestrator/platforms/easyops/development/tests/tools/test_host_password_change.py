@@ -603,6 +603,28 @@ def _no_such_user(user):
     raise KeyError(user)
 
 
+class _Entry(tuple):
+    """pwd 条目的替身，字段顺序同 pwd.struct_passwd（name, passwd, uid, gid, gecos, dir, shell）。"""
+    def __new__(cls, name, uid, gid, home, shell):
+        return tuple.__new__(cls, (name, 'x', uid, gid, '', home, shell))
+
+
+def _entry_from_line(line):
+    fields = line.rstrip('\n').split(':')
+    return _Entry(fields[0], int(fields[2]), int(fields[3]), fields[5], fields[6])
+
+
+def _resolve_like_files(path):
+    """假的系统解析（相当于只有 files 源）：按给定的 passwd 文件返回条目；没有这个用户抛 KeyError。"""
+    def resolve(user):
+        with open(path) as stream:
+            for line in stream:
+                if line.split(':', 1)[0] == user:
+                    return _entry_from_line(line)
+        raise KeyError(user)
+    return resolve
+
+
 class LinuxHostTests(ToolCase):
     REAL_LINE = 'passwd:     files sss\n'        # 现网 /etc/nsswitch.conf 的真实形态（库名后面带冒号）
 
@@ -611,7 +633,14 @@ class LinuxHostTests(ToolCase):
         self.tmp = tempfile.mkdtemp(dir=_tmp_base())
         self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
         self.tool._is_windows = lambda: False
-        self.tool._pwnam = lambda user: None      # 假装系统认得这个用户（pwd 是 C 模块，改不了它本身）
+        self.remote = {}                             # 由集中认证解析出来的账户 {用户名: _Entry}，优先于本地文件
+        self.tool._pwnam = self.resolve              # pwd 是 C 模块，改不了它本身，用假的系统解析替代
+
+    def resolve(self, user):
+        """假的系统解析：先查「集中认证」，再按本地 passwd 文件（相当于 nsswitch 的 files 源）。"""
+        if user in self.remote:
+            return self.remote[user]
+        return _resolve_like_files(self.tool.ETC_PASSWD)(user)
 
     def _file(self, name, text):
         path = os.path.join(self.tmp, name)
@@ -666,43 +695,101 @@ class LinuxHostTests(ToolCase):
         notes = self.tool.check_local_user('test')
         self.assertEqual(len(notes), 1)
         self.assertIn(u'是本机本地账户', notes[0])
-        self.assertIn(u'认证首选源 files', notes[0])          # 通过时也带回认证方式，写进检查明细
+        self.assertIn(u'uid=1006', notes[0])
+        self.assertIn(u'认证源 files sss', notes[0])           # 通过时也带回解析依据与认证源，写进检查明细
 
-    def test_check_fails_when_central_auth_comes_first(self):
+    def test_check_passes_when_central_auth_comes_first(self):
+        """10.61.254.7 的场景：nsswitch 写作「sss files」，本地账户照样解析到本地条目——必须放行。"""
+        self._account('passwd:     sss files systemd\n')
+        notes = self.tool.check_local_user('test')
+        self.assertEqual(len(notes), 2)
+        self.assertTrue(notes[0].startswith(u'是本机本地账户'))
+        self.assertIn(u'认证源 sss files systemd', notes[0])
+        self.assertIn(u'本机认证源以「sss」开头', notes[1])       # 报告里如实注明认证源顺序
+
+    def test_check_fails_when_remote_account_shadows_local_one(self):
+        """本地与集中认证里有同名账户，而系统解析到的是集中认证那条：登录不用本地密码，必须拒绝。"""
         self._account('passwd:     sss files\n')
+        self.remote['test'] = _Entry('test', 4321, 4321, '/home/test', '/bin/bash')
         with self.assertRaises(ValueError) as caught:
             self.tool.check_local_user('test')
-        self.assertIn(u'集中认证', self.exc_text(caught.exception))
+        text = self.exc_text(caught.exception)
+        self.assertIn(u'集中认证里的同名账户', text)
+        self.assertIn(u'uid 1006', text)
+        self.assertIn(u'uid 4321', text)
+
+    def test_shadowing_is_detected_even_when_uid_matches(self):
+        """uid 相同但家目录不同：同样是另一条账户，不能只比 uid。"""
+        self._account('passwd: sss files\n')
+        self.remote['test'] = _Entry('test', 1006, 1006, '/remote/home/test', '/bin/bash')
+        with self.assertRaises(ValueError) as caught:
+            self.tool.check_local_user('test')
+        self.assertIn(u'集中认证里的同名账户', self.exc_text(caught.exception))
 
     def test_check_passes_when_nsswitch_has_no_passwd_line_or_no_file(self):
         self._account('hosts: files dns\n')
-        self.tool.check_local_user('test')
+        notes = self.tool.check_local_user('test')
+        self.assertEqual(len(notes), 1)                              # 默认按 files 解析，不需要额外提示
         self.tool.NSSWITCH_CONF = os.path.join(self.tmp, 'no-such-nsswitch.conf')
         self.tool.check_local_user('test')
 
-    def test_check_fails_when_nsswitch_unreadable(self):
+    def test_check_passes_when_nsswitch_unreadable(self):
+        """读不到 nsswitch 不影响判断（看的是系统解析结果）；报告里如实注明。"""
         self._account()
         self.tool.NSSWITCH_CONF = self.tmp
-        with self.assertRaises(ValueError) as caught:
-            self.tool.check_local_user('test')
-        self.assertIn(u'无法确认认证方式', self.exc_text(caught.exception))
+        notes = self.tool.check_local_user('test')
+        self.assertEqual(len(notes), 1)
+        self.assertIn(u'读不到', notes[0])
 
     def test_check_passes_with_compat(self):
         self._account('passwd:     compat\n')
-        self.tool.check_local_user('test')
+        notes = self.tool.check_local_user('test')
+        self.assertEqual(len(notes), 1)                              # compat 也是本地认证，不提示
 
-    def test_check_fails_when_user_missing_from_etc_passwd(self):
+    def test_check_fails_when_user_only_exists_in_central_auth(self):
         self._account(in_passwd=False)
+        self.remote['test'] = _Entry('test', 4321, 4321, '/home/test', '/bin/bash')
         with self.assertRaises(ValueError) as caught:
             self.tool.check_local_user('test')
-        self.assertIn(u'不在本机', self.exc_text(caught.exception))
+        text = self.exc_text(caught.exception)
+        self.assertIn(u'不在本机', text)
+        self.assertIn(u'集中认证', text)
+
+    def test_check_fails_when_system_cannot_see_local_user(self):
+        """/etc/passwd 里有，但认证源里没有 files（系统解析不到它）：登录用不到本地密码。"""
+        self._account('passwd:     sss\n')
+        self.tool._pwnam = _no_such_user
+        with self.assertRaises(ValueError) as caught:
+            self.tool.check_local_user('test')
+        text = self.exc_text(caught.exception)
+        self.assertIn(u'解析不到它', text)
+        self.assertIn(u'（sss）', text)
 
     def test_check_fails_when_system_does_not_know_user(self):
-        self._account()
+        self._account(in_passwd=False)
         self.tool._pwnam = _no_such_user
         with self.assertRaises(ValueError) as caught:
             self.tool.check_local_user('test')
         self.assertIn(u'不存在', self.exc_text(caught.exception))
+
+    def test_check_fails_when_passwd_file_unreadable(self):
+        """读不了 /etc/passwd 就无从判断账户是否在本机：必须停下，不能放行。"""
+        self._account()
+        self.tool.ETC_PASSWD = self.tmp                             # 目录：读不了
+        with self.assertRaises(ValueError) as caught:
+            self.tool.check_local_user('test')
+        text = self.exc_text(caught.exception)
+        self.assertIn(u'读不到或无法解析', text)
+        self.assertIn(u'无法确认账户是否在本机', text)
+
+    def test_check_fails_when_user_lookup_raises(self):
+        def broken(user):
+            raise OSError('NSS backend unavailable')
+        self._account()
+        self.tool._pwnam = broken
+        with self.assertRaises(ValueError) as caught:
+            self.tool.check_local_user('test')
+        self.assertIn(u'无法确认账户来源', self.exc_text(caught.exception))
 
     def test_check_fails_on_invalid_user_name(self):
         self._account()
@@ -766,9 +853,11 @@ class LinuxHostTests(ToolCase):
         advice = self.tool._advice
         self.assertIn(u'合法的账户名', advice(u'系统用户名「A B」不合法（须匹配 …）'))
         self.assertIn(u'已经有的账户名', advice(u'用户「x」不存在'))
-        self.assertIn(u'集中认证', advice(u'用户「x」不在本机 /etc/passwd（可能来自 LDAP 等集中认证），不处理'))
-        self.assertIn(u'集中认证', advice(u'本机 passwd 首选认证源是「sss」而非 files（集中认证），改本地密码不会生效，不处理'))
-        self.assertIn(u'/etc/nsswitch.conf', advice(u'无法读取 /etc/nsswitch.conf 的 passwd 配置，无法确认认证方式，不处理'))
+        central = u'这个账户由 LDAP/AD 等集中认证提供或被其同名账户覆盖'
+        self.assertIn(central, advice(u'用户「x」不在本机 /etc/passwd 里，由 LDAP 等集中认证提供——登录密码在目录服务器上，改本地密码不会生效，不处理'))
+        self.assertIn(central, advice(u'用户「x」在本机 /etc/passwd 里（uid 1006），但系统解析到的是集中认证里的同名账户（uid 4321）——登录用的是集中认证的密码，不处理'))
+        self.assertIn(u'nsswitch 配置', advice(u'用户「x」在本机 /etc/passwd 里，但系统按当前认证源（sss）解析不到它——登录用不到本地密码，不处理'))
+        self.assertIn(u'/etc/passwd 可读', advice(u'读不到或无法解析 /etc/passwd：[Errno 21] Is a directory，无法确认账户是否在本机，不处理'))
         self.assertIn(u'「证书目录」', advice(u'找不到密钥服务的客户端证书与私钥。已找过的目录（需同时含 client.cer 与 client.key）：/a'))
         self.assertIn(u'白名单', advice(u'密钥服务返回 HTTP 500 code=500：操作无权限'))
         self.assertIn(u'密钥服务地址可达', advice(u'密钥服务返回 HTTP 500 code=500：database unavailable'))
@@ -988,25 +1077,35 @@ class _HostFake(object):
         self.case, self.tool = case, tool
         self.shadow = {'root': MainFlowTests.OLD_HASH, 'locked': '!' + MainFlowTests.OLD_HASH}
         self.chpasswd = {'fail': False, 'no_effect': False, 'calls': []}
-        self.user_exists = True
+        self.local_users = ['root:x:0:0:root:/root:/bin/bash', 'locked:x:1000:1000::/home/locked:/bin/bash']
+        self.remote_users = {}                         # 由集中认证解析出来的账户 {用户名: _Entry}，优先于本地文件
         self.auth_sources = ['files', 'sss']           # 现网形态：本地文件优先
         self.admin = True
         self.nsswitch_path = os.path.join(tmp, 'nsswitch.conf')
         self.tool.ETC_PASSWD = os.path.join(tmp, 'passwd')
-        with open(self.tool.ETC_PASSWD, 'w') as stream:
-            stream.write('root:x:0:0:root:/root:/bin/bash\nlocked:x:1000:1000::/home/locked:/bin/bash\n')
         self.tool.NSSWITCH_CONF = self.nsswitch_path
         self.tool._is_windows = lambda: False
-        self.tool._pwnam = lambda user: None if self.user_exists else _no_such_user(user)
+        self.tool._pwnam = self.resolve
         self.tool._is_admin = lambda: self.admin
         self.tool._shadow_entry = lambda user: self.shadow.get(user)
         self.tool.change_password_linux = self.fake_change   # 真实的 chpasswd 调用在 LinuxHostTests 里测过
 
     def sync(self):
-        """把用例改过的认证源写进 nsswitch 文件（None = 文件里没有 passwd 行）。"""
+        """把用例改过的账户表、认证源写进 passwd / nsswitch 文件（auth_sources 为 None = 没有 passwd 行）。"""
         text = '' if self.auth_sources is None else 'passwd:     %s\n' % ' '.join(self.auth_sources)
         with open(self.nsswitch_path, 'w') as stream:
             stream.write(text)
+        with open(self.tool.ETC_PASSWD, 'w') as stream:
+            stream.write(''.join(line + '\n' for line in self.local_users))
+
+    def resolve(self, user):
+        """假的系统解析：先查「集中认证」，再按本地账户表（相当于 files 源）。"""
+        if user in self.remote_users:
+            return self.remote_users[user]
+        for line in self.local_users:
+            if line.split(':', 1)[0] == user:
+                return _entry_from_line(line)
+        raise KeyError(user)
 
     def fake_change(self, user, password):
         self.chpasswd['calls'].append((user, password))
@@ -1117,14 +1216,36 @@ class MainFlowTests(ToolCase):
         self.assertEqual(self.shadow['root'], self.OLD_HASH)
 
     def test_preflight_unknown_user(self):
-        self.host.user_exists = False
+        self.host.local_users = []                   # 本地没有、系统也解析不到
         rc, outputs = self.run_main()
         self.assert_failed(rc, outputs, u'不存在')
 
-    def test_preflight_central_auth(self):
+    def test_sss_first_host_local_account_passes_and_gets_changed(self):
+        """10.61.254.7 的场景（端到端）：nsswitch 写作「sss files」，本地账户照常改密；报告里注明认证源顺序。"""
         self.host.auth_sources = ['sss', 'files']
+        rc, outputs = self.run_main(action=u'执行')
+        self.assertEqual((rc, outputs['result']), (0, u'success'), outputs['report'])
+        self.assertEqual(self.secret_data()['192_168_110_24_root'], FIXED_PASSWORD)
+        self.assertIn(u'认证源 sss files', outputs['report'])
+        self.assertIn(u'本机认证源以「sss」开头', outputs['report'])
+
+    def test_preflight_remote_account_shadowing_local_is_rejected(self):
+        """本地与集中认证里有同名账户，系统解析到的是集中认证那条：不写库、不改密。"""
+        self.host.auth_sources = ['sss', 'files']
+        self.host.remote_users['root'] = _Entry('root', 4321, 4321, '/home/root', '/bin/bash')
         rc, outputs = self.run_main()
-        self.assert_failed(rc, outputs, u'集中认证')
+        self.assert_failed(rc, outputs, u'集中认证里的同名账户', u'uid 4321')
+        self.assertEqual(self.events, [])
+        self.assertEqual(self.chpasswd['calls'], [])
+        self.assertEqual(self.secret_data(), {'192_168_110_24_app': 'old-pass'})
+
+    def test_preflight_remote_only_account_is_rejected(self):
+        """账户只在集中认证里（/etc/passwd 没有）：改本地密码没有意义，不写库、不改密。"""
+        self.host.local_users = []
+        self.host.remote_users['root'] = _Entry('root', 4321, 4321, '/home/root', '/bin/bash')
+        rc, outputs = self.run_main()
+        self.assert_failed(rc, outputs, u'不在本机', u'集中认证')
+        self.assertEqual(self.events, [])
         self.assertEqual(self.chpasswd['calls'], [])
 
     def test_preflight_secret_service_unreachable_or_denied(self):
@@ -1183,7 +1304,7 @@ class MainFlowTests(ToolCase):
         for text in (outputs['summary'], first_line):
             self.assertIn(u'前置检查未通过', text)
             self.assertIn(u'账户「no_such_user_hpc」：', text)     # 第一行就点名是哪一项
-            self.assertIn(u'不在本机', text)             # 以及为什么（测试里按名查用户是桩，这里走到的是「不在 /etc/passwd」）
+            self.assertIn(u'不存在', text)                # 以及为什么
         # 执行日志里有摘要和完整报告（平台的执行详情主要展示脚本输出）
         seen = self.text_seen()
         self.assertIn(u'执行失败：主机=192.168.110.24 用户=no_such_user_hpc', seen)
@@ -1193,13 +1314,14 @@ class MainFlowTests(ToolCase):
 
     def test_preflight_report_lists_every_check_and_advice(self):
         self.host.admin = False
+        self.host.remote_users['no_such_user_hpc'] = _Entry('no_such_user_hpc', 4321, 4321, '/home/x', '/bin/bash')
         rc, outputs = self.run_main(os_user='no_such_user_hpc')
         head, rest = outputs['report'].split(u'检查明细（按执行顺序）：')
         self.assertIn(u'未通过的检查（2 项；在改密之前就停下了，主机密码与密钥库都没有被改动）：', head)
         self.assertIn(u'✗ 执行身份：uid=', head)
         self.assertIn(u'✗ 账户「no_such_user_hpc」：用户「no_such_user_hpc」不在本机 ', head)
         self.assertIn(u'建议：用 root 身份执行（工具的「默认执行用户」设为 root）', head)
-        self.assertIn(u'建议：这台主机的账户登录不走本地文件（LDAP 等集中认证），改本地密码不会生效，本工具不处理', head)
+        self.assertIn(u'建议：这个账户由 LDAP/AD 等集中认证提供或被其同名账户覆盖，登录密码在目录服务器上；本工具只改本机账户的密码，不处理', head)
         self.assertIn(u'前置检查未通过：执行身份：', outputs['summary'])            # 多项时逐项列出
         self.assertIn(u'；账户「no_such_user_hpc」：', outputs['summary'])
         lines = [l.strip() for l in rest.split('\n') if l.strip()]
@@ -1217,19 +1339,22 @@ class MainFlowTests(ToolCase):
 
     def test_preflight_summary_line_stays_readable(self):
         self.host.admin = False
+        self.host.remote_users['no_such_user_hpc'] = _Entry('no_such_user_hpc', 4321, 4321, '/home/x', '/bin/bash')
         rc, outputs = self.run_main(os_user='no_such_user_hpc')
         self.assert_failed(rc, outputs)
-        # 两项都没过时，摘要仍然是一眼能读完的一行：句尾的补充说明与「，不处理」不进摘要
+        # 两项都没过时，摘要仍然是一眼能读完的一行：只留结论，「——」之后的解释与「，不处理」不进摘要
         self.assertLess(len(outputs['summary']), 260)
         self.assertIn(u'账户「no_such_user_hpc」：用户「no_such_user_hpc」不在本机 ', outputs['summary'])
-        self.assertNotIn(u'可能来自 LDAP', outputs['summary'])
+        self.assertNotIn(u'登录密码在目录服务器上', outputs['summary'])
         self.assertNotIn(u'不处理', outputs['summary'])
-        self.assertIn(u'（可能来自 LDAP 等集中认证），不处理', outputs['report'])       # 全文仍在报告里
+        self.assertIn(u'——登录密码在目录服务器上，改本地密码不会生效，不处理', outputs['report'])   # 全文仍在报告里
 
     def test_short_reason(self):
         short = self.tool._short_reason
-        self.assertEqual(short(u'用户「x」不在本机 /etc/passwd（可能来自 LDAP 等集中认证），不处理'),
-                         u'用户「x」不在本机 /etc/passwd')
+        self.assertEqual(short(u'用户「x」不在本机 /etc/passwd 里，由 LDAP 等集中认证提供——登录密码在目录服务器上，改本地密码不会生效，不处理'),
+                         u'用户「x」不在本机 /etc/passwd 里，由 LDAP 等集中认证提供')
+        self.assertEqual(short(u'用户「x」在本机 /etc/passwd 里（uid 1006），但系统解析到的是集中认证里的同名账户（uid 4321）——登录用的是集中认证的密码，不处理'),
+                         u'用户「x」在本机 /etc/passwd 里（uid 1006），但系统解析到的是集中认证里的同名账户（uid 4321）')
         self.assertEqual(short(u'当前不是 root'), u'当前不是 root')
         self.assertEqual(short(u'甲' * 100), u'甲' * 72 + u'…')
         self.assertEqual(short(u'需要 root（见文档）'), u'需要 root（见文档）')          # 句尾没有「不处理」的括号保留
@@ -1339,12 +1464,13 @@ class MainFlowTests(ToolCase):
         rc, outputs = self.run_main()
         self.assertEqual(outputs['result'], u'success', outputs['report'])
 
-    def test_unreadable_nsswitch_fails_before_any_change(self):
+    def test_unreadable_nsswitch_still_changes_local_account(self):
+        """读不到 nsswitch 不影响判断（看的是系统解析结果）：本地账户照常处理，报告里如实注明。"""
         self.tool.NSSWITCH_CONF = os.path.dirname(self.host.nsswitch_path)      # 目录：读不了
         rc, outputs = self.run_main()
-        self.assert_failed(rc, outputs, u'无法确认认证方式')
-        self.assertEqual(self.events, [])
-        self.assertEqual(self.chpasswd['calls'], [])
+        self.assertEqual((rc, outputs['result']), (0, u'success'), outputs['report'])
+        self.assertIn(u'读不到', outputs['report'])
+        self.assertEqual(self.secret_data()['192_168_110_24_root'], FIXED_PASSWORD)
 
     def test_account_name_not_representable_in_key_is_rejected_before_any_change(self):
         # 账户名进不了密钥 key（字符集与后端一致）时，在碰任何外部系统之前就停下

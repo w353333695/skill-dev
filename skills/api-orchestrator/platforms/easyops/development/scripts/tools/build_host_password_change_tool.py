@@ -85,7 +85,7 @@ def build(version, vdesc):
 
 def main():
     parser = argparse.ArgumentParser(description='生成「主机密码修改」工具的创建请求体')
-    parser.add_argument('--version', default='1.0.3', help='版本名（默认 1.0.3，与脚本的 TOOL_VERSION 对应）')
+    parser.add_argument('--version', default='1.0.4', help='版本名（默认 1.0.4，与脚本的 TOOL_VERSION 对应）')
     parser.add_argument('--vdesc', default='前置检查未通过时：原因写进摘要与报告第一行、完整报告写进执行日志、每项检查列出取值与建议',
                         help='版本说明')
     args = parser.parse_args()

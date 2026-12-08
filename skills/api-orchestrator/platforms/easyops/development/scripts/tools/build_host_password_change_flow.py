@@ -116,8 +116,8 @@ def main():
     parser.add_argument('--v-id', required=True, help='工具版本 ID（32 位 hex）')
     parser.add_argument('--tool-json', help='平台 tool get 的响应文件；用于核对入参名。不给则跳过核对')
     parser.add_argument('--name', default='主机密码修改')
-    parser.add_argument('--version', default='1.0.3', help='流程版本名（默认 1.0.3，与所用工具的版本对应）')
-    parser.add_argument('--vdesc', default='工具升到 1.0.3：前置检查未通过时，摘要与报告第一行直接写明是哪项检查没过、原因与建议',
+    parser.add_argument('--version', default='1.0.4', help='流程版本名（默认 1.0.4，与所用工具的版本对应）')
+    parser.add_argument('--vdesc', default='工具升到 1.0.4：账户检查看系统解析结果，不再因为认证源以 sss 开头而误拦本地账户',
                         help='流程版本说明')
     parser.add_argument('--flow-id', help='更新已有流程时传：把它写进 body.flowId（flow.update 要求 body 带 flowId 且与路径一致）')
     args = parser.parse_args()

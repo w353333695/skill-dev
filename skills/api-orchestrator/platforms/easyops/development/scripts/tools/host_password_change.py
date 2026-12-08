@@ -27,15 +27,20 @@
     这样任何一步失败都有恢复路径：不会出现「主机密码已改但没有人知道新密码」，
     也不会长期留下「密钥库是新密码、主机还是旧密码」的不一致。
 
-Linux 认证方式检查：只处理 /etc/passwd 里的本地用户，且 nsswitch.conf 的 passwd 行以 files（或 compat）为首选源。
-    /etc/nsswitch.conf 不存在、或没有 passwd 行时，按 glibc 的默认行为等同于 files，照常处理；
-    只有文件读不了才报「无法确认认证方式」。
-    （1.0.0 在这里有个 bug：比较库名时没去掉「passwd:」后面的冒号，导致任何主机都通不过；1.0.1 修复。）
+Linux 账户检查：只处理「解析到本机」的本地账户——系统按 /etc/nsswitch.conf 的认证源顺序解析这个账户名时，
+    得到的必须就是 /etc/passwd 里的那条（uid、gid、家目录、shell 都一致）。判据是解析结果，不是认证源里谁排第一：
+    接入了 LDAP/AD（sssd）的主机常写成「passwd: sss files」，本地账户照样解析到本地条目、用本地密码登录。
+    拒绝的只有两种：账户只在集中认证里（/etc/passwd 没有）；两边有同名账户而系统解析到的是集中认证那条。
+    nsswitch.conf 只用于报告（读不到时注明，不影响判断）。
+    （1.0.0 在这里有个 bug：比较库名时没去掉「passwd:」后面的冒号，导致任何主机都通不过；1.0.1 修复。
+      1.0.1～1.0.3 只看认证源首位是否为 files，把接入了 sssd 的主机上的本地账户也全拦了；1.0.4 改为看解析结果。）
 版本沿革：1.0.1 修复认证方式检查、写入出错时也回滚、兼容 Windows；
           1.0.2 回滚改为「以当前数据为准、只撤销本次这一个 key、删除前先确认确是本次新建的密钥」，
                 修正 Python 2 的 shadow 字段名（sp_pwd），修正报告里复杂度一行的文案。
           1.0.3 前置检查失败时把原因写进摘要与报告的第一行、把完整报告写进执行日志（默认日志级别即可见），
                 每项检查列出取值与建议，运行环境（系统、Python、证书目录、密钥服务地址）一并写进报告。
+          1.0.4 账户检查的判据由「认证源首位是 files」改为「系统解析结果与 /etc/passwd 一致」，
+                接入了 LDAP/AD（nsswitch 写作 sss 在前）的主机上的本地账户不再被误拦。
 
 入参（平台注入 globals 同名变量；本地调试可用环境变量/argv 兜底）：
     @agents          执行目标（必填，cmdbInstances，HOST 模型，取 ip）
@@ -59,8 +64,9 @@ Linux 认证方式检查：只处理 /etc/passwd 里的本地用户，且 nsswit
 安全约束：
     · 密码只存在于本进程内存与发往密钥服务的 HTTPS 请求体中：不进命令行参数（Linux 的 chpasswd 走 stdin，
       Windows 走内存指针）、不落盘、不进日志、不进输出参数。日志里的密钥值一律脱敏为 <redacted:len>。
-    · 只处理本地账户，且本机的账户认证走本地（Linux 看认证首选源，Windows 看是否本地账户）；
-      集中认证（LDAP/SSSD/Winbind、Windows 域账户）直接失败，不做「改了本地但实际登录不走本地」的无效修改。
+    · 只处理本地账户，且系统解析到的就是本机那条（Linux 比对解析结果与 /etc/passwd，Windows 查本机 SAM）；
+      由集中认证（LDAP/SSSD/Winbind、Windows 域账户）提供或覆盖的账户直接失败，
+      不做「改了本地但实际登录不走本地」的无效修改。
     · 密钥服务是 mTLS：证书目录找不到、或读不到该密钥（无权限/网络不通）时在改密【之前】失败。
       每台执行主机都要有这份证书——Windows 主机没有默认位置，需把证书放到受控目录并用 cert_dir 指定。
     · 输出参数只含主机、账户、密钥 key、状态与原因，不含密码。
@@ -152,7 +158,7 @@ if IS_PY2:
 else:
     import http.client as _http_client
 
-TOOL_VERSION = '1.0.3'
+TOOL_VERSION = '1.0.4'
 SECRET_PORT = 8154
 SECRET_PATH_KV = '/api/v1/secret_service/data/kv'
 SECRET_PATH_KV_DATA = '/api/v1/secret_service/data/kv-data'
@@ -454,8 +460,9 @@ def _identity_text():
 
 
 def _short_reason(reason, limit=72):
-    """写进摘要与报告标题的短原因：去掉句尾的补充说明与「，不处理」，再截断（全文在报告正文里）。"""
-    text = _text(reason).strip()
+    """写进摘要与报告标题的短原因：只留结论——去掉「——」之后的解释、句尾括号里的补充说明与「，不处理」，
+    再截断（全文在报告正文里）。"""
+    text = _text(reason).strip().split(u'——', 1)[0].strip()
     text = re.sub(u'（[^（）]*）\s*，?\s*不处理$', u'', text).strip()
     if len(text) > limit:
         text = text[:limit] + u'…'
@@ -468,10 +475,12 @@ def _advice(detail):
         return u'账户名里有本工具不接受的字符：改成这台主机上合法的账户名'
     if u'不存在' in detail:
         return u'确认填的是这台主机上已经有的账户名；账户还没建就先建账户'
-    if u'不在本机' in detail or u'认证源' in detail:
-        return u'这台主机的账户登录不走本地文件（LDAP 等集中认证），改本地密码不会生效，本工具不处理'
-    if u'无法确认认证方式' in detail:
-        return u'确认 /etc/nsswitch.conf 存在且当前身份可读'
+    if u'解析不到它' in detail:
+        return u'本机的认证源里没有本地文件（files），系统看不到这个本地账户；请管理员确认 nsswitch 配置'
+    if u'集中认证' in detail:
+        return u'这个账户由 LDAP/AD 等集中认证提供或被其同名账户覆盖，登录密码在目录服务器上；本工具只改本机账户的密码，不处理'
+    if u'无法确认账户' in detail:
+        return u'确认 /etc/passwd 可读、系统查询账户正常后重试'
     if u'找不到密钥服务的客户端证书' in detail:
         return (u'把 secret_service 的 conf/ssl/client.cer 与 client.key 放到这台主机的受控目录，'
                 u'再用参数「证书目录」指定该目录')
@@ -859,7 +868,7 @@ def _passwd_sources():
 
     返回 ['files'] 有三种来源：行首源就是 files；文件里没有 passwd 行；文件不存在。
     后两种按 glibc 的默认行为等同于 `passwd: files`，不算异常。
-    返回 None 表示读不了这个文件（权限、IO 错误等），调用方按「无法确认认证方式」处理。
+    返回 None 表示读不了这个文件（权限、IO 错误等）。这个结果只用于报告：账户检查看的是系统解析结果，不依赖它。
     """
     default = ['files']
     try:
@@ -885,35 +894,72 @@ def _pwnam(user):
     return pwd.getpwnam(user)
 
 
-def _in_etc_passwd(user):
-    """用户是否在本机 /etc/passwd 里（集中认证的用户不在这里，改本地密码对它们没有意义）。"""
+def _etc_passwd_entry(user):
+    """本机 /etc/passwd 里该用户的条目，返回 (uid, gid, 家目录, shell)；文件里没有这个用户返回 None。
+
+    文件读不了或这一行格式不对时抛 RuntimeError——这时「账户是否在本机」无从判断，调用方要停下来，
+    不能当成「不在本机」也不能放行。
+    """
     try:
         with open(ETC_PASSWD, 'r') as stream:
             for line in stream:
-                if line.split(':', 1)[0] == user:
-                    return True
-    except Exception as error:
-        LOGGER.debug(u'[passwd] read failed: %s', _text(error))
-    return False
+                fields = line.rstrip('\n').split(':')
+                if len(fields) >= 7 and fields[0] == user:
+                    return (int(fields[2]), int(fields[3]), fields[5], fields[6])
+    except (IOError, OSError, ValueError) as error:
+        raise RuntimeError(u'读不到或无法解析 %s：%s' % (ETC_PASSWD, _text(error)))
+    return None
 
 
 def check_local_user_linux(user):
-    """用户必须是本地用户，且本机 passwd 查询以本地文件为首选源；集中认证直接拒绝。"""
+    """用户必须是「解析到本机」的本地账户：系统按 nsswitch 的认证源顺序解析这个账户名时，
+    得到的必须就是本机 /etc/passwd 里的那条（uid、gid、家目录、shell 都一致）。
+
+    判据是「解析结果与本地条目一致」，不是「认证源里 files 排第一」。接入了 LDAP/AD（sssd）的主机上
+    nsswitch 常写成「passwd: sss files」，本地账户照样解析到本地条目、用本地密码登录；只看首位就拒绝，
+    会把这类主机上所有本地账户都拦掉（2026-12-08 在 10.61.254.7 上遇到：账户 poc 在 /etc/passwd 里，
+    却因为认证源以 sss 开头被拒）。真正要拒绝的是这两种，它们登录用的不是本机 /etc/shadow 里的密码：
+      · 账户只在集中认证里（/etc/passwd 没有）；
+      · /etc/passwd 与集中认证里有同名账户，而系统解析到的是集中认证那条（uid 等对不上）。
+    nsswitch 的认证源只用于报告，读不到不影响判断（glibc 自己也读不到时按默认的 files 解析）。
+
+    返回要写进报告的备注（列表）；不满足条件时抛 ValueError。
+    """
     if not USER_RE.match(user):
         raise ValueError(u'系统用户名「%s」不合法（须匹配 %s）' % (user, USER_RE.pattern))
     try:
-        _pwnam(user)
+        local = _etc_passwd_entry(user)
+    except RuntimeError as error:
+        raise ValueError(u'%s，无法确认账户是否在本机，不处理' % _text(error))
+    try:
+        resolved = _pwnam(user)                      # 系统解析结果：登录时实际使用的身份来源
     except KeyError:
-        raise ValueError(u'用户「%s」不存在' % user)
-    if not _in_etc_passwd(user):
-        raise ValueError(u'用户「%s」不在本机 %s（可能来自 LDAP 等集中认证），不处理' % (user, ETC_PASSWD))
+        resolved = None
+    except Exception as error:
+        raise ValueError(u'系统查询用户「%s」出错（%s），无法确认账户来源，不处理' % (user, _text(error)))
     sources = _passwd_sources()
-    if sources is None:
-        raise ValueError(u'无法读取 %s（权限或 IO 错误），无法确认认证方式，不处理' % NSSWITCH_CONF)
-    if sources[0] not in LOCAL_FIRST_SOURCES:
-        raise ValueError(u'本机 passwd 首选认证源是「%s」而非 files（集中认证），改本地密码不会生效，不处理'
-                         % sources[0])
-    return [u'是本机本地账户（在 %s 中，认证首选源 %s）' % (ETC_PASSWD, sources[0])]
+    source_text = u' '.join(sources) if sources else u'读不到 %s' % NSSWITCH_CONF
+
+    if local is None and resolved is None:
+        raise ValueError(u'用户「%s」不存在' % user)
+    if local is None:
+        raise ValueError(u'用户「%s」不在本机 %s 里，由 LDAP 等集中认证提供——登录密码在目录服务器上，'
+                         u'改本地密码不会生效，不处理' % (user, ETC_PASSWD))
+    if resolved is None:
+        raise ValueError(u'用户「%s」在本机 %s 里，但系统按当前认证源（%s）解析不到它——登录用不到本地密码，不处理'
+                         % (user, ETC_PASSWD, source_text))
+    # pwd 条目的字段顺序：name, passwd, uid, gid, gecos, dir, shell
+    resolved_fields = (resolved[2], resolved[3], resolved[5], resolved[6])
+    if resolved_fields != local:
+        raise ValueError(u'用户「%s」在本机 %s 里（uid %s），但系统解析到的是集中认证里的同名账户（uid %s）'
+                         u'——登录用的是集中认证的密码，改本地密码不会生效，不处理'
+                         % (user, ETC_PASSWD, local[0], resolved[2]))
+    notes = [u'是本机本地账户（系统解析结果与 %s 一致，uid=%s；认证源 %s）' % (ETC_PASSWD, local[0], source_text)]
+    if sources and sources[0] not in LOCAL_FIRST_SOURCES:
+        notes.append(u'本机认证源以「%s」开头：这个账户解析到的仍是本地条目。'
+                     u'（只有当集中认证里还有一个 uid、家目录、shell 都相同的同名账户时，本检查才区分不出来）'
+                     % sources[0])
+    return notes
 
 
 def check_local_user(user):
