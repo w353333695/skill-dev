@@ -59,10 +59,14 @@ JOBS = [
     {'instanceId': 'jobD', 'jobName': '旧版任务', 'objectId': 'PHYSICAL_SERVER@ONEMODEL', 'enabled': True,
      'interval': 60, 'timeout': 60, 'agentType': 'easyops', 'enableAgentJob': False, 'isSmartScan': False},
 ]
+# 虚构的测试值：形态与 AK / SK 相同，不是任何环境的真实凭证
+AK, SK = '0123456789abcdef01234567', 'RkFLRV9TS19OT1RfQV9SRUFMX0tFWV9YWFhYWFhYWFg='
+
 FRONTEND = {
     'jobA': {'configId': 'jobA', 'jobName': '主机默认', 'objectName': '主机', 'pluginName': 'System',
              'metricSetName': ['cpu', 'mem'], 'instanceNum': 3, 'availableInstanceNum': 7,
-             'collectorParams': [{'key': 'password', 'value': 'secret123'}, {'key': 'port', 'value': '161'}],
+             'collectorParams': [{'key': 'password', 'value': 'secret123'}, {'key': 'port', 'value': '161'},
+                                 {'key': 'openapiAkText', 'value': '0123456789abcdef01234567'}, {'key': 'openapiSkText', 'value': 'RkFLRV9TS19OT1RfQV9SRUFMX0tFWV9YWFhYWFhYWFg='}],
              'collectAgent': '$.ip'},
     'jobC': {'configId': 'jobC', 'objectName': '主机', 'pluginName': '', 'metricSetName': []},
 }
@@ -339,18 +343,77 @@ class SourceHygieneTests(unittest.TestCase):
         notify_fields = [field for field in monitor.ALERT_RULE_FIELDS if field.startswith('alert_notify_strategies')]
         self.assertEqual(sorted(notify_fields), ['alert_notify_strategies.instanceId', 'alert_notify_strategies.name'])
 
-    def test_params_text_redacts_secrets(self):
+    def test_params_text_lists_names_only(self):
+        """Excel 任务页只列参数名，不输出任何参数值。"""
         text = monitor._params_text(FRONTEND['jobA'])
-        self.assertIn('password=******', text)
-        self.assertIn('port=161', text)
-        self.assertIn(u'执行主机=$.ip', text)
-        self.assertNotIn('secret123', text)
+        self.assertEqual(text, u'password, port, openapiAkText, openapiSkText, 执行主机=$.ip')
+        for value in ('secret123', '161', AK, SK):
+            self.assertNotIn(value, text)
 
     def test_params_text_handles_dict_params(self):
         text = monitor._params_text({'params': {'community': 'public', 'port': 162}})
-        self.assertIn('community=******', text)
-        self.assertIn('port=162', text)
+        self.assertEqual(text, u'community, port')
         self.assertNotIn('public', text)
+        self.assertEqual(monitor._params_text(None), u'')
+
+
+class RedactionTests(unittest.TestCase):
+    """采集参数脱敏（CSV 的 collectionParams 列）：按命名黑名单会漏的 AK/SK 必须被值形态规则拦住。"""
+
+    def params(self):
+        return [
+            {'key': 'openapiAkText', 'value': '0123456789abcdef01234567'},
+            {'key': 'openapiSkText', 'value': 'RkFLRV9TS19OT1RfQV9SRUFMX0tFWV9YWFhYWFhYWFg='},
+            {'key': 'api_key', 'value': 'k1'}, {'key': 'accessKey', 'value': 'k2'}, {'key': 'token', 'value': 't'},
+            {'key': 'community', 'value': 'public'}, {'key': 'priv_password', 'value': 'x'}, {'key': 'passwd', 'value': 'x'},
+            {'key': 'secretName', 'value': 'n'}, {'key': 'authKey', 'value': 'a'}, {'key': 'X-Auth-Token', 'value': 'b'},
+            {'key': 'password', 'value': 'p', 'isEncrypt': True}, {'key': 'plain', 'value': 'v', 'isFromSecret': True},
+            {'key': 'randomName', 'value': 'RkFLRV9TS19OT1Rf7655674a7a707542656d68554a'},
+            {'key': 'snmpIp', 'value': '$.ip'}, {'key': 'cacheDir', 'value': '/tmp/easyops/deploy-instance-monitor'},
+            {'key': 'hostUuid', 'value': 'f907bc31-c391-4518-be14-fe50d827bfd8'}, {'key': 'instanceId', 'value': '65eb86f148251'},
+            {'key': 'ip', 'value': '127.0.0.1'}, {'key': 'gateway', 'value': 'http://192.168.110.24'},
+            {'key': 'hosts', 'value': '10.0.0.1,10.0.0.2'}, {'key': 'count', 'value': 3}, {'key': 'packetLoss', 'value': '50'},
+            {'key': 'port', 'value': '3306'}, {'key': 'user', 'value': 'root'}, {'key': 'db_name_limit', 'value': 200},
+            {'key': 'brand', 'value': 'huawei'}, {'key': 'timeout', 'value': '2'},
+        ]
+
+    def values(self, redacted):
+        return dict([(item['key'], item['value']) for item in redacted])
+
+    def test_named_secrets_are_masked_and_names_are_kept(self):
+        result = self.values(monitor._redact_params(self.params()))
+        for key in ('openapiAkText', 'openapiSkText', 'api_key', 'accessKey', 'token', 'community', 'priv_password',
+                    'passwd', 'secretName', 'authKey', 'X-Auth-Token', 'password', 'plain', 'randomName'):
+            self.assertEqual(result[key], '******', key)                # 参数名保留，值打码
+        self.assertIn('openapiAkText', result)
+
+    def test_ordinary_values_survive(self):
+        result = self.values(monitor._redact_params(self.params()))
+        for key, expected in (('snmpIp', '$.ip'), ('cacheDir', '/tmp/easyops/deploy-instance-monitor'),
+                              ('hostUuid', 'f907bc31-c391-4518-be14-fe50d827bfd8'), ('instanceId', '65eb86f148251'),
+                              ('ip', '127.0.0.1'), ('gateway', 'http://192.168.110.24'), ('hosts', '10.0.0.1,10.0.0.2'),
+                              ('count', 3), ('packetLoss', '50'), ('port', '3306'), ('user', 'root'),
+                              ('db_name_limit', 200), ('brand', 'huawei'), ('timeout', '2')):
+            self.assertEqual(result[key], expected, key)
+
+    def test_dict_and_nested_forms(self):
+        redacted = monitor._redact_params({'params': {'community': 'public', 'port': 162}})
+        self.assertEqual(redacted, {'params': {'community': '******', 'port': 162}})
+        nested = monitor._redact_params([{'key': 'group', 'params': [{'key': 'password', 'value': 'x'}]}])
+        self.assertEqual(nested, [{'key': 'group', 'params': [{'key': 'password', 'value': '******'}]}])
+
+    def test_legacy_csv_column_never_contains_secret_values(self):
+        text = monitor._collection_params([{'configId': 'jobA', 'jobName': 'n', 'collectorParams': self.params()}])
+        for value in ('0123456789abcdef01234567', 'RkFLRV9TS19OT1Rf', 'public'):
+            self.assertNotIn(value, text)
+        self.assertIn('"openapiAkText"', text)                         # 参数名仍在
+
+    def test_name_word_splitting(self):
+        self.assertEqual(monitor._name_words('openapiAkText'), set(['openapi', 'ak', 'text']))
+        self.assertEqual(monitor._name_words('packetLoss'), set(['packet', 'loss']))
+        self.assertEqual(monitor._name_words('X-Auth-Token'), set(['x', 'auth', 'token']))
+        self.assertTrue(monitor._looks_secret_name('db.password'))
+        self.assertFalse(monitor._looks_secret_name('db_name_limit'))
 
 
 class PagingTests(unittest.TestCase):
@@ -737,6 +800,7 @@ class InventoryTests(unittest.TestCase):
         self.assertNotIn('secret123', ' '.join([str(value) for value in row.values()]))
         stopped = dict(zip([column[0] for column in monitor.TASK_COLUMNS], monitor._task_row(inventory, inventory['tasks'][2])))
         self.assertEqual(stopped[u'采集成功率(执行状态)'], u'任务已停用')
+        self.assertEqual(stopped[u'采集对象读取'], u'任务已停用，未查询采集状态（明细接口返回 0 个采集对象）')
         scan = dict(zip([column[0] for column in monitor.TASK_COLUMNS], monitor._task_row(inventory, inventory['tasks'][1])))
         self.assertEqual(scan[u'采集成功率(执行状态)'], u'非指标监控任务')
         self.assertEqual(scan[u'是否配置告警'], u'-')
@@ -887,7 +951,14 @@ class XlsxWriterTests(unittest.TestCase):
     def test_sheets_never_leak_parameter_values(self):
         inventory, _jobs = build_inventory(ingest=True)
         for sheet in monitor._inventory_sheets(inventory):
-            self.assertNotIn('secret123', sheet_text(sheet), sheet['title'])
+            text = sheet_text(sheet)
+            for value in ('secret123', AK, SK, '161'):
+                self.assertNotIn(value, text, sheet['title'])
+        task_header = [column[0] for column in monitor.TASK_COLUMNS]
+        self.assertIn(u'采集参数(仅参数名)', task_header)
+        self.assertNotIn(u'采集参数(脱敏)', task_header)
+        row = dict(zip(task_header, monitor._inventory_sheets(inventory)[1]['rows'][0]))
+        self.assertEqual(row[u'采集参数(仅参数名)'], u'password, port, openapiAkText, openapiSkText, 执行主机=$.ip')
 
     def test_object_sheet_truncates_at_limit(self):
         inventory, _jobs = build_inventory()

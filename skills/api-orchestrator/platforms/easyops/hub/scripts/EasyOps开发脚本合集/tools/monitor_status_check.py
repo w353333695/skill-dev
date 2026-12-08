@@ -922,17 +922,65 @@ def put_str(key, value):
         LOGGER.info('%s: %s', _log_text(key), _log_text(value))
 
 
+_SECRET_WORDS = frozenset([
+    u'password', u'passwd', u'pwd', u'pass', u'passphrase', u'community', u'auth', u'authkey', u'priv',
+    u'privkey', u'token', u'secret', u'credential', u'cookie', u'authorization', u'key', u'ak', u'sk',
+    u'signing', u'salt', u'keystore', u'cert', u'certificate', u'pin', u'otp', u'session',
+])
+_CAMEL_BOUNDARY = re.compile(u'([a-z0-9])([A-Z])')
+_SECRET_SHAPE = re.compile(u'^[A-Za-z0-9+/=_-]{16,}$')
+_UUID_SHAPE = re.compile(u'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$')
+
+
+def _name_words(name):
+    """参数名切词：下划线、短横线与驼峰边界都算分隔（openapiAkText → openapi, ak, text）。"""
+    text = _CAMEL_BOUNDARY.sub(u'\\1_\\2', _text(name))
+    return set([word.lower() for word in re.split(u'[^A-Za-z0-9]+', text) if word])
+
+
+def _looks_secret_name(name):
+    return bool(_SECRET_WORDS.intersection(_name_words(name)))
+
+
+def _looks_secret_value(value):
+    """值本身像密钥或令牌：16 位以上、只含字母数字和 +/=_- 的串。
+
+    以下不算：动态引用（$.ip 这类取值表达式）、以 / 开头的路径、UUID 形态的标识符。
+    宁可多脱敏，也不能把 AK/SK 这类按命名黑名单会漏掉的值写出去。
+    """
+    if not isinstance(value, _STRING_TYPES):
+        return False
+    text = _text(value).strip()
+    if not text or text.startswith(u'$.') or text.startswith(u'/'):
+        return False
+    if _UUID_SHAPE.match(text):
+        return False
+    return bool(_SECRET_SHAPE.match(text))
+
+
 def _redact_params(value):
+    """采集参数脱敏，宁严勿漏。
+
+    - 参数名（或字段名）切词后命中密钥类词（password / community / token / ak / sk / key …）→ 值打码；
+    - 标记为加密或取自密钥管理的参数（isEncrypt / isFromSecret）→ 值打码；
+    - 值本身像密钥（见 _looks_secret_value）→ 打码；
+    - 参数名字段（key / name）保留，读者需要知道这是什么参数。
+    """
     if isinstance(value, list):
         return [_redact_params(item) for item in value]
     if not isinstance(value, dict):
         return value
-    sensitive = re.compile(r'password|passwd|community|authkey|privkey|token|secret|credential|cookie|authorization|privatekey|accesskey', re.I)
-    encrypted = value.get('isEncrypt') in (True, 'true', 'True', 1) or value.get('isFromSecret') in (True, 'true', 'True', 1)
-    named_secret = sensitive.search(_text(value.get('key') or value.get('name') or ''))
+    flags = (True, 'true', 'True', 1)
+    encrypted = value.get('isEncrypt') in flags or value.get('isFromSecret') in flags
+    named_secret = _looks_secret_name(value.get('key') if 'key' in value else value.get('name'))
     result = {}
     for key, item in value.items():
-        if sensitive.search(_text(key)) or ((encrypted or named_secret) and key in ('value', 'paramValue', 'default')):
+        field = _text(key)
+        if field in ('key', 'name'):
+            result[key] = item
+        elif field in ('value', 'paramValue', 'default', 'defaultValue') and (encrypted or named_secret or _looks_secret_value(item)):
+            result[key] = '******'
+        elif _looks_secret_name(field):
             result[key] = '******'
         else:
             result[key] = _redact_params(item)
@@ -1595,25 +1643,28 @@ def _plain(value):
 
 
 def _params_text(job):
-    """任务采集参数的可读文本；口令、团体名等敏感值经 _redact_params 脱敏后输出。"""
-    if not isinstance(job, dict):
-        return u''
-    pairs = []
-    for key in ('collectorParams', 'collectParams', 'params'):
-        if key not in job:
-            continue
-        redacted = _redact_params(job.get(key))
-        if isinstance(redacted, dict):
-            for name in sorted(redacted.keys()):
-                pairs.append(u'%s=%s' % (_text(name), _plain(redacted[name])))
-        elif isinstance(redacted, list):
-            for item in redacted:
-                if isinstance(item, dict):
-                    pairs.append(u'%s=%s' % (_text(item.get('key') or item.get('name')), _plain(item.get('value'))))
-    agent = _text(job.get('collectAgent'))
-    if agent:
-        pairs.append(u'执行主机=%s' % agent)
-    return u'; '.join(pairs)
+    """任务的采集参数名清单，不输出任何参数值。
+
+    参数值可能含口令、团体名、AK/SK，且命名无法穷举；报表里只保留「配置了哪些参数」。
+    """
+    names = []
+    if isinstance(job, dict):
+        for key in ('collectorParams', 'collectParams', 'params'):
+            value = job.get(key)
+            if isinstance(value, dict):
+                items = [{'key': name} for name in value.keys()]
+            elif isinstance(value, list):
+                items = [item for item in value if isinstance(item, dict)]
+            else:
+                continue
+            for item in items:
+                name = _text(item.get('key') or item.get('name'))
+                if name and name not in names:
+                    names.append(name)
+        agent = _text(job.get('collectAgent'))
+        if agent:
+            names.append(u'执行主机=%s' % agent)      # 采集器执行主机的取值表达式，不是凭证
+    return u', '.join(names)
 
 
 def _schedule_text(job):
@@ -1943,7 +1994,7 @@ def _summary_sheet(inv, totals):
     else:
         add(u'指标数据入库核查', u'未开启', u'入参 metric_ingest_check=开启 时执行')
     add(u'读取失败项', len(inv['errors']), _join([u'%s：%s' % (what, reason) for what, reason in inv['errors']]) or u'无')
-    add(u'执行耗时(秒)', inv['elapsed'], u'')
+    add(u'执行耗时(秒)', round(inv['elapsed'], 1), u'')
     return sheet
 
 
@@ -1983,7 +2034,7 @@ TASK_COLUMNS = [
     (u'配置不一致', 'int'), (u'状态未知', 'int'), (u'采集成功率(执行状态)', 'pct'),
     (u'指标入库核查(有数据/配置指标)', 'text'), (u'指标入库率', 'pct'),
     (u'配置告警的指标数', 'int'), (u'其中告警生效', 'int'), (u'是否配置告警', 'text'), (u'生效告警规则', 'text'),
-    (u'采集参数(脱敏)', 'text'), (u'任务详情链接', 'text'),
+    (u'采集参数(仅参数名)', 'text'), (u'任务详情链接', 'text'),
 ]
 
 
@@ -2004,10 +2055,11 @@ def _task_row(inv, task):
         target_note = u'-'
     elif task['targetError']:
         target_note = task['targetError']
-    elif not targets:
-        target_note = u'无采集对象'
     elif not task['enabled']:
-        target_note = u'任务已停用，未查询采集状态'
+        target_note = u'任务已停用，未查询采集状态' + (u'（明细接口返回 0 个采集对象）' if not targets else u'')
+    elif not targets:
+        target_note = (u'前端任务明细接口未返回该任务的采集对象（任务不在前端任务列表中）'
+                       if not task['visible'] else u'读取成功，任务没有采集对象')
     else:
         target_note = u'成功'
     ingest_cell, ingest_rate = _ingest_task_cells(inv, task)
@@ -2222,7 +2274,8 @@ def _notes_sheet(inv, totals):
     add(u'告警阈值', u'优先显示平台展示值（displayThreshold），单位按 displayUnit 换算（百分比显示为 %）；「阈值原始值」列是平台存储值。'
                    u'「突增突降」「日同比」的阈值是「[变化阈值, 变化率阈值]」，未设置时显示「未设」。比较类型与等级的中文名取自平台源码。')
     add(u'AND 型条件', u'条件关系为 and 时，同一条件策略下的各指标必须同时满足才告警；本表按指标逐行列出。')
-    add(u'采集参数', u'只输出脱敏后的值：口令、团体名、令牌等以及标记为加密或取自密钥的参数显示为 ******。')
+    add(u'采集参数', u'只列出参数名，不输出任何参数值（参数值可能含口令、团体名、AK/SK，且命名无法穷举）。'
+                   u'需要看脱敏后的参数值时，请用同一工具的「仅实例状态CSV」模式，CSV 的 collectionParams 列按「宁严勿漏」脱敏。')
     add(u'通知策略', u'只列出通知策略的名称，不读取接收人。')
     add(u'平台报告采集实例数 / 模型可用实例数',
         u'取自前端任务列表接口的同名字段。该接口的 v2 实现源码不在手边，含义按同名的旧版字段理解（已下发的采集实例数 / 模型实例总数），仅供参考。')
