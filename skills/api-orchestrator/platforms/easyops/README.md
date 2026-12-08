@@ -272,6 +272,7 @@ object_model.list(查证objectId) → collector_metric.list(查证指标名) →
 - 24 环境包预处理：`formats/flow-kit/normalize_flow_package.py`；V2 导入链为 `flow_package.import_check` → 人工确认 `flows/tools` → `flow_package.import_v2`。
 - JDK 场景模板：`flows/build-jdk-install-flow.yaml`。
 - 主机密码修改（成品）：`flows/build-host-password-change-flow.yaml` 是建法与验证记录；可导入的流程包与导入说明在 `hub/flow/`（索引见 `hub/INDEX.yaml` 的 host-password-change-flow）。Linux 已真机验证，Windows 未真机验证。
+  🔴多台主机不要同时执行（并发写回同一条密钥会互相覆盖，可能丢密码），修复方案待定——见 `objects.yaml#secret_kv.api_behavior.concurrent_write_lost_update`。
 - 🔴建任何工具流程前先读流程输入对接规则（aliasName 必填、@agents 型工具的输入名、默认值继承、两种失败形态）→ `objects.yaml#autoops_flow.api_behavior.flow_input_mapping` / `exec_failure_shapes`；执行前查 agent 是否在线 → `systems.yaml#easyops-autoops.runtime.agent_status_check`。
 
 ### 文件包分发能力
