@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""EasyOps 工具：CMDB 模型监控状态检查 + 监控任务配置盘点（v1.2.1）。
+"""EasyOps 工具：CMDB 模型监控状态检查 + 监控任务配置盘点（v1.2.2）。
 
 用途
     1) 监控任务配置盘点（新增）：读取环境内全部采集任务（CMDB _COLLECTOR_JOB 全集），整理
@@ -78,7 +78,7 @@ try:
 except NameError:
     _STRING_TYPES = (str,)
 
-VERSION = u'1.2.1'
+VERSION = u'1.2.2'
 LOGGER = logging.getLogger('monitor_status_check')
 CMDB_PORT = 8079
 DEFAULT_PAGE_SIZE = 300

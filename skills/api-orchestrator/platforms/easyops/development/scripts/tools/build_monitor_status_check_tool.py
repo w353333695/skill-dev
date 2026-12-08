@@ -2,8 +2,8 @@
 """构建「CMDB模型监控状态检查」工具的离线导入包（.tool.tar.gz）。
 
 用法:
-  python3 build_monitor_status_check_tool.py --version 1.2.1 [--version-id <32位hex>] [--output <包路径>]
-  python3 build_monitor_status_check_tool.py --version 1.2.1 --check-only <包路径>    # 只自检已有包
+  python3 build_monitor_status_check_tool.py --version 1.2.2 [--version-id <32位hex>] [--output <包路径>]
+  python3 build_monitor_status_check_tool.py --version 1.2.2 --check-only <包路径>    # 只自检已有包
 
 产物（默认覆盖 Hub 成品）:
   hub/tools/CMDB模型监控状态检查.tool.tar.gz
@@ -18,13 +18,20 @@
   - dat.version.name 是时间戳字符串，每次重打换新（版本排序线索），tar 成员时间戳与之一致；
   - 枚举入参：type=enum、enum 为纯字符串数组、primitive=true；非枚举入参不写 enum 键；
   - config 保留完整骨架字段（与 1.1.19 导出的 40 个键一致），缺字段前端渲染可能异常；
-  - tar 成员属主 0/0、权限 0666、只含三个文件、不含 __pycache__。
+  - 包是 gzip 压缩的 tar（文件头 1f 8b）：平台导入时用 gzip 解压，未压缩的 tar 会被拒绝；
+  - tar 成员属主 0/0、权限 0666、只含三个文件、不含 __pycache__，mtime 等于 dat.version.name；
+  - 同一组 --version-id / --stamp 重建得到逐字节相同的包（gzip 头时间戳固定、不带原文件名）。
 
 脚本正文末尾不带换行，与平台导出的包一致。
 
 退出码: 0 成功；1 参数错误或自检失败。
+
+教训（2026-12-08）：1.2.0 与 1.2.1 的包是用 tarfile.open(名字, 'w') 打的未压缩 tar，
+文件名却是 .tar.gz，导入平台时报「解压文件失败: gzip: invalid header」；当时的自检用 tarfile 透明读取，
+压缩与否都能读所以没发现。自检必须检查格式本身（文件头），不能只看「自己的库能不能读」。
 """
 import argparse
+import gzip
 import hashlib
 import io
 import json
@@ -141,11 +148,18 @@ def build(version, vdesc, version_id=None, stamp=None):
 
 
 def write_package(path, members, stamp):
+    """写包：先在内存里生成 tar（PAX 格式，与平台导出的包一致），再做 gzip 压缩。
+
+    平台导入时用 gzip 解压，文件必须是真的 gzip 流（文件头 1f 8b）。
+    tarfile.open(名字, 'w') 产出的是未压缩 tar，平台会报「解压文件失败: gzip: invalid header」
+    ——2026-12-08 导入 1.2.1 时实测踩到，当时自检用 tarfile 透明读取，压缩与否都能读，没拦住。
+    gzip 头的时间戳取 stamp、不带原文件名：同一组参数重建得到逐字节相同的包。
+    """
     directory = os.path.dirname(path)
     if not os.path.isdir(directory):
         raise OSError(u'输出目录不存在：%s' % directory)
-    temporary = path + '.tmp'
-    with tarfile.open(temporary, 'w') as archive:
+    plain = io.BytesIO()
+    with tarfile.open(fileobj=plain, mode='w', format=tarfile.PAX_FORMAT) as archive:
         for name, data in members:
             info = tarfile.TarInfo('%s/%s' % (TOOL_NAME, name))
             info.size = len(data)
@@ -154,13 +168,22 @@ def write_package(path, members, stamp):
             info.uname = info.gname = ''
             info.mtime = stamp
             archive.addfile(info, io.BytesIO(data))
+    temporary = path + '.tmp'
+    with io.open(temporary, 'wb') as output:
+        with gzip.GzipFile(filename='', mode='wb', fileobj=output, compresslevel=9, mtime=stamp) as zipped:
+            zipped.write(plain.getvalue())
     os.replace(temporary, path)
 
 
 def check(path, version=None, script_path=SOURCE):
-    """自检：结构、版本双写、枚举写法、骨架完整性、脚本与 Hub 源码一致。返回问题列表（空=通过）。"""
+    """自检：gzip 格式、结构、版本双写、枚举写法、骨架完整性、脚本与 Hub 源码一致。返回问题列表（空=通过）。"""
     problems = []
-    with tarfile.open(path) as archive:
+    with io.open(path, 'rb') as stream:
+        head = stream.read(2)
+    if head != b'\x1f\x8b':
+        problems.append(u'包不是 gzip 压缩格式（文件头 %s，应为 1f8b），平台导入会报「gzip: invalid header」' % head.hex())
+        return problems
+    with tarfile.open(path, 'r:gz') as archive:        # 显式按 gzip 读，不做格式自动识别
         infos = archive.getmembers()
         names = [info.name for info in infos]
         expected = ['%s/%s' % (TOOL_NAME, name) for name in MEMBERS]
@@ -169,11 +192,16 @@ def check(path, version=None, script_path=SOURCE):
             return problems
         for info in infos:
             if not info.isfile() or info.mode != 0o666 or info.uid != 0 or info.gid != 0:
-                problems.append(u'成员属性不符：%s mode=%o uid=%d gid=%d' % (info.name, info.mode, info.uid, info.gid))
+                problems.append(u'成员属性不符：%s type=%s mode=%o uid=%d gid=%d' % (
+                    info.name, info.type, info.mode, info.uid, info.gid))
         read = lambda name: archive.extractfile('%s/%s' % (TOOL_NAME, name)).read()
         dat = json.loads(read('._easyPackageConfig.dat').decode('utf-8'))
         config = json.loads(read('config').decode('utf-8'))
         script = read('script')
+    if not str(dat['version']['name']).isdigit():
+        problems.append(u'dat.version.name 应为时间戳字符串')
+    elif [info.mtime for info in infos] != [int(dat['version']['name'])] * len(infos):
+        problems.append(u'tar 成员的 mtime 应等于 dat.version.name（与平台导出包一致），实际 %s' % [info.mtime for info in infos])
     if dat['package']['packageId'] != TOOL_ID or dat['version']['packageId'] != TOOL_ID:
         problems.append(u'packageId 与线上 toolId 不一致')
     if dat['package']['type'] != '3' or dat['package']['name'] != TOOL_NAME:
@@ -184,8 +212,6 @@ def check(path, version=None, script_path=SOURCE):
         problems.append(u'versionId 双写不一致：config.vId=%s dat.version.versionId=%s' % (config['vId'], dat['version']['versionId']))
     if config['vId'] == PREVIOUS_VERSION_ID:
         problems.append(u'versionId 与 1.1.19 相同，导入会报 133039 冲突')
-    if not str(dat['version']['name']).isdigit():
-        problems.append(u'dat.version.name 应为时间戳字符串')
     if version and config['vName'] != version:
         problems.append(u'config.vName=%s，期望 %s' % (config['vName'], version))
     if config.get('type') != 'python' or config.get('sandboxRun') is not True:
@@ -230,7 +256,7 @@ def check(path, version=None, script_path=SOURCE):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument('--version', default='1.2.1', help=u'版本名（写入 config.vName），默认 1.2.1，须与脚本里的 VERSION 一致')
+    parser.add_argument('--version', default='1.2.2', help=u'版本名（写入 config.vName），默认 1.2.2，须与脚本里的 VERSION 一致')
     parser.add_argument('--vdesc', help=u'版本说明（写入 config.vDesc，前端版本列表里显示）')
     parser.add_argument('--version-id', help=u'32 位小写 hex 的版本 ID；不传则按 md5(用途-时间戳) 生成')
     parser.add_argument('--stamp', type=int, help=u'构建时间戳（dat.version.name 与 tar 成员时间）；不传取当前时间')
