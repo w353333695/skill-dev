@@ -17,12 +17,13 @@
                             仅任务盘点Excel / 仅实例状态CSV
     metric_ingest_check   是否做「指标数据入库核查」（按任务×指标查时序库窗口内的数据点数），
                           枚举 开启/关闭，默认关闭。该查询链路在部分环境取不到数据，见「口径与说明」页。
-    ingest_window_hours   入库核查的统计窗口（小时），默认 24；范围 1~8760。
+    ingest_window_hours   入库核查的统计窗口（小时）。平台入参是枚举 24 / 168 / 720，默认 24；
+                          命令行或环境变量方式可传 1~8760 的任意整数。
     output_dir            输出目录（Excel 与 CSV），可选；默认写系统临时目录（沙箱为 /tmp）。目录不可写时回退。
     instance_limit        每个模型最多输出多少实例行到 CSV，0=全量（原有参数）。
     log_level             日志级别 DEBUG/INFO/WARN/ERROR，默认 ERROR（生产静默）；也可用环境变量
-                          EASYOPS_LOG_LEVEL / LOG_LEVEL。DEBUG 输出每阶段进出、计数和接口原始响应
-                          （采集参数值一律脱敏，凭证不落日志）。
+                          EASYOPS_LOG_LEVEL / LOG_LEVEL。DEBUG 输出每阶段进出与计数，以及每次接口调用的
+                          方法、路径、状态码和响应字节数；响应正文不进日志（任务明细里带采集参数值）。
 
 沙箱执行：不需要 @agents，平台自动选择内部 agent；只读接口，写文件仅限输出目录。
 
@@ -370,11 +371,12 @@ def _base_url():
 
 
 _AGENT_CONFIG_CACHE = None
+_AGENT_CONFIG_FAILURE_LOGGED = False
 
 
 def _agent_config_host_org():
     """读取 agent conf.yaml 的 command server host 与 base client_id。"""
-    global _AGENT_CONFIG_CACHE
+    global _AGENT_CONFIG_CACHE, _AGENT_CONFIG_FAILURE_LOGGED
     if _AGENT_CONFIG_CACHE is not None:
         return _AGENT_CONFIG_CACHE
     path = r'C:\easyOps\agent\conf\conf.yaml' if platform.system().lower() == 'windows' else '/usr/local/easyops/agent/conf/conf.yaml'
@@ -404,7 +406,10 @@ def _agent_config_host_org():
             _AGENT_CONFIG_CACHE = (ip_match.group(1).split(',')[0].strip(), org_match.group(1))
             return _AGENT_CONFIG_CACHE
     except Exception as error:
-        LOGGER.debug(u'[_agent_config_host_org] 读取 agent 配置失败 path=%s: %s', _log_text(path), _log_text(error))
+        if not _AGENT_CONFIG_FAILURE_LOGGED:          # 每次请求都会取服务地址，失败原因只记一次，避免刷屏
+            _AGENT_CONFIG_FAILURE_LOGGED = True
+            LOGGER.debug(u'[_agent_config_host_org] 读取 agent 配置失败 path=%s: %s（后续回退 EASYOPS_* 变量，不再重复记录）',
+                         _log_text(path), _log_text(error))
     return ('', '')
 
 
@@ -505,10 +510,13 @@ def _http(method, host, port, path, body=None, query=None, headers=None, timeout
         data = json.loads(text)
     except Exception:
         data = text
+    # 只记录方法、路径、状态码与响应字节数：任务明细等接口的响应里带采集参数值，正文不进日志。
+    LOGGER.debug(u'[_http] %s %s:%s%s -> HTTP %s, %d bytes', method, _log_text(host), port, _log_text(path),
+                 status, len(raw))
     if status >= 400:
-        raise RuntimeError('HTTP %s %s: %s' % (status, path, _safe_error(data)))
+        raise RuntimeError(u'HTTP %s %s: %s' % (status, path, _safe_error(data)))
     if isinstance(data, dict) and data.get('code') not in (None, 0, '0'):
-        raise RuntimeError('API code %s: %s' % (data.get('code'), _safe_error(data)))
+        raise RuntimeError(u'API code %s: %s' % (data.get('code'), _safe_error(data)))
     return data
 
 
@@ -2629,7 +2637,7 @@ _HELP_TEXT = u'''
                           可选，默认全部。只盘点这些模型（含子模型）下的任务。
   --report_mode           报告范围：全部（默认）/ 仅任务盘点Excel / 仅实例状态CSV
   --metric_ingest_check   指标数据入库核查：关闭（默认）/ 开启
-  --ingest_window_hours   入库核查统计窗口，小时，默认 24，范围 1~8760
+  --ingest_window_hours   入库核查统计窗口（小时），默认 24；平台入参是枚举 24/168/720，命令行可传 1~8760
   --output_dir            Excel 与 CSV 的输出目录，默认系统临时目录（沙箱为 /tmp）
   --instance_limit        每个模型最多写入 CSV 的实例行数，默认 0（全量）
   --log_level             日志级别，默认 ERROR；排障用 DEBUG

@@ -16,6 +16,7 @@ import importlib.util
 import csv
 import io
 import json
+import logging
 import os
 import shutil
 import subprocess
@@ -56,6 +57,17 @@ def new_scratch_dir(test):
         raise unittest.SkipTest('无法在项目内创建临时目录 %s：%s' % (SCRATCH_ROOT, error))
     test.addCleanup(shutil.rmtree, directory, True)
     return directory
+
+
+class ListHandler(logging.Handler):
+    """把日志消息收进列表，供断言。"""
+
+    def __init__(self, logs):
+        logging.Handler.__init__(self)
+        self.logs = logs
+
+    def emit(self, record):
+        self.logs.append(record.getMessage())
 
 
 def no_emission():
@@ -1149,6 +1161,54 @@ class AgentShapeTests(unittest.TestCase):
         namespace.update(injected)
         exec(compile(SOURCE.read_text(encoding='utf-8'), str(SOURCE), 'exec'), namespace)
         return namespace
+
+    def capture_debug_logs(self, namespace):
+        """把脚本的日志级别临时调到 DEBUG 并捕获输出；返回 (日志列表, 恢复函数)。"""
+        logger = namespace['LOGGER']
+        previous = logger.level
+        logger.setLevel(logging.DEBUG)
+        logs = []
+        handler = ListHandler(logs)
+        logger.addHandler(handler)
+
+        def restore():
+            logger.removeHandler(handler)
+            logger.setLevel(previous)
+        return logs, restore
+
+    def test_missing_conf_is_logged_once(self):
+        """每次请求都会取服务地址；没有 agent 配置时失败原因只记一次，DEBUG 日志不被刷屏。"""
+        namespace = self.load({})
+        namespace['_AGENT_CONFIG_FAILURE_LOGGED'] = False
+        logs, restore = self.capture_debug_logs(namespace)
+        try:
+            with patch('builtins.open', side_effect=IOError('no such file')):
+                for _index in range(5):
+                    namespace['_agent_config_host_org']()
+        finally:
+            restore()
+        failures = [message for message in logs if '_agent_config_host_org' in message]
+        self.assertEqual(len(failures), 1, logs)
+        self.assertIn('不再重复记录', failures[0])
+
+    def test_http_debug_log_has_no_response_body(self):
+        """DEBUG 下每次接口调用留一行方法/路径/状态/字节数，不含响应正文。"""
+        namespace = self.load({})
+        logs, restore = self.capture_debug_logs(namespace)
+        body = b'{"code":0,"data":{"secret":"do-not-log"}}'
+        response = type('Response', (object,), {'status': 200, 'read': lambda self: body})()
+        connection = type('Connection', (object,), {'request': lambda *args: None, 'getresponse': lambda self: response,
+                                                    'close': lambda self: None})()
+        original = namespace['_http_client']
+        namespace['_http_client'] = type('Client', (object,), {'HTTPConnection': staticmethod(lambda *a, **k: connection)})
+        try:
+            namespace['_http']('GET', 'example.invalid', 8125, '/v1/x', query={'page': 1}, headers={'org': '1'}, timeout=5)
+        finally:
+            namespace['_http_client'] = original
+            restore()
+        self.assertEqual([message for message in logs if message.startswith('[_http]')],
+                         ['[_http] GET example.invalid:8125/v1/x?page=1 -> HTTP 200, %d bytes' % len(body)])
+        self.assertNotIn('do-not-log', ' '.join(logs))
 
     def test_platform_injected_inputs_and_headers(self):
         namespace = self.load({'cmdb_models': ['HOST'], 'EASYOPS_ORG': '1888', 'EASYOPS_USER': 'easyops'})
