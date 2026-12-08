@@ -848,11 +848,11 @@ items:
     scenario: 交换机 SNMP CMDB 信息采集，覆盖设备信息、端口、MAC、ARP、LLDP 和端口拓扑关系
     notes: "环境192.168.110.24/org1888，instanceId=65dc3d967d801；agentType=easyops，samplerType=process_sampler，关联 SWITCH@ONEMODEL；包内含 SWITCH/NETDPORT/PREFIX/VLAN 模型配置、脚本及 readme。导入后需按目标环境配置SNMP参数并验证网络策略。"
     added: "2026-12-02"
-  - id: host-password-change-flow
+  - id: host-password-change-tool
     name: 主机密码修改
-    category: flow
-    files: [流程包_主机密码修改_1.0.4.flow.tar.gz, bundle/主机密码修改_1.0.4.tar.gz]
-    version: "1.0.4"
+    category: tools
+    files: [工具包_主机密码修改_1.0.5.tool.tar.gz]
+    version: "1.0.5"
     history:
       - {ver: "1.0.0", date: "2026-12-08", change: "初版：单工具节点，按密码复杂度生成随机密码，先写密钥管理再改主机账户密码（带缺陷：比较 nsswitch 库名时没去掉冒号，任何主机都通不过账户检查）"}
       - {ver: "1.0.1", date: "2026-12-08", change: "修复认证方式检查；写密钥库出错时也回滚；兼容 Windows 主机。192.168.110.24 的 test 账户真机执行成功"}
@@ -860,6 +860,7 @@ items:
       - {ver: "1.0.3", date: "2026-12-08", change: "前置检查未通过时：原因写进摘要与报告第一行、完整报告写进执行日志、每项检查列出取值与建议、附运行环境（此前只显示「前置检查未通过」看不出是哪一项）；真机验证了账户不存在、证书找不到两种失败输出；导入说明补充两条使用限制（一次只对一台主机执行、执行主机要有密钥服务客户端证书）；导入预检 code=0"}
       - {ver: "1.0.3", date: "2026-12-08", change: "带导入说明与源码的交付包由 zip 改为 tar.gz（PAX 格式，中文文件名不乱码）；流程包同步重新导出，导入预检 code=0"}
       - {ver: "1.0.4", date: "2026-12-08", change: "账户检查的判据由「认证源首位是 files」改为「系统解析结果与 /etc/passwd 一致」：接入了 LDAP/AD（nsswitch 以 sss 开头）的主机上的本地账户不再被误拦（用户在另一环境的 10.61.254.7 上用 1.0.3 改 poc 账户时被拦）；仍会拒绝只在集中认证里的账户、以及被集中认证同名账户覆盖的账户"}
-    scenario: 指定主机、账户与密码复杂度，在每台目标主机本地生成随机密码并先写密钥管理、再改主机账户密码；支持 Linux 与 Windows，多主机各自独立密码
-    notes: "24 环境 flowId=6e8a5d1408f57a302b21b6ec9070ecae version=1796742660；工具 toolId=a33172c1529095615cba791260edf514 vId=08cca51f3228716e40dae6157ec5aa6c（开发版，未发布为生产版——平台「导出流程」因此失败，包用 scripts/tools/build_host_password_change_package.py 按具体版本组装）。验证：Linux 真机通过（成功路径 + 前置检查失败时的输出）；Windows 未真机验证。🔴使用限制一：一次只对一台主机执行——多台主机同时执行时写回同一条密钥会互相覆盖，实测会丢密码（objects.yaml#secret_kv.api_behavior.concurrent_write_lost_update），修复方案待定。🔴使用限制二：执行主机上要有密钥服务的客户端证书（装了密钥服务的机器自带；普通 agent 主机需要把证书放到受控目录并用「证书目录」指定；Windows 必须填）。🔴导入：前端 /next/flow/list →「导入」→ 选 .flow.tar.gz（交付包 tar.gz 里是导入说明与源码，先解压取流程包；交付包本身不要当流程包上传）。流程发起人须在密钥的写白名单内。动作默认「执行」，「预览」只做前置检查。"
+      - {ver: "1.0.5", date: "2026-12-08", change: "交付物改为可直接导入工具库的工具包，不再附带流程（用户决定只交付工具）；入参说明更正：不再要求「以本地文件为首选认证源」、目标主机一次只选一台；平台工具导入预检 code=0"}
+    scenario: 指定一台主机、账户与密码复杂度，在目标主机本地生成随机密码并先写密钥管理、再改主机账户密码并校验；支持 Linux 与 Windows
+    notes: "24 环境 toolId=a33172c1529095615cba791260edf514 vId=b57b7be099680f2196bce87a6dadcc76（开发版）。验证：Linux 真机通过（改密成功路径 + 前置检查失败时的输出）；Windows 与「接入了 LDAP/AD 的主机」未真机验证。🔴使用限制一：一次只对一台主机执行——多台主机同时执行时写回同一条密钥会互相覆盖，实测会丢密码（objects.yaml#secret_kv.api_behavior.concurrent_write_lost_update），修复方案待定。🔴使用限制二：执行主机上要有密钥服务的客户端证书（装了密钥服务的机器自带；普通 agent 主机需把证书放到受控目录并用「证书目录」指定；Windows 必须填）。🔴导入：工具库 →「导入」→ 选 .tool.tar.gz。工具导入只认平台导出格式（以工具名命名的目录，内含 ._easyPackageConfig.dat、config、script）——别的包会报「._easyPackageConfig.dat file not exists」。导入预检接口 POST /api/tool_service/v1/batch/import/pkg/check（multipart，字段名 files）。导出与打包脚本 development/scripts/tools/build_host_password_change_tool_package.py；导入说明源文件 host_password_change.导入说明.md。流程不作为交付物（24 环境上仍留有流程 flowId=6e8a5d1408f57a302b21b6ec9070ecae，版本 1.0.4，指向工具 1.0.4）。"
     added: "2026-12-08"

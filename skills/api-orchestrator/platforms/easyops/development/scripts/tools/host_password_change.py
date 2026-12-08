@@ -41,6 +41,7 @@ Linux 账户检查：只处理「解析到本机」的本地账户——系统�
                 每项检查列出取值与建议，运行环境（系统、Python、证书目录、密钥服务地址）一并写进报告。
           1.0.4 账户检查的判据由「认证源首位是 files」改为「系统解析结果与 /etc/passwd 一致」，
                 接入了 LDAP/AD（nsswitch 写作 sss 在前）的主机上的本地账户不再被误拦。
+          1.0.5 入参说明更正（不再写「以本地文件为首选认证源」）；交付物改为可直接导入工具库的工具包，不再附带流程。
 
 入参（平台注入 globals 同名变量；本地调试可用环境变量/argv 兜底）：
     @agents          执行目标（必填，cmdbInstances，HOST 模型，取 ip）
@@ -158,7 +159,7 @@ if IS_PY2:
 else:
     import http.client as _http_client
 
-TOOL_VERSION = '1.0.4'
+TOOL_VERSION = '1.0.5'
 SECRET_PORT = 8154
 SECRET_PATH_KV = '/api/v1/secret_service/data/kv'
 SECRET_PATH_KV_DATA = '/api/v1/secret_service/data/kv-data'

@@ -26,10 +26,10 @@ def inp(name, itype, label, memo, required=False, **extra):
 
 def inputs():
     return [
-        inp('@agents', 'cmdbInstances', '目标主机', '要修改密码的主机（可多选）。每台主机各自生成独立密码、各自一个密钥 key，单台失败不影响其它主机',
+        inp('@agents', 'cmdbInstances', '目标主机', '要修改密码的主机。一次只选一台：多台主机同时执行会互相覆盖密钥库里的写入，可能丢密码',
             True, cmdbObjectId='HOST', cmdbAttrId='ip', cmdbSelector='simple-select',
             cmdbOptionSetting={'displayFields': ['ip', 'hostname'], 'sortFields': ['ip'], 'sort': 'asc'}, multiple=True),
-        inp('os_user', 'string', '系统用户 / 本地账户', '要修改密码的账户。Linux 填系统用户名（如 root），必须是本机 /etc/passwd 里的用户且本机以本地文件为首选认证源；'
+        inp('os_user', 'string', '系统用户 / 本地账户', '要修改密码的账户。Linux 填系统用户名（如 root），必须是本机 /etc/passwd 里的本地用户，且系统解析到的就是本机这条（接入了 LDAP/AD 的主机上认证源以 sss 开头也可以）；'
             'Windows 填本地账户名（如 Administrator），不能是域账户', True),
         inp('complexity', 'enum', '密码复杂度',
             '低=8 位 小写字母+数字；中=12 位 大小写字母+数字；高=16 位 大小写字母+数字+特殊字符。各档位均保证每类字符至少 1 个。'
@@ -85,8 +85,8 @@ def build(version, vdesc):
 
 def main():
     parser = argparse.ArgumentParser(description='生成「主机密码修改」工具的创建请求体')
-    parser.add_argument('--version', default='1.0.4', help='版本名（默认 1.0.4，与脚本的 TOOL_VERSION 对应）')
-    parser.add_argument('--vdesc', default='前置检查未通过时：原因写进摘要与报告第一行、完整报告写进执行日志、每项检查列出取值与建议',
+    parser.add_argument('--version', default='1.0.5', help='版本名（默认 1.0.5，与脚本的 TOOL_VERSION 对应）')
+    parser.add_argument('--vdesc', default='入参说明更正（不再要求以本地文件为首选认证源；目标主机一次只选一台）；交付改为可直接导入工具库的工具包',
                         help='版本说明')
     args = parser.parse_args()
     json.dump(build(args.version, args.vdesc), sys.stdout, ensure_ascii=False, indent=2)

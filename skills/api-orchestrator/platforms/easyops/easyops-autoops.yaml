@@ -430,7 +430,7 @@ resources:
 
       # ---------- 导出（GET /tools/:toolId/export）—— 场景5，二进制流走 SDK ----------
       export:
-        description: "导出单个工具为 .tar.gz（响应是 application/x-gzip 二进制流，Content-Disposition: attachment）。⚠️⚠️**GET 方法**（非 POST）；query 参数是 **versionId**（不是 vId，与其他端点不一致！正则 ^[a-fA-F0-9]{32}$）。api-cli 无法存二进制文件——**真调走 Python SDK** `client.tool_package.export(toolId, versionId, save_to=...)` 流式下载，或 `--print-curl` 生成 curl 命令。"
+        description: "导出单个工具为 .tar.gz（响应是 application/x-gzip 二进制流，Content-Disposition: attachment）。⚠️⚠️**GET 方法**（非 POST）；query 参数是 **versionId**（不是 vId，与其他端点不一致！正则 ^[a-fA-F0-9]{32}$）。api-cli 无法存二进制文件——**真调走 Python SDK** `client.tool_package.export(toolId, versionId, save_to=...)` 流式下载，或 `--print-curl` 生成 curl 命令。直连后端同样可用（2026-12-08 实测）：GET http://<平台>:8181/tools/<toolId>/export?versionId=<vId>，带 org/user/Host 请求头，返回 gzip，包名形如 <工具名>.<时间>.latest.tool.tar.gz，包内是一个【以工具名命名的目录】：._easyPackageConfig.dat、config、script——工具导入页只认这个格式。"
         method: GET
         path: /tools/{toolId}/export
         params:
@@ -440,6 +440,19 @@ resources:
         response:
           type: file
           description: "application/x-gzip 二进制流（.tar.gz）。api-cli 直接调会乱码——走 Python SDK 下载。"
+
+      # ---------- 工具导入预检（POST /api/tool_service/v1/batch/import/pkg/check）—— multipart，走 curl ----------
+      import_check:
+        description: "工具导入预检：上传一个或多个工具包，返回从包里解析出的工具（名称/版本/importType/差异）。multipart/form-data，字段名必须是 files（可多个），可选 systemImport=true；api-cli 不支持 multipart，用 curl -F 'files=@x.tool.tar.gz'。code=0 表示这个包能被工具导入识别（2026-12-08 实测）。典型报错 code=133037「工具导入时，解压文件失败 … ._easyPackageConfig.dat file not exists」= 传的不是工具包（如带说明的交付包、流程包）。真正的导入接口是 POST /api/tool_service/v1/batch/import（JSON 请求体，未实测）；前端「工具库 → 导入」走的就是这条链。交付工具包的现成脚本：development/scripts/tools/build_host_password_change_tool_package.py。"
+        method: POST
+        path: /api/tool_service/v1/batch/import/pkg/check
+        # body 是 multipart，api-cli 不支持，故不声明 JSON schema——用 curl -F
+        response:
+          type: object
+          description: "标准 wrapper：{ code, data: { tools: [{toolId, name, versionId, versionName, importType: create|update, diffList, ...}] } }"
+          properties:
+            code: { type: integer }
+            data: { type: object, additional_properties: true }
 
       # ---------- 导入（POST /tools/import）—— multipart，走 SDK ----------
       import:
