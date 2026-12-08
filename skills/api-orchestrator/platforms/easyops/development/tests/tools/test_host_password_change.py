@@ -14,6 +14,7 @@
 import base64
 import crypt
 import importlib.util
+import io
 import json
 import logging
 import os
@@ -254,11 +255,14 @@ class ToolCase(unittest.TestCase):
             def emit(handler, record):
                 self.logs.append(record.getMessage())
         self.handler = _Grab(level=logging.DEBUG)
-        self.tool.LOGGER.addHandler(self.handler)
-        self.tool.LOGGER.setLevel(logging.DEBUG)
+        self.logger = logging.getLogger('host_password_change')       # logging 按名字缓存，各用例拿到的是同一个
+        self.logger.addHandler(self.handler)
+        self.logger.setLevel(logging.DEBUG)
+        self.logger.propagate = False                                 # 不冒泡到根记录器，避免日志刷到测试输出
 
     def tearDown(self):
-        self.tool.LOGGER.removeHandler(self.handler)
+        self.logger.removeHandler(self.handler)
+        self.logger.propagate = True
 
     def text_seen(self):
         """本次全部可见文本：输出参数 + 日志。"""
@@ -329,6 +333,15 @@ class RenderKeyTests(ToolCase):
     def test_rejects_illegal_key(self):
         with self.assertRaises(ValueError):
             self.tool.render_key(u'{user}@{ip}', '10.0.0.8', 'root')
+
+    def test_rejects_non_ascii_like_backend(self):
+        """密钥服务后端（Go 的 \\w）只认 ASCII：中文、带变音的字母都要在本地就拦下，不能等它去拒绝。"""
+        for user in (u'管理员', u' José', u'tëst'):
+            with self.assertRaises(ValueError, msg=user):
+                self.tool.render_key(u'{ip}_{user}', '10.0.0.8', user)
+        for name in (u'密码', u'pwdé'):
+            self.assertIsNone(self.tool.NAME_RE.match(name), u'NAME_RE 不应放行 %s' % name)
+        self.assertTrue(self.tool.KEY_RE.match('192_168_110_24_Administrator.01-a'))
 
 
 class InstanceIpTests(ToolCase):
@@ -519,6 +532,252 @@ class MiscTests(ToolCase):
 
 
 # ===========================================================================
+# A2. Linux 主机侧：直接执行真实函数（认证源解析、本地账户检查、shadow 解析、chpasswd 调用）
+#     这里只替换「系统给不出的东西」（文件路径、pwd 查询、子进程），被测逻辑本身必须是真实的——
+#     1.0.0 的 nsswitch bug 就是因为流程测试把整段检查换成了假实现才漏掉的。
+# ===========================================================================
+class _FakeStream(object):
+    def __init__(self, data=b''):
+        self._buf = io.BytesIO(data)
+        self.written = b''            # 流关闭后仍可读到的写入内容
+
+    def write(self, data):
+        self.written += data
+        return self._buf.write(data)
+
+    def read(self):
+        return self._buf.read()
+
+    def close(self):
+        self.closed = True
+        self._buf.close()
+
+
+class _FakeProc(object):
+    def __init__(self, rc=0, out=b'', err=b'', never_exits=False):
+        self.stdin = _FakeStream()
+        self.stdout = _FakeStream(out)
+        self.stderr = _FakeStream(err)
+        self.returncode = None if never_exits else rc
+        self.killed = False
+        self.waited = False
+
+    def poll(self):
+        return self.returncode
+
+    def kill(self):
+        self.killed = True
+        self.returncode = -9
+
+    def wait(self):
+        self.waited = True
+
+
+class _FakeSubprocess(object):
+    PIPE = 'PIPE'
+
+    def __init__(self, proc=None, error=None):
+        self.proc, self.error, self.calls = proc, error, []
+
+    def Popen(self, args, **kwargs):
+        self.calls.append((list(args), kwargs))
+        if self.error is not None:
+            raise self.error
+        return self.proc
+
+
+class _FakeTime(object):
+    def __init__(self):
+        self.now = 1000.0
+
+    def time(self):
+        return self.now
+
+    def sleep(self, seconds):
+        self.now += 20.0          # 每等一次相当于过了 20 秒
+
+
+def _no_such_user(user):
+    raise KeyError(user)
+
+
+class LinuxHostTests(ToolCase):
+    REAL_LINE = 'passwd:     files sss\n'        # 现网 /etc/nsswitch.conf 的真实形态（库名后面带冒号）
+
+    def setUp(self):
+        ToolCase.setUp(self)
+        self.tmp = tempfile.mkdtemp(dir=_tmp_base())
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
+        self.tool._is_windows = lambda: False
+        self.tool._pwnam = lambda user: None      # 假装系统认得这个用户（pwd 是 C 模块，改不了它本身）
+
+    def _file(self, name, text):
+        path = os.path.join(self.tmp, name)
+        with open(path, 'w') as stream:
+            stream.write(text)
+        return path
+
+    def _nsswitch(self, text):
+        self.tool.NSSWITCH_CONF = self._file('nsswitch.conf', text)
+
+    # ---- nsswitch 解析 ----
+    def test_sources_real_file_shape(self):
+        self._nsswitch(self.REAL_LINE)
+        self.assertEqual(self.tool._passwd_sources(), ['files', 'sss'])
+
+    def test_sources_variants(self):
+        cases = [
+            ('passwd:files\n', ['files']),
+            ('passwd: sss files\n', ['sss', 'files']),
+            ('passwd:  files [UNAVAIL=continue] sss\n', ['files', 'sss']),
+            ('passwd: files [NOTFOUND=return] systemd\n', ['files', 'systemd']),
+            ('passwd: compat systemd\n', ['compat', 'systemd']),
+            ('  passwd:   files  \n', ['files']),
+            ('passwd: files # 注释\n', ['files']),
+            ('# passwd: ldap\n', ['files']),
+            ('hosts: files dns\n', ['files']),
+            ('passwdd: ldap\n', ['files']),
+            ('passwd_compat: files\n', ['files']),
+            ('\n\n', ['files']),
+            ('', ['files']),
+        ]
+        for text, expected in cases:
+            self._nsswitch(text)
+            self.assertEqual(self.tool._passwd_sources(), expected, repr(text))
+
+    def test_sources_missing_file_means_files(self):
+        self.tool.NSSWITCH_CONF = os.path.join(self.tmp, 'no-such-nsswitch.conf')
+        self.assertEqual(self.tool._passwd_sources(), ['files'])
+
+    def test_sources_unreadable_is_unknown(self):
+        self.tool.NSSWITCH_CONF = self.tmp                 # 目录读不了（不是「文件不存在」）
+        self.assertIsNone(self.tool._passwd_sources())
+
+    # ---- 本地账户检查（真实实现）----
+    def _account(self, nsswitch_text=REAL_LINE, in_passwd=True):
+        self.tool.ETC_PASSWD = self._file('passwd', 'root:x:0:0:root:/root:/bin/bash\n'
+                                          + ('test:x:1006:1006::/home/test:/bin/bash\n' if in_passwd else ''))
+        self._nsswitch(nsswitch_text)
+
+    def test_check_passes_on_real_file_shape(self):
+        self._account()
+        self.assertEqual(self.tool.check_local_user('test'), [])
+
+    def test_check_fails_when_central_auth_comes_first(self):
+        self._account('passwd:     sss files\n')
+        with self.assertRaises(ValueError) as caught:
+            self.tool.check_local_user('test')
+        self.assertIn(u'集中认证', self.exc_text(caught.exception))
+
+    def test_check_passes_when_nsswitch_has_no_passwd_line_or_no_file(self):
+        self._account('hosts: files dns\n')
+        self.tool.check_local_user('test')
+        self.tool.NSSWITCH_CONF = os.path.join(self.tmp, 'no-such-nsswitch.conf')
+        self.tool.check_local_user('test')
+
+    def test_check_fails_when_nsswitch_unreadable(self):
+        self._account()
+        self.tool.NSSWITCH_CONF = self.tmp
+        with self.assertRaises(ValueError) as caught:
+            self.tool.check_local_user('test')
+        self.assertIn(u'无法确认认证方式', self.exc_text(caught.exception))
+
+    def test_check_passes_with_compat(self):
+        self._account('passwd:     compat\n')
+        self.tool.check_local_user('test')
+
+    def test_check_fails_when_user_missing_from_etc_passwd(self):
+        self._account(in_passwd=False)
+        with self.assertRaises(ValueError) as caught:
+            self.tool.check_local_user('test')
+        self.assertIn(u'不在本机', self.exc_text(caught.exception))
+
+    def test_check_fails_when_system_does_not_know_user(self):
+        self._account()
+        self.tool._pwnam = _no_such_user
+        with self.assertRaises(ValueError) as caught:
+            self.tool.check_local_user('test')
+        self.assertIn(u'不存在', self.exc_text(caught.exception))
+
+    def test_check_fails_on_invalid_user_name(self):
+        self._account()
+        for bad in ('Bad User!', 'ro.ot', '', 'a' * 40, '1abc', 'test ', '-test'):
+            with self.assertRaises(ValueError, msg=bad) as caught:
+                self.tool.check_local_user(bad)
+            self.assertIn(u'不合法', self.exc_text(caught.exception))
+
+    def test_dispatch_uses_linux_branch(self):
+        self.tool.check_local_user_windows = lambda user: [u'来自 windows 分支']
+        self._account()
+        self.assertEqual(self.tool.check_local_user('test'), [])          # Linux 主机不会走 Windows 分支
+
+    # ---- shadow 解析（回退到直接读文件的分支）----
+    def test_shadow_entry_from_file(self):
+        self.tool.spwd = None                       # 强制走「直接解析 /etc/shadow」的回退分支
+        self.tool.ETC_SHADOW = self._file('shadow', 'root:$6$abc$hash:19000:0:99999:7:::\n'
+                                          'locked:!$6$abc$hash:19000:0:99999:7:::\n')
+        self.assertEqual(self.tool._shadow_entry('root'), '$6$abc$hash')
+        self.assertEqual(self.tool._shadow_entry('locked'), '!$6$abc$hash')
+        self.assertIsNone(self.tool._shadow_entry('nobody'))
+
+    def test_shadow_entry_missing_file(self):
+        self.tool.spwd = None
+        self.tool.ETC_SHADOW = os.path.join(self.tmp, 'no-such-shadow')
+        self.assertIsNone(self.tool._shadow_entry('root'))
+
+    def test_current_hash_is_none_on_windows(self):
+        self.tool._shadow_entry = lambda user: self.fail(u'Windows 上不应去读 shadow')
+        self.tool._is_windows = lambda: True
+        self.assertIsNone(self.tool._current_hash('root'))
+
+    # ---- chpasswd 调用（真实的 change_password_linux，只替换子进程）----
+    def test_chpasswd_gets_password_on_stdin_never_in_argv(self):
+        fake = _FakeSubprocess(_FakeProc())
+        self.tool.subprocess = fake
+        ok, detail = self.tool.change_password_linux('root', 'Secr#t-Pass1')
+        self.assertEqual((ok, detail), (True, u''))
+        argv, kwargs = fake.calls[0]
+        self.assertEqual(argv, ['chpasswd'])                                   # 命令行里没有密码
+        self.assertNotIn('Secr#t-Pass1', repr(fake.calls))
+        self.assertEqual(fake.proc.stdin.written, b'root:Secr#t-Pass1\n')                # 密码只经 stdin
+        self.assertEqual(kwargs['stdin'], 'PIPE')
+        self.assertNotIn('Secr#t-Pass1', self.text_seen())
+
+    def test_chpasswd_nonzero_exit_is_reported(self):
+        self.tool.subprocess = _FakeSubprocess(_FakeProc(rc=1, err=b'chpasswd: (root) pam_chauthtok() failed:\n'
+                                                                  b'password not accepted\n'))
+        ok, detail = self.tool.change_password_linux('root', 'Secr#t-Pass1')
+        self.assertEqual(ok, False)
+        self.assertIn(u'退出码 1', detail)
+        self.assertIn(u'pam_chauthtok', detail)
+        self.assertNotIn('Secr#t-Pass1', detail)
+
+    def test_chpasswd_start_failure(self):
+        self.tool.subprocess = _FakeSubprocess(error=OSError(2, 'No such file or directory'))
+        ok, detail = self.tool.change_password_linux('root', 'Secr#t-Pass1')
+        self.assertEqual((ok, detail), (False, u'无法启动 chpasswd：[Errno 2] No such file or directory'))
+
+    def test_chpasswd_timeout_kills_process(self):
+        proc = _FakeProc(never_exits=True)
+        self.tool.subprocess = _FakeSubprocess(proc)
+        self.tool.time = _FakeTime()
+        ok, detail = self.tool.change_password_linux('root', 'Secr#t-Pass1')
+        self.assertEqual(ok, False)
+        self.assertIn(u'未结束', detail)
+        self.assertTrue(proc.killed and proc.waited)
+
+    def test_change_password_dispatches_to_linux(self):
+        self.tool.change_password_windows = lambda user, password: self.fail(u'Linux 主机不应走 Windows 分支')
+        self.tool.subprocess = _FakeSubprocess(_FakeProc())
+        self.assertEqual(self.tool.change_password('root', 'x'), (True, u''))
+
+    def test_admin_check_on_linux_uses_geteuid(self):
+        self.tool._win_is_admin = lambda: self.fail(u'Linux 主机不应调用 Windows 接口')
+        self.assertEqual(self.tool._is_admin(), os.geteuid() == 0)
+        self.assertEqual(self.tool._admin_requirement(), u'root')
+
+
+# ===========================================================================
 # B. mTLS HTTP 层（真实 TLS 握手，两条实现路径）
 # ===========================================================================
 class MtlsHttpTests(ToolCase):
@@ -670,21 +929,55 @@ class MtlsHttpTests(ToolCase):
 
 
 # ===========================================================================
-# C. 主流程（主机侧与密钥服务全部打桩）
+# C. 主流程（Linux 主机）
+#    密钥服务换成内存实现、子进程与 shadow 读写换成假的最底层；账户检查、校验、分派、回滚都走真实代码。
 # ===========================================================================
+class _HostFake(object):
+    """Linux 主机侧的替身：真实的 /etc/passwd、/etc/nsswitch.conf 文件 + 假的 pwd 查询、shadow 表、chpasswd。"""
+
+    def __init__(self, case, tool, tmp):
+        self.case, self.tool = case, tool
+        self.shadow = {'root': MainFlowTests.OLD_HASH, 'locked': '!' + MainFlowTests.OLD_HASH}
+        self.chpasswd = {'fail': False, 'no_effect': False, 'calls': []}
+        self.user_exists = True
+        self.auth_sources = ['files', 'sss']           # 现网形态：本地文件优先
+        self.admin = True
+        self.nsswitch_path = os.path.join(tmp, 'nsswitch.conf')
+        self.tool.ETC_PASSWD = os.path.join(tmp, 'passwd')
+        with open(self.tool.ETC_PASSWD, 'w') as stream:
+            stream.write('root:x:0:0:root:/root:/bin/bash\nlocked:x:1000:1000::/home/locked:/bin/bash\n')
+        self.tool.NSSWITCH_CONF = self.nsswitch_path
+        self.tool._is_windows = lambda: False
+        self.tool._pwnam = lambda user: None if self.user_exists else _no_such_user(user)
+        self.tool._is_admin = lambda: self.admin
+        self.tool._shadow_entry = lambda user: self.shadow.get(user)
+        self.tool.change_password_linux = self.fake_change   # 真实的 chpasswd 调用在 LinuxHostTests 里测过
+
+    def sync(self):
+        """把用例改过的认证源写进 nsswitch 文件（None = 文件里没有 passwd 行）。"""
+        text = '' if self.auth_sources is None else 'passwd:     %s\n' % ' '.join(self.auth_sources)
+        with open(self.nsswitch_path, 'w') as stream:
+            stream.write(text)
+
+    def fake_change(self, user, password):
+        self.chpasswd['calls'].append((user, password))
+        if self.chpasswd['fail']:
+            return False, u'chpasswd 退出码 1：Authentication failure'
+        if not self.chpasswd['no_effect']:
+            self.shadow[user] = crypt.crypt(password, '$6$qrstuvwxyz$')
+        return True, u''
+
+
 class MainFlowTests(ToolCase):
     OLD_HASH = crypt.crypt('old-pass', '$6$abcdefgh$')
 
     def setUp(self):
         ToolCase.setUp(self)
+        tmp = tempfile.mkdtemp(dir=_tmp_base())
+        self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
+        self.host = self._make_host(tmp)
         self.store = FakeSecretStore(data={'192_168_110_24_app': 'old-pass'})
-        self.shadow = {'root': self.OLD_HASH, 'locked': '!' + self.OLD_HASH}
-        self.chpasswd = {'fail': False, 'no_effect': False, 'calls': []}
-        self.user_exists = True
-        self.auth_sources = ['files']
-        self.root = True
-        self.tool.EASYOPS_ORG, self.tool.EASYOPS_USER = '1888', 'easyops'
-        self.tool.os_user, self.tool.action, self.tool.log_level = 'root', u'执行', 'DEBUG'
+        self.shadow, self.chpasswd = self.host.shadow, self.host.chpasswd
         tool = self.tool
 
         def fake_http(method, path, body=None, cert=None, key=None):
@@ -699,25 +992,6 @@ class MainFlowTests(ToolCase):
         tool._secret_base = lambda: '192.168.110.24:8154'
         tool._target_ip = lambda: '192.168.110.24'
         tool.generate_password = lambda level, length='0': FIXED_PASSWORD
-        tool._is_root = lambda: self.root
-        tool._shadow_entry = lambda user: self.shadow.get(user)
-        tool._local_ip = lambda: '192.168.110.24'
-
-        def fake_check(user):
-            if not self.user_exists:
-                raise ValueError(u'用户「%s」不存在' % user)
-            if self.auth_sources[0] != 'files':
-                raise ValueError(u'本机 passwd 首选认证源是「%s」而非 files（集中认证）' % self.auth_sources[0])
-        tool.check_local_user = fake_check
-
-        def fake_change(user, password):
-            self.chpasswd['calls'].append((user, password))
-            if self.chpasswd['fail']:
-                return False, u'chpasswd 退出码 1：Authentication failure'
-            if not self.chpasswd['no_effect']:
-                self.shadow[user] = crypt.crypt(password, '$6$qrstuvwxyz$')
-            return True, u''
-        tool.change_password = fake_change
         self.events = []
         for name in ('secret_write', 'secret_read_value', 'secret_restore'):
             original = getattr(tool, name)
@@ -728,16 +1002,24 @@ class MainFlowTests(ToolCase):
                     return fn(*args, **kwargs)
                 return inner
             setattr(tool, name, wrap(original, name))
-        original_change = tool.change_password
+        original_change = tool.change_password                    # 保持真实的平台分派
 
         def tracked_change(user, password):
             self.events.append('change_password')
             return original_change(user, password)
         tool.change_password = tracked_change
 
+    def _make_host(self, tmp):
+        host = _HostFake(self, self.tool, tmp)
+        self.tool.EASYOPS_ORG, self.tool.EASYOPS_USER = '1888', 'easyops'
+        self.tool.os_user, self.tool.action, self.tool.log_level = 'root', u'执行', 'DEBUG'
+        host.sync()
+        return host
+
     def run_main(self, **inputs):
         for name, value in inputs.items():
             setattr(self.tool, name, value)
+        self.host.sync()
         self.outputs.clear()
         rc = self.tool.main()
         return rc, dict((k, self._u(v)) for k, v in self.outputs.items())
@@ -778,7 +1060,7 @@ class MainFlowTests(ToolCase):
 
     # ---- 前置检查失败：不写库、不改密 ----
     def test_preflight_not_root(self):
-        self.root = False
+        self.host.admin = False
         rc, outputs = self.run_main()
         self.assert_failed(rc, outputs, u'root')
         self.assertEqual(self.events, [])
@@ -786,12 +1068,12 @@ class MainFlowTests(ToolCase):
         self.assertEqual(self.shadow['root'], self.OLD_HASH)
 
     def test_preflight_unknown_user(self):
-        self.user_exists = False
+        self.host.user_exists = False
         rc, outputs = self.run_main()
         self.assert_failed(rc, outputs, u'不存在')
 
     def test_preflight_central_auth(self):
-        self.auth_sources = ['sss', 'files']
+        self.host.auth_sources = ['sss', 'files']
         rc, outputs = self.run_main()
         self.assert_failed(rc, outputs, u'集中认证')
         self.assertEqual(self.chpasswd['calls'], [])
@@ -805,7 +1087,7 @@ class MainFlowTests(ToolCase):
         self.assertEqual(self.shadow['root'], self.OLD_HASH)
 
     def test_preflight_no_shadow_entry(self):
-        self.shadow = {}
+        self.host.shadow.clear()
         rc, outputs = self.run_main()
         self.assert_failed(rc, outputs, u'shadow')
 
@@ -879,12 +1161,87 @@ class MainFlowTests(ToolCase):
         def change_to_other(user, password):
             self.shadow[user] = crypt.crypt('not-the-new-password', '$6$qrstuvwxyz$')
             return True, u''
-        self.tool.change_password = change_to_other
+        self.tool.change_password_linux = change_to_other
         rc, outputs = self.run_main()
         self.assert_failed(rc, outputs, u'不一致', u'需人工核对')
         self.assertNotIn('secret_restore', self.events)
         self.assertEqual(self.secret_data()['192_168_110_24_root'], FIXED_PASSWORD)
         self.assertIn(u'可能已是', outputs['report'])
+
+    # ---- 认证方式：流程级（账户检查走的是真实实现 + 真实格式的 nsswitch 文件）----
+    def test_host_fake_feeds_realistic_nsswitch_line(self):
+        # 替身写出的必须是真实格式（库名带冒号）——1.0.0 的 bug 正是在这个格式上暴露的
+        self.host.sync()
+        with open(self.host.nsswitch_path) as stream:
+            self.assertEqual(stream.read(), 'passwd:     files sss\n')
+        rc, outputs = self.run_main()
+        self.assertEqual(outputs['result'], u'success', outputs['report'])
+
+    def test_no_passwd_line_still_passes(self):
+        self.host.auth_sources = None
+        rc, outputs = self.run_main()
+        self.assertEqual(outputs['result'], u'success', outputs['report'])
+
+    def test_unreadable_nsswitch_fails_before_any_change(self):
+        self.tool.NSSWITCH_CONF = os.path.dirname(self.host.nsswitch_path)      # 目录：读不了
+        rc, outputs = self.run_main()
+        self.assert_failed(rc, outputs, u'无法确认认证方式')
+        self.assertEqual(self.events, [])
+        self.assertEqual(self.chpasswd['calls'], [])
+
+    def test_account_name_not_representable_in_key_is_rejected_before_any_change(self):
+        # 账户名进不了密钥 key（字符集与后端一致）时，在碰任何外部系统之前就停下
+        with self.assertRaises(ValueError) as caught:
+            self.run_main(os_user=u'管理员')
+        self.assertIn(u'不合法', self.exc_text(caught.exception))
+        self.assertEqual(self.events, [])
+        self.assertEqual(self.store.calls, [])
+
+    # ---- 回滚加固：写入请求本身出错也要恢复 ----
+    def test_write_request_error_restores_secret(self):
+        original = self.tool.secret_write
+
+        def failing_write(*args, **kwargs):
+            original(*args)                                               # 只记录调用，不真的写
+            raise self.tool.SecretAPIError(500, 500, u'timeout', '/kv-data/password')
+        self.tool.secret_write = failing_write
+        rc, outputs = self.run_main()
+        self.assert_failed(rc, outputs, u'密钥库写入失败', u'密钥库已恢复')
+        self.assertIn('secret_restore', self.events)
+        self.assertEqual(self.secret_data(), {'192_168_110_24_app': 'old-pass'})
+        self.assertEqual(self.chpasswd['calls'], [])                       # 主机密码没碰
+
+    def test_write_response_lost_still_restores_secret(self):
+        # 服务端已经写进去、但响应丢了（写入调用抛异常）：必须按写入前的状态把旧 data 写回去
+        original = self.tool.secret_write
+
+        def write_then_lose_response(*args, **kwargs):
+            original(*args, **kwargs)
+            raise RuntimeError(u'read timed out')
+        self.tool.secret_write = write_then_lose_response
+        rc, outputs = self.run_main()
+        self.assert_failed(rc, outputs, u'密钥库写入失败', u'密钥库已恢复')
+        self.assertEqual(self.secret_data(), {'192_168_110_24_app': 'old-pass'})
+        self.assertEqual(self.chpasswd['calls'], [])
+
+    def test_readback_failure_rolls_back(self):
+        # 写入成功、回读对不上：恢复旧 data（与「写入失败」走同一个回滚出口，但报的是回读不一致）
+        self.tool.secret_read_value = lambda *a, **k: b64('something-else')
+        rc, outputs = self.run_main()
+        self.assert_failed(rc, outputs, u'密钥库回读不一致', u'密钥库已恢复')
+        self.assertIn('secret_restore', self.events)
+        self.assertEqual(self.secret_data(), {'192_168_110_24_app': 'old-pass'})
+
+    def test_restore_treats_missing_new_secret_as_restored(self):
+        # 新建场景下写入请求没到服务端：回滚去删一个不存在的密钥，应视为「已是写入前的状态」
+        self.assertEqual(self.tool.secret_restore('never-created', 'created', None, 'c', 'k'), [])
+
+    def test_restore_reports_real_failures(self):
+        # 服务端对写类接口一律报内部错误：区分不出「不存在」，必须如实报回滚失败
+        self.store.fail_write = True
+        errors = self.tool.secret_restore('never-created', 'created', None, 'c', 'k')
+        self.assertEqual(len(errors), 1)
+        self.assertIn(u'删除本次新建的密钥失败', errors[0])
 
     def test_rollback_failure_is_reported(self):
         self.chpasswd['fail'] = True
@@ -927,6 +1284,228 @@ class MainFlowTests(ToolCase):
         self.tool.generate_password = lambda level, length='0': seen.append((level, length)) or FIXED_PASSWORD
         rc, outputs = self.run_main(password_length='24')
         self.assertEqual(seen[0], (u'高', '24'))
+
+
+# ===========================================================================
+# C2. 主流程（Windows 主机）
+#     只把 4 个调系统接口的函数（_win_is_admin / _win_net_user_get_flags / _win_net_user_set_password /
+#     _win_logon_check）换成假的；平台分派、账户检查、校验与回滚都走真实代码。
+#     Linux 专有的函数在这里被设成「一调用就失败」，分派漏了会立刻暴露。
+#     ⚠️这 4 个真实函数只能靠 Windows 真机验证，本文件覆盖不到。
+# ===========================================================================
+class WindowsFlowTests(ToolCase):
+    ACCOUNT = 'Administrator'
+
+    def setUp(self):
+        ToolCase.setUp(self)
+        self.store = FakeSecretStore(data={'192_168_1_10_Administrator': 'old-pass'})
+        self.admin = True
+        self.win = {'get': (0, 0x201), 'set': 0, 'logon': (True, 0)}
+        self.calls = []
+        tool = self.tool
+        tool._is_windows = lambda: True
+        tool._win_is_admin = lambda: self.admin
+        tool._win_net_user_get_flags = lambda user: (self.calls.append(('get', user)), self.win['get'])[1]
+        tool._win_net_user_set_password = self._win_set
+        tool._win_logon_check = lambda user, password: (self.calls.append(('logon', user, password)),
+                                                        self.win['logon'])[1]
+        for name in ('change_password_linux', 'check_local_user_linux', '_shadow_entry', '_pwnam',
+                     'change_password_windows', 'verify_password_windows', 'check_local_user_windows'):
+            pass                                                     # 这几个是真实代码，必须保留
+        for name in ('change_password_linux', 'check_local_user_linux', '_shadow_entry', '_pwnam'):
+            setattr(tool, name, self._forbidden(name))
+
+        def fake_http(method, path, body=None, cert=None, key=None):
+            status, payload = self.store.handle(method, path, body, 'easyops')
+            if status >= 400:
+                raise tool.SecretAPIError(status, payload.get('code') if isinstance(payload, dict) else '',
+                                          payload.get('error') if isinstance(payload, dict) else payload, path)
+            return payload
+        tool._http_mtls = fake_http
+        tool._find_cert = lambda cert_dir: ('C:\\easyOps\\agent\\conf\\ssl\\client.cer',
+                                           'C:\\easyOps\\agent\\conf\\ssl\\client.key')
+        tool._secret_base = lambda: '192.168.110.24:8154'
+        tool._target_ip = lambda: '192.168.1.10'
+        tool.generate_password = lambda level, length='0': FIXED_PASSWORD
+        tool.EASYOPS_ORG, tool.EASYOPS_USER = '1888', 'easyops'
+        tool.os_user, tool.action, tool.log_level = self.ACCOUNT, u'执行', 'DEBUG'
+        self.events = []
+        for name in ('secret_write', 'secret_read_value', 'secret_restore'):
+            original = getattr(tool, name)
+
+            def wrap(fn, label):
+                def inner(*args, **kwargs):
+                    self.events.append(label)
+                    return fn(*args, **kwargs)
+                return inner
+            setattr(tool, name, wrap(original, name))
+
+    def _win_set(self, user, password):
+        self.calls.append(('set', user, password))
+        return self.win['set']
+
+    def _forbidden(self, name):
+        def forbidden(*args, **kwargs):
+            self.fail(u'Windows 主机上不应该调用 Linux 专有函数 %s' % name)
+        return forbidden
+
+    def run_main(self, **inputs):
+        for name, value in inputs.items():
+            setattr(self.tool, name, value)
+        self.outputs.clear()
+        rc = self.tool.main()
+        return rc, dict((k, self._u(v)) for k, v in self.outputs.items())
+
+    def secret_data(self, name='password'):
+        return dict([(k, self.tool._unb64(v)) for k, v in self.store.secrets[name]['data'].items()])
+
+    def assert_failed(self, rc, outputs, *fragments):
+        self.assertEqual(rc, 1)
+        self.assertEqual(outputs['result'], u'failed')
+        for fragment in fragments:
+            self.assertIn(fragment, outputs['summary'] + outputs['report'], u'缺少「%s」' % fragment)
+
+    # ---- 分派 ----
+    def test_dispatch_picks_windows_branches(self):
+        tool = self.tool
+        self.assertTrue(tool._is_admin())
+        self.assertIsNone(tool._current_hash('x'))
+        self.assertEqual(tool.check_local_user(self.ACCOUNT), [])
+        self.assertEqual(tool.change_password(self.ACCOUNT, 'Secr#t1'), (True, u''))
+        self.assertEqual(tool.verify_change(self.ACCOUNT, 'Secr#t1', None)[0], self.tool.VERIFY_OK)
+        self.assertEqual(self.calls, [('get', self.ACCOUNT), ('set', self.ACCOUNT, 'Secr#t1'),
+                                      ('logon', self.ACCOUNT, 'Secr#t1')])
+        self.assertEqual(tool._admin_requirement(), u'管理员或 SYSTEM 账户（Windows）')
+
+    # ---- 预览 ----
+    def test_preview_only_reads_account(self):
+        rc, outputs = self.run_main(action=u'预览')
+        self.assertEqual((rc, outputs['result']), (0, u'success'))
+        self.assertEqual(self.calls, [('get', self.ACCOUNT)])
+        self.assertIn(u'Windows 本地账户', outputs['report'])
+        self.assertEqual(self.events, [])
+        self.assert_no_secret('old-pass')
+
+    def test_disabled_account_is_noted_in_report(self):
+        self.win['get'] = (0, 0x0002)
+        rc, outputs = self.run_main(action=u'预览')
+        self.assertEqual(outputs['result'], u'success')
+        self.assertIn(u'已禁用', outputs['report'])
+
+    # ---- 执行成功 ----
+    def test_execute_sets_password_then_logon_check(self):
+        rc, outputs = self.run_main()
+        self.assertEqual((rc, outputs['result']), (0, u'success'))
+        self.assertEqual(self.calls, [('get', self.ACCOUNT), ('set', self.ACCOUNT, FIXED_PASSWORD),
+                                      ('logon', self.ACCOUNT, FIXED_PASSWORD)])
+        self.assertEqual(self.secret_data(), {'192_168_1_10_Administrator': FIXED_PASSWORD})
+        self.assertIn(u'登录验证', outputs['report'])
+        self.assert_no_secret(FIXED_PASSWORD, 'old-pass')
+
+    def test_logon_blocked_by_account_state_still_counts_as_set(self):
+        for code, text in ((1331, u'账户已禁用'), (1907, u'更改密码'), (1909, u'账户已锁定'), (1385, u'网络方式登录')):
+            self.calls = []
+            self.win['logon'] = (False, code)
+            rc, outputs = self.run_main()
+            self.assertEqual((rc, outputs['result']), (0, u'success'), code)
+            self.assertIn(text, outputs['report'])
+            self.assertIn(u'未能用登录确认', outputs['report'])
+
+    def test_account_name_case_is_kept_in_key(self):
+        rc, outputs = self.run_main(os_user='AppSrv01')
+        self.assertEqual(outputs['result'], u'success')
+        self.assertEqual(self.secret_data(), {'192_168_1_10_Administrator': 'old-pass',
+                                             '192_168_1_10_AppSrv01': FIXED_PASSWORD})   # 追加新 key，旧 key 原样保留
+
+    # ---- 失败与回滚 ----
+    def test_set_password_rejected_by_policy_rolls_back(self):
+        for code, text in ((2247, u'密码不符合密码策略要求'), (2245, u'最短长度'), (2246, u'密码历史'),
+                           (2244, u'密码策略'), (5, u'拒绝访问')):
+            self.events = []
+            self.win['set'] = code
+            rc, outputs = self.run_main()
+            self.assert_failed(rc, outputs, u'NetUserSetInfo 返回 %s' % code, text, u'密钥库已恢复')
+            self.assertIn('secret_restore', self.events)
+            self.assertNotIn(('logon', self.ACCOUNT, FIXED_PASSWORD), self.calls)
+            self.assertEqual(self.secret_data(), {'192_168_1_10_Administrator': 'old-pass'})
+
+    def test_set_password_unknown_code_is_reported_with_code(self):
+        self.win['set'] = 4321
+        rc, outputs = self.run_main()
+        self.assert_failed(rc, outputs, u'NetUserSetInfo 返回 4321', u'没有预置说明')
+
+    def test_logon_bad_password_rolls_back(self):
+        self.win['logon'] = (False, 1326)
+        rc, outputs = self.run_main()
+        self.assert_failed(rc, outputs, u'没有设置成功', u'密钥库已恢复')
+        self.assertEqual(self.secret_data(), {'192_168_1_10_Administrator': 'old-pass'})
+
+    def test_logon_unexpected_error_keeps_new_password(self):
+        self.win['logon'] = (False, 9999)
+        rc, outputs = self.run_main()
+        self.assert_failed(rc, outputs, u'未预期的错误 9999', u'需人工核对')
+        self.assertNotIn('secret_restore', self.events)
+        self.assertEqual(self.secret_data()['192_168_1_10_Administrator'], FIXED_PASSWORD)
+
+    def test_api_exceptions_are_reported(self):
+        def boom_set(user, password):
+            raise OSError(22, 'network')
+        self.tool._win_net_user_set_password = boom_set
+        rc, outputs = self.run_main()
+        self.assert_failed(rc, outputs, u'调用 NetUserSetInfo 失败', u'密钥库已恢复')
+
+        def boom_logon(user, password):
+            raise RuntimeError(u'advapi32 不可用')
+        self.tool._win_net_user_set_password = self._win_set
+        self.tool._win_logon_check = boom_logon
+        rc, outputs = self.run_main()
+        self.assert_failed(rc, outputs, u'调用 LogonUser 失败', u'需人工核对')
+
+    def test_write_request_error_restores_secret_on_windows(self):
+        original = self.tool.secret_write
+        def failing_write(*args, **kwargs):
+            original(*args)
+            raise self.tool.SecretAPIError(500, 500, u'timeout', '/x')
+        self.tool.secret_write = failing_write
+        rc, outputs = self.run_main()
+        self.assert_failed(rc, outputs, u'密钥库写入失败', u'密钥库已恢复')
+        self.assertNotIn(('set', self.ACCOUNT, FIXED_PASSWORD), self.calls)
+
+    # ---- 前置检查 ----
+    def test_not_admin_stops_before_any_change(self):
+        self.admin = False
+        rc, outputs = self.run_main()
+        self.assert_failed(rc, outputs, u'管理员或 SYSTEM 账户')
+        self.assertEqual([c[0] for c in self.calls], ['get'])        # 账户检查照做；设密码与登录验证都没发生
+        self.assertEqual(self.events, [])
+
+    def test_account_missing_or_query_failed(self):
+        self.win['get'] = (2221, None)
+        rc, outputs = self.run_main()
+        self.assert_failed(rc, outputs, u'本机没有名为', u'域账户不在本机')
+        self.win['get'] = (5, None)
+        rc, outputs = self.run_main()
+        self.assert_failed(rc, outputs, u'拒绝访问')
+
+    def test_invalid_account_names(self):
+        bad_names = ['bad"name', 'a/b', 'a' + chr(92) + 'b', 'dom' + chr(92) + 'user', 'a[1]', 'a:b', 'a;b', 'a|b',
+                     'a=b', 'a,b', 'a+b', 'a*b', 'a?b', 'a<b>', 'a$', 'a' * 21, 'a.b.', '.', '', ' dom']
+        for bad in bad_names:
+            with self.assertRaises(ValueError, msg=bad) as caught:
+                self.tool.check_local_user(bad)
+            self.assertIn(u'不合法', self.exc_text(caught.exception), bad)
+            self.assertEqual(len(self.calls), 0, u'名字不合法就不该去查系统')
+        # 空格、!、括号等在 Windows 账户名里是合法的
+        for good in ('bad name!', 'a b', 'SVC(01)', 'a' * 20):
+            self.assertEqual(self.tool.check_local_user(good), [])
+            self.assertEqual(self.calls[-1], ('get', good))        # 合法名字才会去查系统
+
+    def test_account_name_not_representable_in_key_is_rejected_before_any_change(self):
+        for name in (u'管理员', 'do main'):
+            with self.assertRaises(ValueError, msg=name):
+                self.run_main(os_user=name)
+        self.assertEqual(self.calls, [])
+        self.assertEqual(self.store.calls, [])
 
 
 class EntryPointTests(ToolCase):

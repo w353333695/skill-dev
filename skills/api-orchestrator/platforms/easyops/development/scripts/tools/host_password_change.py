@@ -2,31 +2,46 @@
 """EasyOps 工具：主机密码修改（并同步到密钥管理）。
 
 功能：
-    在【每台目标主机本地】以 root 执行：按密码复杂度生成随机密码 → 更新密钥管理（EasyOps 密钥管理）→
-    修改指定系统用户的密码 → 校验系统 shadow → 回读密钥校验。多台主机各自独立执行、各自独立密码、
-    各自一个密钥 key，单台失败不影响其它主机。
+    在【每台目标主机本地】以最高权限执行（Linux 为 root，Windows 为 SYSTEM/管理员）：
+    按密码复杂度生成随机密码 → 更新密钥管理（EasyOps 密钥管理）→ 修改指定账户的密码 → 校验密码已生效
+    → 回读密钥校验。多台主机各自独立执行、各自独立密码、各自一个密钥 key，单台失败不影响其它主机。
+    支持 Linux 与 Windows 主机。
+
+各平台的做法：
+                      Linux                                    Windows
+    账户检查          必须在 /etc/passwd 里，且认证首选 files    必须是本机本地账户（域账户不处理）
+    修改密码          chpasswd（密码经 stdin 传入）              NetUserSetInfo(level=1003)（密码经内存指针传入）
+    校验              shadow 哈希反算                           用新密码做一次本机网络登录（LogonUserW）
+    所需身份          root                                      SYSTEM 或管理员
 
 执行顺序与安全设计（顺序是有意为之，不要调整）：
-    ① 前置检查（root 权限、用户是本地用户、本机走本地认证、密钥服务可连可读）
+    ① 前置检查（权限、账户是本地账户、本机走本地认证、密钥服务可连可读）
     ② 生成新密码（系统安全随机源）
     ③ 先更新密钥库并回读校验        ← 可回滚的一步先做
-    ④ 再改主机密码并校验 shadow      ← 不可逆的一步后做
-    ⑤ 失败处理按「主机密码到底改没改」区分：
-       · 确定没改成（chpasswd 报错，或 shadow 未变化/仍锁定）→ 把密钥库恢复为写入前的值
-       · shadow 已变成新哈希但反算没对上（状态不确定）→ 【不回滚】，密钥库保留新密码并报失败待人工核对，
+    ④ 再改主机密码并校验            ← 不可逆的一步后做
+    ⑤ 失败处理按「后续步骤走到哪、主机密码到底改没改」区分：
+       · 密钥库写入或回读出错 → 按写入前的状态恢复密钥库，主机密码不动
+       · 确定没改成（改密调用报错，或校验判定密码未生效）→ 把密钥库恢复为写入前的值
+       · 状态不确定（校验没法确认）→ 【不回滚】，密钥库保留新密码并报失败待人工核对，
          因为此时主机密码可能已是新密码，回滚会把唯一的新密码弄丢
     这样任何一步失败都有恢复路径：不会出现「主机密码已改但没有人知道新密码」，
     也不会长期留下「密钥库是新密码、主机还是旧密码」的不一致。
 
+Linux 认证方式检查：只处理 /etc/passwd 里的本地用户，且 nsswitch.conf 的 passwd 行以 files（或 compat）为首选源。
+    /etc/nsswitch.conf 不存在、或没有 passwd 行时，按 glibc 的默认行为等同于 files，照常处理；
+    只有文件读不了才报「无法确认认证方式」。
+    （1.0.0 在这里有个 bug：比较库名时没去掉「passwd:」后面的冒号，导致任何主机都通不过；1.0.1 修复。）
+
 入参（平台注入 globals 同名变量；本地调试可用环境变量/argv 兜底）：
     @agents          执行目标（必填，cmdbInstances，HOST 模型，取 ip）
-    os_user          系统用户名（必填，如 root）
+    os_user          账户名（必填）：Linux 填系统用户名如 root；Windows 填本地账户名如 Administrator
     complexity       密码复杂度（枚举 低/中/高，默认 高）
                      低=8 位 小写字母+数字；中=12 位 大小写字母+数字；
                      高=16 位 大小写字母+数字+特殊字符。各档位均保证每类字符至少 1 个
+                     （Windows 主机若启用了密码复杂性策略，「低」档可能被系统拒绝，报告中会说明返回码）
     password_length  密码长度（可选，默认 0=用档位默认长度；指定时不得小于档位默认长度）
     secret_name      密钥管理里的密钥名（默认 password）
-    key_template     密钥 data 的 key 模板（默认 {ip}_{user}；占位符 {ip}=主机 IP 点换下划线、{user}=系统用户）
+    key_template     密钥 data 的 key 模板（默认 {ip}_{user}；占位符 {ip}=主机 IP 点换下划线、{user}=账户名）
     secret_alias     新建密钥时的别名（默认 主机密码；密钥已存在时不使用）
     secret_description 新建密钥时的描述（默认 主机账号密码，由改密流程自动维护；密钥已存在时不使用）
     secret_category  新建密钥时的分类（默认 OS系统；密钥已存在时不使用）
@@ -37,12 +52,13 @@
     log_level        日志级别（枚举 ERROR/WARN/INFO/DEBUG，默认 ERROR）
 
 安全约束：
-    · 密码只存在于本进程内存与发往密钥服务的 HTTPS 请求体中：不进命令行参数（chpasswd 走 stdin）、
-      不落盘、不进日志、不进输出参数。日志里的密钥值一律脱敏为 <redacted:len>。
-    · 只处理本地用户且本机以 files 为首选认证源的主机；集中认证（LDAP/SSSD/Winbind 等）直接失败，
-      不做「改了本地但实际登录不走本地」的无效修改。
+    · 密码只存在于本进程内存与发往密钥服务的 HTTPS 请求体中：不进命令行参数（Linux 的 chpasswd 走 stdin，
+      Windows 走内存指针）、不落盘、不进日志、不进输出参数。日志里的密钥值一律脱敏为 <redacted:len>。
+    · 只处理本地账户，且本机的账户认证走本地（Linux 看认证首选源，Windows 看是否本地账户）；
+      集中认证（LDAP/SSSD/Winbind、Windows 域账户）直接失败，不做「改了本地但实际登录不走本地」的无效修改。
     · 密钥服务是 mTLS：证书目录找不到、或读不到该密钥（无权限/网络不通）时在改密【之前】失败。
-    · 输出参数只含主机、用户、密钥 key、状态与原因，不含密码。
+      每台执行主机都要有这份证书——Windows 主机没有默认位置，需把证书放到受控目录并用 cert_dir 指定。
+    · 输出参数只含主机、账户、密钥 key、状态与原因，不含密码。
 
 输出：
     PutStr("result", ...)   success / failed
@@ -57,15 +73,19 @@
     DELETE /api/v1/secret_service/data/data/{name}          删除密钥
     ⚠️不要用 PUT /api/v1/secret_service/data/kv/{name} 做更新——它不回传 data 会把密钥值清空。
 
-运行环境：EasyOps agent（sandboxRun=false，root 执行，Python 2.7）/ 本地 Python 3。
-依赖：requests 优先（EasyOps agent 自带，用于 mTLS）；未安装时回退标准库 httplib + ssl。
+运行环境：EasyOps agent（sandboxRun=false；Linux 以 root、Windows 以 SYSTEM 执行；Python 2.7）/ 本地 Python 3。
+依赖：requests 优先（EasyOps Linux agent 自带，用于 mTLS）；未安装时回退标准库 httplib + ssl（Windows agent 靠这条）。
+      Windows 上另需标准库 ctypes（调系统接口设密码与做登录验证）。
+验证范围：本地测试覆盖 Linux 的全部逻辑；Windows 只覆盖分支处理，调系统接口的 4 个 _win_* 函数
+      （_win_is_admin / _win_net_user_get_flags / _win_net_user_set_password / _win_logon_check）只能在 Windows 真机上验证。
+      各平台在真实主机上的验证记录见 platforms 知识库 flows/build-host-password-change-flow.yaml。
 """
 import base64
+import errno
 import json
 import logging
 import os
 import platform
-import pwd
 import random
 import re
 import socket
@@ -86,8 +106,18 @@ except ImportError:  # Python 3.13 起移除；没有它只做弱校验
 
 try:
     import spwd
-except ImportError:  # 个别发行版不带；回退直接解析 /etc/shadow
+except ImportError:  # 个别发行版不带，Windows 上没有；回退直接解析 /etc/shadow
     spwd = None
+
+try:
+    import pwd
+except ImportError:  # Unix 专有模块，Windows 上没有（Windows 走 check_local_user_windows）
+    pwd = None
+
+try:
+    import ctypes
+except ImportError:  # Windows 上调系统接口设密码、做登录验证要用；Linux 不需要
+    ctypes = None
 
 try:
     import ssl
@@ -115,16 +145,19 @@ if IS_PY2:
 else:
     import http.client as _http_client
 
-TOOL_VERSION = '1.0.0'
+TOOL_VERSION = '1.0.1'
 SECRET_PORT = 8154
 SECRET_PATH_KV = '/api/v1/secret_service/data/kv'
 SECRET_PATH_KV_DATA = '/api/v1/secret_service/data/kv-data'
 SECRET_PATH_DELETE = '/api/v1/secret_service/data/data'
 CHPASSWD_TIMEOUT = 30
 HTTP_TIMEOUT = 15
-KEY_RE = re.compile(r'^[\w.-]{1,255}$')
-NAME_RE = re.compile(r'^[\w.-]{1,255}$')
-USER_RE = re.compile(r'^[a-z_][a-z0-9_-]{0,31}$')
+# 密钥名与 key 的字符集写成显式的 ASCII 字符类：密钥服务后端（Go）的 \w 只匹配 ASCII，
+# 用 Python 的 \w 会放过中文，导致本地校验通过而服务端拒绝。
+KEY_RE = re.compile(r'^[0-9A-Za-z_.-]{1,255}$')
+NAME_RE = re.compile(r'^[0-9A-Za-z_.-]{1,255}$')
+USER_RE = re.compile(r'^[a-z_][a-z0-9_-]{0,31}$')                # Linux 系统用户名
+WIN_USER_BAD_CHARS = re.compile(r'["/\\\[\]:;|=,+*?<>]')         # Windows 本地账户名不允许的字符
 MAX_PASSWORD_LENGTH = 128
 
 LOWER = 'abcdefghijklmnopqrstuvwxyz'
@@ -145,11 +178,57 @@ CERT_DIRS = [
     '/usr/local/easyops/secret_service/conf',
     '/usr/local/easyops/agent/conf/ssl',
     '/usr/local/easyops/conf/ssl',
+    'C:\\easyOps\\agent\\conf\\ssl',      # Windows agent：没有密钥服务组件，证书需人工放到受控目录（或用 cert_dir 指定）
 ]
 CERT_NAMES = ['client', 'client.pem', 'client.crt', 'tls']
 KEY_NAMES = ['client.key', 'client.pem', 'key.pem', 'tls.key']
 IP_KEYS = ('ip', 'IP', 'hostIp', 'instanceIp', 'innerIp', 'manageIp', 'address')
 NESTED_KEYS = ('properties', 'attrs', 'attributes', 'property_values', 'values')
+
+# ---- Windows：系统接口返回码的说明（只收录与设密码、登录验证有关的）----
+WIN_UF_ACCOUNTDISABLE = 0x0002           # 本地账户「已禁用」标志位
+WIN_ERROR_TEXT = {
+    5: u'拒绝访问（需要管理员或 SYSTEM 身份）',
+    86: u'密码不符合本机密码策略（如复杂性、长度要求）',
+    2221: u'本地账户不存在',
+    2244: u'密码被拒绝（不符合密码策略或账户限制）',
+    2245: u'密码比策略要求的最短长度短——换更高的密码复杂度档位',
+    2246: u'密码与最近用过的重复（密码历史策略），或距上次修改太近（最短密码期限）',
+    2247: u'密码不符合密码策略要求（长度、复杂性、历史）——换更高的密码复杂度档位',
+}
+# LogonUser 的这些返回码表示「密码是对的，但账户当前状态不允许这样登录」。
+WIN_LOGON_STATE_ERRORS = {
+    1327: u'账户限制（如只允许从控制台登录）',
+    1330: u'密码已过期，登录前必须更改',
+    1331: u'账户已禁用',
+    1385: u'该账户不允许网络方式登录',
+    1907: u'账户被要求下次登录时更改密码',
+    1909: u'账户已锁定',
+}
+WIN_LOGON_BAD_PASSWORD = 1326            # 用户名或密码错误（系统不区分是哪一样）
+WIN_LOGON_NETWORK = 3                    # LOGON32_LOGON_NETWORK：不建立交互会话的网络登录
+WIN_LOGON_PROVIDER_DEFAULT = 0
+WIN_LEVEL_SET_PASSWORD = 1003            # USER_INFO_1003：只含新密码
+
+if ctypes is not None:
+    class _WinUserInfo1(ctypes.Structure):
+        """USER_INFO_1（NetUserGetInfo level=1）。这里只用到 usri1_flags，前面的字段必须按真实布局列全才能取对位置。"""
+        _fields_ = [
+            ('usri1_name', ctypes.c_void_p), ('usri1_password', ctypes.c_void_p),
+            ('usri1_password_age', ctypes.c_uint32), ('usri1_priv', ctypes.c_uint32),
+            ('usri1_home_dir', ctypes.c_void_p), ('usri1_comment', ctypes.c_void_p),
+            ('usri1_flags', ctypes.c_uint32), ('usri1_script_path', ctypes.c_void_p),
+            ('usri1_auth_flags', ctypes.c_uint32), ('usri1_full_name', ctypes.c_void_p),
+            ('usri1_usr_comment', ctypes.c_void_p), ('usri1_parms', ctypes.c_void_p),
+            ('usri1_workstations', ctypes.c_void_p), ('usri1_last_logon', ctypes.c_uint32),
+            ('usri1_last_logoff', ctypes.c_uint32), ('usri1_acct_expires', ctypes.c_uint32),
+            ('usri1_max_storage', ctypes.c_uint32), ('usri1_units_per_week', ctypes.c_uint32),
+            ('usri1_logon_hours', ctypes.c_void_p), ('usri1_bad_pw_count', ctypes.c_uint32),
+            ('usri1_num_logons', ctypes.c_uint32), ('usri1_logon_server', ctypes.c_void_p),
+            ('usri1_country_code', ctypes.c_uint32), ('usri1_code_page', ctypes.c_uint32),
+        ]
+else:  # pragma: no cover（非 Windows 或缺 ctypes）
+    _WinUserInfo1 = None
 
 LOGGER = logging.getLogger('host_password_change')
 
@@ -229,6 +308,39 @@ def _input(name, default=None):
     return default
 
 
+class _SafeStream(object):
+    """日志输出包装：遇到当前输出编码写不了的字符就用问号代替。
+
+    英文版 Windows 的控制台编码不是 UTF-8，而日志里有中文；不包一层的话这些日志要么整条丢失，
+    要么在 Python 2 下抛编码错误。
+    """
+
+    def __init__(self, stream):
+        self._stream = stream
+
+    def write(self, text):
+        try:
+            self._stream.write(text)
+            return
+        except Exception:
+            pass
+        encoding = getattr(self._stream, 'encoding', None) or 'utf-8'
+        try:
+            fallback = text.encode(encoding, 'replace')
+        except Exception:
+            fallback = text.encode('utf-8', 'replace')
+        try:
+            self._stream.write(fallback)
+        except Exception:
+            pass
+
+    def flush(self):
+        try:
+            self._stream.flush()
+        except Exception:
+            pass
+
+
 def _setup_logging():
     """logging 模块 + 默认 ERROR（生产静默）；参数 log_level / 环境变量 EASYOPS_LOG_LEVEL、LOG_LEVEL 一键打明细。"""
     level_text = _text(_input('log_level') or os.environ.get('EASYOPS_LOG_LEVEL')
@@ -236,7 +348,12 @@ def _setup_logging():
     level = getattr(logging, level_text, None)
     if not isinstance(level, int):
         level = logging.ERROR
-    logging.basicConfig(level=level, format='%(asctime)s %(levelname)s %(message)s')
+    root = logging.getLogger()
+    if not root.handlers:
+        handler = logging.StreamHandler(_SafeStream(sys.stderr))
+        handler.setFormatter(logging.Formatter('%(asctime)s %(levelname)s %(message)s'))
+        root.addHandler(handler)
+    root.setLevel(level)
     LOGGER.setLevel(level)
     for name in ('urllib3', 'requests'):
         logging.getLogger(name).setLevel(max(level, logging.WARNING))
@@ -296,8 +413,17 @@ def _is_windows():
     return platform.system().lower() == 'windows'
 
 
-def _is_root():
+def _is_admin():
+    """是否有修改本机账户密码的权限：Linux 看是不是 root，Windows 看是不是管理员或 SYSTEM。"""
+    if _is_windows():
+        return _win_is_admin()
     return hasattr(os, 'geteuid') and os.geteuid() == 0
+
+
+def _admin_requirement():
+    if _is_windows():
+        return u'管理员或 SYSTEM 账户（Windows）'
+    return u'root'
 
 
 # ---------------------------------------------------------------------------
@@ -616,11 +742,19 @@ def secret_write(name, key_name, value_b64, existing, cert, key, meta):
 
 
 def secret_restore(name, action_done, old_data, cert, key):
-    """把密钥库恢复到写入前的状态（仅当改密失败时调用）。返回失败原因列表（空=恢复成功）。"""
+    """把密钥库恢复到写入前的状态（仅当后续步骤失败时调用）。返回失败原因列表（空=恢复成功）。
+
+    原本不存在（本次新建）的密钥 → 删除；删除时报「实例不存在」说明本次根本没建成，已经是写入前的状态，不算失败。
+    原本存在的密钥 → 回写旧 data。
+    """
     errors = []
     try:
         if action_done == 'created':
-            _http_mtls('DELETE', '%s/%s' % (SECRET_PATH_DELETE, name), cert=cert, key=key)
+            try:
+                _http_mtls('DELETE', '%s/%s' % (SECRET_PATH_DELETE, name), cert=cert, key=key)
+            except SecretAPIError as error:
+                if not error.not_found:
+                    raise
         else:
             _http_mtls('PUT', '%s/%s' % (SECRET_PATH_KV_DATA, name),
                        body={'data': old_data}, cert=cert, key=key)
@@ -633,44 +767,80 @@ def secret_restore(name, action_done, old_data, cert, key):
 # ---------------------------------------------------------------------------
 # 主机侧：用户、认证方式、shadow、改密
 # ---------------------------------------------------------------------------
+NSSWITCH_CONF = '/etc/nsswitch.conf'
+ETC_PASSWD = '/etc/passwd'
+ETC_SHADOW = '/etc/shadow'
+# nsswitch.conf 里排在首位时仍算本地文件认证的源：files 就是本地文件；compat 是 files 加 NIS 风格的 +/- 条目。
+LOCAL_FIRST_SOURCES = ('files', 'compat')
+
+
 def _passwd_sources():
+    """解析 nsswitch.conf 的 passwd 行，返回认证源列表（已去掉 [NOTFOUND=return] 这类动作项）。
+
+    返回 ['files'] 有三种来源：行首源就是 files；文件里没有 passwd 行；文件不存在。
+    后两种按 glibc 的默认行为等同于 `passwd: files`，不算异常。
+    返回 None 表示读不了这个文件（权限、IO 错误等），调用方按「无法确认认证方式」处理。
+    """
+    default = ['files']
     try:
-        with open('/etc/nsswitch.conf', 'r') as stream:
+        with open(NSSWITCH_CONF, 'r') as stream:
             for line in stream:
                 parts = line.split('#', 1)[0].split()
-                if len(parts) >= 2 and parts[0] == 'passwd':
-                    return [item.split('[', 1)[0] for item in parts[1:] if item]
+                # 行形如「passwd:     files sss」——库名后面带冒号，比较前去掉。
+                if len(parts) >= 2 and parts[0].rstrip(':') == 'passwd':
+                    return [name for name in (item.split('[', 1)[0] for item in parts[1:]) if name]
+            return list(default)
+    except IOError as error:
+        if error.errno == errno.ENOENT:
+            return list(default)
+        LOGGER.debug(u'[nsswitch] read failed: %s', _text(error))
     except Exception as error:
         LOGGER.debug(u'[nsswitch] read failed: %s', _text(error))
-        return []
-    return []
+    return None
 
 
-def check_local_user(user):
-    """用户必须是本地用户，且本机 passwd 查询以 files 为首选源；集中认证直接拒绝。"""
+def _pwnam(user):
+    if pwd is None:
+        raise KeyError(user)
+    return pwd.getpwnam(user)
+
+
+def _in_etc_passwd(user):
+    """用户是否在本机 /etc/passwd 里（集中认证的用户不在这里，改本地密码对它们没有意义）。"""
+    try:
+        with open(ETC_PASSWD, 'r') as stream:
+            for line in stream:
+                if line.split(':', 1)[0] == user:
+                    return True
+    except Exception as error:
+        LOGGER.debug(u'[passwd] read failed: %s', _text(error))
+    return False
+
+
+def check_local_user_linux(user):
+    """用户必须是本地用户，且本机 passwd 查询以本地文件为首选源；集中认证直接拒绝。"""
     if not USER_RE.match(user):
         raise ValueError(u'系统用户名「%s」不合法（须匹配 %s）' % (user, USER_RE.pattern))
     try:
-        pwd.getpwnam(user)
+        _pwnam(user)
     except KeyError:
         raise ValueError(u'用户「%s」不存在' % user)
-    local_seen = False
-    try:
-        with open('/etc/passwd', 'r') as stream:
-            for line in stream:
-                if line.split(':', 1)[0] == user:
-                    local_seen = True
-                    break
-    except Exception as error:
-        LOGGER.debug(u'[passwd] read failed: %s', _text(error))
-    if not local_seen:
-        raise ValueError(u'用户「%s」不在本机 /etc/passwd（可能来自 LDAP 等集中认证），不处理' % user)
+    if not _in_etc_passwd(user):
+        raise ValueError(u'用户「%s」不在本机 %s（可能来自 LDAP 等集中认证），不处理' % (user, ETC_PASSWD))
     sources = _passwd_sources()
-    if not sources:
-        raise ValueError(u'读不到 /etc/nsswitch.conf 的 passwd 配置，无法确认认证方式，不处理')
-    if sources[0] != 'files':
+    if sources is None:
+        raise ValueError(u'无法读取 %s（权限或 IO 错误），无法确认认证方式，不处理' % NSSWITCH_CONF)
+    if sources[0] not in LOCAL_FIRST_SOURCES:
         raise ValueError(u'本机 passwd 首选认证源是「%s」而非 files（集中认证），改本地密码不会生效，不处理'
                          % sources[0])
+
+
+def check_local_user(user):
+    """【平台分派】改密前的账户检查。返回要写进报告的账户状态备注（列表，通常为空）；不满足条件时抛 ValueError。"""
+    if _is_windows():
+        return check_local_user_windows(user)
+    check_local_user_linux(user)
+    return []
 
 
 def _shadow_entry(user):
@@ -681,7 +851,7 @@ def _shadow_entry(user):
         except Exception as error:
             LOGGER.debug(u'[shadow] spwd failed: %s', _text(error))
     try:
-        with open('/etc/shadow', 'r') as stream:
+        with open(ETC_SHADOW, 'r') as stream:
             for line in stream:
                 fields = line.rstrip('\n').split(':')
                 if fields[0] == user:
@@ -714,11 +884,11 @@ def _crypt_id(hash_text):
     return hash_text.split('$')[1] if hash_text.startswith('$') else u''
 
 
-# verify_password 的状态：
+# 校验状态的含义（Linux 的 verify_password 与 Windows 的 verify_password_windows 都用这四种）：
 VERIFY_OK = 'ok'                # 确认新密码已生效
-VERIFY_CHANGED = 'changed'      # shadow 已变为非锁定的新哈希，但无法反算确认
-VERIFY_UNCHANGED = 'unchanged'  # shadow 没变 / 仍锁定 → 密码没有改成功
-VERIFY_MISMATCH = 'mismatch'    # shadow 已变化，但反算结果不一致（状态不确定，需人工核对）
+VERIFY_CHANGED = 'changed'      # 已设置为新密码，但无法做反算/登录确认（或账户状态不允许登录）
+VERIFY_UNCHANGED = 'unchanged'  # 密码没有改成功（shadow 没变 / 仍锁定 / 用新密码登录被判为密码错误）
+VERIFY_MISMATCH = 'mismatch'    # 状态不确定，需人工核对
 
 
 def verify_password(password, new_hash, old_hash):
@@ -752,9 +922,14 @@ def verify_password(password, new_hash, old_hash):
 
 
 def change_password(user, password):
-    """用 chpasswd 改密：密码经 stdin 传入，不出现在命令行参数与日志中。返回 (ok, 说明)。"""
+    """【平台分派】修改本机账户的密码。返回 (ok, 说明)；密码只在本进程内存里传递，不进命令行参数。"""
     if _is_windows():
-        return False, u'本工具只支持 Linux 主机'
+        return change_password_windows(user, password)
+    return change_password_linux(user, password)
+
+
+def change_password_linux(user, password):
+    """Linux：用 chpasswd 改密，密码经 stdin 传入，不出现在命令行参数与日志中。"""
     try:
         proc = subprocess.Popen(['chpasswd'], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                 stderr=subprocess.PIPE)
@@ -791,6 +966,157 @@ def change_password(user, password):
                     stream.close()
                 except Exception:
                     pass
+
+
+# ---------------------------------------------------------------------------
+# 主机侧（Windows）：本地账户检查、设密码、登录验证。
+# 下面 4 个 _win_* 是对 Windows 系统接口最薄的封装——它们只能在 Windows 真机上验证；
+# 分支处理都在 check_local_user_windows / change_password_windows / verify_password_windows 里，
+# 把 _win_* 换成假实现后，这三处的逻辑在 Linux 上也能测。
+# ---------------------------------------------------------------------------
+def _win_dll(name):
+    if ctypes is None:
+        raise RuntimeError(u'当前 Python 没有 ctypes 模块，无法调用 Windows 系统接口')
+    return ctypes.WinDLL(name, use_last_error=True)
+
+
+def _win_error_text(code):
+    return WIN_ERROR_TEXT.get(code, u'系统返回码 %s（没有预置说明）' % code)
+
+
+def _win_is_admin():
+    """当前进程是否以管理员或 SYSTEM 身份运行（IsUserAnAdmin）。判断不了按无权限处理。"""
+    try:
+        return bool(_win_dll('shell32').IsUserAnAdmin())
+    except Exception as error:
+        LOGGER.debug(u'[win] IsUserAnAdmin failed: %s', _text(error))
+        return False
+
+
+def _win_net_user_get_flags(user):
+    """NetUserGetInfo(level=1)：账户必须是本机的本地账户（域账户不在本机账户库里）。返回 (返回码, 账户标志位)。"""
+    api = _win_dll('netapi32')
+    api.NetUserGetInfo.argtypes = [ctypes.c_void_p, ctypes.c_wchar_p, ctypes.c_uint32,
+                                   ctypes.POINTER(ctypes.c_void_p)]
+    api.NetUserGetInfo.restype = ctypes.c_uint32
+    buf = ctypes.c_void_p()
+    rc = api.NetUserGetInfo(None, _text(user), 1, ctypes.byref(buf))
+    flags = None
+    if rc == 0 and buf.value:
+        try:
+            flags = ctypes.cast(buf, ctypes.POINTER(_WinUserInfo1)).contents.usri1_flags
+        except Exception as error:
+            LOGGER.debug(u'[win] read USER_INFO_1 failed: %s', _text(error))
+        finally:
+            api.NetApiBufferFree.argtypes = [ctypes.c_void_p]
+            api.NetApiBufferFree.restype = ctypes.c_uint32
+            api.NetApiBufferFree(buf)
+    return rc, flags
+
+
+def _win_net_user_set_password(user, password):
+    """NetUserSetInfo(level=1003)：设置本地账户密码。密码以 UTF-16 指针传入，不进命令行。返回系统返回码（0=成功）。"""
+    api = _win_dll('netapi32')
+    api.NetUserSetInfo.argtypes = [ctypes.c_void_p, ctypes.c_wchar_p, ctypes.c_uint32, ctypes.c_void_p,
+                                   ctypes.POINTER(ctypes.c_uint32)]
+    api.NetUserSetInfo.restype = ctypes.c_uint32
+    info = ctypes.c_wchar_p(_text(password))          # USER_INFO_1003 只有一个字段：新密码
+    return api.NetUserSetInfo(None, _text(user), WIN_LEVEL_SET_PASSWORD, ctypes.cast(info, ctypes.c_void_p), None)
+
+
+def _win_logon_check(user, password):
+    """用给定密码对本机账户做一次网络登录（LogonUserW，不建立交互会话）。返回 (是否成功, 系统错误码)。"""
+    api = _win_dll('advapi32')
+    api.LogonUserW.argtypes = [ctypes.c_wchar_p, ctypes.c_wchar_p, ctypes.c_wchar_p, ctypes.c_uint32,
+                               ctypes.c_uint32, ctypes.POINTER(ctypes.c_void_p)]
+    api.LogonUserW.restype = ctypes.c_int
+    token = ctypes.c_void_p()
+    ctypes.set_last_error(0)
+    # 参数顺序是「用户名、域、密码」。域固定填本机计算机名，确保按本地账户验证，而不是交给域控。
+    computer = os.environ.get('COMPUTERNAME')
+    ok = api.LogonUserW(_text(user), _text(computer) if computer else None, _text(password),
+                        WIN_LOGON_NETWORK, WIN_LOGON_PROVIDER_DEFAULT, ctypes.byref(token))
+    if not ok:
+        return False, ctypes.get_last_error()
+    try:
+        kernel32 = _win_dll('kernel32')
+        kernel32.CloseHandle.argtypes = [ctypes.c_void_p]
+        kernel32.CloseHandle(token)
+    except Exception as error:
+        LOGGER.debug(u'[win] CloseHandle failed: %s', _text(error))
+    return True, 0
+
+
+def _check_windows_user_name(user):
+    if not user or len(user) > 20:
+        raise ValueError(u'Windows 本地账户名「%s」不合法（长度须为 1~20 个字符）' % user)
+    if user != user.strip() or user.endswith('.') or set(user) <= set('. '):
+        raise ValueError(u'Windows 本地账户名「%s」不合法（首尾不能有空格，结尾不能是点，不能全是点或空格）' % user)
+    if WIN_USER_BAD_CHARS.search(user):
+        raise ValueError(u'Windows 本地账户名「%s」不合法：含有 Windows 账户名不允许的字符' % user)
+    if user.endswith('$'):
+        raise ValueError(u'Windows 本地账户名「%s」不合法：以 $ 结尾，像是计算机账户或系统托管账户，不处理' % user)
+
+
+def check_local_user_windows(user):
+    """账户必须是本机的本地账户（域账户不在本机，本工具不处理）。返回要写进报告的账户状态备注。"""
+    _check_windows_user_name(user)
+    try:
+        rc, flags = _win_net_user_get_flags(user)
+    except Exception as error:
+        raise ValueError(u'查询本地账户「%s」失败：%s' % (user, _text(error)))
+    if rc == 2221:
+        raise ValueError(u'本机没有名为「%s」的本地账户（域账户不在本机，本工具不处理）' % user)
+    if rc != 0:
+        raise ValueError(u'查询本地账户「%s」失败：NetUserGetInfo 返回 %s：%s'
+                         % (user, rc, _win_error_text(rc)))
+    if flags is not None and flags & WIN_UF_ACCOUNTDISABLE:
+        return [u'账户「%s」当前是【已禁用】状态：改密不会启用它' % user]
+    return []
+
+
+def change_password_windows(user, password):
+    """Windows：用 NetUserSetInfo(level=1003) 设置本地账户密码。返回 (ok, 说明)。"""
+    try:
+        rc = _win_net_user_set_password(user, password)
+    except Exception as error:
+        return False, u'调用 NetUserSetInfo 失败：%s' % _text(error)
+    if rc != 0:
+        return False, u'NetUserSetInfo 返回 %s：%s' % (rc, _win_error_text(rc))
+    return True, u''
+
+
+def verify_password_windows(user, password):
+    """Windows 读不到密码哈希，改用「拿新密码登录一次」确认。返回 (状态, 方式, 说明)。
+
+    用【正确的新密码】登录不会累加失败次数，也就不会触发账户锁定。
+    """
+    try:
+        ok, code = _win_logon_check(user, password)
+    except Exception as error:
+        return VERIFY_MISMATCH, u'登录验证', u'调用 LogonUser 失败，无法确认密码是否生效：%s' % _text(error)
+    if ok:
+        return VERIFY_OK, u'登录验证', u'用新密码做本机登录验证通过'
+    if code == WIN_LOGON_BAD_PASSWORD:
+        return VERIFY_UNCHANGED, u'登录验证', u'用新密码登录被判定为用户名或密码错误，密码没有设置成功'
+    if code in WIN_LOGON_STATE_ERRORS:
+        return VERIFY_CHANGED, u'登录验证', (u'密码已设置；用新密码登录时因账户状态被拒（%s：%s），未能用登录确认'
+                                          % (code, WIN_LOGON_STATE_ERRORS[code]))
+    return VERIFY_MISMATCH, u'登录验证', u'用新密码登录返回未预期的错误 %s，无法确认密码是否生效' % code
+
+
+def verify_change(user, password, old_hash):
+    """【平台分派】改密后的校验。返回 (状态, 方式, 说明)，状态取值见 VERIFY_*。"""
+    if _is_windows():
+        return verify_password_windows(user, password)
+    return verify_password(password, _shadow_entry(user), old_hash)
+
+
+def _current_hash(user):
+    """改密前的密码哈希（只有 Linux 读得到）；Windows 没有可读的哈希，返回 None。"""
+    if _is_windows():
+        return None
+    return _shadow_entry(user)
 
 
 # ---------------------------------------------------------------------------
@@ -861,32 +1187,33 @@ def _report(title, lines, extra=None):
 
 def main():
     _setup_logging()
-    is_root = _is_root()
+    is_admin = _is_admin()
+    windows = _is_windows()
     params = _params()
     user, action, level = params['user'], params['action'], params['level']
     secret_name, key_template = params['secret_name'], params['key_template']
-    LOGGER.info(u'[main] action=%s user=%s complexity=%s length=%s secret=%s tool_version=%s http=%s root=%s',
+    LOGGER.info(u'[main] action=%s user=%s complexity=%s length=%s secret=%s tool_version=%s http=%s os=%s admin=%s',
                 action, user, level, params['length'], secret_name, TOOL_VERSION,
-                'requests' if requests is not None else 'httplib', is_root)
+                'requests' if requests is not None else 'httplib', 'windows' if windows else 'linux', is_admin)
     hostname = socket.gethostname()
     ip = _target_ip()
     key_name = render_key(key_template, ip, user)
     size = _password_length(level, params['length'])
 
     lines = [u'主机：%s（%s）' % (ip, hostname),
-             u'系统用户：%s' % user,
+             u'账户：%s（%s）' % (user, u'Windows 本地账户' if windows else u'Linux 系统用户'),
              u'密码复杂度：%s（%s 位）' % (level, COMPLEXITY[level]['desc'] if size == COMPLEXITY[level]['length']
                                      else u'%s，自定义长度 %s' % (COMPLEXITY[level]['desc'], size)),
              u'密钥：%s / key=%s' % (secret_name, key_name)]
     problems = []
     try:
-        check_local_user(user)
+        lines.extend(check_local_user(user))
     except ValueError as error:
         problems.append(_text(error))
-    if not is_root:
-        problems.append(u'当前不是 root（修改密码需要 root）')
-    old_hash = _shadow_entry(user) if is_root and not problems else None
-    if is_root and not problems and old_hash is None:
+    if not is_admin:
+        problems.append(u'当前不是 %s（修改密码需要该身份）' % _admin_requirement())
+    old_hash = _current_hash(user) if is_admin and not problems else None
+    if is_admin and not problems and not windows and old_hash is None:
         problems.append(u'读不到用户 %s 的 shadow 记录' % user)
     if old_hash:
         lines.append(u'当前密码状态：%s' % (u'已锁定或无密码，修改后变为可登录'
@@ -915,7 +1242,7 @@ def main():
     if action == u'预览':
         _emit(u'success', u'主机=%s 用户=%s 密钥key=%s 结果=预览通过（未改密、未写密钥库）' % (ip, user, key_name),
               _report(u'主机密码修改【预览】——未改密、未写密钥库：', lines, [
-                  u'执行时的动作：先%s，再修改本机用户 %s 的密码并校验 shadow'
+                  u'执行时的动作：先%s，再修改本机账户 %s 的密码并校验'
                   % (u'更新密钥 %s 的 key %s' % (secret_name, key_name)
                      if existing is not None else u'新建密钥 %s 并写入 key %s' % (secret_name, key_name), user)]))
         return 0
@@ -923,17 +1250,23 @@ def main():
     # ---- 执行：先密钥库（可回滚），后主机密码（不可逆）----
     password = generate_password(level, params['length'])
     value_b64 = _b64(password)
-    action_done, old_data = secret_write(secret_name, key_name, value_b64, existing, cert, key, _meta())
-    LOGGER.info(u'[main] secret %s (%s), key=%s', secret_name, action_done, key_name)
+    # 回滚动作由【写入前】的状态决定，不取写入调用的返回值：密钥原本存在 → 回写旧 data；原本不存在 → 删除。
+    # 这样「写入请求本身出错」（如响应超时）时也能按写入前的状态恢复，不会留下密钥库已变、主机未改的不一致。
+    action_done = 'updated' if existing is not None else 'created'
+    old_data = dict(existing.get('data') or {}) if existing is not None else None
+    stage = u'密钥库写入失败'
     try:
+        secret_write(secret_name, key_name, value_b64, existing, cert, key, _meta())
+        LOGGER.info(u'[main] secret %s (%s), key=%s', secret_name, action_done, key_name)
+        stage = u'密钥库回读不一致'
         if secret_read_value(secret_name, key_name, cert, key) != value_b64:
             raise RuntimeError(u'密钥库回读的值与写入值不一致')
     except Exception as error:
         rollback = secret_restore(secret_name, action_done, old_data, cert, key)
         note = u'；密钥库已恢复' if not rollback else u'；⚠️密钥库回滚失败，需人工核对'
-        _emit(u'failed', u'主机=%s 用户=%s 密钥key=%s 结果=失败（密钥库回读不一致，主机未改密%s）'
-              % (ip, user, key_name, note),
-              _report(u'主机密码修改【失败】——密钥库写入后回读校验未通过，主机密码未改：', lines,
+        _emit(u'failed', u'主机=%s 用户=%s 密钥key=%s 结果=失败（%s，主机未改密%s）'
+              % (ip, user, key_name, stage, note),
+              _report(u'主机密码修改【失败】——%s，主机密码未改：' % stage, lines,
                       [u'原因：%s' % _text(error),
                        u'密钥库回滚：%s' % (u'已恢复为写入前的值' if not rollback else u'；'.join(rollback))]))
         return 1
@@ -942,7 +1275,7 @@ def main():
     state = VERIFY_UNCHANGED
     how, verify_detail = u'修改密码', detail
     if ok:
-        state, how, verify_detail = verify_password(password, _shadow_entry(user), old_hash)
+        state, how, verify_detail = verify_change(user, password, old_hash)
     if ok and state in (VERIFY_OK, VERIFY_CHANGED):
         del password
         lines.append(u'主机校验：%s：%s' % (how, verify_detail))
@@ -952,18 +1285,18 @@ def main():
         return 0
 
     if state == VERIFY_MISMATCH:
-        # 状态不确定：shadow 已变成新哈希，只是反算没对上（可能是本机 crypt 对该类型的兼容问题）。
+        # 状态不确定：改密调用没有报错，但校验没法确认密码是否生效（可能是本机 crypt 或登录验证的兼容问题）。
         # 这时【不回滚】密钥库——若主机其实已改成功，回滚会把唯一的新密码弄丢；保留新值并报失败待人工核对。
         _emit(u'failed', u'主机=%s 用户=%s 密钥key=%s 结果=失败（%s；密钥库保留本次新密码，需人工核对）'
               % (ip, user, key_name, verify_detail[:120]),
               _report(u'主机密码修改【失败】——主机密码校验未通过，⚠️需人工核对：', lines, [
                   u'原因：%s' % verify_detail,
-                  u'shadow 哈希已变化：主机密码【可能已是】本次生成的新密码，其值已保存在密钥 %s 的 key %s 中'
+                  u'主机的密码【可能已是】本次生成的新密码，其值已保存在密钥 %s 的 key %s 中'
                   % (secret_name, key_name),
                   u'若登录验证发现主机仍是旧密码，请把该 key 恢复为旧值或重新执行本工具']))
         return 1
 
-    # 确定主机密码没有改成功（chpasswd 失败，或 shadow 未变化/仍锁定）→ 把密钥库恢复为写入前的值。
+    # 确定主机的密码没有改成功（改密调用失败，或校验判定密码未生效）→ 把密钥库恢复为写入前的值。
     reason = detail if not ok else verify_detail
     rollback = secret_restore(secret_name, action_done, old_data, cert, key)
     if rollback:
