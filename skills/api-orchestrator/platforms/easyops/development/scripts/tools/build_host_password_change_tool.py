@@ -85,8 +85,8 @@ def build(version, vdesc):
 
 def main():
     parser = argparse.ArgumentParser(description='生成「主机密码修改」工具的创建请求体')
-    parser.add_argument('--version', default='1.0.2', help='版本名（默认 1.0.2，与脚本的 TOOL_VERSION 对应）')
-    parser.add_argument('--vdesc', default='回滚加固：只撤销本次这一个 key、删除前确认确是本次新建的密钥；修正 Python 2 的 shadow 字段名与报告文案',
+    parser.add_argument('--version', default='1.0.3', help='版本名（默认 1.0.3，与脚本的 TOOL_VERSION 对应）')
+    parser.add_argument('--vdesc', default='前置检查未通过时：原因写进摘要与报告第一行、完整报告写进执行日志、每项检查列出取值与建议',
                         help='版本说明')
     args = parser.parse_args()
     json.dump(build(args.version, args.vdesc), sys.stdout, ensure_ascii=False, indent=2)

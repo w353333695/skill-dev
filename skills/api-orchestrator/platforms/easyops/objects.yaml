@@ -2109,6 +2109,27 @@ api_behavior:
         直接字符串拼接，传 dict 报 TypeError）。tableName=="table" 自动改 "default"。要输出结构化行
         需自适配：dict → urllib.quote_plus 拼串（bool 转 true/false 小写）。
       · PutFormRows(tableName, rowsVal)——多行表单形态，同为字符串拼接协议。
+  tool_failure_output_visibility:
+    rule: |
+      【失败时必须让人看得出是哪一步、为什么，2026-12-08「主机密码修改」实战】
+      平台的执行详情主要展示【脚本的 stdout/stderr】（agentData.<ip>.msg）；PutStr 输出的报告（result/summary/report）
+      在流程节点报错里被塞进一长串 JSON，在列表与通知里往往【只露第一行】。工具失败时如果只把原因写进
+      输出参数、不打日志，用户看到的就是「退出码 1 + 报告标题」，完全不知道为什么（真实反馈：
+      「exit 1 主机密码修改【未执行】——前置检查未通过，不知道具体什么检查」）。
+      写 agent 工具脚本时按这三条做：
+      · 原因进【第一行】：summary 与 report 的标题行直接写明失败在哪一项、原因是什么
+        （如「结果=未执行（前置检查未通过：账户「x」：用户「x」不存在）」）；细节放后面。
+      · 失败必打日志：result=failed 时用 LOGGER.error 把 summary 与完整 report 输出一遍
+        （默认日志级别 ERROR 就能看到）。公约要求「用 logging 不直接 print」，所以走日志而不是 print。
+      · 检查类逻辑逐项输出：每项检查记「名称 / 是否通过 / 取值」，没检查的项也写明为什么没查
+        （「未检查（客户端证书未找到）」），失败项附一句可操作的建议；报告末尾带运行环境
+        （系统、Python 与 HTTP 实现版本、关键地址与参数）——Windows、缺 requests、地址不对这类问题全靠它定位。
+      回读位置（三处）：输出参数 summary 第一行；输出参数 report；
+      GET /tools/execution/result/{execId} 的 agentData.<ip>.msg（即执行详情页 /next/tool/task/<execId> 的脚本输出）。
+      流程触发的执行，节点 execId 在 flow_execution.get_result 的 stepList[].execId 里。
+      参考实现：development/scripts/tools/host_password_change.py 的 check() / detail_lines() / _emit()
+      （测试 test_each_check_is_logged_at_info_level 等要求存活 0 的变异体覆盖这三条）。
+
   tool_py2_pitfalls:
     rule: |
       agent python 为 2.7（/usr/local/easyops/python/bin/python）——本地 py3 验证过了平台上仍可能炸，

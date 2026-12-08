@@ -34,6 +34,8 @@ Linux 认证方式检查：只处理 /etc/passwd 里的本地用户，且 nsswit
 版本沿革：1.0.1 修复认证方式检查、写入出错时也回滚、兼容 Windows；
           1.0.2 回滚改为「以当前数据为准、只撤销本次这一个 key、删除前先确认确是本次新建的密钥」，
                 修正 Python 2 的 shadow 字段名（sp_pwd），修正报告里复杂度一行的文案。
+          1.0.3 前置检查失败时把原因写进摘要与报告的第一行、把完整报告写进执行日志（默认日志级别即可见），
+                每项检查列出取值与建议，运行环境（系统、Python、证书目录、密钥服务地址）一并写进报告。
 
 入参（平台注入 globals 同名变量；本地调试可用环境变量/argv 兜底）：
     @agents          执行目标（必填，cmdbInstances，HOST 模型，取 ip）
@@ -65,8 +67,10 @@ Linux 认证方式检查：只处理 /etc/passwd 里的本地用户，且 nsswit
 
 输出：
     PutStr("result", ...)   success / failed
-    PutStr("summary", ...)  一行汇总
-    PutStr("report", ...)   执行报告（完整文本，不含密码）
+    PutStr("summary", ...)  一行汇总；未通过前置检查时在这一行里直接列出是哪几项没过
+    PutStr("report", ...)   执行报告（完整文本，不含密码）：未通过的检查与建议、每项检查的取值、运行环境
+    失败时（任何原因）另外把摘要与完整报告写进日志（LOGGER.error，默认日志级别就能看到）——
+    平台的执行详情主要展示脚本输出，输出参数里的报告常常只露第一行。
 
 密钥管理接口（v1，现网实测 2026-12-07）：
     GET    /api/v1/secret_service/data/kv/{name}            读密钥（值=标准 base64）
@@ -148,7 +152,7 @@ if IS_PY2:
 else:
     import http.client as _http_client
 
-TOOL_VERSION = '1.0.2'
+TOOL_VERSION = '1.0.3'
 SECRET_PORT = 8154
 SECRET_PATH_KV = '/api/v1/secret_service/data/kv'
 SECRET_PATH_KV_DATA = '/api/v1/secret_service/data/kv-data'
@@ -429,6 +433,55 @@ def _admin_requirement():
     return u'root'
 
 
+def _identity_text():
+    """当前进程以什么身份在跑（写进检查明细，用来解释「不是 root」这类失败）。"""
+    name = u''
+    try:
+        name = _text(os.environ.get('USERNAME') or os.environ.get('USER') or os.environ.get('LOGNAME') or '')
+    except Exception:
+        name = u''
+    if _is_windows():
+        return u'Windows 账户 %s' % (name or u'（未取到账户名）')
+    if hasattr(os, 'geteuid'):
+        uid = os.geteuid()
+        if not name and pwd is not None:
+            try:
+                name = _text(pwd.getpwuid(uid).pw_name)
+            except Exception:
+                name = u''
+        return u'uid=%s，用户 %s' % (uid, name or u'（未取到用户名）')
+    return u'（未取到身份信息）'
+
+
+def _short_reason(reason, limit=72):
+    """写进摘要与报告标题的短原因：去掉句尾的补充说明与「，不处理」，再截断（全文在报告正文里）。"""
+    text = _text(reason).strip()
+    text = re.sub(u'（[^（）]*）\s*，?\s*不处理$', u'', text).strip()
+    if len(text) > limit:
+        text = text[:limit] + u'…'
+    return text
+
+
+def _advice(detail):
+    """按失败原因给出可操作的建议（前置检查未通过时写进报告）。"""
+    if u'不合法' in detail:
+        return u'账户名里有本工具不接受的字符：改成这台主机上合法的账户名'
+    if u'不存在' in detail:
+        return u'确认填的是这台主机上已经有的账户名；账户还没建就先建账户'
+    if u'不在本机' in detail or u'认证源' in detail:
+        return u'这台主机的账户登录不走本地文件（LDAP 等集中认证），改本地密码不会生效，本工具不处理'
+    if u'无法确认认证方式' in detail:
+        return u'确认 /etc/nsswitch.conf 存在且当前身份可读'
+    if u'找不到密钥服务的客户端证书' in detail:
+        return (u'把 secret_service 的 conf/ssl/client.cer 与 client.key 放到这台主机的受控目录，'
+                u'再用参数「证书目录」指定该目录')
+    if u'无权限' in detail:
+        return u'把执行流程的账号加进这条密钥的读、写白名单（或由密钥创建者授权）'
+    if u'密钥服务' in detail:
+        return u'确认密钥服务地址可达、执行账号与 org 正确（地址见下面的运行环境）'
+    return u''
+
+
 # ---------------------------------------------------------------------------
 # 目标主机 IP
 # ---------------------------------------------------------------------------
@@ -634,10 +687,10 @@ def _find_cert(cert_dir):
                     if os.path.isfile(cert) and os.path.isfile(key):
                         return cert, key
                 tried.append(cert)
+    folders = list(folder_list)
     raise RuntimeError(
-        u'找不到密钥服务的客户端证书与私钥（已探测 %d 个候选路径，如 %s）。'
-        u'请把 secret_service 的 conf/ssl/client.cer 与 client.key 放到本机受控目录后，'
-        u'用参数 cert_dir 指定该目录' % (len(tried), tried[0] if tried else u'-'))
+        u'找不到密钥服务的客户端证书与私钥。已找过的目录（需同时含 client.cer 与 client.key）：%s'
+        % (u'、'.join(folders) if folders else u'（无）'))
 
 
 def _http_stdlib_mtls(method, host, port, path, payload, headers, cert, key):
@@ -860,14 +913,14 @@ def check_local_user_linux(user):
     if sources[0] not in LOCAL_FIRST_SOURCES:
         raise ValueError(u'本机 passwd 首选认证源是「%s」而非 files（集中认证），改本地密码不会生效，不处理'
                          % sources[0])
+    return [u'是本机本地账户（在 %s 中，认证首选源 %s）' % (ETC_PASSWD, sources[0])]
 
 
 def check_local_user(user):
     """【平台分派】改密前的账户检查。返回要写进报告的账户状态备注（列表，通常为空）；不满足条件时抛 ValueError。"""
     if _is_windows():
         return check_local_user_windows(user)
-    check_local_user_linux(user)
-    return []
+    return check_local_user_linux(user)
 
 
 def _shadow_entry(user):
@@ -1105,8 +1158,8 @@ def check_local_user_windows(user):
         raise ValueError(u'查询本地账户「%s」失败：NetUserGetInfo 返回 %s：%s'
                          % (user, rc, _win_error_text(rc)))
     if flags is not None and flags & WIN_UF_ACCOUNTDISABLE:
-        return [u'账户「%s」当前是【已禁用】状态：改密不会启用它' % user]
-    return []
+        return [u'是本机本地账户，当前是【已禁用】状态：改密不会启用它']
+    return [u'是本机本地账户']
 
 
 def change_password_windows(user, password):
@@ -1210,6 +1263,23 @@ def _emit(result, summary, report):
             put_str(name, value)
         except Exception as error:
             LOGGER.error(u'[output] PutStr(%s) failed: %s', name, _text(error))
+    if result == u'failed':
+        # 失败时把摘要与完整报告写进日志：平台的执行详情主要展示脚本输出，
+        # 输出参数里的报告常常只露第一行；不写日志就是「退出码 1 却看不到原因」。
+        LOGGER.error(u'执行失败：%s\n%s', summary, report)
+
+
+def _env_lines(windows, ip, hostname, params):
+    """运行环境（写进报告，排障用：系统、Python 与 HTTP 实现、密钥服务地址、证书目录参数）。"""
+    try:
+        secret_base = _secret_base()
+    except Exception as error:
+        secret_base = u'无法确定（%s）' % _text(error)
+    return [u'主机 %s（%s），系统 %s，Python %s，HTTP 实现 %s，工具版本 %s' % (
+                ip, hostname, u'Windows' if windows else u'Linux', sys.version.split()[0],
+                (u'requests ' + _text(requests.__version__)) if requests is not None else u'标准库',
+                TOOL_VERSION),
+            u'密钥服务地址 %s；证书目录参数：%s' % (secret_base, params['cert_dir'] or u'（未指定，按默认位置自动探测）')]
 
 
 def _report(title, lines, extra=None):
@@ -1234,53 +1304,113 @@ def main():
     key_name = render_key(key_template, ip, user)
     size = _password_length(level, params['length'])
 
-    lines = [u'主机：%s（%s）' % (ip, hostname),
-             u'账户：%s（%s）' % (user, u'Windows 本地账户' if windows else u'Linux 系统用户'),
-             # desc 自带「N 位，…」，自定义长度时在后面补一句实际长度
-             u'密码复杂度：%s（%s%s）' % (level, COMPLEXITY[level]['desc'],
-                                     u'' if size == COMPLEXITY[level]['length']
-                                     else u'；自定义长度 %s 位' % size),
-             u'密钥：%s / key=%s' % (secret_name, key_name)]
-    problems = []
-    try:
-        lines.extend(check_local_user(user))
-    except ValueError as error:
-        problems.append(_text(error))
-    if not is_admin:
-        problems.append(u'当前不是 %s（修改密码需要该身份）' % _admin_requirement())
-    old_hash = _current_hash(user) if is_admin and not problems else None
-    if is_admin and not problems and not windows and old_hash is None:
-        problems.append(u'读不到用户 %s 的 shadow 记录' % user)
-    if old_hash:
-        lines.append(u'当前密码状态：%s' % (u'已锁定或无密码，修改后变为可登录'
-                                         if old_hash.startswith('!') or old_hash.startswith('*') else u'正常'))
+    info = [u'主机：%s（%s）' % (ip, hostname),
+            u'账户：%s（%s）' % (user, u'Windows 本地账户' if windows else u'Linux 系统用户'),
+            # desc 自带「N 位，…」，自定义长度时在后面补一句实际长度
+            u'密码复杂度：%s（%s%s）' % (level, COMPLEXITY[level]['desc'],
+                                    u'' if size == COMPLEXITY[level]['length']
+                                    else u'；自定义长度 %s 位' % size),
+            u'密钥：%s / key=%s' % (secret_name, key_name)]
+    checks = []      # 检查明细 [(名称, 是否通过, 取值与说明)]，顺序即执行顺序；是否通过为 None = 未检查
+    problems = []    # 未通过项 [(名称, 原因, 建议)]
 
-    # 密钥服务可达性与证书：预览也检查，把证书/网络/权限问题挡在改密之前。
+    def check(name, ok, detail, advice=None):
+        """记录一项检查的结果：通过与未通过都进检查明细并打日志；未通过的同时进问题列表。"""
+        checks.append((name, ok, detail))
+        LOGGER.info(u'[检查] %s：%s（%s）', name, u'通过' if ok else u'未通过', detail)
+        if not ok:
+            problems.append((name, detail, advice or u''))
+
+    # ① 执行身份
+    identity = _identity_text()
+    check(u'执行身份', is_admin,
+          u'%s，%s（需要 %s）' % (identity, u'满足要求' if is_admin else u'不满足要求', _admin_requirement()),
+          u'' if is_admin else (u'用 SYSTEM 或管理员身份执行（工具的 Windows 执行用户设为 System）' if windows
+                                else u'用 root 身份执行（工具的「默认执行用户」设为 root）'))
+    # ② 账户
+    try:
+        notes = check_local_user(user)
+        info.extend(notes)
+        check(u'账户「%s」' % user, True, u'；'.join(notes))
+    except ValueError as error:
+        detail = _text(error)
+        check(u'账户「%s」' % user, False, detail, _advice(detail))
+    # ③ 密码哈希（只有 Linux 读；依赖前两项通过）
+    old_hash = None
+    if windows:
+        checks.append((u'密码哈希', None, u'Windows 读不到密码哈希，改密后用登录验证'))
+    elif problems:
+        checks.append((u'密码哈希', None, u'未检查（执行身份或账户检查未通过）'))
+    else:
+        old_hash = _shadow_entry(user)
+        if old_hash:
+            locked = old_hash.startswith('!') or old_hash.startswith('*')
+            info.append(u'当前密码状态：%s' % (u'已锁定或无密码，修改后变为可登录' if locked else u'正常'))
+            check(u'密码哈希', True, u'已读到' + (u'，当前是锁定或无密码状态' if locked else u'，当前是正常状态'))
+        else:
+            check(u'密码哈希', False, u'读不到该账户的 shadow 记录',
+                  u'确认 shadow 文件里有该账户；这台主机若不使用本地 shadow，本工具不处理')
+    # ④ 客户端证书
     cert = key = None
-    existing = None
     try:
         cert, key = _find_cert(params['cert_dir'])
-        LOGGER.debug(u'[cert] cert=%s key=%s', cert, key)
-        existing = secret_get(secret_name, cert, key)
-        lines.append(u'密钥服务：可访问（https://%s）；密钥「%s」%s' % (
-            _secret_base(), secret_name,
-            u'已存在，将追加/替换该 key' if existing is not None else u'不存在，将新建'))
-        if existing is not None and key_name in (existing.get('data') or {}):
-            lines.append(u'该 key 已有旧值，将被覆盖')
+        LOGGER.info(u'[证书] cert=%s key=%s', cert, key)
+        check(u'客户端证书', True, u'%s 与 %s' % (cert, key))
     except Exception as error:
-        problems.append(u'密钥服务检查失败：%s' % _text(error))
+        detail = _text(error)
+        check(u'客户端证书', False, detail, _advice(detail))
+    # ⑤ 密钥服务（依赖证书）
+    existing = None
+    if cert is None:
+        checks.append((u'密钥服务', None, u'未检查（客户端证书未找到）'))
+    else:
+        try:
+            existing = secret_get(secret_name, cert, key)
+            state = u'已存在，将追加/替换该 key' if existing is not None else u'不存在，将新建'
+            info.append(u'密钥服务：可访问（https://%s）；密钥「%s」%s' % (_secret_base(), secret_name, state))
+            if existing is not None and key_name in (existing.get('data') or {}):
+                info.append(u'该 key 已有旧值，将被覆盖')
+            check(u'密钥服务', True, u'%s 可访问，密钥「%s」%s' % (_secret_base(), secret_name, state))
+        except Exception as error:
+            detail = _text(error)
+            check(u'密钥服务', False, detail, _advice(detail))
+
+    def detail_lines():
+        """检查明细 + 运行环境（预览与未执行两种报告共用）。"""
+        out = [u'检查明细（按执行顺序）：']
+        for name, ok, note in checks:
+            if ok is True:
+                out.append(u'✓ %s：%s' % (name, note))
+            elif ok is False:
+                out.append(u'✗ %s：未通过（原因与建议见上方）' % name)
+            else:
+                out.append(u'- %s：%s' % (name, note))
+        out.append(u'运行环境：')
+        out.extend(_env_lines(windows, ip, hostname, params))
+        return out
 
     if problems:
-        _emit(u'failed', u'主机=%s 用户=%s 密钥key=%s 结果=未执行（前置检查未通过）' % (ip, user, key_name),
-              _report(u'主机密码修改【未执行】——前置检查未通过：', lines, [u'问题：'] + problems))
+        # 原因写进第一行（摘要与报告标题）：平台列表与通知往往只显示第一行，
+        # 「前置检查未通过」单独一句看不出是哪一项没过。
+        headline = u'；'.join(u'%s：%s' % (name, _short_reason(reason)) for name, reason, _ in problems)
+        out = [u'未通过的检查（%d 项；在改密之前就停下了，主机密码与密钥库都没有被改动）：' % len(problems)]
+        for name, reason, advice in problems:
+            out.append(u'✗ %s：%s' % (name, reason))
+            if advice:
+                out.append(u'  建议：%s' % advice)
+        out.extend(detail_lines())
+        _emit(u'failed', u'主机=%s 用户=%s 密钥key=%s 结果=未执行（前置检查未通过：%s）' % (ip, user, key_name, headline),
+              _report(u'主机密码修改【未执行】——前置检查未通过：%s' % headline, info, out))
         return 1
 
     if action == u'预览':
+        passed = len([1 for _, ok, _ in checks if ok])
         _emit(u'success', u'主机=%s 用户=%s 密钥key=%s 结果=预览通过（未改密、未写密钥库）' % (ip, user, key_name),
-              _report(u'主机密码修改【预览】——未改密、未写密钥库：', lines, [
+              _report(u'主机密码修改【预览】——未改密、未写密钥库：', info, [
                   u'执行时的动作：先%s，再修改本机账户 %s 的密码并校验'
                   % (u'更新密钥 %s 的 key %s' % (secret_name, key_name)
-                     if existing is not None else u'新建密钥 %s 并写入 key %s' % (secret_name, key_name), user)]))
+                     if existing is not None else u'新建密钥 %s 并写入 key %s' % (secret_name, key_name), user),
+                  u'前置检查 %d 项全部通过' % passed] + detail_lines()[1:]))
         return 0
 
     # ---- 执行：先密钥库（可回滚），后主机密码（不可逆）----
@@ -1303,7 +1433,7 @@ def main():
         note = u'；密钥库已恢复' if not rollback else u'；⚠️密钥库回滚失败，需人工核对'
         _emit(u'failed', u'主机=%s 用户=%s 密钥key=%s 结果=失败（%s，主机未改密%s）'
               % (ip, user, key_name, stage, note),
-              _report(u'主机密码修改【失败】——%s，主机密码未改：' % stage, lines,
+              _report(u'主机密码修改【失败】——%s，主机密码未改：' % stage, info,
                       [u'原因：%s' % _text(error),
                        u'密钥库回滚：%s' % (u'已恢复为写入前的值' if not rollback else u'；'.join(rollback))]))
         return 1
@@ -1315,10 +1445,10 @@ def main():
         state, how, verify_detail = verify_change(user, password, old_hash)
     if ok and state in (VERIFY_OK, VERIFY_CHANGED):
         del password
-        lines.append(u'主机校验：%s：%s' % (how, verify_detail))
-        lines.append(u'密钥库：%s，回读与写入值一致' % (u'已更新 key' if action_done == 'updated' else u'已新建密钥'))
+        info.append(u'主机校验：%s：%s' % (how, verify_detail))
+        info.append(u'密钥库：%s，回读与写入值一致' % (u'已更新 key' if action_done == 'updated' else u'已新建密钥'))
         _emit(u'success', u'主机=%s 用户=%s 密码复杂度=%s 密钥=%s/%s 结果=成功' % (
-            ip, user, level, secret_name, key_name), _report(u'主机密码修改【成功】：', lines))
+            ip, user, level, secret_name, key_name), _report(u'主机密码修改【成功】：', info))
         return 0
 
     if state == VERIFY_MISMATCH:
@@ -1326,7 +1456,7 @@ def main():
         # 这时【不回滚】密钥库——若主机其实已改成功，回滚会把唯一的新密码弄丢；保留新值并报失败待人工核对。
         _emit(u'failed', u'主机=%s 用户=%s 密钥key=%s 结果=失败（%s；密钥库保留本次新密码，需人工核对）'
               % (ip, user, key_name, verify_detail[:120]),
-              _report(u'主机密码修改【失败】——主机密码校验未通过，⚠️需人工核对：', lines, [
+              _report(u'主机密码修改【失败】——主机密码校验未通过，⚠️需人工核对：', info, [
                   u'原因：%s' % verify_detail,
                   u'主机的密码【可能已是】本次生成的新密码，其值已保存在密钥 %s 的 key %s 中'
                   % (secret_name, key_name),
@@ -1345,7 +1475,7 @@ def main():
         tail = [u'原因：%s' % reason]
         note = u'；密钥库已恢复'
     _emit(u'failed', u'主机=%s 用户=%s 密钥key=%s 结果=失败（%s%s）' % (
-        ip, user, key_name, reason[:120], note), _report(title, lines, tail))
+        ip, user, key_name, reason[:120], note), _report(title, info, tail))
     return 1
 
 

@@ -508,7 +508,9 @@ class MiscTests(ToolCase):
             open(os.path.join(folder, 'client.cer'), 'w').close()
             with self.assertRaises(RuntimeError) as caught:
                 self.tool._find_cert(folder)
-            self.assertIn('cert_dir', self.exc_text(caught.exception))
+            # 报错列出找过的目录，方便确认「证书目录」参数有没有生效
+            self.assertIn(u'已找过的目录', self.exc_text(caught.exception))
+            self.assertIn(folder, self.exc_text(caught.exception))
         finally:
             os.remove(os.path.join(folder, 'client.cer'))
             os.rmdir(folder)
@@ -661,7 +663,10 @@ class LinuxHostTests(ToolCase):
 
     def test_check_passes_on_real_file_shape(self):
         self._account()
-        self.assertEqual(self.tool.check_local_user('test'), [])
+        notes = self.tool.check_local_user('test')
+        self.assertEqual(len(notes), 1)
+        self.assertIn(u'是本机本地账户', notes[0])
+        self.assertIn(u'认证首选源 files', notes[0])          # 通过时也带回认证方式，写进检查明细
 
     def test_check_fails_when_central_auth_comes_first(self):
         self._account('passwd:     sss files\n')
@@ -709,7 +714,7 @@ class LinuxHostTests(ToolCase):
     def test_dispatch_uses_linux_branch(self):
         self.tool.check_local_user_windows = lambda user: [u'来自 windows 分支']
         self._account()
-        self.assertEqual(self.tool.check_local_user('test'), [])          # Linux 主机不会走 Windows 分支
+        self.assertTrue(self.tool.check_local_user('test')[0].startswith(u'是本机本地账户'))   # Linux 分支的说明，不会走 Windows 分支
 
     # ---- shadow 解析（回退到直接读文件的分支）----
     def test_shadow_entry_from_file(self):
@@ -744,6 +749,30 @@ class LinuxHostTests(ToolCase):
         entry.sp_pwdp = 'py3-value'
         self.tool.spwd = _FakeSpwd(entry)
         self.assertEqual(self.tool._shadow_entry('root'), 'py3-value')
+
+    def test_identity_text(self):
+        self.assertTrue(self.tool._identity_text().startswith(u'uid=%s，用户 ' % os.geteuid()))
+        # agent 以 root 运行时通常没有 USER 这类环境变量：按 uid 反查，不显示成「（未取到用户名）」
+        saved = dict((k, os.environ.pop(k)) for k in ('USER', 'LOGNAME') if k in os.environ)
+        try:
+            expected = self.tool.pwd.getpwuid(os.geteuid()).pw_name
+            self.assertEqual(self.tool._identity_text(), u'uid=%s，用户 %s' % (os.geteuid(), expected))
+        finally:
+            os.environ.update(saved)
+        self.tool._is_windows = lambda: True
+        self.assertTrue(self.tool._identity_text().startswith(u'Windows 账户 '))
+
+    def test_advice_matches_common_failures(self):
+        advice = self.tool._advice
+        self.assertIn(u'合法的账户名', advice(u'系统用户名「A B」不合法（须匹配 …）'))
+        self.assertIn(u'已经有的账户名', advice(u'用户「x」不存在'))
+        self.assertIn(u'集中认证', advice(u'用户「x」不在本机 /etc/passwd（可能来自 LDAP 等集中认证），不处理'))
+        self.assertIn(u'集中认证', advice(u'本机 passwd 首选认证源是「sss」而非 files（集中认证），改本地密码不会生效，不处理'))
+        self.assertIn(u'/etc/nsswitch.conf', advice(u'无法读取 /etc/nsswitch.conf 的 passwd 配置，无法确认认证方式，不处理'))
+        self.assertIn(u'「证书目录」', advice(u'找不到密钥服务的客户端证书与私钥。已找过的目录（需同时含 client.cer 与 client.key）：/a'))
+        self.assertIn(u'白名单', advice(u'密钥服务返回 HTTP 500 code=500：操作无权限'))
+        self.assertIn(u'密钥服务地址可达', advice(u'密钥服务返回 HTTP 500 code=500：database unavailable'))
+        self.assertEqual(advice(u'别的原因'), u'')
 
     def test_current_hash_is_none_on_windows(self):
         self.tool._shadow_entry = lambda user: self.fail(u'Windows 上不应去读 shadow')
@@ -1101,7 +1130,7 @@ class MainFlowTests(ToolCase):
     def test_preflight_secret_service_unreachable_or_denied(self):
         self.store.deny = True
         rc, outputs = self.run_main()
-        self.assert_failed(rc, outputs, u'密钥服务检查失败', u'操作无权限')
+        self.assert_failed(rc, outputs, u'前置检查未通过：密钥服务：', u'操作无权限')
         self.assertEqual(self.chpasswd['calls'], [])
         self.assertEqual(self.events, [])
         self.assertEqual(self.shadow['root'], self.OLD_HASH)
@@ -1144,6 +1173,104 @@ class MainFlowTests(ToolCase):
         rc, outputs = self.run_main(os_user='locked', action=u'预览')
         self.assertEqual(outputs['result'], u'success')
         self.assertIn(u'已锁定', outputs['report'])
+
+    # ---- 前置检查未通过时要看得出是哪一项、为什么 ----
+    def test_preflight_failure_names_reason_in_first_line_and_logs_report(self):
+        self.tool.log_level = 'ERROR'                  # 默认级别：不开 DEBUG 也要看得到原因
+        rc, outputs = self.run_main(os_user='no_such_user_hpc')
+        self.assert_failed(rc, outputs)
+        first_line = outputs['report'].split('\n')[0]
+        for text in (outputs['summary'], first_line):
+            self.assertIn(u'前置检查未通过', text)
+            self.assertIn(u'账户「no_such_user_hpc」：', text)     # 第一行就点名是哪一项
+            self.assertIn(u'不在本机', text)             # 以及为什么（测试里按名查用户是桩，这里走到的是「不在 /etc/passwd」）
+        # 执行日志里有摘要和完整报告（平台的执行详情主要展示脚本输出）
+        seen = self.text_seen()
+        self.assertIn(u'执行失败：主机=192.168.110.24 用户=no_such_user_hpc', seen)
+        self.assertIn(u'主机密码修改【未执行】——前置检查未通过：账户「no_such_user_hpc」', seen)
+        self.assertIn(u'检查明细（按执行顺序）：', seen)
+        self.assertIn(u'运行环境：', seen)
+
+    def test_preflight_report_lists_every_check_and_advice(self):
+        self.host.admin = False
+        rc, outputs = self.run_main(os_user='no_such_user_hpc')
+        head, rest = outputs['report'].split(u'检查明细（按执行顺序）：')
+        self.assertIn(u'未通过的检查（2 项；在改密之前就停下了，主机密码与密钥库都没有被改动）：', head)
+        self.assertIn(u'✗ 执行身份：uid=', head)
+        self.assertIn(u'✗ 账户「no_such_user_hpc」：用户「no_such_user_hpc」不在本机 ', head)
+        self.assertIn(u'建议：用 root 身份执行（工具的「默认执行用户」设为 root）', head)
+        self.assertIn(u'建议：这台主机的账户登录不走本地文件（LDAP 等集中认证），改本地密码不会生效，本工具不处理', head)
+        self.assertIn(u'前置检查未通过：执行身份：', outputs['summary'])            # 多项时逐项列出
+        self.assertIn(u'；账户「no_such_user_hpc」：', outputs['summary'])
+        lines = [l.strip() for l in rest.split('\n') if l.strip()]
+        # 明细里只标出未通过；原文与建议在上面的「未通过的检查」里，不重复两遍
+        self.assertEqual(lines[0], u'✗ 执行身份：未通过（原因与建议见上方）')
+        self.assertEqual(lines[1], u'✗ 账户「no_such_user_hpc」：未通过（原因与建议见上方）')
+        self.assertEqual(lines[2], u'- 密码哈希：未检查（执行身份或账户检查未通过）')     # 没检查的也写明原因，不悄悄略过
+        self.assertTrue(lines[3].startswith(u'✓ 客户端证书：'))
+        self.assertTrue(lines[4].startswith(u'✓ 密钥服务：192.168.110.24:8154 可访问'))
+        self.assertEqual(lines[5], u'运行环境：')
+        self.assertIn(u'系统 Linux', lines[6])
+        self.assertIn(u'工具版本 %s' % self.tool.TOOL_VERSION, lines[6])
+        self.assertIn(u'密钥服务地址 192.168.110.24:8154', lines[7])          # 运行环境占两行
+        self.assertIn(u'证书目录参数：（未指定，按默认位置自动探测）', lines[7])
+
+    def test_preflight_summary_line_stays_readable(self):
+        self.host.admin = False
+        rc, outputs = self.run_main(os_user='no_such_user_hpc')
+        self.assert_failed(rc, outputs)
+        # 两项都没过时，摘要仍然是一眼能读完的一行：句尾的补充说明与「，不处理」不进摘要
+        self.assertLess(len(outputs['summary']), 260)
+        self.assertIn(u'账户「no_such_user_hpc」：用户「no_such_user_hpc」不在本机 ', outputs['summary'])
+        self.assertNotIn(u'可能来自 LDAP', outputs['summary'])
+        self.assertNotIn(u'不处理', outputs['summary'])
+        self.assertIn(u'（可能来自 LDAP 等集中认证），不处理', outputs['report'])       # 全文仍在报告里
+
+    def test_short_reason(self):
+        short = self.tool._short_reason
+        self.assertEqual(short(u'用户「x」不在本机 /etc/passwd（可能来自 LDAP 等集中认证），不处理'),
+                         u'用户「x」不在本机 /etc/passwd')
+        self.assertEqual(short(u'当前不是 root'), u'当前不是 root')
+        self.assertEqual(short(u'甲' * 100), u'甲' * 72 + u'…')
+        self.assertEqual(short(u'需要 root（见文档）'), u'需要 root（见文档）')          # 句尾没有「不处理」的括号保留
+
+    def test_preflight_cert_dirs_param_shows_in_report(self):
+        rc, outputs = self.run_main(action=u'预览', cert_dir='/opt/my certs')
+        self.assertIn(u'证书目录参数：/opt/my certs', outputs['report'])
+
+    def test_preflight_cert_missing_lists_dirs_and_skips_service(self):
+        def no_cert(cert_dir):
+            raise RuntimeError(u'找不到密钥服务的客户端证书与私钥。已找过的目录（需同时含 client.cer 与 client.key）：/a、/b')
+        self.tool._find_cert = no_cert
+        rc, outputs = self.run_main()
+        self.assert_failed(rc, outputs, u'客户端证书：找不到密钥服务的客户端证书',
+                      u'建议：把 secret_service 的 conf/ssl/client.cer 与 client.key 放到这台主机的受控目录')
+        self.assertIn(u'/a、/b', outputs['report'])                 # 探测过的目录列出来
+        self.assertIn(u'- 密钥服务：未检查（客户端证书未找到）', outputs['report'])
+        self.assertEqual(self.events, [])
+
+    def test_preview_report_includes_checks_and_is_quiet(self):
+        self.tool.log_level = 'ERROR'
+        rc, outputs = self.run_main(action=u'预览')
+        self.assertEqual((rc, outputs['result']), (0, u'success'))
+        self.assertIn(u'前置检查 5 项全部通过', outputs['report'])
+        self.assertIn(u'✓ 执行身份：', outputs['report'])
+        self.assertIn(u'✓ 账户「root」：是本机本地账户', outputs['report'])
+        self.assertIn(u'✓ 密码哈希：已读到', outputs['report'])
+        self.assertNotIn(u'执行失败：', self.text_seen())
+
+    def test_success_is_quiet_at_default_log_level(self):
+        self.tool.log_level = 'ERROR'
+        rc, outputs = self.run_main()
+        self.assertEqual((rc, outputs['result']), (0, u'success'))
+        self.assertEqual(self.secret_data()['192_168_110_24_root'], FIXED_PASSWORD)
+        self.assertNotIn(u'执行失败：', self.text_seen())
+
+    def test_each_check_is_logged_at_info_level(self):
+        self.run_main(action=u'预览')                   # 用例默认 DEBUG
+        seen = self.text_seen()
+        for name in (u'执行身份', u'账户「root」', u'密码哈希', u'客户端证书', u'密钥服务'):
+            self.assertIn(u'[检查] %s：通过' % name, seen)
 
     def test_report_complexity_line(self):
         # desc 自带「N 位」：报告里不能再多拼一个「位」
@@ -1513,7 +1640,7 @@ class WindowsFlowTests(ToolCase):
         tool = self.tool
         self.assertTrue(tool._is_admin())
         self.assertIsNone(tool._current_hash('x'))
-        self.assertEqual(tool.check_local_user(self.ACCOUNT), [])
+        self.assertTrue(tool.check_local_user(self.ACCOUNT)[0].startswith(u'是本机本地账户'))
         self.assertEqual(tool.change_password(self.ACCOUNT, 'Secr#t1'), (True, u''))
         self.assertEqual(tool.verify_change(self.ACCOUNT, 'Secr#t1', None)[0], self.tool.VERIFY_OK)
         self.assertEqual(self.calls, [('get', self.ACCOUNT), ('set', self.ACCOUNT, 'Secr#t1'),
@@ -1640,7 +1767,7 @@ class WindowsFlowTests(ToolCase):
             self.assertEqual(len(self.calls), 0, u'名字不合法就不该去查系统')
         # 空格、!、括号等在 Windows 账户名里是合法的
         for good in ('bad name!', 'a b', 'SVC(01)', 'a' * 20):
-            self.assertEqual(self.tool.check_local_user(good), [])
+            self.assertTrue(self.tool.check_local_user(good)[0].startswith(u'是本机本地账户'))
             self.assertEqual(self.calls[-1], ('get', good))        # 合法名字才会去查系统
 
     def test_account_name_not_representable_in_key_is_rejected_before_any_change(self):

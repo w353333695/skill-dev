@@ -271,7 +271,9 @@ object_model.list(查证objectId) → collector_metric.list(查证指标名) →
 - 包格式与兼容性：`formats/flow-kit/package-format.yaml`。
 - 24 环境包预处理：`formats/flow-kit/normalize_flow_package.py`；V2 导入链为 `flow_package.import_check` → 人工确认 `flows/tools` → `flow_package.import_v2`。
 - JDK 场景模板：`flows/build-jdk-install-flow.yaml`。
-- 主机密码修改（成品）：`flows/build-host-password-change-flow.yaml` 是建法与验证记录；可导入的流程包与导入说明在 `hub/flow/`（索引见 `hub/INDEX.yaml` 的 host-password-change-flow）。Linux 已真机验证，Windows 未真机验证。
+- 🔴写任何 agent 工具脚本：失败时原因要进 summary 与报告的第一行，并把完整报告写进执行日志（平台执行详情主要展示脚本输出）→ objects.yaml 顶层 `api_behavior.tool_failure_output_visibility`。
+- 排查「执行失败」：流程触发的执行不进工具执行历史；到目标主机看任务痕迹还原入参与输出 → `systems.yaml#easyops-autoops.runtime.execution_history` / `agent_task_traces`。装了 agent 的主机约 451 台 → `agent_inventory`。
+- 主机密码修改（成品）：`flows/build-host-password-change-flow.yaml` 是建法与验证记录；可导入的流程包与导入说明在 `hub/flow/`（索引见 `hub/INDEX.yaml` 的 host-password-change-flow；组装脚本 `development/scripts/tools/build_host_password_change_package.py`，导入说明源文件 `host_password_change.导入说明.md`）。Linux 已真机验证（含前置检查失败时的输出），Windows 未真机验证。
   🔴多台主机不要同时执行（并发写回同一条密钥会互相覆盖，可能丢密码），修复方案待定——见 `objects.yaml#secret_kv.api_behavior.concurrent_write_lost_update`。
 - 🔴建任何工具流程前先读流程输入对接规则（aliasName 必填、@agents 型工具的输入名、默认值继承、两种失败形态）→ `objects.yaml#autoops_flow.api_behavior.flow_input_mapping` / `exec_failure_shapes`；执行前查 agent 是否在线 → `systems.yaml#easyops-autoops.runtime.agent_status_check`。
 
