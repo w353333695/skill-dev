@@ -26,7 +26,7 @@ import sys
 # 不能照搬到 @agents 型工具上（2026-12-08 实测：起别名 agents 后流程输入名不再是 @agents）。
 ALIASES = [
     ('@agents', '@agents', '目标主机'),
-    ('os_user', 'os_user', '系统用户'),
+    ('os_user', 'os_user', '系统用户 / 账户'),
     ('complexity', 'complexity', '密码复杂度'),
     ('password_length', 'password_length', '密码长度'),
     ('secret_name', 'secret_name', '密钥名称'),
@@ -40,14 +40,15 @@ ALIASES = [
 ]
 OUTPUTS = [('result', '结果'), ('summary', '汇总'), ('report', '报告')]
 DESCRIPTION = (
-    '选择目标主机与系统用户，按指定的密码复杂度生成随机密码：先把新密码写入密钥管理（密钥 data 的 key 按'
-    '「密钥 key 模板」生成，默认 {ip}_{user}），再修改主机上的用户密码并校验。多台主机各自独立密码、互不影响。'
+    '选择目标主机与账户，按指定的密码复杂度生成随机密码：先把新密码写入密钥管理（密钥 data 的 key 按'
+    '「密钥 key 模板」生成，默认 {ip}_{user}），再修改主机上的账户密码并校验。多台主机各自独立密码、互不影响。'
+    '支持 Linux 与 Windows 主机（Windows 需用「证书目录」指定密钥服务客户端证书，且该路径尚未在真机验证）。'
     '动作默认「执行」；想先确认主机、证书与密钥服务是否满足条件，把动作选成「预览」（只做前置检查，不改密）。'
     '密码不会出现在执行结果与日志里，需要密码时到密钥管理中取。'
 )
 
 
-def build(tool_id, v_id, name, version, tool_inputs):
+def build(tool_id, v_id, name, version, tool_inputs, vdesc='初版：单工具节点，输入由工具入参推导'):
     known = [item['name'] for item in tool_inputs]
     missing = [key for key, _, _ in ALIASES if key not in known]
     if missing:
@@ -100,11 +101,11 @@ def build(tool_id, v_id, name, version, tool_inputs):
         'name': name,
         'type': '默认',
         'category': 'flow',
-        'memo': '按密码复杂度生成随机密码，先写入密钥管理再修改主机系统用户密码；支持多主机，各自独立密码。',
+        'memo': '按密码复杂度生成随机密码，先写入密钥管理再修改主机账户密码；支持多主机（各自独立密码）与 Linux/Windows。',
         'metadata': {'description': DESCRIPTION},
         'tags': ['主机密码', '改密', '密钥管理'],
         'vName': version,
-        'vDesc': '初版：单工具节点，输入由工具入参推导',
+        'vDesc': vdesc,
         'stepList': [step],
     }
 
@@ -115,14 +116,19 @@ def main():
     parser.add_argument('--v-id', required=True, help='工具版本 ID（32 位 hex）')
     parser.add_argument('--tool-json', help='平台 tool get 的响应文件；用于核对入参名。不给则跳过核对')
     parser.add_argument('--name', default='主机密码修改')
-    parser.add_argument('--version', default='1.0.0')
+    parser.add_argument('--version', default='1.0.2', help='流程版本名（默认 1.0.2，与所用工具的版本对应）')
+    parser.add_argument('--vdesc', default='工具升到 1.0.2：回滚加固（只撤销本次这一个 key，删除前确认确是本次新建的密钥）；兼容 Windows 主机',
+                        help='流程版本说明')
+    parser.add_argument('--flow-id', help='更新已有流程时传：把它写进 body.flowId（flow.update 要求 body 带 flowId 且与路径一致）')
     args = parser.parse_args()
     tool_inputs = []
     if args.tool_json:
         with open(args.tool_json, encoding='utf-8') as stream:
             tool_inputs = (json.load(stream).get('data') or {}).get('inputs') or []
     body = build(args.tool_id, args.v_id, args.name, args.version,
-                 tool_inputs or [{'name': key} for key, _, _ in ALIASES])
+                 tool_inputs or [{'name': key} for key, _, _ in ALIASES], args.vdesc)
+    if args.flow_id:
+        body = dict([('flowId', args.flow_id)] + list(body.items()))
     json.dump(body, sys.stdout, ensure_ascii=False, indent=2)
     sys.stdout.write('\n')
 

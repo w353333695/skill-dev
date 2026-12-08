@@ -31,6 +31,9 @@ Linux 认证方式检查：只处理 /etc/passwd 里的本地用户，且 nsswit
     /etc/nsswitch.conf 不存在、或没有 passwd 行时，按 glibc 的默认行为等同于 files，照常处理；
     只有文件读不了才报「无法确认认证方式」。
     （1.0.0 在这里有个 bug：比较库名时没去掉「passwd:」后面的冒号，导致任何主机都通不过；1.0.1 修复。）
+版本沿革：1.0.1 修复认证方式检查、写入出错时也回滚、兼容 Windows；
+          1.0.2 回滚改为「以当前数据为准、只撤销本次这一个 key、删除前先确认确是本次新建的密钥」，
+                修正 Python 2 的 shadow 字段名（sp_pwd），修正报告里复杂度一行的文案。
 
 入参（平台注入 globals 同名变量；本地调试可用环境变量/argv 兜底）：
     @agents          执行目标（必填，cmdbInstances，HOST 模型，取 ip）
@@ -145,7 +148,7 @@ if IS_PY2:
 else:
     import http.client as _http_client
 
-TOOL_VERSION = '1.0.1'
+TOOL_VERSION = '1.0.2'
 SECRET_PORT = 8154
 SECRET_PATH_KV = '/api/v1/secret_service/data/kv'
 SECRET_PATH_KV_DATA = '/api/v1/secret_service/data/kv-data'
@@ -741,27 +744,51 @@ def secret_write(name, key_name, value_b64, existing, cert, key, meta):
     return 'created', None
 
 
-def secret_restore(name, action_done, old_data, cert, key):
-    """把密钥库恢复到写入前的状态（仅当后续步骤失败时调用）。返回失败原因列表（空=恢复成功）。
+def secret_rollback(name, key_name, value_b64, old_value_b64, cert, key):
+    """撤销本次对 key 的改动（仅当后续步骤失败时调用）。返回失败原因列表（空=已恢复到写入前的状态）。
 
-    原本不存在（本次新建）的密钥 → 删除；删除时报「实例不存在」说明本次根本没建成，已经是写入前的状态，不算失败。
-    原本存在的密钥 → 回写旧 data。
+    以【当前】读到的密钥数据为准，只动本次这一个 key，不依赖「预检时密钥存不存在」的判断：
+      · 密钥不存在 → 本次没建成，已是原状。
+      · old_value_b64 为空（预检时没有这个 key）且密钥数据恰好只等于本次写入的内容 → 确是本次新建的密钥，整个删除；
+        删除后读回确认。预检若把一条已存在的密钥误判成「不存在」（执行时创建会被拒），走不到这一步——
+        那条密钥里还有别的 key 或值对不上，不会被删。
+      · 该 key 当前值 == 本次写入值 → 只撤销这一个 key：原来有就恢复旧值，原来没有就去掉；其余 key 原样保留
+        （即使期间有别人写入了别的 key 也不会被抹掉）。
+      · 其它情况（该 key 的当前值不是本次写入的值）→ 不动密钥库，如实报告，交人工核对。
     """
-    errors = []
     try:
-        if action_done == 'created':
-            try:
-                _http_mtls('DELETE', '%s/%s' % (SECRET_PATH_DELETE, name), cert=cert, key=key)
-            except SecretAPIError as error:
-                if not error.not_found:
-                    raise
-        else:
-            _http_mtls('PUT', '%s/%s' % (SECRET_PATH_KV_DATA, name),
-                       body={'data': old_data}, cert=cert, key=key)
+        current = secret_get(name, cert, key)
     except Exception as error:
-        errors.append(u'%s：%s' % (u'删除本次新建的密钥失败' if action_done == 'created' else u'回写旧 data 失败',
-                                 _text(error)))
-    return errors
+        return [u'回滚前读取密钥「%s」失败，未做任何改动：%s' % (name, _text(error))]
+    if current is None:
+        return []
+    data = dict(current.get('data') or {})
+    tag = u'撤销本次对 key %s 的改动失败' % key_name
+    if old_value_b64 is None and data == {key_name: value_b64}:
+        tag = u'删除本次新建的密钥「%s」失败' % name
+        try:
+            _http_mtls('DELETE', '%s/%s' % (SECRET_PATH_DELETE, name), cert=cert, key=key)
+            left = secret_get(name, cert, key)
+            if left is not None:
+                return [u'删除本次新建的密钥「%s」后读回仍存在，需人工核对' % name]
+        except Exception as error:
+            return [u'%s：%s' % (tag, _text(error))]
+        return []
+    if data.get(key_name) != value_b64:
+        return [u'密钥「%s」的 key %s 当前值不是本次写入的值（密钥可能本来就已存在），未做改动，需人工核对'
+                % (name, key_name)]
+    if old_value_b64 is None:
+        data.pop(key_name, None)
+    else:
+        data[key_name] = old_value_b64
+    try:
+        _http_mtls('PUT', '%s/%s' % (SECRET_PATH_KV_DATA, name), body={'data': data}, cert=cert, key=key)
+        after = secret_get(name, cert, key)
+        if after is None or (after.get('data') or {}).get(key_name, old_value_b64) != old_value_b64:
+            return [u'回写后读回的 key %s 与写入前的值不一致，需人工核对' % key_name]
+    except Exception as error:
+        return [u'%s：%s' % (tag, _text(error))]
+    return []
 
 
 # ---------------------------------------------------------------------------
@@ -844,10 +871,17 @@ def check_local_user(user):
 
 
 def _shadow_entry(user):
-    """返回 shadow 的哈希字段；优先 spwd，回退解析 /etc/shadow。读不到返回 None。"""
+    """返回 shadow 的哈希字段；优先 spwd，回退解析 /etc/shadow。读不到返回 None。
+
+    spwd 条目的字段名两个 Python 不同：2.x 是 sp_pwd，3.x 是 sp_pwdp——只认 3.x 的名字在 agent（2.7）
+    上会抛属性错误（2026-12-08 真机实测），虽然会被下面的回退分支兜住，但每次都白走一趟。
+    """
     if spwd is not None:
         try:
-            return spwd.getspnam(user).sp_pwdp
+            entry = spwd.getspnam(user)
+            hash_text = getattr(entry, 'sp_pwdp', None) or getattr(entry, 'sp_pwd', None)
+            if hash_text:
+                return hash_text
         except Exception as error:
             LOGGER.debug(u'[shadow] spwd failed: %s', _text(error))
     try:
@@ -1202,8 +1236,10 @@ def main():
 
     lines = [u'主机：%s（%s）' % (ip, hostname),
              u'账户：%s（%s）' % (user, u'Windows 本地账户' if windows else u'Linux 系统用户'),
-             u'密码复杂度：%s（%s 位）' % (level, COMPLEXITY[level]['desc'] if size == COMPLEXITY[level]['length']
-                                     else u'%s，自定义长度 %s' % (COMPLEXITY[level]['desc'], size)),
+             # desc 自带「N 位，…」，自定义长度时在后面补一句实际长度
+             u'密码复杂度：%s（%s%s）' % (level, COMPLEXITY[level]['desc'],
+                                     u'' if size == COMPLEXITY[level]['length']
+                                     else u'；自定义长度 %s 位' % size),
              u'密钥：%s / key=%s' % (secret_name, key_name)]
     problems = []
     try:
@@ -1252,8 +1288,9 @@ def main():
     value_b64 = _b64(password)
     # 回滚动作由【写入前】的状态决定，不取写入调用的返回值：密钥原本存在 → 回写旧 data；原本不存在 → 删除。
     # 这样「写入请求本身出错」（如响应超时）时也能按写入前的状态恢复，不会留下密钥库已变、主机未改的不一致。
+    # 回滚只针对这一个 key：old_value_b64 是它在预检时的值（None = 当时还没有这个 key）。
+    old_value_b64 = (existing.get('data') or {}).get(key_name) if existing is not None else None
     action_done = 'updated' if existing is not None else 'created'
-    old_data = dict(existing.get('data') or {}) if existing is not None else None
     stage = u'密钥库写入失败'
     try:
         secret_write(secret_name, key_name, value_b64, existing, cert, key, _meta())
@@ -1262,7 +1299,7 @@ def main():
         if secret_read_value(secret_name, key_name, cert, key) != value_b64:
             raise RuntimeError(u'密钥库回读的值与写入值不一致')
     except Exception as error:
-        rollback = secret_restore(secret_name, action_done, old_data, cert, key)
+        rollback = secret_rollback(secret_name, key_name, value_b64, old_value_b64, cert, key)
         note = u'；密钥库已恢复' if not rollback else u'；⚠️密钥库回滚失败，需人工核对'
         _emit(u'failed', u'主机=%s 用户=%s 密钥key=%s 结果=失败（%s，主机未改密%s）'
               % (ip, user, key_name, stage, note),
@@ -1298,7 +1335,7 @@ def main():
 
     # 确定主机的密码没有改成功（改密调用失败，或校验判定密码未生效）→ 把密钥库恢复为写入前的值。
     reason = detail if not ok else verify_detail
-    rollback = secret_restore(secret_name, action_done, old_data, cert, key)
+    rollback = secret_rollback(secret_name, key_name, value_b64, old_value_b64, cert, key)
     if rollback:
         title = u'主机密码修改【失败】——⚠️密钥库回滚失败，需人工核对密钥 %s 与主机 %s：' % (secret_name, ip)
         tail = [u'原因：%s' % reason] + [u'回滚失败：%s' % item for item in rollback]

@@ -725,6 +725,26 @@ class LinuxHostTests(ToolCase):
         self.tool.ETC_SHADOW = os.path.join(self.tmp, 'no-such-shadow')
         self.assertIsNone(self.tool._shadow_entry('root'))
 
+    def test_shadow_entry_reads_both_python_field_names(self):
+        # Python 2 的 spwd 条目叫 sp_pwd，Python 3 叫 sp_pwdp（agent 是 2.7，本地是 3.x）
+        class _FakeSpwd(object):
+            def __init__(self, entry):
+                self.entry = entry
+
+            def getspnam(self, user):
+                return self.entry
+
+        class _Entry(object):
+            pass
+        entry = _Entry()
+        entry.sp_pwd = 'py2-value'
+        self.tool.spwd = _FakeSpwd(entry)
+        self.assertEqual(self.tool._shadow_entry('root'), 'py2-value')
+        entry = _Entry()
+        entry.sp_pwdp = 'py3-value'
+        self.tool.spwd = _FakeSpwd(entry)
+        self.assertEqual(self.tool._shadow_entry('root'), 'py3-value')
+
     def test_current_hash_is_none_on_windows(self):
         self.tool._shadow_entry = lambda user: self.fail(u'Windows 上不应去读 shadow')
         self.tool._is_windows = lambda: True
@@ -878,7 +898,7 @@ class MtlsHttpTests(ToolCase):
             self.assertEqual(sorted(after), ['a', 'b', 'c'])          # 保留了原有 key
             self.assertEqual(self.tool._unb64(after['c']), '3')
             self.assertEqual(self.tool.secret_read_value('password', 'c', self.cert, self.key), b64('3'))
-            self.assertEqual(self.tool.secret_restore('password', done, old, self.cert, self.key), [])
+            self.assertEqual(self.tool.secret_rollback('password', 'c', b64('3'), None, self.cert, self.key), [])
             self.assertEqual(sorted(self.tool.secret_get('password', self.cert, self.key)['data']), ['a', 'b'])
 
     def test_create_then_restore_deletes(self):
@@ -892,7 +912,7 @@ class MtlsHttpTests(ToolCase):
             created = self.store.secrets['new-secret']
             self.assertEqual((created['alias'], created['description'], created['category']), (u'别名', u'描述', u'OS系统'))
             self.assertEqual(self.tool.secret_read_value('new-secret', 'k', self.cert, self.key), b64('v'))
-            self.assertEqual(self.tool.secret_restore('new-secret', done, old, self.cert, self.key), [])
+            self.assertEqual(self.tool.secret_rollback('new-secret', 'k', b64('v'), None, self.cert, self.key), [])
             self.assertIsNone(self.tool.secret_get('new-secret', self.cert, self.key))
 
     def test_restore_failure_is_reported_not_raised(self):
@@ -902,9 +922,9 @@ class MtlsHttpTests(ToolCase):
         existing = self.tool.secret_get('password', self.cert, self.key)
         done, old = self.tool.secret_write('password', 'c', b64('3'), existing, self.cert, self.key, {})
         store.fail_write = True
-        errors = self.tool.secret_restore('password', done, old, self.cert, self.key)
+        errors = self.tool.secret_rollback('password', 'c', b64('3'), None, self.cert, self.key)
         self.assertEqual(len(errors), 1)
-        self.assertIn('回写旧 data 失败', errors[0])
+        self.assertIn(u'撤销本次对 key c 的改动失败', errors[0])
 
     def test_never_calls_full_update_endpoint(self):
         for path in self._paths():
@@ -993,7 +1013,7 @@ class MainFlowTests(ToolCase):
         tool._target_ip = lambda: '192.168.110.24'
         tool.generate_password = lambda level, length='0': FIXED_PASSWORD
         self.events = []
-        for name in ('secret_write', 'secret_read_value', 'secret_restore'):
+        for name in ('secret_write', 'secret_read_value', 'secret_rollback'):
             original = getattr(tool, name)
 
             def wrap(fn, label):
@@ -1125,6 +1145,16 @@ class MainFlowTests(ToolCase):
         self.assertEqual(outputs['result'], u'success')
         self.assertIn(u'已锁定', outputs['report'])
 
+    def test_report_complexity_line(self):
+        # desc 自带「N 位」：报告里不能再多拼一个「位」
+        desc = self.tool.COMPLEXITY[u'高']['desc']
+        rc, outputs = self.run_main(action=u'预览')
+        line = [l.strip() for l in outputs['report'].split('\n') if u'密码复杂度' in l][0]
+        self.assertEqual(line, u'密码复杂度：高（%s）' % desc)
+        rc, outputs = self.run_main(action=u'预览', password_length='20')
+        line = [l.strip() for l in outputs['report'].split('\n') if u'密码复杂度' in l][0]
+        self.assertEqual(line, u'密码复杂度：高（%s；自定义长度 20 位）' % desc)
+
     # ---- 失败与回滚 ----
     def test_readback_mismatch_rolls_back_and_does_not_touch_host(self):
         original = self.tool.secret_read_value
@@ -1146,7 +1176,7 @@ class MainFlowTests(ToolCase):
         self.chpasswd['fail'] = True
         rc, outputs = self.run_main()
         self.assert_failed(rc, outputs, u'退出码 1', u'密钥库已恢复')
-        self.assertEqual(self.events[-1], 'secret_restore')
+        self.assertEqual(self.events[-1], 'secret_rollback')
         self.assertEqual(self.secret_data(), {'192_168_110_24_app': 'old-pass'})
         self.assertIn(u'主机密码未改动', outputs['report'])
 
@@ -1164,7 +1194,7 @@ class MainFlowTests(ToolCase):
         self.tool.change_password_linux = change_to_other
         rc, outputs = self.run_main()
         self.assert_failed(rc, outputs, u'不一致', u'需人工核对')
-        self.assertNotIn('secret_restore', self.events)
+        self.assertNotIn('secret_rollback', self.events)
         self.assertEqual(self.secret_data()['192_168_110_24_root'], FIXED_PASSWORD)
         self.assertIn(u'可能已是', outputs['report'])
 
@@ -1207,7 +1237,7 @@ class MainFlowTests(ToolCase):
         self.tool.secret_write = failing_write
         rc, outputs = self.run_main()
         self.assert_failed(rc, outputs, u'密钥库写入失败', u'密钥库已恢复')
-        self.assertIn('secret_restore', self.events)
+        self.assertIn('secret_rollback', self.events)
         self.assertEqual(self.secret_data(), {'192_168_110_24_app': 'old-pass'})
         self.assertEqual(self.chpasswd['calls'], [])                       # 主机密码没碰
 
@@ -1229,19 +1259,132 @@ class MainFlowTests(ToolCase):
         self.tool.secret_read_value = lambda *a, **k: b64('something-else')
         rc, outputs = self.run_main()
         self.assert_failed(rc, outputs, u'密钥库回读不一致', u'密钥库已恢复')
-        self.assertIn('secret_restore', self.events)
+        self.assertIn('secret_rollback', self.events)
         self.assertEqual(self.secret_data(), {'192_168_110_24_app': 'old-pass'})
 
-    def test_restore_treats_missing_new_secret_as_restored(self):
-        # 新建场景下写入请求没到服务端：回滚去删一个不存在的密钥，应视为「已是写入前的状态」
-        self.assertEqual(self.tool.secret_restore('never-created', 'created', None, 'c', 'k'), [])
+    def test_new_secret_is_deleted_when_rollbacking(self):
+        # 新建场景回滚：密钥里恰好只有本次写入的内容 → 确是本次新建的，删除并读回确认
+        self.store = FakeSecretStore()
+        self.chpasswd['fail'] = True
+        rc, outputs = self.run_main()
+        self.assert_failed(rc, outputs, u'密钥库已恢复')
+        self.assertEqual(self.store.secrets, {})
 
-    def test_restore_reports_real_failures(self):
-        # 服务端对写类接口一律报内部错误：区分不出「不存在」，必须如实报回滚失败
+    def test_rollback_when_secret_never_got_created(self):
+        # 新建请求根本没到服务端：回滚时密钥不存在，已是原状
+        self.store = FakeSecretStore()
+
+        def failing_write(*args, **kwargs):
+            raise self.tool.SecretAPIError(500, 500, u'timeout', '/x')
+        self.tool.secret_write = failing_write
+        rc, outputs = self.run_main()
+        self.assert_failed(rc, outputs, u'密钥库写入失败', u'密钥库已恢复')
+        self.assertEqual(self.store.secrets, {})
+
+    def test_never_deletes_a_secret_that_already_existed(self):
+        # 预检把一条已存在的密钥误判成「不存在」→ 执行时创建被拒（重名）。
+        # 密钥必须原样保留，绝不能被回滚当成「本次新建的」删掉——这是会丢掉整条密钥的事故。
+        self.store = FakeSecretStore(data={'someone_elses_key': 'keep-me'})
+        real_get = self.tool.secret_get
+        reads = {'n': 0}
+
+        def blind_first_read(*args, **kwargs):
+            reads['n'] += 1
+            return None if reads['n'] == 1 else real_get(*args, **kwargs)      # 只有预检那一次读错
+        self.tool.secret_write = self.tool.secret_write                        # 保持被跟踪的原函数
+        original_write = self.tool.secret_write
+        try:
+            self.tool.secret_get = blind_first_read
+            rc, outputs = self.run_main()
+        finally:
+            self.tool.secret_get = real_get
+            self.tool.secret_write = original_write
+        self.assert_failed(rc, outputs, u'密钥库写入失败', u'需人工核对', u'未做改动')
+        self.assertEqual(self.secret_data(), {'someone_elses_key': 'keep-me'})   # 密钥完好无损
+        self.assertEqual([m for m, p, _, _ in self.store.calls if m == 'DELETE'], [])   # 从未尝试删除
+
+    def test_rollback_only_touches_this_key(self):
+        # 回滚以当前数据为准：期间有人往同一条密钥里写了别的 key，撤销本次 key 时必须保留它
+        original = self.tool.secret_write
+
+        def write_and_add_foreign_key(*args, **kwargs):
+            result = original(*args, **kwargs)
+            self.store.secrets['password']['data']['added_by_someone_else'] = b64('other')
+            return result
+        self.tool.secret_write = write_and_add_foreign_key
+        self.chpasswd['fail'] = True
+        rc, outputs = self.run_main()
+        self.assert_failed(rc, outputs, u'密钥库已恢复')
+        self.assertEqual(self.secret_data(), {'192_168_110_24_app': 'old-pass',
+                                            'added_by_someone_else': 'other'})
+
+    def test_rollback_restores_previous_value_of_the_key(self):
+        # 这个 key 原来就有旧值：回滚要把它恢复成旧值，而不是去掉
+        self.store = FakeSecretStore(data={'192_168_110_24_root': 'previous-pass'})
+        self.chpasswd['fail'] = True
+        rc, outputs = self.run_main()
+        self.assert_failed(rc, outputs, u'密钥库已恢复')
+        self.assertEqual(self.secret_data(), {'192_168_110_24_root': 'previous-pass'})
+
+    def test_rollback_leaves_key_when_it_no_longer_holds_our_value(self):
+        # 本次写入的 key 在回滚前已被别人改成别的值：不能覆盖别人的新值，如实报告
+        self.chpasswd['fail'] = True
+        original = self.tool.secret_write
+
+        def write_then_overwrite(*args, **kwargs):
+            result = original(*args, **kwargs)
+            self.store.secrets['password']['data']['192_168_110_24_root'] = b64('rewritten-by-other')
+            return result
+        self.tool.secret_write = write_then_overwrite
+        rc, outputs = self.run_main()
+        self.assert_failed(rc, outputs, u'需人工核对', u'未做改动')
+        self.assertEqual(self.secret_data(), {'192_168_110_24_app': 'old-pass',
+                                            '192_168_110_24_root': 'rewritten-by-other'})
+
+    def test_rollback_reports_when_readback_disagrees(self):
+        # 回滚的删除「成功」了但密钥其实还在：必须报出来，不能报已恢复
+        self.store = FakeSecretStore()
+        self.chpasswd['fail'] = True
+        real_handle = self.store.handle
+
+        def handle_but_drop_deletes(method, path, body, user):
+            if method == 'DELETE':
+                self.store.calls.append((method, path, body, user))
+                return 200, {'code': 0, 'data': {}}
+            return real_handle(method, path, body, user)
+        self.store.handle = handle_but_drop_deletes
+        rc, outputs = self.run_main()
+        self.assert_failed(rc, outputs, u'读回仍存在', u'需人工核对')
+
+    def test_rollback_reports_when_restore_did_not_take_effect(self):
+        # 回滚的回写「成功」了但密钥里还是本次写入的值：必须报出来，不能报已恢复
+        self.chpasswd['fail'] = True
+        real_handle = self.store.handle
+
+        puts = {'n': 0}
+
+        def handle_but_swallow_second_write(method, path, body, user):
+            # 第 1 次 PUT 是正常写入；从第 2 次（回滚的回写）开始吞掉：返回成功但不生效
+            if method == 'PUT' and path.startswith(KV_DATA + '/'):
+                puts['n'] += 1
+                if puts['n'] >= 2:
+                    self.store.calls.append((method, path, body, user))
+                    return 200, {'code': 0, 'data': {}}
+            return real_handle(method, path, body, user)
+        self.store.handle = handle_but_swallow_second_write
+        rc, outputs = self.run_main()
+        self.assert_failed(rc, outputs, u'与写入前的值不一致', u'需人工核对')
+        self.assertEqual(puts['n'], 2)
+
+    def test_rollback_reports_real_write_failures(self):
+        # 服务端对写类接口一律报内部错误：回滚写不回去，必须如实报回滚失败
         self.store.fail_write = True
-        errors = self.tool.secret_restore('never-created', 'created', None, 'c', 'k')
+        self.assertEqual(self.tool.secret_rollback('never-created', 'k', b64('v'), None, 'c', 'k'), [])   # 读不到 → 本来就没建成
+        self.store.secrets['password']['data']['192_168_110_24_root'] = b64('v')                         # 本次 key 确实写进去了
+        errors = self.tool.secret_rollback('password', '192_168_110_24_root', b64('v'), None, 'c', 'k')
         self.assertEqual(len(errors), 1)
-        self.assertIn(u'删除本次新建的密钥失败', errors[0])
+        self.assertIn(u'撤销本次对 key', errors[0])
+        self.assertIn(u'internal error', errors[0])
 
     def test_rollback_failure_is_reported(self):
         self.chpasswd['fail'] = True
@@ -1330,7 +1473,7 @@ class WindowsFlowTests(ToolCase):
         tool.EASYOPS_ORG, tool.EASYOPS_USER = '1888', 'easyops'
         tool.os_user, tool.action, tool.log_level = self.ACCOUNT, u'执行', 'DEBUG'
         self.events = []
-        for name in ('secret_write', 'secret_read_value', 'secret_restore'):
+        for name in ('secret_write', 'secret_read_value', 'secret_rollback'):
             original = getattr(tool, name)
 
             def wrap(fn, label):
@@ -1425,7 +1568,7 @@ class WindowsFlowTests(ToolCase):
             self.win['set'] = code
             rc, outputs = self.run_main()
             self.assert_failed(rc, outputs, u'NetUserSetInfo 返回 %s' % code, text, u'密钥库已恢复')
-            self.assertIn('secret_restore', self.events)
+            self.assertIn('secret_rollback', self.events)
             self.assertNotIn(('logon', self.ACCOUNT, FIXED_PASSWORD), self.calls)
             self.assertEqual(self.secret_data(), {'192_168_1_10_Administrator': 'old-pass'})
 
@@ -1444,7 +1587,7 @@ class WindowsFlowTests(ToolCase):
         self.win['logon'] = (False, 9999)
         rc, outputs = self.run_main()
         self.assert_failed(rc, outputs, u'未预期的错误 9999', u'需人工核对')
-        self.assertNotIn('secret_restore', self.events)
+        self.assertNotIn('secret_rollback', self.events)
         self.assertEqual(self.secret_data()['192_168_1_10_Administrator'], FIXED_PASSWORD)
 
     def test_api_exceptions_are_reported(self):
