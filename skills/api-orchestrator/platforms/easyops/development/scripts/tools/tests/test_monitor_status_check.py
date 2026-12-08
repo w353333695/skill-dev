@@ -17,6 +17,7 @@ import csv
 import io
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -39,6 +40,22 @@ try:
     import openpyxl
 except ImportError:  # 读回校验是加分项，缺库时跳过
     openpyxl = None
+
+
+# 测试用的临时目录放在项目内的 tmp/ 下（工作区规则：不向工作目录外写文件）；可用环境变量改位置
+SCRATCH_ROOT = Path(os.environ.get('MONITOR_STATUS_CHECK_SCRATCH') or
+                    (PLATFORMS_DIR.parents[3] / 'tmp' / 'monitor-status-check-tests'))
+
+
+def new_scratch_dir(test):
+    """在项目内新建一个临时目录，测试结束时删除；建不出来就跳过该用例。"""
+    try:
+        SCRATCH_ROOT.mkdir(parents=True, exist_ok=True)
+        directory = tempfile.mkdtemp(prefix='case-', dir=str(SCRATCH_ROOT))
+    except OSError as error:
+        raise unittest.SkipTest('无法在项目内创建临时目录 %s：%s' % (SCRATCH_ROOT, error))
+    test.addCleanup(shutil.rmtree, directory, True)
+    return directory
 
 
 def no_emission():
@@ -179,6 +196,15 @@ class MonitorStatusTests(unittest.TestCase):
         self.assertIn('zabbix_memo', rows[0])
         self.assertEqual(rows[0]['zabbix_memo'], '备注,"引号"')
         self.assertEqual(rows[1]['zabbix_memo'], '')
+
+    def test_csv_goes_to_output_dir_when_given(self):
+        target = new_scratch_dir(self)
+        stream = io.StringIO()
+        with patch.object(monitor, '_input', side_effect=lambda name, default=None: target if name == 'output_dir' else default), \
+             patch.object(monitor.io, 'open', return_value=stream) as open_mock, patch.object(stream, 'close'):
+            monitor._write_csv([{'instance': 'one'}])
+        self.assertEqual(os.path.dirname(open_mock.call_args.args[0]), target)
+        self.assertTrue(open_mock.call_args.args[0].endswith('.csv'))
 
     def test_instance_detail_uses_config_id_and_internal_monitor_api(self):
         pages = [{'data': {'instances': [{'instanceId': 'one'}, {'instanceId': 'two'}], 'total': 3}},
@@ -848,11 +874,8 @@ class XlsxWriterTests(unittest.TestCase):
     """零依赖 xlsx 写入。"""
 
     def setUp(self):
-        self.directory = tempfile.TemporaryDirectory()
-        self.path = os.path.join(self.directory.name, 'report.xlsx')
-
-    def tearDown(self):
-        self.directory.cleanup()
+        directory = new_scratch_dir(self)
+        self.path = os.path.join(directory, 'report.xlsx')
 
     def sample_sheets(self):
         first = monitor._new_sheet(u'监控任务', [(u'任务', 'text'), (u'成功', 'int'), (u'成功率', 'pct')])
@@ -1095,17 +1118,18 @@ class MainTests(unittest.TestCase):
         self.assertEqual(dirs[1], os.getcwd())
 
     def test_output_dir_fallback(self):
-        with tempfile.TemporaryDirectory() as base:
-            blocked = os.path.join(base, 'blocked')
-            os.mkdir(blocked)
-            os.chmod(blocked, 0o500)
-            try:
-                with patch.object(monitor, '_output_dirs', return_value=[blocked, base, 'not-a-dir']):
-                    path = monitor._output_path('xlsx')
-                    self.assertEqual(os.path.dirname(path), base)
-                    os.remove(path)
-            finally:
-                os.chmod(blocked, 0o700)
+        base = new_scratch_dir(self)
+        blocked = os.path.join(base, 'blocked')
+        os.mkdir(blocked)
+        os.chmod(blocked, 0o500)
+        self.addCleanup(os.chmod, blocked, 0o700)
+        with patch.object(monitor, '_output_dirs', return_value=[blocked, base, 'not-a-dir']):
+            path = monitor._output_path('xlsx')
+            self.assertEqual(os.path.dirname(path), base)          # 第一个目录不可写 → 回退到下一个
+            os.remove(path)
+        with patch.object(monitor, '_output_dirs', return_value=[blocked, 'not-a-dir']):
+            with self.assertRaises(RuntimeError):
+                monitor._output_path('xlsx')                          # 全部不可写：明确报错，并说明每个目录的原因
 
     def test_bad_report_mode_raises_value_error(self):
         with patch.object(monitor, '_input', side_effect=lambda name, default=None: u'不认识' if name == 'report_mode' else default):

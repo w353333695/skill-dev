@@ -18,7 +18,7 @@
     metric_ingest_check   是否做「指标数据入库核查」（按任务×指标查时序库窗口内的数据点数），
                           枚举 开启/关闭，默认关闭。该查询链路在部分环境取不到数据，见「口径与说明」页。
     ingest_window_hours   入库核查的统计窗口（小时），默认 24；范围 1~8760。
-    output_dir            Excel 输出目录，可选；默认写系统临时目录（沙箱为 /tmp）。目录不可写时回退。
+    output_dir            输出目录（Excel 与 CSV），可选；默认写系统临时目录（沙箱为 /tmp）。目录不可写时回退。
     instance_limit        每个模型最多输出多少实例行到 CSV，0=全量（原有参数）。
     log_level             日志级别 DEBUG/INFO/WARN/ERROR，默认 ERROR（生产静默）；也可用环境变量
                           EASYOPS_LOG_LEVEL / LOG_LEVEL。DEBUG 输出每阶段进出、计数和接口原始响应
@@ -998,8 +998,16 @@ def _collection_params(jobs):
     return json.dumps(result, ensure_ascii=False, sort_keys=True)
 
 
+def _first_writable_dir():
+    """输出目录候选里第一个存在的目录（默认 /tmp，与 1.1.19 一致；可用 output_dir 指定）。"""
+    for directory in _output_dirs():
+        if directory and os.path.isdir(directory):
+            return directory
+    return u'/tmp'
+
+
 def _write_csv(rows):
-    path = '/tmp/cmdb_monitor_status_%s.csv' % time.strftime('%Y%m%d_%H%M%S')
+    path = os.path.join(_first_writable_dir(), u'cmdb_monitor_status_%s.csv' % time.strftime('%Y%m%d_%H%M%S'))
     columns = ['modelName', 'ip', 'instance', 'isMonitored', 'monitorJob', 'monitorStatus', 'error', 'collectionParams', 'zabbix_memo']
     try:
         stream = io.open(path, 'w', encoding='utf-8', newline='')
@@ -2258,9 +2266,14 @@ def _notes_sheet(inv, totals):
     add(u'采集成功率（执行状态口径，主口径）',
         u'采集成功率 = 最近一次采集状态为「成功」的采集对象数 ÷ 采集对象数。状态来自任务状态接口（job_status/get），'
         u'是每个「任务×实例×执行主机」最近一次执行的状态，不是一段时间内的成功率。一个采集对象有多个执行主机时取最差状态。'
-        u'已停用的任务不采集，不计算成功率。状态接口没有返回的采集对象计入「状态未知」，在分母内、不在分子内。')
+        u'已停用的任务不采集，不计算成功率。状态接口没有返回的采集对象计入「状态未知」，在分母内、不在分子内；'
+        u'常见原因是实例所在主机没有可用的 agent，任务明细里没有执行主机（错误信息列会写明）。')
     add(u'状态含义', u'成功 = 全部指标采集成功；部分无数据 = 部分指标无数据；无数据 = 全部指标无数据；失败；超时；'
                    u'配置不一致 = 服务端与 agent 配置不一致，可尝试前端「立即同步」。')
+    add(u'错误信息列（平台原文中的指标级摘要）',
+        u'「错误信息」是任务状态接口返回的 lastErr 原文。v1.2.0 实测：metricbeat 类采集任务（如 System默认采集、通用防火墙、MySQL、Tomcat）'
+        u'会在其中附带单个采集对象的指标级采集摘要，形如「metric status success: 66, no data: 11, failed: 0」，'
+        u'比「指标数据入库核查」更能反映指标是否采到，建议优先看这一列；其它类型采集器一般为空或为报错原因。')
     add(u'指标数据入库核查（第二口径，需开启）',
         u'按「资源模型×指标」查询时序库在统计窗口内的数据点数（数据交换服务 olap count）。'
         u'注意：v1.2.0 的开发验证环境（192.168.110.24）经该接口从未查到任何数据，包括平台自身的 Agent 指标，原因未查明。'
@@ -2617,7 +2630,7 @@ _HELP_TEXT = u'''
   --report_mode           报告范围：全部（默认）/ 仅任务盘点Excel / 仅实例状态CSV
   --metric_ingest_check   指标数据入库核查：关闭（默认）/ 开启
   --ingest_window_hours   入库核查统计窗口，小时，默认 24，范围 1~8760
-  --output_dir            Excel 输出目录，默认系统临时目录（沙箱为 /tmp）
+  --output_dir            Excel 与 CSV 的输出目录，默认系统临时目录（沙箱为 /tmp）
   --instance_limit        每个模型最多写入 CSV 的实例行数，默认 0（全量）
   --log_level             日志级别，默认 ERROR；排障用 DEBUG
   -h, --help              显示本帮助
