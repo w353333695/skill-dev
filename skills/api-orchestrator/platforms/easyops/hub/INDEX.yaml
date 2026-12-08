@@ -842,3 +842,15 @@ items:
     scenario: 交换机 SNMP CMDB 信息采集，覆盖设备信息、端口、MAC、ARP、LLDP 和端口拓扑关系
     notes: "环境192.168.110.24/org1888，instanceId=65dc3d967d801；agentType=easyops，samplerType=process_sampler，关联 SWITCH@ONEMODEL；包内含 SWITCH/NETDPORT/PREFIX/VLAN 模型配置、脚本及 readme。导入后需按目标环境配置SNMP参数并验证网络策略。"
     added: "2026-12-02"
+  - id: host-password-change-flow
+    name: 主机密码修改
+    category: flow
+    files: [流程包_主机密码修改_1.0.2.flow.tar.gz, bundle/主机密码修改_1.0.2.zip]
+    version: "1.0.2"
+    history:
+      - {ver: "1.0.0", date: "2026-12-08", change: "初版：单工具节点，按密码复杂度生成随机密码，先写密钥管理再改主机账户密码（带缺陷：比较 nsswitch 库名时没去掉冒号，任何主机都通不过账户检查）"}
+      - {ver: "1.0.1", date: "2026-12-08", change: "修复认证方式检查；写密钥库出错时也回滚；兼容 Windows 主机。192.168.110.24 的 test 账户真机执行成功"}
+      - {ver: "1.0.2", date: "2026-12-08", change: "回滚加固（以当前数据为准只撤销本次这一个 key，删除前确认确是本次新建的密钥）；修正 Python 2 的 shadow 字段名与报告文案。真机执行成功并通过主机侧独立校验；包由平台的工具批量导出接口指定版本组装，导入预检 code=0"}
+    scenario: 指定主机、账户与密码复杂度，在每台目标主机本地生成随机密码并先写密钥管理、再改主机账户密码；支持 Linux 与 Windows，多主机各自独立密码
+    notes: "24 环境 flowId=6e8a5d1408f57a302b21b6ec9070ecae version=1796699224；工具 toolId=a33172c1529095615cba791260edf514 vId=ff72d45c5b449f7b329203c0fc7acdd8（开发版，未发布为生产版——平台「导出流程」因此失败，包用 tool_package.batch_export 组装）。验证：Linux 真机通过（低/中两档、新建密钥与追加 key 两种路径、独立校验三项）；Windows 与高档位未真机验证。🔴导入：前端 /next/flow/list →「导入」→ 选 .flow.tar.gz（zip 是导入说明与源码，不要当流程包上传）。执行前提：每台执行主机要有密钥服务的客户端证书（Linux 自动探测默认位置，Windows 用「证书目录」指定）；流程发起人须在密钥的写白名单内。动作默认「执行」，「预览」只做前置检查。"
+    added: "2026-12-08"

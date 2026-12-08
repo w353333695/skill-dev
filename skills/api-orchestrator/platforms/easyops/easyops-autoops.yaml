@@ -457,6 +457,23 @@ resources:
             code: { type: integer }
             data: { type: object, description: "{tools: [{versionId, versionName, importType: create|update, result, ...}]}", additional_properties: true }
 
+      # ---------- 批量导出（POST /api/tool_service/v1/batch/export）—— 按【指定版本】把多个工具打成一个 tar.gz ----------
+      batch_export:
+        description: "按指定的 toolId + versionId 把工具批量导出为一个 .tar.gz 二进制包（不是取最新版本）。包内每个工具一个 <toolId>_<vId>/ 目录，目录内容与 tool_package.export 相同。用途：流程导出（flow_package.export）会去取依赖工具的最新版本，工具只有开发版时流程导出报 500『获取工具最新版本异常』——这时用本接口按流程节点引用的 vId 取工具包，再与 flow.get 回读的定义组装流程包（做法见 flows/build-host-password-change-flow.yaml，包格式见 formats/flow-kit/package-format.yaml）。响应是二进制：加 --output <文件> 落盘。"
+        method: POST
+        path: /api/tool_service/v1/batch/export
+        body:
+          type: object
+          required: [exportList]
+          description: "要导出的工具与版本（每项 {toolId, versionId}，versionId 是具体的 32 位版本 ID）"
+          properties:
+            exportList:
+              type: array
+              description: "工具版本列表"
+              items: { type: object, additional_properties: true }
+        response:
+          format: binary
+
 # -----------------------------------------------------------------------------
 # 资源 6：flow / flow_version / flow_execution / flow_package —— 流程库管理
 # 来源：resources/sources/backend/AutoOps/tool_service/flow_basic、flow_execute。
