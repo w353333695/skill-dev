@@ -849,13 +849,14 @@ items:
   - id: host-password-change-flow
     name: 主机密码修改
     category: flow
-    files: [流程包_主机密码修改_1.0.3.flow.tar.gz, bundle/主机密码修改_1.0.3.zip]
+    files: [流程包_主机密码修改_1.0.3.flow.tar.gz, bundle/主机密码修改_1.0.3.tar.gz]
     version: "1.0.3"
     history:
       - {ver: "1.0.0", date: "2026-12-08", change: "初版：单工具节点，按密码复杂度生成随机密码，先写密钥管理再改主机账户密码（带缺陷：比较 nsswitch 库名时没去掉冒号，任何主机都通不过账户检查）"}
       - {ver: "1.0.1", date: "2026-12-08", change: "修复认证方式检查；写密钥库出错时也回滚；兼容 Windows 主机。192.168.110.24 的 test 账户真机执行成功"}
       - {ver: "1.0.2", date: "2026-12-08", change: "回滚加固（以当前数据为准只撤销本次这一个 key，删除前确认确是本次新建的密钥）；修正 Python 2 的 shadow 字段名与报告文案。真机执行成功并通过主机侧独立校验"}
       - {ver: "1.0.3", date: "2026-12-08", change: "前置检查未通过时：原因写进摘要与报告第一行、完整报告写进执行日志、每项检查列出取值与建议、附运行环境（此前只显示「前置检查未通过」看不出是哪一项）；真机验证了账户不存在、证书找不到两种失败输出；导入说明补充两条使用限制（一次只对一台主机执行、执行主机要有密钥服务客户端证书）；导入预检 code=0"}
+      - {ver: "1.0.3", date: "2026-12-08", change: "带导入说明与源码的交付包由 zip 改为 tar.gz（PAX 格式，中文文件名不乱码）；流程包同步重新导出，导入预检 code=0"}
     scenario: 指定主机、账户与密码复杂度，在每台目标主机本地生成随机密码并先写密钥管理、再改主机账户密码；支持 Linux 与 Windows，多主机各自独立密码
-    notes: "24 环境 flowId=6e8a5d1408f57a302b21b6ec9070ecae version=1796737272；工具 toolId=a33172c1529095615cba791260edf514 vId=7fca3cca93f75d1c27883a9d743b2894（开发版，未发布为生产版——平台「导出流程」因此失败，包用 scripts/tools/build_host_password_change_package.py 按具体版本组装）。验证：Linux 真机通过（成功路径 + 前置检查失败时的输出）；Windows 未真机验证。🔴使用限制一：一次只对一台主机执行——多台主机同时执行时写回同一条密钥会互相覆盖，实测会丢密码（objects.yaml#secret_kv.api_behavior.concurrent_write_lost_update），修复方案待定。🔴使用限制二：执行主机上要有密钥服务的客户端证书（装了密钥服务的机器自带；普通 agent 主机需要把证书放到受控目录并用「证书目录」指定；Windows 必须填）。🔴导入：前端 /next/flow/list →「导入」→ 选 .flow.tar.gz（zip 是导入说明与源码，不要当流程包上传）。流程发起人须在密钥的写白名单内。动作默认「执行」，「预览」只做前置检查。"
+    notes: "24 环境 flowId=6e8a5d1408f57a302b21b6ec9070ecae version=1796737272；工具 toolId=a33172c1529095615cba791260edf514 vId=7fca3cca93f75d1c27883a9d743b2894（开发版，未发布为生产版——平台「导出流程」因此失败，包用 scripts/tools/build_host_password_change_package.py 按具体版本组装）。验证：Linux 真机通过（成功路径 + 前置检查失败时的输出）；Windows 未真机验证。🔴使用限制一：一次只对一台主机执行——多台主机同时执行时写回同一条密钥会互相覆盖，实测会丢密码（objects.yaml#secret_kv.api_behavior.concurrent_write_lost_update），修复方案待定。🔴使用限制二：执行主机上要有密钥服务的客户端证书（装了密钥服务的机器自带；普通 agent 主机需要把证书放到受控目录并用「证书目录」指定；Windows 必须填）。🔴导入：前端 /next/flow/list →「导入」→ 选 .flow.tar.gz（交付包 tar.gz 里是导入说明与源码，先解压取流程包；交付包本身不要当流程包上传）。流程发起人须在密钥的写白名单内。动作默认「执行」，「预览」只做前置检查。"
     added: "2026-12-08"

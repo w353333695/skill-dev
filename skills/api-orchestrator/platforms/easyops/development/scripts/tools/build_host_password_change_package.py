@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""组装「主机密码修改」流程的离线交付包：可导入的流程包 + 带导入说明与源码的交付压缩包。
+"""组装「主机密码修改」的离线交付包：可导入的流程包 + 带导入说明与源码的交付包（都是 tar.gz）。
 
 为什么需要它：平台的「导出流程」会去取依赖工具的最新【生产】版本，工具只有开发版时导出报 500
 （「获取工具最新版本异常」）。本脚本按流程节点引用的具体版本取工具包，再与平台回读的流程定义组装，
@@ -15,9 +15,16 @@
 产物:
   流程包_主机密码修改_<版本>.flow.tar.gz   根目录四件套：._easyPackageConfig.dat（V1 用）、
                                            _easyops_flow_info.json、_easyops_tar_meta.json、tool_batch_export.tar.gz（V2 用）
-  主机密码修改_<版本>.zip                  导入说明 + 流程包 + 工具源码 + 校验/e2e 脚本 + 流程与工具定义
+  主机密码修改_<版本>.tar.gz               交付包：导入说明 + 上面的流程包 + 工具源码 + 校验/e2e 脚本 + 流程与工具定义
+                                           （给人看的，不能当流程包导入；tar 用 PAX 格式，中文文件名在 Linux 与
+                                           Windows 解压工具里都不乱码）
 
-平台调用全部经 scripts/run.sh（api-cli）；导入预检是 multipart，api-cli 不支持，用 curl 直连后端。
+平台调用全部经 scripts/run.sh（api-cli）；导入预检是 multipart，api-cli 不支持，直连后端。
+⚠️哈希与重新打包：流程包【不可复现】——里面的工具包是平台每次现导的，带着导出时间
+（内层文件的时间戳与 ._easyPackageConfig.dat 每次都不同），所以每运行一次本脚本，流程包与交付包的 sha256 都会变。
+交付包本身是确定性生成的（固定属主与时间戳、gzip 头不带时间），流程包相同它就相同。
+因此：sha256 文件要跟着【实际交付的那一次】产物走；要核对完整性就拿已交付的文件算，不要重新打包再比。
+
 退出码: 0=组装完成且导入预检 code=0；1=导入预检未通过；2=平台调用失败或参数/环境不满足
 """
 import argparse
@@ -27,8 +34,8 @@ import os
 import re
 import subprocess
 import sys
+import gzip
 import tarfile
-import zipfile
 
 # 从本文件往上数：tools(0) → scripts(1) → development(2) → easyops(3) → platforms(4) → api-orchestrator(5，skill 根)
 #              → skills(6) → 仓库根(7)
@@ -123,7 +130,7 @@ def main():
 
     repo_tmp = os.path.join(REPO_ROOT, 'tmp', 'host-password-change')
     out_dir = args.out_dir or os.path.join(repo_tmp, 'deliver-%s' % args.pkg_version)
-    for path in (out_dir, os.path.join(out_dir, 'pkg'), os.path.join(out_dir, 'bundle', 'src'), os.path.join(out_dir, 'bundle', 'definition')):
+    for path in (out_dir, os.path.join(out_dir, 'pkg')):
         if not os.path.isdir(path):
             os.makedirs(path)
 
@@ -194,20 +201,33 @@ def main():
         print('  流程 %s %s: flowType=%s importType=%s result=%s' % (
             item.get('name'), item.get('versionName'), item.get('flowType'), item.get('importType'), item.get('result')))
 
-    # 5) 交付压缩包：导入说明 + 流程包 + 源码 + 定义
-    bundle_name = '主机密码修改_%s.zip' % args.pkg_version
+    # 5) 交付包（tar.gz）：导入说明 + 流程包 + 源码 + 定义
+    bundle_name = '主机密码修改_%s.tar.gz' % args.pkg_version
     bundle_path = os.path.join(out_dir, bundle_name)
+    members = [('导入说明.md', open(SRC_NOTES, encoding='utf-8').read().encode('utf-8'), 0o644),
+               (pkg_name, open(pkg_path, 'rb').read(), 0o644),
+               ('src/host_password_change.py', open(SRC_TOOL, 'rb').read(), 0o755),
+               ('src/host_side_verify.sh', open(SRC_VERIFY, 'rb').read(), 0o755),
+               ('src/e2e_host_password_change.sh', open(SRC_E2E, 'rb').read(), 0o755),
+               ('definition/flow.json', info_text.encode('utf-8'), 0o644),
+               ('definition/tool.json', json.dumps(tool, ensure_ascii=False, indent=2).encode('utf-8'), 0o644)]
     top = '主机密码修改_%s' % args.pkg_version
-    with zipfile.ZipFile(bundle_path, 'w', zipfile.ZIP_DEFLATED) as zf:
-        def add(name, data):
-            zf.writestr('%s/%s' % (top, name), data)
-        add('导入说明.md', open(SRC_NOTES, encoding='utf-8').read())
-        add(pkg_name, open(pkg_path, 'rb').read())
-        for arc, src in (('src/host_password_change.py', SRC_TOOL), ('src/host_side_verify.sh', SRC_VERIFY), ('src/e2e_host_password_change.sh', SRC_E2E)):
-            add(arc, open(src, 'rb').read())
-        add('definition/flow.json', info_text)
-        add('definition/tool.json', json.dumps(tool, ensure_ascii=False, indent=2))
-    print('交付压缩包: %s（%d 字节）' % (bundle_path, os.path.getsize(bundle_path)))
+    raw = io.BytesIO()
+    with tarfile.open(fileobj=raw, mode='w', format=tarfile.PAX_FORMAT) as tar:
+        for name, data, mode in members:
+            info = tarfile.TarInfo('%s/%s' % (top, name))
+            info.size, info.mode, info.mtime = len(data), mode, 0
+            info.uid = info.gid = 0
+            info.uname = info.gname = ''
+            tar.addfile(info, io.BytesIO(data))
+    with open(bundle_path, 'wb') as handle:
+        with gzip.GzipFile(filename='', mode='wb', fileobj=handle, mtime=0) as gz:   # gzip 头不写文件名与时间
+            gz.write(raw.getvalue())
+    with tarfile.open(bundle_path) as tar:
+        names = tar.getnames()
+    if names != ['%s/%s' % (top, name) for name, _, _ in members]:
+        sys.exit('[交付包] 交付包内容不对: %s' % names)
+    print('交付包: %s（%d 字节）' % (bundle_path, os.path.getsize(bundle_path)))
     if code not in (0, '0'):
         print('导入预检未通过')
         return 1
