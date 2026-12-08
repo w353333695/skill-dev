@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""EasyOps 工具：CMDB 模型监控状态检查 + 监控任务配置盘点（v1.2.0）。
+"""EasyOps 工具：CMDB 模型监控状态检查 + 监控任务配置盘点（v1.2.1）。
 
 用途
     1) 监控任务配置盘点（新增）：读取环境内全部采集任务（CMDB _COLLECTOR_JOB 全集），整理
@@ -28,8 +28,10 @@
 沙箱执行：不需要 @agents，平台自动选择内部 agent；只读接口，写文件仅限输出目录。
 
 输出
-    Excel 文件（report_mode 含任务盘点时）：汇总 / 监控任务 / 指标明细 / 告警策略 / 资源类型覆盖 /
-        采集对象明细 / 口径与说明，共 7 个 sheet。
+    Excel 文件（report_mode 含任务盘点时）：汇总 / 监控配置清单 / 监控任务 / 指标明细 / 告警策略 /
+        资源类型覆盖 / 采集对象明细 / 口径与说明，共 8 个 sheet。
+        「监控配置清单」是最直接的一页：一行一个「监控对象（模型）× 任务 × 指标」，
+        列为监控对象、任务名、套件、指标、是否配置告警、告警阈值等。
     CSV 文件（report_mode 含实例状态时）：模型名称、实例、是否监控、所属监控任务、监控状态、报错、
         采集参数（敏感值脱敏）、zabbix_memo（无属性或无值留空）。
     PutStr 输出：xlsx_path、csv_path、summary。
@@ -76,7 +78,7 @@ try:
 except NameError:
     _STRING_TYPES = (str,)
 
-VERSION = u'1.2.0'
+VERSION = u'1.2.1'
 LOGGER = logging.getLogger('monitor_status_check')
 CMDB_PORT = 8079
 DEFAULT_PAGE_SIZE = 300
@@ -2300,20 +2302,95 @@ def _notes_sheet(inv, totals):
     add(u'通知策略', u'只列出通知策略的名称，不读取接收人。')
     add(u'平台报告采集实例数 / 模型可用实例数',
         u'取自前端任务列表接口的同名字段。该接口的 v2 实现源码不在手边，含义按同名的旧版字段理解（已下发的采集实例数 / 模型实例总数），仅供参考。')
+    add(u'监控配置清单页',
+        u'一行一个「监控对象 × 任务 × 指标」，只保留回答「监控了什么、有没有告警、阈值多少」所需的列；维度的完整指标信息见「指标明细」页。'
+        u'没有绑定任何指标的任务各占一行（指标列写明原因），保证每个监控任务都出现在表里；智能扫描不是指标监控，不列入。'
+        u'「是否配置告警」为「否」的单元格标浅红；「告警是否生效」标浅绿表示生效，浅黄表示规则已停用或策略被禁用。'
+        u'「套件」取自前端任务列表，不在列表中的任务无法得知套件，已如实标注。')
     add(u'采集对象明细页', u'一行一个「任务 × 采集对象」，只含启用且读取到采集对象的任务。上限 %d 行，超出部分截断并在末行标注。' % OBJECT_DETAIL_LIMIT)
     add(u'读取失败项', _join([u'%s：%s' % (what, reason) for what, reason in inv['errors']]) or u'无')
     add(u'合计（启用任务）', u'采集对象 %d，成功 %d，采集成功率 %s' % (totals['targets'], totals['ok'], _pct_text(_pct(totals['ok'], totals['targets']))))
     return sheet
 
 
+CONFIG_COLUMNS = [
+    (u'监控对象（模型）', 'text'), (u'任务名', 'text'), (u'套件', 'text'), (u'指标集', 'text'),
+    (u'指标', 'text'), (u'指标名', 'text'), (u'单位', 'text'),
+    (u'是否配置告警', 'text'), (u'告警是否生效', 'text'), (u'告警级别', 'text'), (u'告警阈值', 'text'), (u'告警规则', 'text'),
+    (u'任务是否启用', 'text'), (u'模型ID', 'text'), (u'任务ID', 'text'),
+]
+_CONFIG_HEADER = [column[0] for column in CONFIG_COLUMNS]
+_CONFIG_FLAG = _CONFIG_HEADER.index(u'是否配置告警')
+_CONFIG_STATE = _CONFIG_HEADER.index(u'告警是否生效')
+
+
+def _plugin_text(task, inventory):
+    """套件名只在前端任务列表里返回；拿不到时如实写明原因，不留空让人猜。"""
+    plugin = _text(task['front'].get('pluginName'))
+    if plugin:
+        return plugin
+    if inventory['frontendError']:
+        return u'（前端任务列表读取失败，套件未知）'
+    if not task['visible']:
+        return u'（任务不在前端任务列表，套件未知）'
+    return u'（前端任务列表未给出套件）'
+
+
+def _config_sheet(inv):
+    """监控配置清单：一行一个「监控对象 × 任务 × 指标」。
+
+    只保留回答「监控了什么、有没有告警、阈值多少」所需的列；维度的完整指标信息在「指标明细」页。
+    没有绑定任何指标的任务各占一行，保证每个监控任务都出现在表里；智能扫描不是指标监控，不列入。
+    「是否配置告警」为「否」的单元格标浅红；「告警是否生效」标浅绿表示生效、浅黄表示未生效。
+    """
+    sheet = _new_sheet(u'监控配置清单', CONFIG_COLUMNS)
+    marks = {}
+    for task in inv['tasks']:
+        if task['category'] == u'智能扫描':
+            continue
+        base = [task['modelName'], _text(task['job'].get('jobName')), _plugin_text(task, inv)]
+        tail = [u'是' if task['enabled'] else u'否', task['objectId'], task['id']]
+        metrics = sorted(task['metrics'], key=lambda item: _text(item.get('metricName')))
+        if not metrics:
+            flag = u'未读取到告警' if inv['metricError'] else u'否'
+            note = u'（指标读取失败）' if inv['metricError'] else u'（无配置指标）'
+            if flag == u'否':                      # 读取失败不算「没配告警」，不标红
+                marks[len(sheet['rows'])] = {_CONFIG_FLAG: 'bad'}
+            sheet['rows'].append(base + [u'', note, u'', u'', flag, u'', u'', u'', u''] + tail)
+            continue
+        for metric in metrics:
+            name = _text(metric.get('metricName'))
+            summary = _alert_summary(task, name)
+            flag = _alert_flag(summary, inv['metricError'])
+            state = summary['states']
+            row_marks = {}
+            if flag == u'否':
+                row_marks[_CONFIG_FLAG] = 'bad'
+            if state == u'生效':
+                row_marks[_CONFIG_STATE] = 'good'
+            elif state in (u'规则已停用', u'策略已禁用'):
+                row_marks[_CONFIG_STATE] = 'warn'
+            if row_marks:
+                marks[len(sheet['rows'])] = row_marks
+            sheet['rows'].append(base + [
+                _join([_text(item.get('name')) for item in metric.get('metricSet') or [] if isinstance(item, dict)]),
+                _text(metric.get('displayName')) or name, name, _text(metric.get('unit')),
+                flag, state, summary['levels'], summary['thresholds'], summary['allRules'],
+            ] + tail)
+    sheet['marks'] = marks
+    return sheet
+
+
 def _inventory_sheets(inv):
     totals = _task_totals(inv['tasks'])
-    return [_summary_sheet(inv, totals), _task_sheet(inv), _metric_sheet(inv), _alert_sheet(inv),
+    return [_summary_sheet(inv, totals), _config_sheet(inv), _task_sheet(inv), _metric_sheet(inv), _alert_sheet(inv),
             _coverage_sheet(inv), _object_sheet(inv), _notes_sheet(inv, totals)]
 
 
 # =============================================================================
-# 零依赖 xlsx 写入（标准库 zipfile）：agent 的 Python 2 环境没有 openpyxl，不能依赖第三方库
+# 零依赖 xlsx 写入（标准库 zipfile）
+# 不依赖 openpyxl：平台公约要求 agent 工具脚本自包含、只用标准库。
+# 当前 agent 的 Python 2 环境装有 openpyxl 2.6.4（2026-12-08 用户告知），但换一个环境不一定有。
 # =============================================================================
 
 _XLSX_NS = u'http://schemas.openxmlformats.org/spreadsheetml/2006/main'
@@ -2326,6 +2403,7 @@ _XLSX_STYLE_HEADER = 1
 _XLSX_STYLE_PERCENT = 2
 _XLSX_STYLE_INT = 3
 _XLSX_STYLE_WRAP = 4
+_XLSX_MARK_STYLES = {'bad': 5, 'warn': 6, 'good': 7}     # 文本 + 浅红 / 浅黄 / 浅绿底色
 _XLSX_STYLES_XML = (
     u'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
     u'<styleSheet xmlns="%s">'
@@ -2333,14 +2411,17 @@ _XLSX_STYLES_XML = (
     u'<font><sz val="11"/><name val="Microsoft YaHei"/></font>'
     u'<font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Microsoft YaHei"/></font>'
     u'</fonts>'
-    u'<fills count="3">'
+    u'<fills count="6">'
     u'<fill><patternFill patternType="none"/></fill>'
     u'<fill><patternFill patternType="gray125"/></fill>'
     u'<fill><patternFill patternType="solid"><fgColor rgb="FF1F4E79"/><bgColor indexed="64"/></patternFill></fill>'
+    u'<fill><patternFill patternType="solid"><fgColor rgb="FFF8D7DA"/><bgColor indexed="64"/></patternFill></fill>'
+    u'<fill><patternFill patternType="solid"><fgColor rgb="FFFFF2CC"/><bgColor indexed="64"/></patternFill></fill>'
+    u'<fill><patternFill patternType="solid"><fgColor rgb="FFD9EAD3"/><bgColor indexed="64"/></patternFill></fill>'
     u'</fills>'
     u'<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>'
     u'<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
-    u'<cellXfs count="5">'
+    u'<cellXfs count="8">'
     u'<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'
     u'<xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1">'
     u'<alignment vertical="center" wrapText="1"/></xf>'
@@ -2348,6 +2429,9 @@ _XLSX_STYLES_XML = (
     u'<xf numFmtId="3" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>'
     u'<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1">'
     u'<alignment vertical="top" wrapText="1"/></xf>'
+    u'<xf numFmtId="0" fontId="0" fillId="3" borderId="0" xfId="0" applyFill="1"/>'
+    u'<xf numFmtId="0" fontId="0" fillId="4" borderId="0" xfId="0" applyFill="1"/>'
+    u'<xf numFmtId="0" fontId="0" fillId="5" borderId="0" xfId="0" applyFill="1"/>'
     u'</cellXfs>'
     u'<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>'
     u'</styleSheet>') % _XLSX_NS
@@ -2396,19 +2480,23 @@ def _is_number(value):
     return isinstance(value, _NUMBER_TYPES) and not isinstance(value, bool)
 
 
-def _row_xml(number, values, types, header, strings, wrap):
+def _row_xml(number, values, types, header, strings, wrap, marks=None):
+    """一行单元格。marks = {列号: bad|warn|good}，给对应的文本单元格加底色；数值单元格保持数字格式。"""
     cells = []
     for index, value in enumerate(values):
         if value is None or value == '':
             continue
         kind = types[index] if index < len(types) else 'text'
         style = _XLSX_STYLE_HEADER if header else (_XLSX_STYLE_WRAP if wrap else _XLSX_STYLE_TEXT)
-        if not header and kind in ('int', 'pct') and _is_number(value):
+        numeric = kind in ('int', 'pct') and _is_number(value)
+        if not header and numeric:
             style = _XLSX_STYLE_INT if kind == 'int' else _XLSX_STYLE_PERCENT
             text = (u'%d' % value) if kind == 'int' else (u'%.15g' % value)
             cells.append(u'<c r="%s%d" s="%d"><v>%s</v></c>' % (
                 _column_name(index), number, style, text))
             continue
+        if not header and marks and index in marks:
+            style = _XLSX_MARK_STYLES[marks[index]]
         text = _xml_text(value)
         if not text:
             continue
@@ -2421,6 +2509,7 @@ def _sheet_xml(sheet, strings):
     rows = sheet['rows']
     types = sheet['types']
     columns = len(sheet['header'])
+    marks = sheet.get('marks') or {}
     pane = u''
     if rows:
         pane = (u'<pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/>'
@@ -2429,7 +2518,7 @@ def _sheet_xml(sheet, strings):
                        for index in range(columns)])
     body = [_row_xml(1, sheet['header'], types, True, strings, False)]
     for offset, row in enumerate(rows):
-        body.append(_row_xml(offset + 2, row, types, False, strings, sheet.get('wrap')))
+        body.append(_row_xml(offset + 2, row, types, False, strings, sheet.get('wrap'), marks.get(offset)))
     auto_filter = u''
     if rows and columns:
         auto_filter = u'<autoFilter ref="A1:%s%d"/>' % (_column_name(columns - 1), len(rows) + 1)

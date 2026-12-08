@@ -858,7 +858,7 @@ class InventoryTests(unittest.TestCase):
         self.assertEqual(cpu['activeRules'], u'CPU告警; 第三条')
         self.assertEqual(cpu['states'], u'生效')
         self.assertEqual(monitor._task_alert_stats(task), (2, 2, u'CPU告警; 第三条'))
-        coverage = monitor._inventory_sheets(inventory)[4]['rows'][0]
+        coverage = monitor._inventory_sheets(inventory)[5]['rows'][0]
         header = [column[0] for column in monitor.COVERAGE_COLUMNS]
         row = dict(zip(header, coverage))
         self.assertEqual(row[u'配置告警的指标数'], 2)
@@ -880,6 +880,107 @@ class InventoryTests(unittest.TestCase):
         self.assertEqual(monitor._run_mode_text({'centralizedEnable': True}), u'集中式采集（服务端采集机）')
         self.assertEqual(monitor._run_mode_text({}), u'Agent')
         self.assertEqual(monitor._schedule_text({}), u'')
+
+
+class ConfigSheetTests(unittest.TestCase):
+    """监控配置清单页：监控对象 → 任务 → 套件 → 指标 → 是否配置告警 → 告警阈值。"""
+
+    def sheet(self, inventory):
+        result = monitor._inventory_sheets(inventory)[1]
+        self.assertEqual(result['title'], u'监控配置清单')
+        for row in result['rows']:
+            self.assertEqual(len(row), len(result['header']))
+        return result['header'], [dict(zip(result['header'], row)) for row in result['rows']], result['marks']
+
+    def test_column_order_follows_the_question(self):
+        header, _rows, _marks = self.sheet(build_inventory()[0])
+        self.assertEqual(header, [u'监控对象（模型）', u'任务名', u'套件', u'指标集', u'指标', u'指标名', u'单位',
+                                  u'是否配置告警', u'告警是否生效', u'告警级别', u'告警阈值', u'告警规则',
+                                  u'任务是否启用', u'模型ID', u'任务ID'])
+
+    def test_one_row_per_object_task_metric(self):
+        header, rows, marks = self.sheet(build_inventory()[0])
+        self.assertEqual([(row[u'任务名'], row[u'指标名']) for row in rows],
+                         [('主机默认', 'cpu'), ('主机默认', 'mem'), ('已停用', 'cpu'), ('旧版任务', '')])
+        self.assertFalse([row for row in rows if row[u'任务名'] == '智能扫描'])       # 智能扫描不是指标监控
+        by_key = dict([((row[u'任务名'], row[u'指标名']), row) for row in rows])
+        cpu = by_key[('主机默认', 'cpu')]
+        self.assertEqual([cpu[name] for name in header[:12]],
+                         [u'主机', '主机默认', 'System', 'cpu', 'CPU使用率', 'cpu', 'percent',
+                          u'是', u'生效', u'严重; 警告', u'严重：>90; 警告：>80', 'CPU告警'])
+        self.assertEqual([cpu[name] for name in header[12:]], [u'是', 'HOST', 'jobA'])
+        mem = by_key[('主机默认', 'mem')]
+        self.assertEqual([mem[u'是否配置告警'], mem[u'告警是否生效'], mem[u'告警阈值'], mem[u'告警规则']],
+                         [u'是', u'规则已停用', u'紧急：>95', '已停用规则'])
+        stopped = by_key[('已停用', 'cpu')]
+        self.assertEqual([stopped[u'任务名'], stopped[u'套件'], stopped[u'指标'], stopped[u'是否配置告警'],
+                          stopped[u'告警是否生效'], stopped[u'告警阈值'], stopped[u'任务是否启用'], stopped[u'模型ID']],
+                         ['已停用', u'（任务不在前端任务列表，套件未知）', 'CPU使用率', u'否', '', '', u'否', 'MYSQL@ONEMODEL'])
+        empty = by_key[('旧版任务', '')]
+        self.assertEqual([empty[u'套件'], empty[u'指标'], empty[u'是否配置告警'], empty[u'任务是否启用']],
+                         [u'（任务不在前端任务列表，套件未知）', u'（无配置指标）', u'否', u'是'])
+        self.assertEqual(marks, {0: {8: 'good'}, 1: {8: 'warn'}, 2: {7: 'bad'}, 3: {7: 'bad'}})
+
+    def test_metric_read_failure_is_not_reported_as_no_alert(self):
+        with patch.object(monitor, '_collector_jobs', return_value=[dict(JOBS[0])]), \
+             patch.object(monitor, '_resource_monitor_jobs', return_value=dict(FRONTEND)), \
+             patch.object(monitor, '_load_metric_names', side_effect=RuntimeError('HTTP 503')), \
+             patch.object(monitor, '_alert_rules', return_value=[]), \
+             patch.object(monitor, '_job_target_map', return_value=({}, u'')), \
+             patch.object(monitor, '_model_name', return_value=u'主机'):
+            inventory = monitor._build_inventory()
+        _header, rows, marks = self.sheet(inventory)
+        self.assertEqual(len(rows), 1)
+        self.assertEqual([rows[0][u'指标'], rows[0][u'是否配置告警']], [u'（指标读取失败）', u'未读取到告警'])
+        self.assertEqual(marks, {})                                   # 没读到不等于没配置，不标红
+
+    def test_plugin_text_explains_why_it_is_unknown(self):
+        visible = {'visible': True, 'front': {'pluginName': ''}}
+        hidden = {'visible': False, 'front': {}}
+        self.assertEqual(monitor._plugin_text({'visible': True, 'front': {'pluginName': 'System'}}, {'frontendError': False}), 'System')
+        self.assertEqual(monitor._plugin_text(visible, {'frontendError': False}), u'（前端任务列表未给出套件）')
+        self.assertEqual(monitor._plugin_text(hidden, {'frontendError': False}), u'（任务不在前端任务列表，套件未知）')
+        self.assertEqual(monitor._plugin_text(hidden, {'frontendError': True}), u'（前端任务列表读取失败，套件未知）')
+
+    def test_marks_become_cell_fills_in_the_sheet_xml(self):
+        sheets = monitor._inventory_sheets(build_inventory()[0])
+        xml = monitor._sheet_xml(sheets[1], monitor._StringTable())
+        self.assertIn('<c r="I2" s="7" t="s">', xml)        # 生效：浅绿
+        self.assertIn('<c r="I3" s="6" t="s">', xml)        # 规则已停用：浅黄
+        self.assertIn('<c r="H4" s="5" t="s">', xml)        # 未配置告警：浅红
+        self.assertIn('<c r="H5" s="5" t="s">', xml)        # 无配置指标的任务同样标红
+        self.assertIn('<c r="H2" s="0" t="s">', xml)        # 「是」本身不标色
+        self.assertIn('<c r="B2" s="0" t="s">', xml)        # 其它列不受影响
+        self.assertIn('<cellXfs count="8">', monitor._XLSX_STYLES_XML)
+        self.assertIn('<fills count="6">', monitor._XLSX_STYLES_XML)
+
+    def test_marks_never_override_number_formats(self):
+        sheet = monitor._new_sheet(u'x', [(u'a', 'int'), (u'b', 'text')])
+        sheet['rows'] = [[5, u'文本']]
+        sheet['marks'] = {0: {0: 'bad', 1: 'good'}}
+        xml = monitor._sheet_xml(sheet, monitor._StringTable())
+        self.assertIn('<c r="A2" s="3"><v>5</v></c>', xml)  # 数值单元格保持数字样式
+        self.assertIn('<c r="B2" s="7" t="s">', xml)
+
+    @unittest.skipIf(openpyxl is None, '未安装 openpyxl，跳过读回校验')
+    def test_openpyxl_reads_back_the_sheet_and_fills(self):
+        directory = new_scratch_dir(self)
+        path = os.path.join(directory, 'report.xlsx')
+        monitor._write_xlsx(path, monitor._inventory_sheets(build_inventory()[0]))
+        book = openpyxl.load_workbook(path)
+        sheet = book[u'监控配置清单']
+        self.assertEqual(sheet.max_row, 5)
+        self.assertEqual([cell.value for cell in sheet[1]][:9],
+                         [u'监控对象（模型）', u'任务名', u'套件', u'指标集', u'指标', u'指标名', u'单位', u'是否配置告警', u'告警是否生效'])
+        self.assertEqual([cell.value for cell in sheet[2]][:11],
+                         [u'主机', '主机默认', 'System', 'cpu', 'CPU使用率', 'cpu', 'percent', u'是', u'生效', u'严重; 警告', u'严重：>90; 警告：>80'])
+        for cell, colour in (('I2', 'D9EAD3'), ('I3', 'FFF2CC'), ('H4', 'F8D7DA'), ('H5', 'F8D7DA')):
+            self.assertEqual(sheet[cell].fill.patternType, 'solid', cell)
+            self.assertTrue(sheet[cell].fill.fgColor.rgb.endswith(colour), (cell, sheet[cell].fill.fgColor.rgb))
+        self.assertIsNone(sheet['H2'].fill.patternType)     # 未标色的单元格没有底色
+        self.assertIsNone(sheet['B2'].fill.patternType)
+        self.assertEqual(sheet.freeze_panes, 'A2')
+        self.assertEqual(sheet.auto_filter.ref, 'A1:O5')
 
 
 class XlsxWriterTests(unittest.TestCase):
@@ -953,7 +1054,7 @@ class XlsxWriterTests(unittest.TestCase):
         inventory, _jobs = build_inventory(ingest=True)
         sheets = monitor._inventory_sheets(inventory)
         self.assertEqual([sheet['title'] for sheet in sheets],
-                         [u'汇总', u'监控任务', u'指标明细', u'告警策略', u'资源类型覆盖', u'采集对象明细', u'口径与说明'])
+                         [u'汇总', u'监控配置清单', u'监控任务', u'指标明细', u'告警策略', u'资源类型覆盖', u'采集对象明细', u'口径与说明'])
         for sheet in sheets:
             self.assertEqual(len(sheet['header']), len(sheet['types']), sheet['title'])
             for row in sheet['rows']:
@@ -992,13 +1093,13 @@ class XlsxWriterTests(unittest.TestCase):
         task_header = [column[0] for column in monitor.TASK_COLUMNS]
         self.assertIn(u'采集参数(仅参数名)', task_header)
         self.assertNotIn(u'采集参数(脱敏)', task_header)
-        row = dict(zip(task_header, monitor._inventory_sheets(inventory)[1]['rows'][0]))
+        row = dict(zip(task_header, monitor._inventory_sheets(inventory)[2]['rows'][0]))
         self.assertEqual(row[u'采集参数(仅参数名)'], u'password, port, openapiAkText, openapiSkText, 执行主机=$.ip')
 
     def test_object_sheet_truncates_at_limit(self):
         inventory, _jobs = build_inventory()
         with patch.object(monitor, 'OBJECT_DETAIL_LIMIT', 2):
-            sheet = monitor._inventory_sheets(inventory)[5]
+            sheet = monitor._inventory_sheets(inventory)[6]
         self.assertEqual(len(sheet['rows']), 3)
         self.assertIn(u'另有 1 行未写入', sheet['rows'][-1][5])
 
@@ -1007,7 +1108,7 @@ class XlsxWriterTests(unittest.TestCase):
         inventory, _jobs = build_inventory(ingest=True)
         monitor._write_xlsx(self.path, monitor._inventory_sheets(inventory))
         book = openpyxl.load_workbook(self.path)
-        self.assertEqual(book.sheetnames, [u'汇总', u'监控任务', u'指标明细', u'告警策略', u'资源类型覆盖', u'采集对象明细', u'口径与说明'])
+        self.assertEqual(book.sheetnames, [u'汇总', u'监控配置清单', u'监控任务', u'指标明细', u'告警策略', u'资源类型覆盖', u'采集对象明细', u'口径与说明'])
         tasks = book[u'监控任务']
         header = [cell.value for cell in tasks[1]]
         self.assertEqual(header, [column[0] for column in monitor.TASK_COLUMNS])
