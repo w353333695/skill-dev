@@ -274,6 +274,7 @@ resources:
   ```
   启动时若 `parent_key` 声明了但子 path 里没有对应占位，会**告警**（URL 可能缺父 ID）。
 - **body 嵌套结构**：`body` 用 JSON Schema 风格递归声明，LLM/人都能看懂；动态结构（任意 key）用 `additional_properties: true` + `description` 说规则。
+- **路径参数的顺序 = 路径模板里占位符出现的顺序**：命令行上的位置参数按这个顺序取值（资源路径里的占位符排在操作路径里的前面；资源路径按规范留空，所以通常就是操作路径）。`params` 在清单里是 map、书写顺序不作数，api-cli 会自动按这个规则排序——清单怎么写、路径参数名是哪两个，位置参数都不会填错位置。2026-12-08 之前的二进制没有这一步排序，有两个以上路径参数的操作（如 `<resource> read <a> <b>`）会随机把两个值对调，表现为莫名的 404；若遇到这种情况，先确认二进制是之后的版本（`api-cli --spec <清单> <resource> <verb> --print-curl` 可看实际请求路径）。
 - **`${ENV}` 占位**：`base_url` / auth config / `endpoint.headers` 值里的 `${VAR}` 会被环境变量替换。
 - **`endpoint.headers`（固定头，每个请求都带）**：租户号、API 版本、追踪 id 等"所有请求都要带"的头，写在 endpoint 上一次声明、所有 operation 自动注入。多租户系统（如 EasyOps 要 `org`+`user` header）尤其有用，避免逐 operation 重复。
   ```yaml

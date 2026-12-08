@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"regexp"
+	"sort"
 	"strings"
 
 	"api-cli/internal/tree"
@@ -142,7 +143,7 @@ func convertResource(name string, y *yamlResource) *tree.Resource {
 		Operations: map[string]*tree.Operation{}, Children: map[string]*tree.Resource{},
 	}
 	for verb, op := range y.Operations {
-		r.Operations[verb] = convertOperation(verb, op)
+		r.Operations[verb] = convertOperation(verb, op, r.Path)
 	}
 	for cname, c := range y.Children {
 		child := convertResource(cname, c)
@@ -152,7 +153,45 @@ func convertResource(name string, y *yamlResource) *tree.Resource {
 	return r
 }
 
-func convertOperation(verb string, y *yamlOperation) *tree.Operation {
+// pathPlaceholderRe 匹配路径模板里的 {占位符}。
+var pathPlaceholderRe = regexp.MustCompile(`\{([A-Za-z_][A-Za-z0-9_]*)\}`)
+
+// orderParams 给操作参数定一个确定的顺序。
+//
+// 为什么必须排：清单里 params 是 map，遍历顺序每个进程启动都不同；而路径参数在命令行上按【位置】取值
+// （cobracli buildPathVals 按参数顺序依次吃 args）。不排的话，有两个以上路径参数的操作会把位置参数
+// 随机填错位置——实测 `kv get_value <name> <key>` 约六分之一的调用发成 `/kv/<key>/key/<name>`，
+// 读操作查错对象，写操作就可能操作错对象。
+//
+// 规则：出现在「资源路径 + 操作路径」模板里的参数是路径参数，按占位符出现的顺序排在前面；
+// 其余参数按名称字典序。
+func orderParams(params []tree.Param, pathTemplate string) []tree.Param {
+	position := map[string]int{}
+	for i, m := range pathPlaceholderRe.FindAllStringSubmatch(pathTemplate, -1) {
+		if _, seen := position[m[1]]; !seen {
+			position[m[1]] = i
+		}
+	}
+	inTemplate := func(p tree.Param) bool {
+		_, ok := position[p.Name]
+		return ok
+	}
+	sort.SliceStable(params, func(i, j int) bool {
+		pi, pj := inTemplate(params[i]), inTemplate(params[j])
+		if pi != pj {
+			return pi
+		}
+		if pi {
+			return position[params[i].Name] < position[params[j].Name]
+		}
+		return params[i].Name < params[j].Name
+	})
+	return params
+}
+
+// convertOperation 把 YAML 操作转成内部模型。resourcePath 是所属资源的路径，与操作路径一起
+// 决定路径参数的顺序。
+func convertOperation(verb string, y *yamlOperation, resourcePath string) *tree.Operation {
 	op := &tree.Operation{Verb: verb, Method: y.Method, Path: y.Path, Description: y.Description, ContentType: y.ContentType}
 	if op.Method == "" {
 		op.Method = defaultMethod[verb] // 标准 verb 默认填充；自定义 verb 空 method 在 Validate 阶段报错
@@ -163,6 +202,7 @@ func convertOperation(verb string, y *yamlOperation) *tree.Operation {
 			Enum: p.Enum, Pattern: p.Pattern, Format: p.Format, Description: p.Description,
 		})
 	}
+	op.Params = orderParams(op.Params, resourcePath+" "+op.Path)
 	if y.Body != nil {
 		op.Body = convertSchema(y.Body)
 	}
