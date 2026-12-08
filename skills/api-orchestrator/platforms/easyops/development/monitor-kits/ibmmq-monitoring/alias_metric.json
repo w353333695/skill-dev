@@ -2137,5 +2137,299 @@
     ],
     "type": "normal",
     "unit": "个"
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "AMQ9999错误日志命中次数",
+    "dims": [
+      {
+        "dimDisplayName": "ibmmqInstanceId",
+        "dimName": "ibmmqInstanceId",
+        "isArray": false,
+        "originDimName": "ibmmqInstanceId"
+      },
+      {
+        "dimDisplayName": "qmgrName",
+        "dimName": "qmgrName",
+        "isArray": false,
+        "originDimName": "qmgrName"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      },
+      {
+        "dimDisplayName": "installPath",
+        "dimName": "installPath",
+        "isArray": false,
+        "originDimName": "installPath"
+      },
+      {
+        "dimDisplayName": "logSource",
+        "dimName": "logSource",
+        "isArray": false,
+        "originDimName": "logSource"
+      }
+    ],
+    "displayName": "AMQ9999错误日志",
+    "expression": "",
+    "metricSet": [
+      "错误日志"
+    ],
+    "name": "ibmmq_log_amq9999",
+    "objectId": "IBMMQ@ONEMODEL",
+    "originalMetrics": [
+      "ibmmq_log_amq9999"
+    ],
+    "type": "normal",
+    "unit": "次"
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "AMQ9526错误日志命中次数",
+    "dims": [
+      {
+        "dimDisplayName": "ibmmqInstanceId",
+        "dimName": "ibmmqInstanceId",
+        "isArray": false,
+        "originDimName": "ibmmqInstanceId"
+      },
+      {
+        "dimDisplayName": "qmgrName",
+        "dimName": "qmgrName",
+        "isArray": false,
+        "originDimName": "qmgrName"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      },
+      {
+        "dimDisplayName": "installPath",
+        "dimName": "installPath",
+        "isArray": false,
+        "originDimName": "installPath"
+      },
+      {
+        "dimDisplayName": "logSource",
+        "dimName": "logSource",
+        "isArray": false,
+        "originDimName": "logSource"
+      }
+    ],
+    "displayName": "AMQ9526错误日志",
+    "expression": "",
+    "metricSet": [
+      "错误日志"
+    ],
+    "name": "ibmmq_log_amq9526",
+    "objectId": "IBMMQ@ONEMODEL",
+    "originalMetrics": [
+      "ibmmq_log_amq9526"
+    ],
+    "type": "normal",
+    "unit": "次"
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "AMQ7310错误日志命中次数",
+    "dims": [
+      {
+        "dimDisplayName": "ibmmqInstanceId",
+        "dimName": "ibmmqInstanceId",
+        "isArray": false,
+        "originDimName": "ibmmqInstanceId"
+      },
+      {
+        "dimDisplayName": "qmgrName",
+        "dimName": "qmgrName",
+        "isArray": false,
+        "originDimName": "qmgrName"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      },
+      {
+        "dimDisplayName": "installPath",
+        "dimName": "installPath",
+        "isArray": false,
+        "originDimName": "installPath"
+      },
+      {
+        "dimDisplayName": "logSource",
+        "dimName": "logSource",
+        "isArray": false,
+        "originDimName": "logSource"
+      }
+    ],
+    "displayName": "AMQ7310错误日志",
+    "expression": "",
+    "metricSet": [
+      "错误日志"
+    ],
+    "name": "ibmmq_log_amq7310",
+    "objectId": "IBMMQ@ONEMODEL",
+    "originalMetrics": [
+      "ibmmq_log_amq7310"
+    ],
+    "type": "normal",
+    "unit": "次"
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "AMQ9506错误日志命中次数",
+    "dims": [
+      {
+        "dimDisplayName": "ibmmqInstanceId",
+        "dimName": "ibmmqInstanceId",
+        "isArray": false,
+        "originDimName": "ibmmqInstanceId"
+      },
+      {
+        "dimDisplayName": "qmgrName",
+        "dimName": "qmgrName",
+        "isArray": false,
+        "originDimName": "qmgrName"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      },
+      {
+        "dimDisplayName": "installPath",
+        "dimName": "installPath",
+        "isArray": false,
+        "originDimName": "installPath"
+      },
+      {
+        "dimDisplayName": "logSource",
+        "dimName": "logSource",
+        "isArray": false,
+        "originDimName": "logSource"
+      }
+    ],
+    "displayName": "AMQ9506错误日志",
+    "expression": "",
+    "metricSet": [
+      "错误日志"
+    ],
+    "name": "ibmmq_log_amq9506",
+    "objectId": "IBMMQ@ONEMODEL",
+    "originalMetrics": [
+      "ibmmq_log_amq9506"
+    ],
+    "type": "normal",
+    "unit": "次"
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "AMQ9209错误日志命中次数",
+    "dims": [
+      {
+        "dimDisplayName": "ibmmqInstanceId",
+        "dimName": "ibmmqInstanceId",
+        "isArray": false,
+        "originDimName": "ibmmqInstanceId"
+      },
+      {
+        "dimDisplayName": "qmgrName",
+        "dimName": "qmgrName",
+        "isArray": false,
+        "originDimName": "qmgrName"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      },
+      {
+        "dimDisplayName": "installPath",
+        "dimName": "installPath",
+        "isArray": false,
+        "originDimName": "installPath"
+      },
+      {
+        "dimDisplayName": "logSource",
+        "dimName": "logSource",
+        "isArray": false,
+        "originDimName": "logSource"
+      }
+    ],
+    "displayName": "AMQ9209错误日志",
+    "expression": "",
+    "metricSet": [
+      "错误日志"
+    ],
+    "name": "ibmmq_log_amq9209",
+    "objectId": "IBMMQ@ONEMODEL",
+    "originalMetrics": [
+      "ibmmq_log_amq9209"
+    ],
+    "type": "normal",
+    "unit": "次"
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "AMQ9202错误日志命中次数",
+    "dims": [
+      {
+        "dimDisplayName": "ibmmqInstanceId",
+        "dimName": "ibmmqInstanceId",
+        "isArray": false,
+        "originDimName": "ibmmqInstanceId"
+      },
+      {
+        "dimDisplayName": "qmgrName",
+        "dimName": "qmgrName",
+        "isArray": false,
+        "originDimName": "qmgrName"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      },
+      {
+        "dimDisplayName": "installPath",
+        "dimName": "installPath",
+        "isArray": false,
+        "originDimName": "installPath"
+      },
+      {
+        "dimDisplayName": "logSource",
+        "dimName": "logSource",
+        "isArray": false,
+        "originDimName": "logSource"
+      }
+    ],
+    "displayName": "AMQ9202错误日志",
+    "expression": "",
+    "metricSet": [
+      "错误日志"
+    ],
+    "name": "ibmmq_log_amq9202",
+    "objectId": "IBMMQ@ONEMODEL",
+    "originalMetrics": [
+      "ibmmq_log_amq9202"
+    ],
+    "type": "normal",
+    "unit": "次"
   }
 ]

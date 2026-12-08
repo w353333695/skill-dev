@@ -15,8 +15,9 @@ import sys
 import threading
 import time
 import traceback
+import glob
 
-VERSION = "0.4.10"
+VERSION = "0.4.11"
 QMGR_COMMAND = "DISPLAY QMGR DEADQ"
 STATUS_COMMAND = "DISPLAY QSTATUS(*) CURDEPTH MSGAGE IPPROCS OPPROCS"
 QUEUE_COMMAND = "DISPLAY QLOCAL(*) CURDEPTH MAXDEPTH USAGE GET PUT"
@@ -40,7 +41,11 @@ EXPECTED_METRICS = (
     "ibmmq_channel_bytes_received", "ibmmq_channel_bytes_sent", "ibmmq_process_alive",
     "ibmmq_process_count", "ibmmq_process_cpu_percent", "ibmmq_process_memory_bytes",
     "ibmmq_process_thread_count", "ibmmq_process_fd_count",
+    "ibmmq_log_amq9999", "ibmmq_log_amq9526", "ibmmq_log_amq7310",
+    "ibmmq_log_amq9506", "ibmmq_log_amq9209", "ibmmq_log_amq9202",
 )
+
+MQ_ERROR_CODES = ("AMQ9999", "AMQ9526", "AMQ7310", "AMQ9506", "AMQ9209", "AMQ9202")
 
 
 def setup_logging(level_name):
@@ -266,6 +271,21 @@ def process_run_user(item):
     user = item.get("user", "") if isinstance(item, dict) else ""
     return str(user).strip()
 
+def process_log_paths(settings):
+    values = settings.get("processList", "")
+    items = values if isinstance(values, (list, tuple)) else json_items(values, "processList")
+    paths = []
+    for item in items:
+        item = decode_process_item(item)
+        if isinstance(item, dict):
+            log_paths = item.get("logPaths") or []
+            if isinstance(log_paths, str):
+                log_paths = [log_paths]
+            for path in log_paths:
+                if path and path not in paths:
+                    paths.append(path)
+    return paths
+
 
 def json_items(value, name):
     if not value:
@@ -415,7 +435,7 @@ def discover_qmgrs(mq_bin, settings, run_user=""):
         attrs = parse_attributes(line)
         name = attrs.get("QMNAME")
         if name and not any(row["qmgrName"] == name for row in qmgrs):
-            qmgrs.append({"qmgrName": name, "status": attrs.get("STATUS", ""), "dspmqReturnCode": returncode})
+            qmgrs.append({"qmgrName": name, "status": attrs.get("STATUS", ""), "dspmqReturnCode": returncode, "logPaths": settings.get("logPaths", [])})
     if not qmgrs and returncode != 0:
         LOGGER.error("[discover_qmgrs] failed returncode=%s output=<%s>", returncode, output.strip())
         raise RuntimeError("[discover_qmgrs] dspmq执行失败: " + output.strip()[-500:])
@@ -442,7 +462,7 @@ def discover_process_qmgrs(mq_bin, settings, targets):
                 "[discover_process_qmgrs] target missing in dspmq result qmgr=%s returncode=%s",
                 target["qmgrName"], returncode,
             )
-            row = {"qmgrName": target["qmgrName"], "status": "", "dspmqReturnCode": returncode}
+            row = {"qmgrName": target["qmgrName"], "status": "", "dspmqReturnCode": returncode, "logPaths": settings.get("logPaths", [])}
             row["targetMatched"] = False
         row["runUser"] = target.get("runUser", "")
         qmgrs.append(row)
@@ -875,11 +895,33 @@ def collect_qmgr(qmgr, mq_bin, settings):
             }))
     else:
         LOGGER.debug("[collect_qmgr] process metrics skipped qmgr=%s reason=processMonitorDisabled", qmgr["qmgrName"])
+    log_paths = qmgr.get("logPaths") or []
+    if isinstance(log_paths, str):
+        log_paths = [log_paths]
+    log_files = []
+    for path in log_paths:
+        if path:
+            log_files.extend(glob.glob(os.path.join(path, "AMQERR*.LOG")))
+    log_hits = dict((code, 0.0) for code in MQ_ERROR_CODES)
+    for path in sorted(set(log_files)):
+        try:
+            with open(path, "rb") as handle:
+                content = decode(handle.read())
+            for code in MQ_ERROR_CODES:
+                log_hits[code] += float(len(re.findall(code, content, re.I)))
+        except (IOError, OSError, UnicodeError):
+            LOGGER.exception("[collect_qmgr] failed reading MQ error log qmgr=%s path=%s", qmgr["qmgrName"], path)
+    if log_files:
+        rows.append(dict(dims=dict(base, logSource="AMQERR"), vals=dict(
+            ("ibmmq_log_" + code.lower(), value) for code, value in log_hits.items())))
+    else:
+        LOGGER.debug("[collect_qmgr] no AMQERR logs found qmgr=%s paths=%s", qmgr["qmgrName"], log_paths)
     LOGGER.debug("[collect_qmgr] finish qmgr=%s rows=%d metrics=%s", qmgr["qmgrName"], len(rows), json.dumps(sorted(set(key for row in rows for key in row["vals"]))))
     return rows
 
 
 def collect(settings):
+    settings["logPaths"] = process_log_paths(settings)
     mq_bin = find_mq_bin(settings)
     if not mq_bin:
         raise RuntimeError("[collect] 未找到可执行dspmq；请确认installPath、MQ_INSTALLATION_PATH、PATH或常见IBM MQ安装目录可用")

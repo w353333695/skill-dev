@@ -14,11 +14,11 @@ ROOT = Path(__file__).resolve().parents[1]
 KIT = ROOT / "monitor-kits/ibmmq-monitoring"
 HUB = ROOT.parent / "hub/monitor-kits"
 NAME = "IBM MQ监控"
-VERSION = "0.4.10"
+VERSION = "0.4.11"
 SUPPORTED_PLATFORMS = ("Linux", "Windows")
 OBJECT_ID = "IBMMQ@ONEMODEL"
-XLSX_NAME = "IBM_MQ监控_告警规则模板_0.4.10.xlsx"
-ZIP_NAME = "监控套件_IBM_MQ监控_0.4.10.zip"
+XLSX_NAME = "IBM_MQ监控_告警规则模板_0.4.11.xlsx"
+ZIP_NAME = "监控套件_IBM_MQ监控_0.4.11.zip"
 BASE_DIMS = ("ibmmqInstanceId", "qmgrName", "hostIp", "installPath")
 QUEUE_DIMS = BASE_DIMS + ("queueName",)
 CHANNEL_DIMS = BASE_DIMS + ("channelName", "channelType")
@@ -72,6 +72,12 @@ METRICS = (
     ("ibmmq_process_memory_bytes", "进程RSS内存", "B", "进程资源", PROCESS_DIMS),
     ("ibmmq_process_thread_count", "进程线程数", "个", "进程资源", PROCESS_DIMS),
     ("ibmmq_process_fd_count", "进程打开句柄数", "个", "进程资源", PROCESS_DIMS),
+    ("ibmmq_log_amq9999", "AMQ9999错误日志命中次数", "次", "错误日志", BASE_DIMS + ("logSource",)),
+    ("ibmmq_log_amq9526", "AMQ9526错误日志命中次数", "次", "错误日志", BASE_DIMS + ("logSource",)),
+    ("ibmmq_log_amq7310", "AMQ7310错误日志命中次数", "次", "错误日志", BASE_DIMS + ("logSource",)),
+    ("ibmmq_log_amq9506", "AMQ9506错误日志命中次数", "次", "错误日志", BASE_DIMS + ("logSource",)),
+    ("ibmmq_log_amq9209", "AMQ9209错误日志命中次数", "次", "错误日志", BASE_DIMS + ("logSource",)),
+    ("ibmmq_log_amq9202", "AMQ9202错误日志命中次数", "次", "错误日志", BASE_DIMS + ("logSource",)),
 )
 METRIC_DISPLAY_NAMES = {
     "ibmmq_collect_success": "采集成功",
@@ -119,6 +125,12 @@ METRIC_DISPLAY_NAMES = {
     "ibmmq_process_memory_bytes": "进程内存",
     "ibmmq_process_thread_count": "进程线程数",
     "ibmmq_process_fd_count": "进程句柄数",
+    "ibmmq_log_amq9999": "AMQ9999错误日志",
+    "ibmmq_log_amq9526": "AMQ9526错误日志",
+    "ibmmq_log_amq7310": "AMQ7310错误日志",
+    "ibmmq_log_amq9506": "AMQ9506错误日志",
+    "ibmmq_log_amq9209": "AMQ9209错误日志",
+    "ibmmq_log_amq9202": "AMQ9202错误日志",
 }
 PARAMETERS = (
     ("instanceId", "string", "$.instanceId", "IBM MQ实例ID", "取IBMMQ.instanceId，用于实例维度", False, False),
@@ -270,6 +282,12 @@ def alert_conditions():
         ("ibmmq_transmission_queue_usage_percent", "bigger_than", 80, 3, 1, 3, (("warning", 80), ("critical", 90))),
         ("ibmmq_dlq_current_depth", "bigger_than", 0, 2, 1, 2, (("critical", 0),)),
         ("ibmmq_queue_oldest_message_age_seconds", "bigger_than", 300, 3, 1, 3, (("warning", 300), ("critical", 900))),
+        ("ibmmq_log_amq9999", "bigger_than", 0, 1, 1, 1, (("critical", 0),)),
+        ("ibmmq_log_amq9526", "bigger_than", 0, 1, 1, 1, (("critical", 0),)),
+        ("ibmmq_log_amq7310", "bigger_than", 0, 1, 1, 1, (("critical", 0),)),
+        ("ibmmq_log_amq9506", "bigger_than", 0, 1, 1, 1, (("critical", 0),)),
+        ("ibmmq_log_amq9209", "bigger_than", 0, 1, 1, 1, (("critical", 0),)),
+        ("ibmmq_log_amq9202", "bigger_than", 0, 1, 1, 1, (("critical", 0),)),
     )
     result = []
     for metric, condition_type, threshold, alert_count, recover_count, window, levels in rules:

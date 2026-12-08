@@ -1563,5 +1563,221 @@
         "readOnly": false
       }
     ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "ibmmq_log_amq9999",
+    "labels": [
+      "ibmmqInstanceId",
+      "qmgrName",
+      "hostIp",
+      "installPath",
+      "logSource"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "ibmmqInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "qmgrName",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      },
+      {
+        "name": "installPath",
+        "readOnly": false
+      },
+      {
+        "name": "logSource",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "ibmmq_log_amq9526",
+    "labels": [
+      "ibmmqInstanceId",
+      "qmgrName",
+      "hostIp",
+      "installPath",
+      "logSource"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "ibmmqInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "qmgrName",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      },
+      {
+        "name": "installPath",
+        "readOnly": false
+      },
+      {
+        "name": "logSource",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "ibmmq_log_amq7310",
+    "labels": [
+      "ibmmqInstanceId",
+      "qmgrName",
+      "hostIp",
+      "installPath",
+      "logSource"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "ibmmqInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "qmgrName",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      },
+      {
+        "name": "installPath",
+        "readOnly": false
+      },
+      {
+        "name": "logSource",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "ibmmq_log_amq9506",
+    "labels": [
+      "ibmmqInstanceId",
+      "qmgrName",
+      "hostIp",
+      "installPath",
+      "logSource"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "ibmmqInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "qmgrName",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      },
+      {
+        "name": "installPath",
+        "readOnly": false
+      },
+      {
+        "name": "logSource",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "ibmmq_log_amq9209",
+    "labels": [
+      "ibmmqInstanceId",
+      "qmgrName",
+      "hostIp",
+      "installPath",
+      "logSource"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "ibmmqInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "qmgrName",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      },
+      {
+        "name": "installPath",
+        "readOnly": false
+      },
+      {
+        "name": "logSource",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "ibmmq_log_amq9202",
+    "labels": [
+      "ibmmqInstanceId",
+      "qmgrName",
+      "hostIp",
+      "installPath",
+      "logSource"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "ibmmqInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "qmgrName",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      },
+      {
+        "name": "installPath",
+        "readOnly": false
+      },
+      {
+        "name": "logSource",
+        "readOnly": false
+      }
+    ]
   }
 ]
