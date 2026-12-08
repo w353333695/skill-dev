@@ -136,12 +136,13 @@ items:
   - id: easyops-development-script-bundle
     name: EasyOps开发脚本合集
     category: scripts
-    files: [脚本_EasyOps开发脚本合集_1.0.2.zip]
-    version: "1.0.2"
+    files: [脚本_EasyOps开发脚本合集_1.0.3.zip]
+    version: "1.0.3"
     history:
       - {ver: "1.0.0", date: "2026-11-04", change: "将 development/scripts 中可复用脚本按目录归档并打包；排除 tests、缓存和平台特定 wheel"}
       - {ver: "1.0.1", date: "2026-12-08", change: "tools/monitor_status_check.py 升级到 1.2.0（新增监控任务配置盘点 Excel、参数脱敏加固）；其余文件与 1.0.0 逐字节一致"}
       - {ver: "1.0.2", date: "2026-12-08", change: "tools/monitor_status_check.py 升级到 1.2.1（Excel 新增监控配置清单页）；其余文件未变"}
+      - {ver: "1.0.3", date: "2026-12-08", change: "tools/monitor_status_check.py 升级到 1.2.2（版本号对齐已导入线上的工具包）；其余文件未变"}
     scenario: EasyOps 平台 CMDB、ITSM、平台运维、基线检查、监控辅助和迁移脚本复用
     notes: "Hub 同时保留已验证源码目录和可分发压缩包；development 仅保留测试与未完成迭代材料，不包含 tests、缓存或构建材料"
     added: "2026-11-04"
@@ -731,7 +732,7 @@ items:
     name: CMDB模型监控状态检查工具包
     category: tools
     files: [CMDB模型监控状态检查.tool.tar.gz]
-    version: "1.2.1"
+    version: "1.2.2"
     history:
       - {ver: "1.1.14", date: "2026-10-31", change: "从线上导出原生工具包归档"}
       - {ver: "1.1.15", date: "2026-11-01", change: "纯内部API调用，增加CSV采集参数列；导出包script与线上源码一致"}
@@ -741,8 +742,9 @@ items:
       - {ver: "1.1.19", date: "2026-11-02", change: "导出新增zabbix_memo可选列的线上版本；FIREWALL/HOST沙箱及CSV回读验收通过"}
       - {ver: "1.2.0", date: "2026-12-08", change: "改造既有工具：新增监控任务配置盘点——读取 CMDB _COLLECTOR_JOB 全部采集任务的资源类型、采集对象与最近状态、配置指标、告警规则与阈值，输出 7 个 sheet 的 Excel（零依赖 xlsx 写入，py2/py3 兼容）；cmdb_models 改为可选，新增 report_mode / metric_ingest_check / ingest_window_hours / output_dir / log_level 入参，原实例状态 CSV 的列与判定逻辑不变；参数脱敏加固：1.1.19 的命名黑名单会漏 openapiAkText / openapiSkText，CSV 的 collectionParams 列改为命名切词+加密标记+值形态三重判定，Excel 只列参数名；修复无 PyYAML 时 agent conf 列表项解析。离线回归 89 项；开发机直连 192.168.110.24 实跑（任务 11、启用 8、配置指标 319、采集对象 1958）；同一模型参数下与 1.1.19 的实例 CSV 1927 行中 1926 行一致，唯一差异是 1 行的参数脱敏。未导入线上、未在 agent 沙箱运行"}
       - {ver: "1.2.1", date: "2026-12-08", change: "按用户需求新增「监控配置清单」页：一行一个「监控对象（模型）× 任务 × 指标」，列为监控对象、任务名、套件、指标集、指标、指标名、单位、是否配置告警、告警是否生效、告警级别、告警阈值、告警规则、任务是否启用、模型ID、任务ID；未绑定指标的任务各占一行；是否配置告警为否标浅红，告警是否生效标浅绿或浅黄。离线回归 96 项；开发机实跑回读 322 行（319 个任务×指标 + 3 个无指标任务）。仍未导入线上、未在 agent 沙箱运行"}
+      - {ver: "1.2.2", date: "2026-12-08", change: "修正构建缺陷并首次导入线上：1.2.0 与 1.2.1 的包是未压缩 tar（构建脚本 tarfile.open 用了 'w'），导入报「解压文件失败: gzip: invalid header」；改为 gzip 压缩的 tar，构建自检增加 gzip 文件头与成员时间戳校验，同参数重建逐字节相同。已导入 192.168.110.24（vId=611ccc5cb62d53ae05ad56886080c58e）：线上脚本与包内脚本逐字节一致、6 个入参逐字段正确；agent 沙箱执行 2 次成功（仅任务盘点 Excel 21 秒；默认全部模式+入库核查 51 秒），产物取回校验通过，agent 自带的 openpyxl 2.6.4 可读，Python 2 下 CSV 参数脱敏生效"}
     scenario: 导入沙箱工具：盘点全部监控任务的配置（资源类型、实例、指标、采集成功率、是否配置告警与阈值，输出 Excel，含按 监控对象/任务/套件/指标/告警阈值 逐行列出的监控配置清单页）；或按 CMDB 模型汇总实例监控覆盖、状态与报错（输出 CSV）
-    notes: "原生tar.gz工具包（dat/config/script）；工具管理导入使用，upsert 锚定 packageId=toolId=0d0a4e02b4c60aaab64b1c8510d37423。1.2.1 是离线构建包（development/scripts/tools/build_monitor_status_check_tool.py 生成并自检；1.2.1 只比 1.2.0 多一页「监控配置清单」，两个版本都未导入任何环境），尚未导入任何环境；线上仍是 1.1.19（vId=d7a89eccf278848fe0b545f889c16fe5）。导入后须做导入内容逐字节比对与 agent 真跑，并确认 cmdb_models 改为非必填、新增枚举入参在前端渲染正常——这两项只有导入后才能验证。采集成功率以执行状态为主口径；指标数据入库核查（metric_ingest_check）经数据交换服务查询，在 192.168.110.24 从未取到数据（含平台自身的 Agent 与任务指标），结果仅供参照。产出文件写在执行主机的输出目录（沙箱默认 /tmp），由使用者自行取走；导入不包含测试、执行历史与执行主机上的文件。源码见 hub/scripts/EasyOps开发脚本合集/tools/monitor_status_check.py，测试与构建脚本见 development/scripts/tools/；索引条目见 development/INDEX.yaml 的 cmdb-model-monitor-status-check。1.1.19 及更早版本的 collectionParams 列会把任务参数里的 OpenAPI AK/SK 明文写入 CSV，使用旧版产出的 CSV 时请注意。"
+    notes: "gzip 压缩的 tar 工具包（dat/config/script）；工具管理导入使用，upsert 锚定 packageId=toolId=0d0a4e02b4c60aaab64b1c8510d37423。当前线上版本 1.2.2（vId=611ccc5cb62d53ae05ad56886080c58e，development），2026-12-08 已导入 192.168.110.24 并在 agent 沙箱验证；1.1.19（vId=d7a89eccf278848fe0b545f889c16fe5）等旧版本保留。⚠️1.2.0 与 1.2.1 的包是未压缩 tar（构建脚本缺陷），导入会报「解压文件失败: gzip: invalid header」，已从 Hub 和 tmp 移除，不要使用。1.2.2 由 development/scripts/tools/build_monitor_status_check_tool.py 生成并自检（自检含 gzip 文件头校验；同参数重建逐字节相同）。验证（2026-12-08，192.168.110.24）：导入后线上脚本与包内脚本逐字节一致，6 个入参逐字段正确；沙箱执行 2 次成功（仅任务盘点 Excel 21 秒；默认全部模式+入库核查 51 秒），汇总数字与开发机直连一致；产物取回校验通过，agent 自带的 openpyxl 2.6.4 可读，Python 2 下 CSV 参数脱敏生效。入库核查在沙箱里同样取不到数据（0/319），结果仅供参照。产出文件写在执行主机的输出目录（沙箱为 /tmp，属主 nobody），由使用者自行取走。源码见 hub/scripts/EasyOps开发脚本合集/tools/monitor_status_check.py，测试与构建脚本见 development/scripts/tools/；索引条目见 development/INDEX.yaml 的 cmdb-model-monitor-status-check。1.1.19 及更早版本的 collectionParams 列会把任务参数里的 OpenAPI AK/SK 明文写入 CSV，使用旧版产出的 CSV 时请注意。"
     added: "2026-10-31"
 
   - id: native-client-install-simple-flow
