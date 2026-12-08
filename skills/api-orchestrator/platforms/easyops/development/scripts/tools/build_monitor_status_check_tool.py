@@ -2,8 +2,8 @@
 """构建「CMDB模型监控状态检查」工具的离线导入包（.tool.tar.gz）。
 
 用法:
-  python3 build_monitor_status_check_tool.py --version 1.2.0 [--version-id <32位hex>] [--output <包路径>]
-  python3 build_monitor_status_check_tool.py --version 1.2.0 --check-only <包路径>    # 只自检已有包
+  python3 build_monitor_status_check_tool.py --version 1.2.1 [--version-id <32位hex>] [--output <包路径>]
+  python3 build_monitor_status_check_tool.py --version 1.2.1 --check-only <包路径>    # 只自检已有包
 
 产物（默认覆盖 Hub 成品）:
   hub/tools/CMDB模型监控状态检查.tool.tar.gz
@@ -219,12 +219,18 @@ def check(path, version=None, script_path=SOURCE):
         problems.append(u'script 末尾不应带换行（与平台导出一致）')
     if b'__pycache__' in script or b'\r' in script:
         problems.append(u'script 含异常内容（缓存字样或 CRLF）')
+    # 包里的版本名必须等于脚本自己声明的版本，避免改了源码忘了改 --version
+    declared = re.search(r"^VERSION = u'([0-9][0-9A-Za-z._-]*)'", script.decode('utf-8'), re.M)
+    if not declared:
+        problems.append(u'script 里找不到 VERSION 声明')
+    elif declared.group(1) != config['vName']:
+        problems.append(u'script 的 VERSION=%s 与 config.vName=%s 不一致' % (declared.group(1), config['vName']))
     return problems
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument('--version', default='1.2.0', help=u'版本名（写入 config.vName），默认 1.2.0')
+    parser.add_argument('--version', default='1.2.1', help=u'版本名（写入 config.vName），默认 1.2.1，须与脚本里的 VERSION 一致')
     parser.add_argument('--vdesc', help=u'版本说明（写入 config.vDesc，前端版本列表里显示）')
     parser.add_argument('--version-id', help=u'32 位小写 hex 的版本 ID；不传则按 md5(用途-时间戳) 生成')
     parser.add_argument('--stamp', type=int, help=u'构建时间戳（dat.version.name 与 tar 成员时间）；不传取当前时间')
@@ -235,20 +241,21 @@ def main(argv=None):
         parser.error(u'--version-id 必须是 32 位小写 hex')
     if not options.check_only:
         vdesc = options.vdesc or (
-            u'新增监控任务配置盘点：全部采集任务的资源类型/实例/指标/采集成功率/告警与阈值，输出 7 个 sheet 的 Excel；'
+            u'新增监控任务配置盘点：全部采集任务的资源类型/实例/指标/采集成功率/告警与阈值，输出 Excel'
+            u'（「监控配置清单」页按 监控对象、任务、套件、指标、是否配置告警、告警阈值 逐行列出）；'
             u'cmdb_models 改为可选，report_mode 选择产出；参数脱敏加固（AK/SK 等不再写入报表）；'
             u'原实例状态 CSV 的列与判定逻辑不变')
         members, stamp = build(options.version, vdesc, options.version_id, options.stamp)
         write_package(options.output, members, stamp)
         print(u'已构建：%s' % options.output)
         print(u'  version=%s  versionId=%s  version.name=%s' % (options.version, json.loads(members[0][1].decode('utf-8'))['version']['versionId'], stamp))
-    problems = check(options.output, None if options.check_only else options.version)
+    problems = check(options.output, options.version)
     for problem in problems:
         print(u'✗ %s' % problem)
     if problems:
         print(u'自检未通过：%d 个问题' % len(problems))
         return 1
-    print(u'✓ 自检通过：%d 个成员、versionId 双写一致、枚举写法正确、骨架 40 个键齐全、script 与 Hub 源码一致' % len(MEMBERS))
+    print(u'✓ 自检通过：%d 个成员、versionId 双写一致、枚举写法正确、骨架 40 个键齐全、script 与 Hub 源码一致、版本号与脚本一致' % len(MEMBERS))
     return 0
 
 
