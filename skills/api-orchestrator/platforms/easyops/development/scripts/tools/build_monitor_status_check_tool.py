@@ -2,8 +2,8 @@
 """构建「CMDB模型监控状态检查」工具的离线导入包（.tool.tar.gz）。
 
 用法:
-  python3 build_monitor_status_check_tool.py --version 1.2.2 [--version-id <32位hex>] [--output <包路径>]
-  python3 build_monitor_status_check_tool.py --version 1.2.2 --check-only <包路径>    # 只自检已有包
+  python3 build_monitor_status_check_tool.py --version 1.2.3 [--version-id <32位hex>] [--output <包路径>]
+  python3 build_monitor_status_check_tool.py --version 1.2.3 --check-only <包路径>    # 只自检已有包
 
 产物（默认覆盖 Hub 成品）:
   hub/tools/CMDB模型监控状态检查.tool.tar.gz
@@ -256,7 +256,7 @@ def check(path, version=None, script_path=SOURCE):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument('--version', default='1.2.2', help=u'版本名（写入 config.vName），默认 1.2.2，须与脚本里的 VERSION 一致')
+    parser.add_argument('--version', default='1.2.3', help=u'版本名（写入 config.vName），默认 1.2.3，须与脚本里的 VERSION 一致')
     parser.add_argument('--vdesc', help=u'版本说明（写入 config.vDesc，前端版本列表里显示）')
     parser.add_argument('--version-id', help=u'32 位小写 hex 的版本 ID；不传则按 md5(用途-时间戳) 生成')
     parser.add_argument('--stamp', type=int, help=u'构建时间戳（dat.version.name 与 tar 成员时间）；不传取当前时间')
@@ -268,7 +268,8 @@ def main(argv=None):
     if not options.check_only:
         vdesc = options.vdesc or (
             u'新增监控任务配置盘点：全部采集任务的资源类型/实例/指标/采集成功率/告警与阈值，输出 Excel'
-            u'（「监控配置清单」页按 监控对象、任务、套件、指标、是否配置告警、告警阈值 逐行列出）；'
+            u'（「监控配置清单」页按 监控对象、任务、套件、指标、是否配置告警、告警阈值 逐行列出；'
+            u'「排查诊断」页列出各服务地址、每个数据源读到的条数、失败原因与排查提示）；'
             u'cmdb_models 改为可选，report_mode 选择产出；参数脱敏加固（AK/SK 等不再写入报表）；'
             u'原实例状态 CSV 的列与判定逻辑不变')
         members, stamp = build(options.version, vdesc, options.version_id, options.stamp)
