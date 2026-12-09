@@ -154,15 +154,20 @@ STATUS = {
 
 
 def setUpModule():
-    """盘点开始前会检查能否确定组织号；测试环境没有 agent 配置，统一模拟成「配置可读」。"""
+    """盘点开始前会检查能否确定组织号；测试环境没有 agent 配置，统一模拟成「配置可读」。
+    同时屏蔽 shell 里的 EASYOPS_* 变量：跑测试前若加载过某个环境的配置，不应改变测试结果。"""
+    _ENV_PATCHER.start()
     _AGENT_PATCHER.start()
 
 
 def tearDownModule():
     _AGENT_PATCHER.stop()
+    _ENV_PATCHER.stop()
 
 
 _AGENT_PATCHER = patch.object(monitor, '_agent_config_host_org', return_value=('10.0.0.9', '1888'))
+_ENV_PATCHER = patch.dict(os.environ, dict([(key, value) for key, value in os.environ.items()
+                                            if not key.startswith('EASYOPS_')]), clear=True)
 
 
 def fake_targets(job):

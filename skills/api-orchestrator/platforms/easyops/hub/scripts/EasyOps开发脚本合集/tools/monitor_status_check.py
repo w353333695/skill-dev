@@ -1892,9 +1892,12 @@ def _failure_hint(record):
 
 def _log_source(record):
     """把一个数据源的读取结果打到日志：成功 INFO，为空 WARNING，失败 ERROR（默认 ERROR 级别下失败可见）。"""
-    where = u'目标 %s；接口 %s；%s' % (
-        _join(record['targets']) or u'未发出请求', _join(record['interfaces']) or u'未发出请求',
-        (record['states'] or u'未发出请求') + ((u'；' + record['codes']) if record.get('codes') else u''))
+    if record.get('targets'):
+        where = u'目标 %s；接口 %s；%s' % (
+            _join(record['targets']), _join(record['interfaces']) or u'未发出请求',
+            (record['states'] or u'未发出请求') + ((u'；' + record['codes']) if record.get('codes') else u''))
+    else:
+        where = u'没有发出请求'          # 数据源函数在读接口之前就返回了（如返回空列表）或配置缺失
     if record['result'] == u'成功':
         LOGGER.info(u'[数据源] %s：读到 %s 条，耗时 %.1fs（%s）', record['name'], record['count'], record['elapsed'], where)
     elif record['result'] == u'为空':
