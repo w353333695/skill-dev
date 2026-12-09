@@ -864,3 +864,13 @@ items:
     scenario: 指定一台主机、账户与密码复杂度，在目标主机本地生成随机密码并先写密钥管理、再改主机账户密码并校验；支持 Linux 与 Windows
     notes: "24 环境 toolId=a33172c1529095615cba791260edf514 vId=b57b7be099680f2196bce87a6dadcc76（开发版）。验证：Linux 真机通过（改密成功路径 + 前置检查失败时的输出）；Windows 与「接入了 LDAP/AD 的主机」未真机验证。🔴使用限制一：一次只对一台主机执行——多台主机同时执行时写回同一条密钥会互相覆盖，实测会丢密码（objects.yaml#secret_kv.api_behavior.concurrent_write_lost_update），修复方案待定。🔴使用限制二：执行主机上要有密钥服务的客户端证书（装了密钥服务的机器自带；普通 agent 主机需把证书放到受控目录并用「证书目录」指定；Windows 必须填）。🔴导入：工具库 →「导入」→ 选 .tool.tar.gz。工具导入只认平台导出格式（以工具名命名的目录，内含 ._easyPackageConfig.dat、config、script）——别的包会报「._easyPackageConfig.dat file not exists」。导入预检接口 POST /api/tool_service/v1/batch/import/pkg/check（multipart，字段名 files）。导出与打包脚本 development/scripts/tools/build_host_password_change_tool_package.py；导入说明源文件 host_password_change.导入说明.md。流程不作为交付物（24 环境上仍留有流程 flowId=6e8a5d1408f57a302b21b6ec9070ecae，版本 1.0.4，指向工具 1.0.4）。"
     added: "2026-12-08"
+  - id: change-management-itsm-service
+    name: 变更管理
+    category: itsm-service
+    files: [ITSM服务_变更管理_1.0.0.zip]
+    version: "1.0.0"
+    history:
+      - {ver: "1.0.0", date: "2026-12-09", change: "初版入库（192.168.110.24 导出，onlyCheck 预检通过；API 全链创建：表单1.0.0+流程1.0.1+服务挂标准变更目录，normal+high 线 e2e 到 done）"}
+    scenario: ITIL 变更管理——一套流程+变更类型(标准/紧急/正常)路由+风险(高/中/低)二级审批：发起(表单决策按 changeType 路由)→标准直达实施/紧急经紧急审批/正常经变更审批(表单决策按 riskLevel 路由)→高风险加终审→实施→验证关闭；审批节点可驳回发起/上环节
+    notes: "表单 6622adbed22f5 v1.0.0（changeType/riskLevel RADIO+影响系统/实施窗口+内容 4 控件）；流程 def 6622adcf65c9d v1.0.1（flowable ITSC6622adcf65c9d:3:15758）；服务 6622ae6dac771 挂目录 5b55f85dd4436 标准变更。🔴API 编排关键协议（2026-12-09 实测）：CompleteProcessInstanceV2=POST /v2/process_instance/{单id}/task/{步id}，body {action:'pass',variables:[{name,value}]}——variables 是引擎求值用的流程变量（表单决定流转时前端按 formExpressionName 从表单提取后传，API 直调须自己提取），传 formData 容器形状报 140501 流程表达式设计有误；ticket.create 同理带 variables（表单决策首步 create 即路由成功）。条件表达式 ${var == \"值\"} 单双引号均可求值（现网事件流程为双引号带空格格式）。🔴条件边勿直达 EndEvent——解析被改写成默认 op {name:pass,value:0}。导出=GET /v1/export/service_instance?instanceIds=&isMain=true（真 gzip tar，裸 curl 直连；api-cli -o 会经 JSON 文本转义损毁）；导入 POST /v1/service_catalog/{目录id}/import（multipart file+onlyCheck=true 预检）。"
+    added: "2026-12-09"
