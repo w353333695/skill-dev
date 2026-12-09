@@ -65,9 +65,14 @@ class ListHandler(logging.Handler):
     def __init__(self, logs):
         logging.Handler.__init__(self)
         self.logs = logs
+        self.levels = []          # 与 logs 一一对应的级别名
 
     def emit(self, record):
         self.logs.append(record.getMessage())
+        self.levels.append(record.levelname)
+
+    def at_level(self, level):
+        return [message for name, message in zip(self.levels, self.logs) if name == level]
 
 
 def no_emission():
@@ -97,7 +102,7 @@ FRONTEND = {
              'collectorParams': [{'key': 'password', 'value': 'secret123'}, {'key': 'port', 'value': '161'},
                                  {'key': 'openapiAkText', 'value': '0123456789abcdef01234567'}, {'key': 'openapiSkText', 'value': 'RkFLRV9TS19OT1RfQV9SRUFMX0tFWV9YWFhYWFhYWFg='}],
              'collectAgent': '$.ip'},
-    'jobC': {'configId': 'jobC', 'objectName': '主机', 'pluginName': '', 'metricSetName': []},
+    # 前端任务列表不含智能扫描任务（实测），所以 jobC 不在这里
 }
 METRICS = [
     {'metricName': 'cpu', 'displayName': 'CPU使用率', 'objectId': 'HOST', 'unit': 'percent', 'dataType': 'double',
@@ -148,6 +153,18 @@ STATUS = {
 }
 
 
+def setUpModule():
+    """盘点开始前会检查能否确定组织号；测试环境没有 agent 配置，统一模拟成「配置可读」。"""
+    _AGENT_PATCHER.start()
+
+
+def tearDownModule():
+    _AGENT_PATCHER.stop()
+
+
+_AGENT_PATCHER = patch.object(monitor, '_agent_config_host_org', return_value=('10.0.0.9', '1888'))
+
+
 def fake_targets(job):
     job_id = monitor._text(monitor._job_id(job))
     return (dict(TARGETS), u'') if job_id == 'jobA' else ({}, u'')
@@ -155,6 +172,7 @@ def fake_targets(job):
 
 def build_inventory(ingest=False, alert_rows=None, **kwargs):
     """用假数据走完整的 _build_inventory；alert_rows 可传入额外的告警规则行。"""
+    monitor._reset_calls()
     with patch.object(monitor, '_collector_jobs', return_value=[dict(job) for job in JOBS]) as jobs, \
          patch.object(monitor, '_resource_monitor_jobs', return_value=dict(FRONTEND)), \
          patch.object(monitor, '_load_metric_names', return_value=(list(METRICS), len(METRICS))), \
@@ -819,10 +837,19 @@ class InventoryTests(unittest.TestCase):
         task = inventory['tasks'][0]
         self.assertFalse(task['visible'])
         self.assertEqual(monitor._task_alert_stats(task), (0, 0, u''))
-        # 核心数据（任务全集）读取失败则整体失败
-        with patch.object(monitor, '_collector_jobs', side_effect=RuntimeError('cmdb down')):
-            with self.assertRaises(RuntimeError):
-                monitor._build_inventory()
+        # 两个来源都读不到时任务清单为空，但盘点照常完成，诊断里写明原因
+        results = dict([(record['name'], record['result']) for record in inventory['sources']])
+        self.assertEqual(results[u'前端任务列表'], u'失败')
+        self.assertEqual(results[u'指标元数据（采集服务旧版进程）'], u'失败')
+        self.assertEqual(results[u'采集任务（CMDB 模型 _COLLECTOR_JOB）'], u'成功')
+        with patch.object(monitor, '_collector_jobs', side_effect=RuntimeError('cmdb down')), \
+             patch.object(monitor, '_resource_monitor_jobs', side_effect=RuntimeError('frontend down')), \
+             patch.object(monitor, '_load_metric_names', side_effect=RuntimeError('metric down')), \
+             patch.object(monitor, '_alert_rules', return_value=[]):
+            empty = monitor._build_inventory()
+        self.assertEqual(empty['tasks'], [])
+        self.assertEqual([name for name, _reason in empty['errors']],
+                         [u'采集任务读取失败', u'前端任务列表读取失败', u'指标元数据读取失败'])
 
     def test_task_row_cells(self):
         inventory, _jobs = build_inventory(ingest=True)
@@ -1054,7 +1081,7 @@ class XlsxWriterTests(unittest.TestCase):
         inventory, _jobs = build_inventory(ingest=True)
         sheets = monitor._inventory_sheets(inventory)
         self.assertEqual([sheet['title'] for sheet in sheets],
-                         [u'汇总', u'监控配置清单', u'监控任务', u'指标明细', u'告警策略', u'资源类型覆盖', u'采集对象明细', u'口径与说明'])
+                         [u'汇总', u'监控配置清单', u'监控任务', u'指标明细', u'告警策略', u'资源类型覆盖', u'采集对象明细', u'排查诊断', u'口径与说明'])
         for sheet in sheets:
             self.assertEqual(len(sheet['header']), len(sheet['types']), sheet['title'])
             for row in sheet['rows']:
@@ -1108,7 +1135,7 @@ class XlsxWriterTests(unittest.TestCase):
         inventory, _jobs = build_inventory(ingest=True)
         monitor._write_xlsx(self.path, monitor._inventory_sheets(inventory))
         book = openpyxl.load_workbook(self.path)
-        self.assertEqual(book.sheetnames, [u'汇总', u'监控配置清单', u'监控任务', u'指标明细', u'告警策略', u'资源类型覆盖', u'采集对象明细', u'口径与说明'])
+        self.assertEqual(book.sheetnames, [u'汇总', u'监控配置清单', u'监控任务', u'指标明细', u'告警策略', u'资源类型覆盖', u'采集对象明细', u'排查诊断', u'口径与说明'])
         tasks = book[u'监控任务']
         header = [cell.value for cell in tasks[1]]
         self.assertEqual(header, [column[0] for column in monitor.TASK_COLUMNS])
@@ -1138,6 +1165,339 @@ class XlsxWriterTests(unittest.TestCase):
         whole_book = '\n'.join([str(cell.value) for name in book.sheetnames for row in book[name].iter_rows() for cell in row])
         self.assertNotIn('secret123', whole_book)
         self.assertIn('CPU使用率', whole_book)
+
+
+class DiagnosticsTests(unittest.TestCase):
+    """排查诊断：每次接口调用的记录、每个数据源的读取结果与日志、任务清单并集、诊断页。"""
+
+    def setUp(self):
+        monitor._reset_calls()
+        self.logs = ListHandler([])
+        self.previous = monitor.LOGGER.level
+        monitor.LOGGER.setLevel(logging.DEBUG)
+        monitor.LOGGER.addHandler(self.logs)
+
+    def tearDown(self):
+        monitor.LOGGER.removeHandler(self.logs)
+        monitor.LOGGER.setLevel(self.previous)
+
+    def fake_http(self, status, body, request_error=None):
+        """替换 HTTP 连接层：返回指定状态码与响应体，或在发起请求时抛错。"""
+        response = type('Response', (object,), {'status': status, 'read': lambda self: body})()
+        connection = type('Connection', (object,), {
+            'request': (lambda *args: (_ for _ in ()).throw(request_error)) if request_error else (lambda *args: None),
+            'getresponse': lambda self: response, 'close': lambda self: None})()
+        client = type('Client', (object,), {'HTTPConnection': staticmethod(lambda *a, **k: connection)})
+        return patch.object(monitor, '_http_client', client)
+
+    # ---- 每次接口调用 ----
+    def test_response_shape_describes_structure_without_values(self):
+        shape = monitor._response_shape
+        self.assertEqual(shape({'code': 0, 'data': {'list': [{'b': 'x', 'a': 'y'}], 'total': 5}}), u'data{list[1][{a,b}], total}')
+        self.assertEqual(shape({'data': {'jobs': [], 'total': 0}}), u'data{jobs[0], total}')
+        self.assertEqual(shape({'code': 133037, 'error': 'x'}), u'响应{code, error}')
+        self.assertEqual(shape([1, 2, 3]), u'响应 是长度 3 的数组')
+        self.assertEqual(shape(None), u'没有 data')
+        self.assertEqual(shape(u''), u'空响应')
+        self.assertEqual(shape(u'<html>login page</html>'), u'响应 <html>login page</html>')   # 返回了网页而不是 JSON 时能看出来          # 返回了网页而不是 JSON 时能看出来
+
+    def test_every_call_is_recorded(self):
+        body = b'{"code":0,"data":{"list":[{"instanceId":"a"}],"total":1}}'
+        with self.fake_http(200, body):
+            monitor._http('POST', '10.0.0.9', 8079, '/v3/object/X/instance/_search', body={'page': 1})
+        call = monitor._CALLS[-1]
+        self.assertEqual((call['method'], call['target'], call['status'], call['code'], call['bytes'], call['error']),
+                         ('POST', '10.0.0.9:8079', 200, 0, len(body), u''))
+        self.assertEqual(call['path'], '/v3/object/X/instance/_search')
+        self.assertEqual(call['shape'], u'data{list[1][{instanceId}], total}')
+        self.assertGreaterEqual(call['elapsed'], 0)
+        debug = [m for m in self.logs.at_level('DEBUG') if m.startswith('[_http]')][-1]
+        self.assertIn('POST 10.0.0.9:8079/v3/object/X/instance/_search -> HTTP 200', debug)
+        self.assertIn('data{list[1][{instanceId}], total}', debug)
+
+    def test_http_failure_names_the_target_and_keeps_the_platform_error(self):
+        with self.fake_http(404, b'{"code":404,"error":"contract not found"}'):
+            with self.assertRaises(RuntimeError) as caught:
+                monitor._http('GET', '10.0.0.9', 12000, '/api/v1/list-resource-monitor-job')
+        self.assertIn('HTTP 404 GET 10.0.0.9:12000/api/v1/list-resource-monitor-job: contract not found', str(caught.exception))
+        self.assertIn('contract not found', monitor._CALLS[-1]['error'])
+        with self.fake_http(200, b'{"code":133037,"error":"\u89e3\u538b\u5931\u8d25"}'):
+            with self.assertRaises(RuntimeError) as caught:
+                monitor._http('POST', '10.0.0.9', 8125, '/api/v2/collector-metric-names')
+        self.assertIn('API code 133037', str(caught.exception))
+        self.assertIn('POST 10.0.0.9:8125/api/v2/collector-metric-names', str(caught.exception))
+
+    def test_connection_failure_names_the_target(self):
+        with self.fake_http(None, b'', request_error=IOError('Connection refused')):
+            with self.assertRaises(RuntimeError) as caught:
+                monitor._http('GET', '10.0.0.9', 8125, '/api/v1/collector-metric-names')
+        self.assertIn('GET 10.0.0.9:8125/api/v1/collector-metric-names', str(caught.exception))
+        self.assertIn('Connection refused', str(caught.exception))
+        self.assertEqual((monitor._CALLS[-1]['status'], monitor._CALLS[-1]['target']), (None, '10.0.0.9:8125'))
+        self.assertIn('Connection refused', monitor._CALLS[-1]['error'])
+
+    def test_call_log_is_capped(self):
+        with patch.object(monitor, '_CALL_LOG_LIMIT', 3):
+            for index in range(5):
+                monitor._record_call('GET', 'h:1', '/p%d' % index, 200, 0, 1, 0.0, u'', u'')
+        self.assertEqual([call['path'] for call in monitor._CALLS], ['/p0', '/p1', '/p2'])
+        self.assertEqual(monitor._CALLS_DROPPED[0], 2)
+        monitor._reset_calls()
+        self.assertEqual((monitor._CALLS, monitor._CALLS_DROPPED[0], monitor._STATUS_STATS), ([], 0, {'pairs': 0, 'failed': 0}))
+
+    # ---- 每个数据源 ----
+    def test_source_logs_by_result(self):
+        inventory = {'sources': []}
+        value, error = monitor._source(inventory, u'甲（测试）', u'用途', u'影响甲', lambda: [1, 2], u'空提示')
+        self.assertEqual((value, error), ([1, 2], u''))
+        monitor._source(inventory, u'乙（测试）', u'用途', u'影响乙', lambda: [], u'乙为空时这样查')
+        monitor._source(inventory, u'丙（测试）', u'用途', u'影响丙', lambda: (_ for _ in ()).throw(RuntimeError('HTTP 502')), u'')
+        monitor._source(inventory, u'丁（测试）', u'用途', u'影响丁', lambda: None, u'')
+        results = [(record['name'].split(u'（')[0], record['result'], record['count']) for record in inventory['sources']]
+        self.assertEqual(results, [(u'甲', u'成功', 2), (u'乙', u'为空', 0), (u'丙', u'失败', None), (u'丁', u'为空', 0)])
+        self.assertEqual(inventory['sources'][1]['hint'], u'乙为空时这样查')
+        self.assertIn('HTTP 502', inventory['sources'][2]['error'])
+        self.assertIn(u'其它可能', inventory['sources'][2]['hint'])            # 失败的数据源给出排查方向
+        self.assertIn(u'服务内部错误', inventory['sources'][2]['hint'])         # 按失败的形态给提示（这里抛的是 HTTP 502）
+        self.assertNotIn(u'影响丙', inventory['sources'][2]['hint'])           # 影响范围另有专门的位置，不在提示里重复
+        self.assertEqual(inventory['sources'][0]['hint'], u'')                # 读到数据的数据源不显示「为空时才该看的提示」
+        info, warning, error = self.logs.at_level('INFO'), self.logs.at_level('WARNING'), self.logs.at_level('ERROR')
+        self.assertTrue(any(m.startswith(u'[数据源] 甲（测试）：读到 2 条') for m in info), info)
+        self.assertTrue(any(m.startswith(u'[数据源] 乙（测试）：返回 0 条') and u'乙为空时这样查' in m for m in warning), warning)
+        self.assertTrue(any(m.startswith(u'[数据源] 丙（测试）：失败') and 'HTTP 502' in m for m in error), error)
+        self.assertEqual(len(error), 2)                                       # 失败的数据源打两条 ERROR（结果、排查方向）；返回空数据只打 WARNING
+        self.assertIn(u'[数据源] 丙（测试） 排查方向：', error[1])
+
+    def test_failure_hint_matches_the_kind_of_failure(self):
+        def record(states, error=u''):
+            return {'states': states, 'error': error, 'targets': [u'10.0.0.9:8125'], 'interfaces': [u'GET /x']}
+        hint = monitor._failure_hint(record(u'连接失败', u'RuntimeError: GET 10.0.0.9:8125/x 连接或读取失败: Connection refused'))
+        self.assertIn(u'请求没有发到服务', hint)
+        self.assertIn(u'地址或端口', hint)
+        hint = monitor._failure_hint(record(u'HTTP 404', u'RuntimeError: HTTP 404 POST 10.0.0.9:8079/v3/object/X/instance/_search'))
+        self.assertIn(u'组织（org）与目标环境不一致', hint)
+        hint = monitor._failure_hint(record(u'HTTP 403', u'RuntimeError: HTTP 403 GET 10.0.0.9:12000/x'))
+        self.assertIn(u'没有读取权限', hint)
+        hint = monitor._failure_hint(record(u'HTTP 500；code 500', u'RuntimeError: HTTP 500 GET 10.0.0.9:12000/x'))
+        self.assertIn(u'服务内部错误', hint)
+        self.assertIn(u'组织（org）', hint)
+        hint = monitor._failure_hint(record(u'HTTP 200；code 133037', u'RuntimeError: API code 133037: 解压失败'))
+        self.assertIn(u'平台返回的错误码', hint)
+        self.assertTrue(all(u'DEBUG' in monitor._failure_hint(record(*item)) for item in (
+            (u'连接失败', u''), (u'HTTP 404', u''), (u'HTTP 403', u''), (u'HTTP 500', u''), (u'HTTP 200；code 1', u''))))
+
+    # ---- 任务清单并集 ----
+    def test_merge_jobs_marks_where_each_task_came_from(self):
+        cmdb = [{'instanceId': 'a', 'jobName': 'A', 'objectId': 'HOST'}, {'instanceId': 'b', 'jobName': 'B', 'objectId': 'HOST'}]
+        frontend = {'a': {'configId': 'a', 'jobName': 'A'}, 'c': {'configId': 'c', 'jobName': 'C', 'objectId': 'MYSQL@ONEMODEL'}}
+        merged = monitor._merge_jobs(cmdb, frontend)
+        self.assertEqual([(job['instanceId'], origin) for job, origin in merged], [('a', u'both'), ('b', u'cmdb'), ('c', u'frontend')])
+        only = dict([(job['instanceId'], job) for job, _origin in merged])['c']
+        self.assertEqual(only['instanceId'], 'c')                             # 前端列表的任务补上 instanceId
+        self.assertEqual(only['jobName'], 'C')
+        self.assertEqual(frontend['c'].get('instanceId'), None)                # 不改动前端列表的原对象
+        self.assertEqual([job['instanceId'] for job, _origin in monitor._merge_jobs(cmdb, frontend, {'HOST'})], ['a', 'b'])
+        self.assertEqual(monitor._merge_jobs(None, None), [])
+
+    def test_frontend_only_task_is_filled_in_when_cmdb_has_nothing(self):
+        # 有的环境任务不写进 CMDB 模型：只认模型会让所有 sheet 都空
+        front_only = {'jobF': {'configId': 'jobF', 'jobName': '前端才有', 'objectId': 'HOST', 'objectName': '主机',
+                               'enabled': True, 'pluginName': '某套件', 'metricSetName': ['cpu']}}
+        with patch.object(monitor, '_collector_jobs', side_effect=RuntimeError('HTTP 404')), \
+             patch.object(monitor, '_resource_monitor_jobs', return_value=front_only), \
+             patch.object(monitor, '_load_metric_names', return_value=(list(METRICS[:1]) + [
+                 {'metricName': 'cpu', 'displayName': 'CPU', 'objectId': 'HOST', 'metricSet': [], 'unit': '',
+                  'jobList': [{'instanceId': 'jobF'}]}], 2)), \
+             patch.object(monitor, '_alert_rules', return_value=[]), \
+             patch.object(monitor, '_job_target_map', return_value=({}, u'')), \
+             patch.object(monitor, '_model_name', return_value=u'主机'):
+            inventory = monitor._build_inventory()
+        self.assertEqual([(task['id'], task['origin'], task['category'], task['visible'], task['enabled'], len(task['metrics']))
+                          for task in inventory['tasks']], [('jobF', u'frontend', u'监控任务', True, True, 1)])
+        row = dict(zip([column[0] for column in monitor.TASK_COLUMNS], monitor._task_row(inventory, inventory['tasks'][0])))
+        self.assertEqual(row[u'任务记录来源'], u'仅前端任务列表')
+        self.assertEqual(row[u'监控套件'], u'某套件')
+        self.assertEqual(row[u'采集成功率(执行状态)'], u'无采集对象')
+        self.assertEqual(inventory['errors'], [(u'采集任务读取失败', 'RuntimeError: HTTP 404')])
+        notes = dict(inventory['notes'])
+        self.assertIn(u'仅前端任务列表有 1 条（已补全', notes[u'任务清单合并'])
+        self.assertTrue(any(m.startswith(u'[数据源] 前端任务列表：读到 1 条') for m in self.logs.at_level('INFO')))
+        self.assertTrue(any(m.startswith(u'[数据源] 采集任务（CMDB 模型 _COLLECTOR_JOB）：失败') for m in self.logs.at_level('ERROR')))
+
+    # ---- 整体 ----
+    def test_preflight_fails_fast_when_org_is_unknown(self):
+        environ = {key: value for key, value in os.environ.items() if key != 'EASYOPS_ORG'}
+        with patch.object(monitor, '_agent_config_host_org', return_value=('', '')), \
+             patch.dict(monitor.__dict__, {'EASYOPS_ORG': ''}), patch.dict(os.environ, environ, clear=True):
+            with self.assertRaises(RuntimeError) as caught:
+                monitor._build_inventory()
+        self.assertIn(u'无法确定组织（org）', str(caught.exception))
+        self.assertIn('EASYOPS_ORG', str(caught.exception))
+        self.assertEqual(monitor._CALLS, [])                                   # 配置不对就不发出任何请求
+
+    def test_build_inventory_records_sources_env_and_notes(self):
+        inventory, _jobs = build_inventory()
+        names = [record['name'] for record in inventory['sources']]
+        self.assertEqual(names, [u'采集任务（CMDB 模型 _COLLECTOR_JOB）', u'前端任务列表', u'指标元数据（采集服务旧版进程）',
+                                 u'告警规则（CMDB 模型 ALERT_RULE）', u'采集对象明细（任务明细接口）', u'采集状态（任务状态接口）'])
+        self.assertEqual([record['result'] for record in inventory['sources']], [u'成功'] * 6)
+        self.assertEqual([record['count'] for record in inventory['sources']], [4, 1, 4, 2, 3, 3])
+        for record in inventory['sources']:
+            self.assertTrue(record['affects'] and record['purpose'] and record['elapsed'] >= 0)
+        env = dict(inventory['env'])
+        self.assertEqual(env[u'脚本版本'], monitor.VERSION)
+        self.assertIn(u'（来源：', env[u'组织（org）'])
+        self.assertTrue(all(env[name].startswith(u'http://10.0.0.9:') for name in env if name.startswith(u'服务地址：')))
+        self.assertEqual(len([name for name in env if name.startswith(u'服务地址：')]), 4)
+        notes = dict(inventory['notes'])
+        self.assertIn(u'CMDB 模型 4 条，前端任务列表 1 条；两者都有 1 条，仅 CMDB 模型有 3 条，仅前端任务列表有 0 条', notes[u'任务清单合并'])
+        self.assertIn(u'绑定到本次任务清单的「任务×指标」共 3 组', notes[u'指标与任务的绑定'])
+        self.assertEqual(inventory['errors'], [])
+        self.assertEqual((inventory['calls'], inventory['callsDropped']), ([], 0))   # 全部数据源被替换，没有真实请求
+        self.assertEqual([task['origin'] for task in inventory['tasks']], [u'both', u'cmdb', u'cmdb', u'cmdb'])
+
+    def test_empty_sources_are_called_out(self):
+        with patch.object(monitor, '_collector_jobs', return_value=[]), \
+             patch.object(monitor, '_resource_monitor_jobs', return_value={}), \
+             patch.object(monitor, '_load_metric_names', return_value=([], 0)), \
+             patch.object(monitor, '_alert_rules', return_value=[]):
+            inventory = monitor._build_inventory()
+        self.assertEqual(inventory['tasks'], [])
+        self.assertEqual([record['result'] for record in inventory['sources'][:4]], [u'为空'] * 4)
+        self.assertTrue(all(record['hint'] for record in inventory['sources'][:4]))
+        self.assertIn(u'任务清单为空', dict(inventory['notes']))
+        warning = u'\n'.join(self.logs.at_level('WARNING'))
+        self.assertIn(u'[数据源] 采集任务（CMDB 模型 _COLLECTOR_JOB）：返回 0 条', warning)
+        self.assertIn(u'[盘点结果] 任务清单为空', warning)
+        self.assertEqual(inventory['errors'], [])                               # 为空不是失败
+
+    def test_rate_is_unknown_not_zero_when_no_status_was_read(self):
+        """状态接口不可用时「状态未知」不等于「采集失败」：成功率不能写成 0%。"""
+        silent = dict([(key, {'code': 'unknown', 'codes': ['unknown'], 'lastErr': u'状态接口未返回 1 个执行主机的采集状态',
+                              'lastTime': None, 'executors': 1, 'agentVersion': u'', 'samplerVersion': u'',
+                              'hosts': [u'10.0.0.1'], 'name': u'10.0.0.1'}) for key in ('i1', 'i2', 'i3')])
+        inventory, _jobs = build_inventory()
+        inventory['tasks'][0]['status'] = dict(silent)
+        inventory['tasks'][0]['counts'] = dict([(code, 3 if code == 'unknown' else 0) for code in monitor.STATUS_ORDER])
+        row = dict(zip([column[0] for column in monitor.TASK_COLUMNS], monitor._task_row(inventory, inventory['tasks'][0])))
+        self.assertEqual(row[u'采集成功率(执行状态)'], u'状态未读到')
+        totals = monitor._task_totals(inventory['tasks'])
+        self.assertEqual(monitor._overall_rate_text(totals['targets'], totals['ok'], totals['unknown']),
+                         u'无法确定（3 个采集对象都没有读到状态，不等于采集失败）')
+        coverage = monitor._inventory_sheets(inventory)[5]['rows'][0]
+        self.assertEqual(coverage[7], u'状态未读到')
+        self.assertEqual(monitor._overall_rate_text(0, 0, 0), u'-')
+        self.assertEqual(monitor._overall_rate_text(4, 1, 3), u'25.00%')     # 读到过状态就照常计算
+
+    def test_metrics_not_bound_to_any_task_are_called_out(self):
+        loose = [dict(metric, jobList=[]) for metric in METRICS]
+        with patch.object(monitor, '_collector_jobs', return_value=[dict(JOBS[0])]), \
+             patch.object(monitor, '_resource_monitor_jobs', return_value=dict(FRONTEND)), \
+             patch.object(monitor, '_load_metric_names', return_value=(loose, len(loose))), \
+             patch.object(monitor, '_alert_rules', return_value=[]), \
+             patch.object(monitor, '_job_target_map', return_value=({}, u'')), \
+             patch.object(monitor, '_model_name', return_value=u'主机'):
+            inventory = monitor._build_inventory()
+        self.assertEqual(inventory['tasks'][0]['metrics'], [])
+        self.assertIn(u'jobList 非空的 0 条', dict(inventory['notes'])[u'指标与任务的绑定'])
+        self.assertTrue(any(u'指标元数据有 4 条，但没有一条绑定到本次的任务清单' in m for m in self.logs.at_level('WARNING')))
+
+    # ---- 汇总输出与诊断页 ----
+    def test_source_summary_and_notice(self):
+        inventory, _jobs = build_inventory()
+        summary = monitor._source_summary(inventory)
+        self.assertEqual(summary, u'数据源：采集任务=4，前端任务列表=1，指标元数据=4，告警规则=2，采集对象明细=3，采集状态=3；'
+                                  u'读取失败 0 项，返回 0 条 0 项')
+        self.assertEqual(monitor._result_notice(inventory), u'')
+        inventory['sources'][1].update(result=u'失败', error=u'HTTP 502', count=None)
+        inventory['sources'][2].update(result=u'为空', count=0)
+        self.assertEqual(monitor._source_summary(inventory),
+                         u'数据源：采集任务=4，前端任务列表=失败，指标元数据=0，告警规则=2，采集对象明细=3，采集状态=3；'
+                         u'读取失败 1 项，返回 0 条 1 项。请看 Excel 的「排查诊断」页；把 log_level 设为 DEBUG 重跑可看到每次接口调用的明细')
+        notice = monitor._result_notice(inventory)
+        self.assertIn(u'有 1 个数据源读取失败、1 个返回 0 条', notice)
+        self.assertIn(u'失败：前端任务列表；为空：指标元数据', notice)
+        self.assertEqual(monitor._source_summary({}), u'数据源：无记录；读取失败 0 项，返回 0 条 0 项')
+
+    def test_diagnosis_sheet_layout(self):
+        inventory, _jobs = build_inventory()                                  # 构造过程会清空并重置调用记录
+        monitor._record_call('POST', '10.0.0.9:8079', '/v3/object/_COLLECTOR_JOB/instance/_search', 200, 0, 900, 0.2, u'',
+                             u'data{list[4][{instanceId,jobName}], total}')
+        inventory['sources'][1].update(                                   # 模拟一次真实失败留下的记录
+            result=u'失败', count=None, error=u'RuntimeError: HTTP 502 GET 10.0.0.9:12000/api/v1/list-resource-monitor-job',
+            interfaces=[u'GET /api/v1/list-resource-monitor-job'], targets=[u'10.0.0.9:12000'], states=u'HTTP 502',
+            hint=u'…常见原因：这个环境的服务地址或端口与默认值不同…')
+        inventory['sources'][2].update(result=u'为空', count=0)
+        inventory['calls'] = list(monitor._CALLS)
+        sheet = monitor._inventory_sheets(inventory)[7]
+        self.assertEqual(sheet['title'], u'排查诊断')
+        self.assertEqual(sheet['header'], [u'类别', u'项目', u'结果', u'条数', u'耗时(秒)', u'接口', u'目标地址', u'HTTP状态', u'错误原文或返回结构', u'影响范围与排查提示'])
+        for row in sheet['rows']:
+            self.assertEqual(len(row), 10)
+        order = []
+        for row in sheet['rows']:
+            if not order or order[-1] != row[0]:
+                order.append(row[0])
+        self.assertEqual(order, [u'结论', u'环境', u'数据源', u'合并统计', u'接口调用'])
+        by_item = dict([(row[1], row) for row in sheet['rows'][:4]])
+        self.assertEqual(by_item[u'读取失败的数据源'][2], u'前端任务列表')
+        self.assertEqual(by_item[u'返回 0 条的数据源'][2], u'指标元数据')
+        self.assertEqual(by_item[u'任务清单'][2], u'4 个任务')
+        failed_row = [row for row in sheet['rows'] if row[0] == u'数据源' and row[2] == u'失败'][0]
+        self.assertEqual((failed_row[5], failed_row[6], failed_row[7]), (u'GET /api/v1/list-resource-monitor-job', u'10.0.0.9:12000', u'HTTP 502'))
+        self.assertEqual(failed_row[8], u'RuntimeError: HTTP 502 GET 10.0.0.9:12000/api/v1/list-resource-monitor-job')
+        self.assertTrue(failed_row[9].startswith(u'影响：「套件」「指标集」「前端可见」各列'))
+        self.assertIn(u'\n排查：', failed_row[9])
+        self.assertIn(u'常见原因', failed_row[9])
+        call_row = [row for row in sheet['rows'] if row[0] == u'接口调用'][0]
+        self.assertEqual((call_row[1], call_row[2], call_row[6], call_row[7], call_row[8]),
+                         (u'POST /v3/object/_COLLECTOR_JOB/instance/_search', u'成功', u'10.0.0.9:8079', u'HTTP 200', u'data{list[4][{instanceId,jobName}], total}'))
+        result_cells = [row[2] for row in sheet['rows']]
+        self.assertEqual(sheet['marks'][result_cells.index(u'前端任务列表')], {2: 'bad'})
+        self.assertEqual(sheet['marks'][result_cells.index(u'指标元数据')], {2: 'warn'})
+        self.assertTrue(sheet['wrap'])
+
+    def test_diagnosis_sheet_tolerates_inventory_without_diagnostics(self):
+        sheet = monitor._diagnosis_sheet({'tasks': []})
+        self.assertEqual([row[0] for row in sheet['rows']], [u'结论'] * 4)
+        self.assertEqual(sheet['rows'][0][2], u'无')
+        self.assertEqual(sheet['rows'][2][2], u'0 个任务')
+
+    @unittest.skipIf(openpyxl is None, '未安装 openpyxl，跳过读回校验')
+    def test_openpyxl_reads_back_the_diagnosis_sheet(self):
+        directory = new_scratch_dir(self)
+        path = os.path.join(directory, 'report.xlsx')
+        monitor._write_xlsx(path, monitor._inventory_sheets(build_inventory()[0]))
+        book = openpyxl.load_workbook(path)
+        self.assertEqual(book.sheetnames[-2:], [u'排查诊断', u'口径与说明'])
+        sheet = book[u'排查诊断']
+        self.assertEqual([cell.value for cell in sheet[1]], [u'类别', u'项目', u'结果', u'条数', u'耗时(秒)', u'接口', u'目标地址', u'HTTP状态', u'错误原文或返回结构', u'影响范围与排查提示'])
+        rows = [[cell.value for cell in row] for row in sheet.iter_rows(min_row=2)]
+        self.assertEqual(rows[0][:3], [u'结论', u'读取失败的数据源', u'无'])
+        environment = dict([(row[1], row[2]) for row in rows if row[0] == u'环境'])
+        self.assertTrue(environment[u'组织（org）'].startswith(u'1888（来源：'))
+        self.assertTrue(environment[u'服务地址：CMDB（采集任务、告警规则）'].startswith(u'http://10.0.0.9:8079'))
+        self.assertTrue(any(row[0] == u'环境' and row[1] == u'agent 配置文件' and u'已读到' in row[2] for row in rows))
+        source = [row for row in rows if row[0] == u'数据源'][0]
+        self.assertEqual((source[2], source[3]), (u'成功', u'4'))
+        self.assertTrue(source[9].startswith(u'影响：'))                        # 读到数据的数据源只写影响范围，不带排查提示
+        self.assertNotIn(u'\n', source[9])
+
+    def test_main_puts_the_notice_first_and_logs_it(self):
+        outputs = []
+        broken = build_inventory()[0]
+        broken['sources'][0].update(result=u'失败', error=u'HTTP 503', count=None)
+        with patch.object(monitor, '_input', side_effect=lambda name, default=None: {u'report_mode': u'仅任务盘点Excel'}.get(name, default)), \
+             patch.object(monitor, '_build_inventory', return_value=broken), \
+             patch.object(monitor, '_output_path', return_value='memory.xlsx'), \
+             patch.object(monitor, '_write_xlsx', side_effect=lambda path, sheets: path), \
+             patch.object(monitor, '_emit', side_effect=lambda values: outputs.extend([item for item in values if item[1]])):
+            self.assertEqual(monitor.main(), 0)
+        summary = [value for key, value in outputs if key == 'summary'][0]
+        self.assertTrue(summary.startswith(u'注意：有 1 个数据源读取失败'), summary[:60])
+        self.assertIn(u'失败：采集任务；为空：无', summary)
+        self.assertIn(u'数据源：采集任务=失败，前端任务列表=1', summary)
+        self.assertTrue(any(m.startswith(u'[盘点结果] 注意：') for m in self.logs.at_level('WARNING')))
 
 
 class MainTests(unittest.TestCase):
@@ -1308,7 +1668,7 @@ class AgentShapeTests(unittest.TestCase):
             namespace['_http_client'] = original
             restore()
         self.assertEqual([message for message in logs if message.startswith('[_http]')],
-                         ['[_http] GET example.invalid:8125/v1/x?page=1 -> HTTP 200, %d bytes' % len(body)])
+                         ['[_http] GET example.invalid:8125/v1/x?page=1 -> HTTP 200, %d bytes, 0.00s, code=0, data{secret}' % len(body)])
         self.assertNotIn('do-not-log', ' '.join(logs))
 
     def test_platform_injected_inputs_and_headers(self):

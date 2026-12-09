@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""EasyOps 工具：CMDB 模型监控状态检查 + 监控任务配置盘点（v1.2.2）。
+"""EasyOps 工具：CMDB 模型监控状态检查 + 监控任务配置盘点（v1.2.3）。
 
 用途
     1) 监控任务配置盘点（新增）：读取环境内全部采集任务（CMDB _COLLECTOR_JOB 全集），整理
@@ -21,17 +21,23 @@
                           命令行或环境变量方式可传 1~8760 的任意整数。
     output_dir            输出目录（Excel 与 CSV），可选；默认写系统临时目录（沙箱为 /tmp）。目录不可写时回退。
     instance_limit        每个模型最多输出多少实例行到 CSV，0=全量（原有参数）。
-    log_level             日志级别 DEBUG/INFO/WARN/ERROR，默认 ERROR（生产静默）；也可用环境变量
-                          EASYOPS_LOG_LEVEL / LOG_LEVEL。DEBUG 输出每阶段进出与计数，以及每次接口调用的
-                          方法、路径、状态码和响应字节数；响应正文不进日志（任务明细里带采集参数值）。
+    log_level             日志级别 DEBUG/INFO/WARN/ERROR，默认 ERROR；也可用环境变量 EASYOPS_LOG_LEVEL / LOG_LEVEL。
+                          排查问题时设为 INFO 或 DEBUG：
+                            任何级别都会输出：数据源读取失败（ERROR）、数据源返回 0 条（WARNING）、结果提醒；
+                            INFO 另输出每个数据源读到多少条、耗时、目标地址；
+                            DEBUG 另输出每次接口调用的方法、地址、路径、状态码、业务 code、字节数、耗时，
+                            以及返回结构的键名和条数、任务清单合并与指标绑定的计数、每个任务的读取情况。
+                          响应正文不进日志（任务明细里带采集参数值），只有失败时记录平台错误响应的前 500 字。
 
 沙箱执行：不需要 @agents，平台自动选择内部 agent；只读接口，写文件仅限输出目录。
 
 输出
     Excel 文件（report_mode 含任务盘点时）：汇总 / 监控配置清单 / 监控任务 / 指标明细 / 告警策略 /
-        资源类型覆盖 / 采集对象明细 / 口径与说明，共 8 个 sheet。
+        资源类型覆盖 / 采集对象明细 / 排查诊断 / 口径与说明，共 9 个 sheet。
         「监控配置清单」是最直接的一页：一行一个「监控对象（模型）× 任务 × 指标」，
         列为监控对象、任务名、套件、指标、是否配置告警、告警阈值等。
+        「排查诊断」在 sheet 出现为空或缺少内容时先看：各服务实际使用的地址、每个数据源读到了多少条、
+        失败的平台原始错误、它影响哪些 sheet、怎么排查，以及每次接口调用的明细。
     CSV 文件（report_mode 含实例状态时）：模型名称、实例、是否监控、所属监控任务、监控状态、报错、
         采集参数（敏感值脱敏）、zabbix_memo（无属性或无值留空）。
     PutStr 输出：xlsx_path、csv_path、summary。
@@ -78,7 +84,7 @@ try:
 except NameError:
     _STRING_TYPES = (str,)
 
-VERSION = u'1.2.2'
+VERSION = u'1.2.3'
 LOGGER = logging.getLogger('monitor_status_check')
 CMDB_PORT = 8079
 DEFAULT_PAGE_SIZE = 300
@@ -371,7 +377,8 @@ def _base_url():
         LOGGER.debug('resolve frontend base url from agent conf failed: %s', _log_text(error))
     return 'https://127.0.0.1'
 
-
+AGENT_CONF_PATH = (r'C:\easyOps\agent\conf\conf.yaml' if platform.system().lower() == 'windows'
+                  else '/usr/local/easyops/agent/conf/conf.yaml')   # agent 配置：主机与组织号优先从这里取
 _AGENT_CONFIG_CACHE = None
 _AGENT_CONFIG_FAILURE_LOGGED = False
 
@@ -381,7 +388,7 @@ def _agent_config_host_org():
     global _AGENT_CONFIG_CACHE, _AGENT_CONFIG_FAILURE_LOGGED
     if _AGENT_CONFIG_CACHE is not None:
         return _AGENT_CONFIG_CACHE
-    path = r'C:\easyOps\agent\conf\conf.yaml' if platform.system().lower() == 'windows' else '/usr/local/easyops/agent/conf/conf.yaml'
+    path = AGENT_CONF_PATH
     try:
         with open(path, 'r') as stream:
             raw = stream.read()
@@ -442,7 +449,10 @@ def _status_backend():
 
 def _status_get(body):
     backend = _status_backend()
-    LOGGER.info('query status internal target host=%s port=%s', _log_text(_host(backend)), _port(backend, 8125))
+    global _STATUS_TARGET_LOGGED
+    if not _STATUS_TARGET_LOGGED:
+        _STATUS_TARGET_LOGGED = True
+        LOGGER.debug(u'[_status_get] 采集状态接口目标 host=%s port=%s', _log_text(_host(backend)), _port(backend, 8125))
     return _internal_request('POST', backend, STATUS_BACKEND_PATH, body=body,
                              contract=STATUS_CONTRACT)
 
@@ -465,6 +475,7 @@ def _monitor_backend():
 
 
 _MONITOR_TARGET_LOGGED = False
+_STATUS_TARGET_LOGGED = False
 
 
 def _monitor_get(path, contract, query):
@@ -473,7 +484,7 @@ def _monitor_get(path, contract, query):
     headers = _headers()
     headers['giraffe-contract-name'] = contract
     if not _MONITOR_TARGET_LOGGED:
-        LOGGER.info('monitor internal target host=%s port=%s org=%s', _log_text(_host(backend)), _port(backend, 12000), _log_text(headers.get('org')))
+        LOGGER.debug(u'[_monitor_get] 采集服务接口目标 host=%s port=%s', _log_text(_host(backend)), _port(backend, 12000))
         _MONITOR_TARGET_LOGGED = True
     return _internal_request('GET', backend, path, query=query, contract=contract)
 
@@ -500,11 +511,17 @@ def _http(method, host, port, path, body=None, query=None, headers=None, timeout
             conn = connection(host, port, timeout=timeout)
     else:
         conn = connection(host, port, timeout=timeout)
+    begun = time.time()
     try:
         conn.request(method, path, payload, headers or {})
         response = conn.getresponse()
         raw = response.read()
         status = response.status
+    except Exception as error:
+        # 连接、发送、读取阶段的异常：补上是哪个地址、哪个接口失败的，再原样抛出。
+        message = u'%s %s:%s%s 连接或读取失败: %s' % (method, _log_text(host), port, _log_text(path), _text(error))
+        _record_call(method, u'%s:%s' % (host, port), path, None, None, 0, time.time() - begun, message, u'')
+        raise RuntimeError(message)
     finally:
         conn.close()
     text = raw.decode('utf-8', 'replace') if isinstance(raw, bytes) else raw
@@ -512,14 +529,94 @@ def _http(method, host, port, path, body=None, query=None, headers=None, timeout
         data = json.loads(text)
     except Exception:
         data = text
-    # 只记录方法、路径、状态码与响应字节数：任务明细等接口的响应里带采集参数值，正文不进日志。
-    LOGGER.debug(u'[_http] %s %s:%s%s -> HTTP %s, %d bytes', method, _log_text(host), port, _log_text(path),
-                 status, len(raw))
+    elapsed = time.time() - begun
+    code = data.get('code') if isinstance(data, dict) else None
+    shape = _response_shape(data)
+    _record_call(method, u'%s:%s' % (host, port), path, status, code, len(raw), elapsed,
+                 u'' if status < 400 else u'HTTP %s: %s' % (status, _safe_error(data)), shape)
+    # 只记录方法、路径、状态码、响应字节数与结构（键名和条数）：任务明细等接口的响应里带采集参数值，正文不进日志。
+    LOGGER.debug(u'[_http] %s %s:%s%s -> HTTP %s, %d bytes, %.2fs, code=%s, %s', method, _log_text(host), port,
+                 _log_text(path), status, len(raw), elapsed, _log_text(code), _log_text(shape))
     if status >= 400:
-        raise RuntimeError(u'HTTP %s %s: %s' % (status, path, _safe_error(data)))
+        raise RuntimeError(u'HTTP %s %s %s:%s%s: %s' % (status, method, host, port, path, _safe_error(data)))
     if isinstance(data, dict) and data.get('code') not in (None, 0, '0'):
-        raise RuntimeError(u'API code %s: %s' % (data.get('code'), _safe_error(data)))
+        raise RuntimeError(u'API code %s: %s（%s %s:%s%s）' % (data.get('code'), _safe_error(data), method, host, port, path))
     return data
+
+
+_STATUS_STATS = {'pairs': 0, 'failed': 0}   # 状态接口：累计发出的「采集对象×执行主机」对数、失败批次数
+_CALLS = []                     # 每次外部接口调用一条记录，供「排查诊断」页与日志使用
+_CALLS_DROPPED = [0]            # 超过上限后未记录的条数
+_CALL_LOG_LIMIT = 3000
+
+
+def _reset_calls():
+    del _CALLS[:]
+    _CALLS_DROPPED[0] = 0
+    _STATUS_STATS['pairs'] = 0
+    _STATUS_STATS['failed'] = 0
+
+
+def _record_call(method, target, path, status, code, size, elapsed, error, shape):
+    """记一次外部调用。只记方法、目标、路径、状态、字节数、耗时、错误与响应的结构摘要，不记正文。
+
+    失败时错误文案里带响应体前 500 字：错误响应里是平台给出的原因（如 contract not found、权限不足）。
+    """
+    if len(_CALLS) >= _CALL_LOG_LIMIT:
+        _CALLS_DROPPED[0] += 1
+        return
+    _CALLS.append({'method': method, 'target': _text(target), 'path': _text(path)[:240], 'status': status,
+                   'code': code, 'bytes': size, 'elapsed': elapsed, 'error': _text(error)[:700], 'shape': _text(shape)})
+
+
+def _response_shape(data):
+    """响应的结构摘要：各层的键名、列表长度、列表首项的键名。用于发现「返回结构和预期不同」，不含任何值。"""
+    # 有 data 键时描述 data 的结构，否则描述响应本身
+    if isinstance(data, dict) and 'data' in data:
+        body, label = data['data'], u'data'
+    else:
+        body, label = data, u'响应'
+    if isinstance(body, dict):
+        parts = []
+        for key in sorted(body.keys())[:14]:
+            value = body[key]
+            if isinstance(value, list):
+                first = u''
+                if value and isinstance(value[0], dict):
+                    first = u'[{%s}]' % u','.join(sorted([_text(item) for item in value[0].keys()])[:12])
+                parts.append(u'%s[%d]%s' % (key, len(value), first))
+            elif isinstance(value, dict):
+                parts.append(u'%s{%d}' % (key, len(value)))
+            else:
+                parts.append(u'%s' % key)
+        if len(body.keys()) > 14:
+            parts.append(u'…')
+        return u'%s{%s}' % (label, u', '.join(parts))
+    if isinstance(body, list):
+        return u'%s 是长度 %d 的数组' % (label, len(body))
+    if body == u'' or body is None:
+        return u'空响应' if body is not None else u'没有 data'
+    return u'%s %.60s' % (label, _text(body))
+
+
+def _calls_summary(calls):
+    """一段步骤内的调用汇总：接口（去重）、目标地址（去重）、HTTP 状态分布、业务 code 分布。"""
+    interfaces, targets, states, codes = [], [], [], []
+    for call in calls:
+        interface = u'%s %s' % (call['method'], call['path'].split(u'?')[0])
+        for name, value in ((interfaces, interface), (targets, call['target'])):
+            if value not in name:
+                name.append(value)
+        states.append(u'HTTP %s' % call['status'] if call['status'] is not None else u'连接失败')
+        if call['code'] not in (None, 0, '0'):
+            codes.append(u'code %s' % call['code'])
+    return {
+        'interfaces': interfaces, 'targets': targets,
+        'states': _join(sorted(set(states))),
+        'codes': _join(sorted(set(codes))),
+        'failed': len([call for call in calls if call['error']]),
+        'elapsed': sum([call['elapsed'] for call in calls]),
+    }
 
 
 def _safe_error(data):
@@ -541,15 +638,23 @@ def _internal_request(method, base_url, path, body=None, query=None, contract=No
                  path, body=body, query=query, headers=headers, scheme=scheme, timeout=timeout or 30)
 
 
+def _cmdb_backend():
+    """CMDB 服务地址：agent 配置里的主机 + 8079，其次 EASYOPS_CMDB_BACKEND_URL / EASYOPS_CMDB_SERVICE_HOST；都没有返回空串。"""
+    agent_host, _agent_org = _agent_config_host_org()
+    if agent_host:
+        return 'http://%s:%s' % (_host(agent_host), CMDB_PORT)
+    value = (globals().get('EASYOPS_CMDB_BACKEND_URL') or os.environ.get('EASYOPS_CMDB_BACKEND_URL') or
+             globals().get('EASYOPS_CMDB_HOST') or os.environ.get('EASYOPS_CMDB_HOST'))
+    if value:
+        return value
+    injected = globals().get('EASYOPS_CMDB_SERVICE_HOST') or os.environ.get('EASYOPS_CMDB_SERVICE_HOST')
+    if injected:
+        return 'http://%s:%s' % (_host(injected), _port(injected, CMDB_PORT))
+    return u''
+
+
 def cmdb(method, path, body=None, query=None):
-    agent_host, agent_org = _agent_config_host_org()
-    base = ('http://%s:%s' % (_host(agent_host), CMDB_PORT)) if agent_host else (
-        globals().get('EASYOPS_CMDB_BACKEND_URL') or os.environ.get('EASYOPS_CMDB_BACKEND_URL'))
-    if not base:
-        injected = globals().get('EASYOPS_CMDB_SERVICE_HOST') or os.environ.get('EASYOPS_CMDB_SERVICE_HOST')
-        if injected:
-            base = 'http://%s:%s' % (_host(injected), _port(injected, CMDB_PORT))
-    return _internal_request(method, base, path, body=body, query=query)
+    return _internal_request(method, _cmdb_backend(), path, body=body, query=query)
 
 
 def _data(response):
@@ -758,6 +863,7 @@ def _status_query(job_id, instance_ids, instance_mapping):
         requested[instance_id] = uuids
         for uuid in uuids:
             status_list.append({'instanceId': instance_id, 'uuid': uuid})
+    _STATUS_STATS['pairs'] += len(status_list)
     LOGGER.debug('[_status_query] job=%s targets=%d executorPairs=%d missingExecutor=%d',
                  _log_text(job_id), len(instance_ids), len(status_list), len(result))
     for offset in range(0, len(status_list), DEFAULT_PAGE_SIZE):
@@ -781,6 +887,7 @@ def _status_query(job_id, instance_ids, instance_mapping):
                          len(_list(response)))
         except Exception:
             tb = traceback.format_exc()
+            _STATUS_STATS['failed'] += 1
             LOGGER.warning(u'[_status_map] 查询实例状态失败 job=%s requested=%d: %s',
                            _log_text(job_id), len(batch), _log_text(tb))
             for item in batch:
@@ -1714,69 +1821,310 @@ def _run_mode_text(job):
     return u'Agent'
 
 
-def _remember_error(inv, what, tb):
-    """记录一个「读取失败」步骤：默认日志可见且带完整 traceback，报表里保留最后一行原因。"""
-    inv['errors'].append((what, _text(tb.strip().splitlines()[-1])))
-    LOGGER.error('[_build_inventory] %s\n%s', _log_text(what), _log_text(tb))
+def _preflight():
+    """读取前的配置检查：组织（org）与用户能否确定。确定不了就整体失败，不带着错误配置去逐个请求。"""
+    agent_host, agent_org = _agent_config_host_org()
+    org = agent_org or globals().get('EASYOPS_ORG') or os.environ.get('EASYOPS_ORG')
+    if org in (None, ''):
+        raise RuntimeError(
+            u'无法确定组织（org）：读到 agent 配置文件 %s 中的 base.client_id，或设置了 EASYOPS_ORG 才能查询。'
+            u'请确认 agent 已安装且配置文件可读，或在执行入参环境里提供 EASYOPS_ORG' % _log_text(AGENT_CONF_PATH))
+    return org
+
+
+def _open_source(inv, name, purpose, affects):
+    """开始记录一个数据源的读取；返回 (记录, 起始调用序号, 开始时间)。"""
+    record = {'name': name, 'purpose': purpose, 'affects': affects, 'result': u'未执行', 'count': None,
+              'detail': u'', 'error': u'', 'hint': u'', 'elapsed': 0.0, 'interfaces': [], 'targets': [],
+              'states': u'', 'codes': u'', 'failedCalls': 0}
+    inv['sources'].append(record)
+    return record, len(_CALLS), time.time()
+
+
+def _count_calls(first, path):
+    """从序号 first 起路径等于 path 的调用次数。"""
+    return len([call for call in _CALLS[first:] if _text(call['path']).split(u'?')[0] == path])
+
+
+def _close_source(record, first, begun, paths=None):
+    """结束一个数据源的记录：汇总这段步骤里的接口、目标地址、HTTP 状态与耗时。
+
+    paths 给定时只统计这些路径开头的调用：同一段循环里产生的两个数据源（任务明细、采集状态）各记各的，
+    耗时也用各自调用的耗时之和，而不是整段循环的墙钟时间。
+    """
+    calls = _CALLS[first:]
+    if paths:
+        calls = [call for call in calls if _text(call['path']).split(u'?')[0] in paths]
+    summary = _calls_summary(calls)
+    record['interfaces'] = summary['interfaces']
+    record['targets'] = summary['targets']
+    record['states'] = summary['states']
+    record['codes'] = summary['codes']
+    record['failedCalls'] = summary['failed']
+    record['elapsed'] = round(summary['elapsed'] if paths else time.time() - begun, 2)
+    return record
+
+
+def _failure_hint(record):
+    """按失败的形态给出对路的排查方向：先说这一种失败最可能的原因，再列通用可能。"""
+    states = record.get('states') or u''
+    error = record.get('error') or u''
+    text = states + u' ' + error
+    if u'连接失败' in states:
+        specific = (u'请求没有发到服务：这个环境的该服务地址或端口与脚本用的不同，或服务没部署在网络可达的位置。'
+                    u'请对照「环境」里这个服务的地址（来源是 agent 配置文件的主机 + 默认端口，或 EASYOPS_* 变量）。')
+    elif u'401' in text or u'403' in text:
+        specific = (u'平台拒绝了请求：当前账号（见「环境」里的用户）没有读取权限，或登录会话失效。'
+                    u'请换有权限的执行用户，或确认该账号能访问对应页面。')
+    elif u'404' in text:
+        specific = (u'接口返回 404：可能是接口路径在当前版本不同；CMDB 接口返回 404 常见于组织（org）与目标环境不一致、'
+                    u'该组织下没有这个模型。请先核对「环境」里的组织（org）。')
+    elif u'超时' in text or u'timed out' in text.lower():
+        specific = u'请求超时：服务在运行但没有在超时时间内返回。可以稍后重试；数据量大的环境可把执行超时调大。'
+    elif u'500' in text or u'502' in text or u'503' in text:
+        specific = (u'服务内部错误：常见于组织（org）与目标环境不一致、请求参数不被当前版本接受。'
+                    u'请核对「环境」里的组织（org），并看「错误原文或返回结构」列里平台给的说明。')
+    else:
+        specific = u'请看「错误原文或返回结构」列里平台返回的错误码与说明。'
+    return (u'%s 其它可能：服务未部署、接口合约名在当前版本不同。把 log_level 设为 DEBUG 重跑可看到每次调用的'
+            u'目标地址、状态码和返回结构。' % specific)
+
+
+def _log_source(record):
+    """把一个数据源的读取结果打到日志：成功 INFO，为空 WARNING，失败 ERROR（默认 ERROR 级别下失败可见）。"""
+    where = u'目标 %s；接口 %s；%s' % (
+        _join(record['targets']) or u'未发出请求', _join(record['interfaces']) or u'未发出请求',
+        (record['states'] or u'未发出请求') + ((u'；' + record['codes']) if record.get('codes') else u''))
+    if record['result'] == u'成功':
+        LOGGER.info(u'[数据源] %s：读到 %s 条，耗时 %.1fs（%s）', record['name'], record['count'], record['elapsed'], where)
+    elif record['result'] == u'为空':
+        LOGGER.warning(u'[数据源] %s：返回 0 条（%s）——%s', record['name'], where, record['hint'])
+    elif record['result'] in (u'失败', u'部分失败'):
+        LOGGER.error(u'[数据源] %s：%s（%s）：%s', record['name'], record['result'], where,
+                     record['error'] or record['detail'])
+        if record.get('hint'):
+            LOGGER.error(u'[数据源] %s 排查方向：%s', record['name'], record['hint'])
+    else:
+        LOGGER.info(u'[数据源] %s：%s', record['name'], record['result'])
+
+
+def _count_of(value):
+    if isinstance(value, tuple):
+        value = value[0]
+    return len(value) if isinstance(value, (list, dict)) else None
+
+
+def _source(inv, name, purpose, affects, action, empty_hint):
+    """读取一个数据源并记录结果，失败不向外抛。返回 (结果或 None, 错误文案)。
+
+    每个数据源读取后都留一条：条数、耗时、目标地址、接口、HTTP 状态、错误原文、影响范围。
+    为空和失败在默认日志级别下就可见——「sheet 是空的」时先看这里。
+    """
+    record, first, begun = _open_source(inv, name, purpose, affects)
+    value = None
+    try:
+        value = action()
+        record['count'] = 0 if value is None else _count_of(value)
+        record['result'] = u'成功' if record['count'] else u'为空'
+        record['hint'] = empty_hint if not record['count'] else u''      # 读到数据时不显示「为空时才该看的提示」
+    except Exception:
+        tb = traceback.format_exc()
+        record['result'] = u'失败'
+        record['error'] = _text(tb.strip().splitlines()[-1])
+        record['detail'] = _text(tb).strip()[-2000:]
+        _close_source(record, first, begun)
+        record['hint'] = _failure_hint(record)
+        _log_source(record)
+        return None, record['error']
+    _close_source(record, first, begun)
+    _log_source(record)
+    return value, u''
+
+
+def _merge_jobs(cmdb_jobs, frontend, scope=None):
+    """任务清单取并集：CMDB 模型 _COLLECTOR_JOB 与前端任务列表。返回 [(任务, 来源)]，来源为 both / cmdb / frontend。
+
+    有的环境任务没有写进 CMDB 模型，只认模型会让所有 sheet 都空；所以前端列表里有、模型里没有的任务也补进来，
+    字段只有前端列表返回的那些（没有采集间隔、超时、是否智能扫描等），并标明来源。
+    """
+    merged = []
+    known = set()
+    for job in cmdb_jobs or []:
+        job_id = _text(job.get('instanceId'))
+        known.add(job_id)
+        merged.append((job, u'both' if job_id in (frontend or {}) else u'cmdb'))
+    for job_id, front in sorted((frontend or {}).items(), key=lambda item: _text(item[1].get('jobName'))):
+        if job_id in known or not isinstance(front, dict):
+            continue
+        object_id = _text(front.get('objectId'))
+        if scope and object_id not in scope:
+            continue
+        job = dict(front)
+        job['instanceId'] = job_id
+        merged.append((job, u'frontend'))
+    merged.sort(key=lambda item: (_text(item[0].get('objectId')), _text(item[0].get('jobName'))))
+    return merged
+
+
+def _service_endpoints():
+    """各服务最终使用的地址与来源。换环境后「地址或端口不对」是最常见的失败原因，诊断页里逐个列出。"""
+    agent_host, agent_org = _agent_config_host_org()
+    items = []
+    for name, getter, port in (
+            (u'CMDB（采集任务、告警规则）', _cmdb_backend, CMDB_PORT),
+            (u'采集服务（前端任务列表、任务明细）', _monitor_backend, 12000),
+            (u'采集服务旧版进程（采集状态、指标元数据）', _status_backend, 8125),
+            (u'数据交换服务（入库核查）', _data_exchange_backend, DATA_EXCHANGE_PORT)):
+        try:
+            address = _text(getter())
+        except Exception as error:
+            address, note = u'', u'未确定：%s' % _exception_text(error)
+        else:
+            note = (u'agent 配置文件里的主机 + 默认端口 %d' % port) if agent_host else u'环境变量'
+        items.append((name, address or u'（未确定）', note))
+    return items
+
+
+def _runtime_env():
+    """诊断页顶部的环境信息。组织号与地址不是凭证，写出来才能核对「连的是不是那个环境」。"""
+    agent_host, agent_org = _agent_config_host_org()
+    if agent_org:
+        org, org_from = agent_org, u'agent 配置文件 base.client_id'
+    elif globals().get('EASYOPS_ORG'):
+        org, org_from = globals().get('EASYOPS_ORG'), u'平台注入变量 EASYOPS_ORG'
+    else:
+        org, org_from = os.environ.get('EASYOPS_ORG'), u'环境变量 EASYOPS_ORG'
+    user = globals().get('EASYOPS_USER') or os.environ.get('EASYOPS_USER') or ''
+    items = [
+        (u'脚本版本', VERSION),
+        (u'统计开始时间', u''),
+        (u'Python 版本', _text(sys.version.split()[0])),
+        (u'运行主机与系统', u'%s / %s' % (_text(_hostname()), _text(platform.platform())[:60])),
+        (u'agent 配置文件', (u'已读到，采集服务与 CMDB 地址取其中的主机 %s' % agent_host) if agent_host
+                       else u'未读到（%s），服务地址回退 EASYOPS_* 变量或默认端口' % AGENT_CONF_PATH),
+        (u'组织（org）', u'%s（来源：%s）' % (_text(org), org_from)),
+        (u'用户（user）', u'%s%s' % (_text(user), u'' if user else u'（未设置，请求里用默认 easyops）')),
+        (u'日志级别', _log_level_name()),
+    ]
+    for name, address, note in _service_endpoints():
+        items.append((u'服务地址：%s' % name, u'%s（来源：%s）' % (address, note)))
+    return items
+
+
+def _hostname():
+    try:
+        import socket
+        return socket.gethostname()
+    except Exception:
+        return u''
 
 
 def _build_inventory(scope=None, ingest=False, window_hours=24):
     """读取并汇总监控任务的配置、采集对象、采集状态、指标、告警和入库核查。
 
-    任务全集读取失败直接抛出（核心数据）；其余步骤失败只记录到 inv['errors']，对应列留空。
+    每个数据源的读取结果都记在 inv['sources']（条数、耗时、目标地址、错误原文、影响范围），
+    失败不向外抛——能读到多少就出多少，读不到的在「排查诊断」页和日志里写明原因。
+    只有「无法确定组织（org）」这种全局配置缺失才整体失败。
     scope 为模型 ID 集合时只盘点这些模型下的任务。
     """
+    _reset_calls()
     started = time.time()
-    LOGGER.debug('[_build_inventory] enter scope=%s ingest=%s window=%dh', bool(scope), ingest, window_hours)
+    _preflight()
+    LOGGER.debug(u'[_build_inventory] enter scope=%s ingest=%s window=%dh', bool(scope), ingest, window_hours)
     inv = {'version': VERSION, 'errors': [], 'tasks': [], 'rules': [], 'windowHours': window_hours,
            'ingestEnabled': bool(ingest), 'ingest': {}, 'ingestNote': u'', 'metricTotal': None,
-           'metricError': False, 'frontendError': False, 'elapsed': 0}
-    jobs = _collector_jobs(scope)
-    try:
-        frontend = _resource_monitor_jobs()
-    except Exception:
-        tb = traceback.format_exc()
-        _remember_error(inv, u'前端任务列表（list-resource-monitor-job）读取失败，套件、指标集等列留空', tb)
-        frontend = {}
-        inv['frontendError'] = True
-    try:
-        metric_rows, metric_total = _load_metric_names()
-        inv['metricTotal'] = metric_total
-    except Exception:
-        tb = traceback.format_exc()
-        _remember_error(inv, u'指标元数据（collector-metric-names）读取失败，配置指标与指标告警列留空', tb)
-        metric_rows, metric_total = [], None
-        inv['metricError'] = True
-    try:
-        rules = _alert_rules()
-    except Exception:
-        tb = traceback.format_exc()
-        _remember_error(inv, u'告警规则（ALERT_RULE）读取失败，告警相关列留空', tb)
-        rules = []
-    inv['rules'] = rules
-    alert_index = _alert_index(rules)
-    LOGGER.debug('[_build_inventory] jobs=%d frontend=%d metrics=%d rules=%d',
-                 len(jobs), len(frontend), len(metric_rows), len(rules))
+           'metricError': False, 'frontendError': False, 'elapsed': 0, 'sources': [], 'notes': [],
+           'env': _runtime_env(), 'startedText': _time_text(int(started))}
 
+    # ---- 任务清单：CMDB 模型与前端任务列表取并集 ----
+    cmdb_jobs, cmdb_error = _source(
+        inv, u'采集任务（CMDB 模型 _COLLECTOR_JOB）', u'任务清单、任务类别、采集间隔与超时、是否启用',
+        u'「监控任务」「监控配置清单」「资源类型覆盖」及后续所有页都以任务清单为起点',
+        lambda: _collector_jobs(scope),
+        u'这个模型在当前组织下没有实例。前端「采集策略」里若有任务，说明这个环境的任务没有写入该模型，'
+        u'本次用前端任务列表补全（见下方「任务清单合并」）')
+    frontend, front_error = _source(
+        inv, u'前端任务列表', u'监控套件、指标集、资源模型名称、任务是否在前端可见',
+        u'「套件」「指标集」「前端可见」各列，以及任务明细接口依赖它；任务清单、指标、告警不受影响',
+        _resource_monitor_jobs,
+        u'接口返回 0 条。请在前端「采集策略」页面确认是否有任务；若有，可能是该接口在当前版本的过滤参数不同，'
+        u'把 log_level 设为 DEBUG 重跑可看到每次调用的返回结构')
+    inv['frontendError'] = front_error != u''
+    jobs = _merge_jobs(cmdb_jobs, frontend, scope)
+    both = len([1 for _job, origin in jobs if origin == u'both'])
+    only_cmdb = len([1 for _job, origin in jobs if origin == u'cmdb'])
+    only_front = len([1 for _job, origin in jobs if origin == u'frontend'])
+    inv['notes'].append((u'任务清单合并', u'CMDB 模型 %s 条，前端任务列表 %s 条；两者都有 %d 条，'
+                                      u'仅 CMDB 模型有 %d 条，仅前端任务列表有 %d 条（已补全，任务页「任务记录来源」列有标注）'
+                                      % (_count_of(cmdb_jobs) or 0, _count_of(frontend) or 0, both, only_cmdb, only_front)))
+    LOGGER.debug(u'[_build_inventory] 任务清单合并：cmdb=%d frontend=%d both=%d only_cmdb=%d only_frontend=%d',
+                 _count_of(cmdb_jobs) or 0, _count_of(frontend) or 0, both, only_cmdb, only_front)
+    if not jobs:
+        inv['notes'].append((u'任务清单为空', u'CMDB 模型与前端任务列表都没有任务（失败原因见上方两行），'
+                                            u'所以依赖任务清单的各页都是空的。请先确认「服务地址」和「组织（org）」连的是不是目标环境。'))
+        LOGGER.warning(u'[盘点结果] 任务清单为空：依赖它的所有 sheet 都会是空的，请看上方各数据源的读取结果')
+
+    # ---- 指标元数据 ----
+    metrics, metric_error = _source(
+        inv, u'指标元数据（采集服务旧版进程）', u'指标清单、显示名、单位、指标集，以及每个任务绑定了哪些指标',
+        u'「指标明细」「监控配置清单」的指标行，以及「是否配置告警」「告警阈值」的匹配',
+        _load_metric_names,
+        u'接口返回 0 条。请确认监控套件已导入并激活；也可能是该环境的指标接口路径不同（见接口调用明细）')
+    metric_rows, metric_total = (metrics or ([], None))
+    inv['metricTotal'] = metric_total
+    inv['metricError'] = metric_error != u''
+
+    # ---- 告警规则 ----
+    rules, rule_error = _source(
+        inv, u'告警规则（CMDB 模型 ALERT_RULE）', u'告警规则、条件策略、阈值、监控目标',
+        u'「告警策略」页，以及各页的「是否配置告警」「告警是否生效」「告警阈值」',
+        _alert_rules,
+        u'这个模型在当前组织下没有实例，或当前账号没有读取权限；此时「告警策略」页为空、各指标的「是否配置告警」都显示「否」')
+    inv['rules'] = rules or []
+    alert_index = _alert_index(inv['rules'])
+
+    # ---- 指标按任务归并 ----
     metrics_by_job = {}
+    with_job_list = 0
     for metric in metric_rows:
-        for bound in metric.get('jobList') or []:
-            if isinstance(bound, dict) and bound.get('instanceId'):
-                metrics_by_job.setdefault(_text(bound.get('instanceId')), []).append(metric)
-    model_names = {}
+        bound = [item for item in metric.get('jobList') or [] if isinstance(item, dict) and item.get('instanceId')]
+        if bound:
+            with_job_list += 1
+        for item in bound:
+            metrics_by_job.setdefault(_text(item.get('instanceId')), []).append(metric)
+    bound_jobs = set(metrics_by_job.keys())
+    known_jobs = set([_text(job.get('instanceId')) for job, _origin in jobs])
+    pairs = sum([len(value) for key, value in metrics_by_job.items() if key in known_jobs])
+    inv['notes'].append((u'指标与任务的绑定', u'指标元数据 %s 条，其中 jobList 非空的 %d 条；绑定到本次任务清单的「任务×指标」共 %d 组，涉及 %d 个任务'
+                                      % (_count_of(metric_rows) if metric_rows is not None else 0, with_job_list, pairs, len([key for key in bound_jobs if key in known_jobs]))))
+    if metric_rows and not pairs:
+        LOGGER.warning(u'[盘点结果] 指标元数据有 %d 条，但没有一条绑定到本次的任务清单：「指标明细」「监控配置清单」的指标行会是空的。'
+                       u'可能是任务没有关联指标，或指标元数据接口在这个环境不返回 jobList（把 log_level 设为 DEBUG 可看到返回结构的键名）', len(metric_rows))
+    elif metric_rows and len(bound_jobs - known_jobs) > 0:
+        LOGGER.info(u'[盘点结果] 指标元数据的 jobList 里有 %d 个任务不在本次任务清单中（可能已删除）', len(bound_jobs - known_jobs))
 
-    for job in jobs:
+    # ---- 逐个任务：采集对象与采集状态 ----
+    targets_record, targets_first, targets_begun = _open_source(
+        inv, u'采集对象明细（任务明细接口）', u'每个任务采集了哪些实例、执行主机',
+        u'「采集对象明细」页，「监控任务」页的「采集对象数」「采集成功率」')
+    status_record, status_first, status_begun = _open_source(
+        inv, u'采集状态（任务状态接口）', u'每个采集对象最近一次采集的状态、时间、报错',
+        u'「采集对象明细」的最近状态与报错，「监控任务」页的「采集成功率」')
+    targets_failed = []
+    status_pairs = [0]
+    model_names = {}
+    for job, origin in jobs:
         job_id = _text(job.get('instanceId'))
-        front = frontend.get(job_id) or {}
+        front = frontend.get(job_id) or {} if frontend else {}
         category = _job_category(job)
         object_id = _text(job.get('objectId'))
         if object_id not in model_names:
             model_names[object_id] = _text(front.get('objectName')) or _model_name(object_id)
         task = {
-            'id': job_id, 'job': job, 'front': front, 'category': category,
+            'id': job_id, 'job': job, 'front': front, 'category': category, 'origin': origin,
             'enabled': _bool(job.get('enabled')),
             'objectId': object_id, 'modelName': model_names[object_id],
-            'visible': job_id in frontend,
+            'visible': job_id in (frontend or {}),
             'metrics': [], 'alert': {},
             'targets': {}, 'targetTotal': None, 'targetError': u'', 'status': {},
             'counts': dict([(code, 0) for code in STATUS_ORDER]),
@@ -1785,8 +2133,12 @@ def _build_inventory(scope=None, ingest=False, window_hours=24):
             task['metrics'] = metrics_by_job.get(job_id, [])
             task['targets'], task['targetError'] = _job_target_map(job)
             task['targetTotal'] = len(task['targets'])
+            if task['targetError']:
+                targets_failed.append(u'%s：%s' % (_text(job.get('jobName')), task['targetError']))
             if task['enabled'] and task['targets']:
+                before = _STATUS_STATS['pairs']
                 task['status'] = _status_detail(job, list(task['targets'].keys()), task['targets'])
+                status_pairs.append(_STATUS_STATS['pairs'] - before)
                 for detail in task['status'].values():
                     task['counts'][detail['code']] += 1
             for metric in task['metrics']:
@@ -1796,8 +2148,49 @@ def _build_inventory(scope=None, ingest=False, window_hours=24):
                 matched = alert_index.get((object_id, name)) or []
                 if name and matched:
                     task['alert'].setdefault(name, []).extend(matched)
+            LOGGER.debug(u'[任务] %s（%s，来源=%s，启用=%s）：指标 %d 个，告警匹配 %d 个指标，采集对象 %d 个%s',
+                         job_id, _text(job.get('jobName')), origin, task['enabled'], len(task['metrics']),
+                         len(task['alert']), task['targetTotal'] or 0,
+                         (u'，读取失败：%s' % task['targetError']) if task['targetError'] else u'')
         inv['tasks'].append(task)
+    targets_total = sum([task['targetTotal'] or 0 for task in inv['tasks']])
+    monitored_jobs = [task for task in inv['tasks'] if task['category'] != u'智能扫描']
+    _close_source(targets_record, targets_first, targets_begun, paths=[MONITOR_INSTANCES_BACKEND_PATH])
+    targets_record['count'] = targets_total
+    targets_record['result'] = (u'部分失败' if targets_failed and len(targets_failed) < len(monitored_jobs)
+                                else u'失败' if targets_failed else u'成功' if monitored_jobs else u'未执行')
+    targets_record['calls'] = _count_calls(targets_first, MONITOR_INSTANCES_BACKEND_PATH)
+    targets_record['detail'] = u'监控任务 %d 个，任务明细接口调用 %d 次，读到采集对象 %d 个；读取失败 %d 个' % (
+        len(monitored_jobs), targets_record['calls'], targets_total, len(targets_failed))
+    targets_record['error'] = _join(targets_failed)
+    targets_record['hint'] = (u'有些任务的采集对象读取失败，这些任务的「采集对象数」与「采集成功率」无法计算。'
+                              u'失败的任务与原因：「错误原文或返回结构」列；把 log_level 设为 DEBUG 重跑可看到每次调用'
+                              if targets_failed else u'')
+    if not monitored_jobs:
+        targets_record['hint'] = u'没有可读取采集对象的监控任务（任务清单为空，或全是智能扫描）'
+    _log_source(targets_record)
+    _close_source(status_record, status_first, status_begun, paths=[STATUS_BACKEND_PATH])
+    queried = sum([len(task['status']) for task in inv['tasks']])
+    status_record['count'] = queried
+    status_record['result'] = (u'成功' if queried else u'为空' if targets_total else u'未执行')
+    status_record['calls'] = _count_calls(status_first, STATUS_BACKEND_PATH)
+    status_record['detail'] = (u'状态接口调用 %d 次，发出查询 %d 条（采集对象 × 执行主机），接口返回 %d 条；批次失败 %d 次'
+                               % (status_record['calls'], sum(status_pairs), queried, _STATUS_STATS['failed']))
+    if _STATUS_STATS['failed']:
+        status_record['result'] = u'部分失败'
+        status_record['error'] = u'有 %d 批状态查询失败，这些采集对象按「未知」计' % _STATUS_STATS['failed']
+        status_record['hint'] = _failure_hint(status_record)
+    elif queried < targets_total:
+        status_record['hint'] = (u'有采集对象但没有查到状态：状态接口在采集服务旧版进程（默认端口 8125），'
+                                 u'这个环境可能没有该进程或端口不同，见「环境」里的服务地址')
+    _log_source(status_record)
 
+    # ---- 告警匹配 ----
+    alert_pairs = len([1 for task in inv['tasks'] for name in task['alert']])
+    inv['notes'].append((u'告警与指标的匹配', u'告警规则 %d 条；匹配到「任务×指标」%d 组。匹配规则：规则的资源模型 = 任务的资源模型，且条件里的指标名 = 指标名；'
+                                              u'告警规则为 0 条时各指标的「是否配置告警」都显示「否」' % (len(inv['rules']), alert_pairs)))
+
+    # ---- 指标数据入库核查（可选）----
     if ingest:
         pairs = []
         seen = set()
@@ -1807,10 +2200,33 @@ def _build_inventory(scope=None, ingest=False, window_hours=24):
                 if pair[1] and pair not in seen:
                     seen.add(pair)
                     pairs.append(pair)
-        LOGGER.debug('[_build_inventory] ingest pairs=%d', len(pairs))
-        inv['ingest'], inv['ingestNote'] = _metric_ingest(pairs, window_hours)
+        LOGGER.debug(u'[_build_inventory] ingest pairs=%d', len(pairs))
+        ingest_record, ingest_first, ingest_begun = _open_source(
+            inv, u'指标数据入库核查（数据交换服务）', u'按「资源模型×指标」查统计窗口内的数据点数',
+            u'「监控任务」「指标明细」的入库核查列（需开启）')
+        try:
+            inv['ingest'], inv['ingestNote'] = _metric_ingest(pairs, window_hours)
+        except Exception:
+            tb = traceback.format_exc()
+            inv['ingestNote'] = u'入库核查执行失败：%s' % _text(tb.strip().splitlines()[-1])
+            LOGGER.error(u'[数据源] 入库核查执行失败：%s', _text(tb))
+        _close_source(ingest_record, ingest_first, ingest_begun)
+        with_data = len([1 for value in inv['ingest'].values() if value.get('points')])
+        ingest_record['count'] = len(inv['ingest'])
+        ingest_record['result'] = u'成功' if inv['ingest'] else u'失败' if inv['ingestNote'] else u'未执行'
+        ingest_record['detail'] = (u'窗口近 %d 小时；已核查指标 %d 个，其中有数据点的 %d 个。%s'
+                                   % (window_hours, len(inv['ingest']), with_data, inv['ingestNote']))
+        ingest_record['hint'] = (u'已核查但全部没有数据点：这个环境经该接口查不到指标数据，入库率不能当作真实采集成功率；'
+                                 u'看「采集对象明细」的「错误信息」列里平台附带的指标采集摘要')
+        _log_source(ingest_record)
     inv['elapsed'] = time.time() - started
-    LOGGER.debug('[_build_inventory] exit tasks=%d errors=%d elapsed=%.1fs', len(inv['tasks']), len(inv['errors']), inv['elapsed'])
+    inv['errors'] = [(u'%s读取失败' % _short_source_name(record['name']), record['error'] or record['detail'])
+                     for record in inv['sources'] if record['result'] in (u'失败', u'部分失败')]
+    inv['calls'] = list(_CALLS)
+    inv['callsDropped'] = _CALLS_DROPPED[0]
+    inv['env'] = [(name, (_time_text(int(started)) if name == u'统计开始时间' else value)) for name, value in inv['env']]
+    LOGGER.debug(u'[_build_inventory] exit tasks=%d metrics=%d rules=%d calls=%d errors=%d elapsed=%.1fs',
+                 len(inv['tasks']), _count_of(metric_rows) or 0, len(inv['rules']), len(inv['calls']), len(inv['errors']), inv['elapsed'])
     return inv
 
 
@@ -1995,8 +2411,7 @@ def _summary_sheet(inv, totals):
     add(u'采集对象总数', totals['targets'], u'启用中的监控任务的采集对象（任务×实例）合计')
     for code in STATUS_ORDER:
         add(u'　其中 %s' % STATUS_NAMES[code], totals[code], u'')
-    rate = _pct(totals['ok'], totals['targets'])
-    add(u'采集成功率（执行状态口径）', _pct_text(rate),
+    add(u'采集成功率（执行状态口径）', _overall_rate_text(totals['targets'], totals['ok'], totals['unknown']),
         u'成功 ÷ 采集对象总数，按任务×实例合计；口径见「口径与说明」页')
     add(u'配置指标数（任务×指标）', pairs, u'指标元数据中 jobList 绑定到这些任务的指标' + (u'；指标元数据读取失败' if inv['metricError'] else u''))
     add(u'配置指标数（去重）', len(unique_metrics), u'按「资源模型 + 指标名」去重')
@@ -2014,6 +2429,13 @@ def _summary_sheet(inv, totals):
     add(u'读取失败项', len(inv['errors']), _join([u'%s：%s' % (what, reason) for what, reason in inv['errors']]) or u'无')
     add(u'执行耗时(秒)', round(inv['elapsed'], 1), u'')
     return sheet
+
+
+def _overall_rate_text(targets, ok, unknown):
+    """合计采集成功率。采集对象一个状态都没读到时写「无法确定」——「状态未知」不等于「采集失败」，不能算成 0%。"""
+    if targets and unknown >= targets:
+        return u'无法确定（%d 个采集对象都没有读到状态，不等于采集失败）' % targets
+    return _pct_text(_pct(ok, targets))
 
 
 def _pct_text(rate):
@@ -2044,7 +2466,7 @@ def _ingest_task_cells(inv, task):
 
 TASK_COLUMNS = [
     (u'任务ID', 'text'), (u'任务名称', 'text'), (u'任务类别', 'text'), (u'资源模型ID', 'text'), (u'资源模型', 'text'),
-    (u'是否启用', 'text'), (u'前端可见', 'text'), (u'监控套件', 'text'), (u'指标集', 'text'),
+    (u'是否启用', 'text'), (u'前端可见', 'text'), (u'任务记录来源', 'text'), (u'监控套件', 'text'), (u'指标集', 'text'),
     (u'采集间隔(秒)', 'int'), (u'执行超时(秒)', 'int'), (u'采集器类型', 'text'), (u'执行方式', 'text'), (u'采集时段', 'text'),
     (u'平台报告采集实例数', 'int'), (u'模型可用实例数', 'int'),
     (u'采集对象数', 'int'), (u'采集对象读取', 'text'), (u'配置指标数', 'int'),
@@ -2067,6 +2489,8 @@ def _task_row(inv, task):
         rate_cell = u'任务已停用'
     elif not targets:
         rate_cell = u'无采集对象'
+    elif counts['unknown'] >= targets:
+        rate_cell = u'状态未读到'           # 「状态未知」不等于「采集失败」，不能算成 0%
     else:
         rate_cell = _pct(counts['ok'], targets)
     if task['category'] == u'智能扫描':
@@ -2094,7 +2518,7 @@ def _task_row(inv, task):
         alert_flag = u'是'
     return [
         task['id'], _text(job.get('jobName')), task['category'], task['objectId'], task['modelName'],
-        u'是' if task['enabled'] else u'否', u'是' if task['visible'] else u'否',
+        u'是' if task['enabled'] else u'否', u'是' if task['visible'] else u'否', _origin_text(task),
         _text(front.get('pluginName')), _join([_text(item) for item in front.get('metricSetName') or []]),
         _int(job.get('interval')), _int(job.get('timeout')), _text(job.get('agentType')), _run_mode_text(job), _schedule_text(job),
         _int(front.get('instanceNum')), _int(front.get('availableInstanceNum')),
@@ -2222,7 +2646,8 @@ def _coverage_sheet(inv):
         sheet['rows'].append([
             object_id, members[0]['modelName'], len(members), len([task for task in members if task['enabled']]),
             len([task for task in members if task['visible']]),
-            stats['targets'], stats['ok'], _pct(stats['ok'], stats['targets']),
+            stats['targets'], stats['ok'],
+            (u'状态未读到' if stats['targets'] and stats['unknown'] >= stats['targets'] else _pct(stats['ok'], stats['targets'])),
             len(matched), configured, active, len(matched) - configured, len(active_rules),
         ])
     return sheet
@@ -2308,8 +2733,13 @@ def _notes_sheet(inv, totals):
         u'「是否配置告警」为「否」的单元格标浅红；「告警是否生效」标浅绿表示生效，浅黄表示规则已停用或策略被禁用。'
         u'「套件」取自前端任务列表，不在列表中的任务无法得知套件，已如实标注。')
     add(u'采集对象明细页', u'一行一个「任务 × 采集对象」，只含启用且读取到采集对象的任务。上限 %d 行，超出部分截断并在末行标注。' % OBJECT_DETAIL_LIMIT)
-    add(u'读取失败项', _join([u'%s：%s' % (what, reason) for what, reason in inv['errors']]) or u'无')
-    add(u'合计（启用任务）', u'采集对象 %d，成功 %d，采集成功率 %s' % (totals['targets'], totals['ok'], _pct_text(_pct(totals['ok'], totals['targets']))))
+    add(u'排查诊断页', u'有 sheet 为空或缺少内容时先看这一页：各服务实际使用的地址和来源、组织（org）的来源；'
+                    u'每个数据源读到了多少条、耗时、接口、目标地址、HTTP 状态、平台的原始错误、它影响哪些 sheet、怎么排查；'
+                    u'任务清单合并、指标与任务绑定、告警与指标匹配的计数；每次接口调用的明细（返回结构的键名和条数，不含值）。'
+                    u'日志里也有同样的信息：任何级别都输出读取失败和返回 0 条的数据源，log_level 设为 INFO 或 DEBUG 可看到更多。')
+    add(u'读取失败项', _join([u'%s：%s' % (what, reason) for what, reason in inv.get('errors') or []]) or u'无')
+    add(u'合计（启用任务）', u'采集对象 %d，成功 %d，采集成功率 %s' % (
+        totals['targets'], totals['ok'], _overall_rate_text(totals['targets'], totals['ok'], totals['unknown'])))
     return sheet
 
 
@@ -2381,10 +2811,107 @@ def _config_sheet(inv):
     return sheet
 
 
+DIAG_COLUMNS = [
+    (u'类别', 'text'), (u'项目', 'text'), (u'结果', 'text'), (u'条数', 'text'), (u'耗时(秒)', 'text'),
+    (u'接口', 'text'), (u'目标地址', 'text'), (u'HTTP状态', 'text'),
+    (u'错误原文或返回结构', 'text'), (u'影响范围与排查提示', 'text'),
+]
+DIAG_HEADER = [column[0] for column in DIAG_COLUMNS]
+_ORIGIN_NAMES = {u'both': u'CMDB 模型与前端任务列表', u'cmdb': u'仅 CMDB 模型', u'frontend': u'仅前端任务列表'}
+
+
+def _origin_text(task):
+    origin = task.get('origin', u'both')
+    return _ORIGIN_NAMES.get(origin, origin)
+
+
+def _short_source_name(name):
+    return _text(name).split(u'（')[0]
+
+
+def _source_summary(inv):
+    """一行数据源摘要（各读到多少条、几项失败、几项为空），写进汇总输出，不看 Excel 也能知道断在哪。"""
+    sources = inv.get('sources') or []
+    failed = [record for record in sources if record['result'] in (u'失败', u'部分失败')]
+    empty = [record for record in sources if record['result'] == u'为空']
+    parts = []
+    for record in sources:
+        count = record.get('count')
+        parts.append(u'%s=%s' % (_short_source_name(record['name']),
+                                 u'%s' % count if count is not None else record.get('result', u'')))
+    text = (u'数据源：' + u'，'.join(parts) if parts else u'数据源：无记录') + u'；读取失败 %d 项，返回 0 条 %d 项' % (len(failed), len(empty))
+    if failed or empty:
+        text += u'。请看 Excel 的「排查诊断」页；把 log_level 设为 DEBUG 重跑可看到每次接口调用的明细'
+    return text
+
+
+def _diagnosis_sheet(inv):
+    """排查诊断页。换个环境后「很多 sheet 是空的」，先看这一页，不用翻日志。
+
+    三段：结论与环境（各服务实际使用的地址和来源、组织号来源）→ 每个数据源的读取结果
+    （条数、耗时、接口、目标地址、HTTP 状态、错误原文、影响哪些 sheet、怎么排查）→ 每次接口调用的明细
+    （含返回结构的键名，不含任何值）。
+    """
+    sheet = _new_sheet(u'排查诊断', DIAG_COLUMNS)
+    sheet['wrap'] = True
+    sources = inv.get('sources') or []
+    tasks = inv.get('tasks') or []
+    failed = [record for record in sources if record['result'] in (u'失败', u'部分失败')]
+    empty = [record for record in sources if record['result'] == u'为空']
+    marks = {}
+
+    def add(category, item, result, count=u'', elapsed=u'', interfaces=u'', targets=u'', states=u'', detail=u'', hint=u'', mark=None):
+        if mark:
+            marks[len(sheet['rows'])] = {2: mark}
+        sheet['rows'].append([category, item, result, count, elapsed, interfaces, targets, states, detail, hint])
+
+    def names(records):
+        return u'；'.join([_short_source_name(record['name']) for record in records])
+
+    add(u'结论', u'读取失败的数据源', names(failed) or u'无', mark='bad' if failed else None)
+    add(u'结论', u'返回 0 条的数据源', names(empty) or u'无', mark='warn' if empty else None)
+    add(u'结论', u'任务清单', u'%d 个任务' % len(tasks),
+        mark='bad' if not tasks else None,
+        hint=u'' if tasks else u'任务清单是所有页面的起点，它为空时其余 sheet 都是空的。看下方「数据源」里「采集任务」「前端任务列表」两行的错误原文与排查提示。')
+    add(u'结论', u'怎么看这一页',
+        u'先看「数据源」各行的「结果」列：失败或为空的那一行，就是「影响范围」里列出的 sheet 为空的原因；'
+        u'「错误原文或返回结构」列有平台返回的原始错误。再把「环境」里的各服务地址、组织（org）与目标环境核对一遍。')
+    for name, value in (inv.get('env') or []):
+        add(u'环境', name, value)
+    for record in sources:
+        states = record.get('states') or u''
+        if record.get('codes'):
+            states += (u'；' if states else u'') + record['codes']
+        if not states:
+            states = u'未发出请求'
+        count = record.get('count')
+        add(u'数据源', u'%s——%s' % (record['name'], record['purpose']), record['result'],
+            (u'%s' % count if count is not None else u'—') + (u'（接口调用 %d 次）' % record['calls'] if record.get('calls') else u''),
+            (u'%.1f' % record['elapsed']) if record.get('elapsed') is not None else u'',
+            _join(record.get('interfaces') or []), _join(record.get('targets') or []), states,
+            record.get('error') or record.get('detail') or u'',
+            (u'影响：%s' % record.get('affects') or u'') + ((u'\n排查：%s' % record['hint']) if record.get('hint') else u''),
+            mark='bad' if record['result'] in (u'失败', u'部分失败') else ('warn' if record['result'] == u'为空' else None))
+    for name, text in (inv.get('notes') or []):
+        add(u'合并统计', name, text)
+    calls = inv.get('calls') or []
+    for call in calls:
+        error = call.get('error') or u''
+        add(u'接口调用', u'%s %s' % (call['method'], call['path']), u'失败' if error else u'成功',
+            u'', u'%.2f' % call['elapsed'], u'', call['target'],
+            (u'HTTP %s' % call['status']) if call['status'] is not None else u'连接失败',
+            error or call.get('shape') or u'', u'', mark='bad' if error else None)
+    if inv.get('callsDropped'):
+        add(u'接口调用', u'另有 %d 次调用未逐条记录（上限 %d 次）' % (inv['callsDropped'], _CALL_LOG_LIMIT))
+    if marks:
+        sheet['marks'] = marks
+    return sheet
+
+
 def _inventory_sheets(inv):
     totals = _task_totals(inv['tasks'])
     return [_summary_sheet(inv, totals), _config_sheet(inv), _task_sheet(inv), _metric_sheet(inv), _alert_sheet(inv),
-            _coverage_sheet(inv), _object_sheet(inv), _notes_sheet(inv, totals)]
+            _coverage_sheet(inv), _object_sheet(inv), _diagnosis_sheet(inv), _notes_sheet(inv, totals)]
 
 
 # =============================================================================
@@ -2649,6 +3176,20 @@ def _instance_limit():
         raise ValueError(u'instance_limit 必须是非负整数，0 表示全量')
 
 
+def _result_notice(inv):
+    """有数据源失败或为空时的一句提醒，放在汇总输出最前面——不看 Excel 也能马上知道「为什么是空的」。"""
+    sources = inv.get('sources') or []
+    failed = [record for record in sources if record['result'] in (u'失败', u'部分失败')]
+    empty = [record for record in sources if record['result'] == u'为空']
+    if not failed and not empty:
+        return u''
+    return (u'注意：有 %d 个数据源读取失败、%d 个返回 0 条，受影响的 sheet 会是空的或缺少内容'
+            u'（失败：%s；为空：%s）。详见 Excel 的「排查诊断」页，或把 log_level 设为 DEBUG 重跑看每次接口调用的明细'
+            % (len(failed), len(empty),
+               u'、'.join([_short_source_name(record['name']) for record in failed]) or u'无',
+               u'、'.join([_short_source_name(record['name']) for record in empty]) or u'无'))
+
+
 def main():
     """入口：按 report_mode 产出任务盘点 Excel 和/或实例状态 CSV。"""
     started = time.time()
@@ -2659,8 +3200,8 @@ def main():
     scope = set([model[0] for model in models]) if models else None
     window_hours = _ingest_window_hours()
     ingest = _ingest_enabled() if mode != 'instances' else False
-    LOGGER.debug('[main] mode=%s scope=%s ingest=%s window=%dh instance_limit=%d',
-                 mode, bool(scope), ingest, window_hours, instance_limit)
+    LOGGER.debug(u'[main] mode=%s scope=%s ingest=%s window=%dh instance_limit=%d python=%s',
+                 mode, bool(scope), ingest, window_hours, instance_limit, _text(sys.version.split()[0]))
     inventory = None
     if mode != 'instances' or not models:
         inventory = _build_inventory(scope, ingest, window_hours)
@@ -2668,7 +3209,7 @@ def main():
     row_count = task_count = omitted = monitored = failing = 0
     if mode != 'tasks':
         scope_models = models if models else _inventory_models(inventory)
-        LOGGER.info(u'[main] 实例监控状态 model=%d', len(scope_models))
+        LOGGER.info(u'[main] 实例监控状态：模型 %d 个', len(scope_models))
         rows, task_count, omitted = _instance_rows(_instance_groups(scope_models), instance_limit)
         csv_path = _write_csv(rows)
         row_count = len(rows)
@@ -2678,6 +3219,7 @@ def main():
                     len(scope_models), row_count, task_count, omitted)
     xlsx_path = u''
     inventory_summary = u''
+    notice = u''
     if mode != 'instances':
         totals = _task_totals(inventory['tasks'])
         tasks = inventory['tasks']
@@ -2695,17 +3237,24 @@ def main():
         inventory_summary = (u'监控任务盘点：任务=%d（启用=%d），资源类型=%d，采集对象=%d，采集成功率=%s，'
                              u'配置指标=%d，指标配置告警=%d（生效=%d），告警规则=%d（启用=%d），读取失败=%d项，Excel=%s') % (
             len(monitor), len([task for task in monitor if task['enabled']]), len(_inventory_models(inventory)),
-            totals['targets'], _pct_text(_pct(totals['ok'], totals['targets'])), metric_pairs,
+            totals['targets'], _overall_rate_text(totals['targets'], totals['ok'], totals['unknown']), metric_pairs,
             alert_configured, alert_active, len(inventory['rules']),
-            len([rule for rule in inventory['rules'] if rule['enabled']]), len(inventory['errors']), xlsx_path)
+            len([rule for rule in inventory['rules'] if rule['enabled']]), len(inventory.get('errors') or []), xlsx_path)
+        notice = _result_notice(inventory)
+        if notice:
+            LOGGER.warning(u'[盘点结果] %s', notice)       # 默认日志级别下也可见
     parts = []
+    if notice:
+        parts.append(notice)
     if inventory_summary:
         parts.append(inventory_summary)
+    if mode != 'instances':
+        parts.append(_source_summary(inventory))
     if mode != 'tasks':
         parts.append(u'模型=%d，实例=%d，监控任务=%d，已监控=%d，失败/部分=%d，跳过=%d，CSV=%s' % (
             len(scope_models), row_count, task_count, monitored, failing, omitted, csv_path))
-    summary = u'；'.join(parts)
-    LOGGER.info('[main] done mode=%s elapsed=%.1fs', mode, time.time() - started)
+    summary = u'；'.join([part for part in parts if part])
+    LOGGER.info(u'[main] done mode=%s elapsed=%.1fs', mode, time.time() - started)
     _emit([('xlsx_path', xlsx_path), ('csv_path', csv_path), ('summary', summary)])
     return 0
 
@@ -2740,6 +3289,8 @@ _HELP_TEXT = u'''
   python monitor_status_check.py --report_mode=仅任务盘点Excel --metric_ingest_check=开启 --ingest_window_hours=168 --output_dir=/tmp
   # 只看 HOST 及其子模型的实例监控状态（1.1.19 的用法，输出 CSV）
   python monitor_status_check.py --report_mode=仅实例状态CSV --cmdb_models=HOST --log_level=DEBUG
+  # 换了个环境后 sheet 是空的：打开明细日志重跑，日志和 Excel 的「排查诊断」页都会写明是哪一步没读到数据
+  python monitor_status_check.py --log_level=DEBUG --output_dir=/tmp/diagnose
 '''
 
 
