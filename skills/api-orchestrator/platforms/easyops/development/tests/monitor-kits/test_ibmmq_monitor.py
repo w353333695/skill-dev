@@ -15,8 +15,8 @@ import yaml
 BASE = Path(__file__).resolve().parents[2]
 KIT = BASE / "monitor-kits/ibmmq-monitoring"
 SOURCE = KIT / "src/ibmmq_monitor.orig"
-PACKAGE = BASE.parent / "hub/monitor-kits/监控套件_IBM_MQ监控_0.4.10.zip"
-XLSX = KIT / "IBM_MQ监控_告警规则模板_0.4.10.xlsx"
+PACKAGE = BASE.parent / "hub/monitor-kits/监控套件_IBM_MQ监控_0.4.12.zip"
+XLSX = KIT / "IBM_MQ监控_告警规则模板_0.4.12.xlsx"
 
 
 def module():
@@ -41,7 +41,7 @@ class IBMMQMonitorTest(unittest.TestCase):
     def test_version(self):
         result = subprocess.run([sys.executable, str(SOURCE), "--version"], capture_output=True, text=True)
         self.assertEqual(result.returncode, 0)
-        self.assertIn("0.4.10", result.stdout)
+        self.assertIn("0.4.12", result.stdout)
 
     def test_orig_and_runtime_are_identical(self):
         self.assertEqual(SOURCE.read_bytes(), (KIT / "src/ibmmq_monitor.py").read_bytes())
@@ -268,7 +268,7 @@ class IBMMQMonitorTest(unittest.TestCase):
         with mock.patch.dict(os.environ, env), self.assertLogs(self.m.LOGGER, level="DEBUG") as logs:
             settings = self.m.config()
         self.assertEqual(settings["logLevel"], "DEBUG")
-        self.assertTrue(any("[config] version=0.4.10" in message for message in logs.output))
+        self.assertTrue(any("[config] version=0.4.12" in message for message in logs.output))
         with mock.patch.dict(os.environ, {"EASYOPS_COLLECTOR_logLevel": "VERBOSE"}):
             with self.assertRaises(ValueError):
                 self.m.config()
@@ -508,7 +508,7 @@ class IBMMQMonitorTest(unittest.TestCase):
         self.assertEqual(plugin["name"], "IBM MQ监控")
         self.assertEqual(plugin["relateObjectId"], "IBMMQ@ONEMODEL")
         self.assertIn("Linux/Windows", plugin["memo"])
-        self.assertEqual(plugin["version"], "0.4.10")
+        self.assertEqual(plugin["version"], "0.4.12")
         self.assertNotIn("qmgrName", plugin["params"])
         self.assertNotIn("mqBinPath", plugin["params"])
         self.assertIn("processList", plugin["params"])
@@ -523,10 +523,10 @@ class IBMMQMonitorTest(unittest.TestCase):
         self.assertFalse(any(row["defaultValue"].endswith(".join()") for row in plugin["paramDefine"]))
         log_level = next(row for row in plugin["paramDefine"] if row["name"] == "logLevel")
         self.assertEqual(log_level["defaultValue"], "ERROR")
-        self.assertEqual(len(origins), 45)
-        self.assertEqual(len(aliases), 45)
-        self.assertEqual(len(metric_sets), 11)
-        self.assertEqual(len({row["displayName"] for row in aliases}), 45)
+        self.assertEqual(len(origins), 51)
+        self.assertEqual(len(aliases), 51)
+        self.assertEqual(len(metric_sets), 12)
+        self.assertEqual(len({row["displayName"] for row in aliases}), 51)
         self.assertTrue(all(any("\u4e00" <= char <= "\u9fff" for char in row["displayName"]) for row in aliases))
         self.assertEqual({row["key"] for row in origins}, {row["name"] for row in aliases})
         self.assertTrue(all(isinstance(row, dict) and row.get("name") for row in metric_sets))
@@ -565,7 +565,7 @@ class IBMMQMonitorTest(unittest.TestCase):
                 mode = stat.S_IMODE(item.external_attr >> 16)
                 self.assertEqual(mode, 0o755 if item.is_dir() else 0o664)
             self.assertIn("IBM MQ监控/src/ibmmq_monitor.orig", package.namelist())
-            self.assertIn("IBM MQ监控/IBM_MQ监控_告警规则模板_0.4.10.xlsx", package.namelist())
+            self.assertIn("IBM MQ监控/IBM_MQ监控_告警规则模板_0.4.12.xlsx", package.namelist())
             self.assertIn("IBM MQ监控/resource_discovery_define.json", package.namelist())
             self.assertNotIn("IBM MQ监控/IBMMQ@ONEMODEL.json", package.namelist())
 

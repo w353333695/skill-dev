@@ -1,6 +1,6 @@
 IBM MQ监控套件
 
-版本：0.4.11；同时支持Linux和Windows执行节点。关联现网内置模型：`IBMMQ@ONEMODEL`（IBMMQ实例）。
+版本：0.4.12；同时支持Linux和Windows执行节点。关联现网内置模型：`IBMMQ@ONEMODEL`（IBMMQ实例）。
 
 ## 模型与执行
 
@@ -34,14 +34,14 @@ IBM MQ监控套件
 
 ## 指标
 
-共51项、12个指标集：采集状态、队列管理器、队列汇总/明细、传输队列、死信队列、监听器汇总/明细、通道汇总/明细、进程资源和错误日志。基础维度为 `ibmmqInstanceId/qmgrName/hostIp/installPath`；队列、通道、监听器、进程和错误日志分别追加自身维度。错误日志指标扫描 `processList.logPaths` 下的 `AMQERR*.LOG`，分别统计 AMQ9999、AMQ9526、AMQ7310、AMQ9506、AMQ9209、AMQ9202 命中次数，对齐 Zabbix 日志告警。
+共51项、12个指标集：采集状态、队列管理器、队列汇总/明细、传输队列、死信队列、监听器汇总/明细、通道汇总/明细、进程资源和错误日志。基础维度为 `ibmmqInstanceId/qmgrName/hostIp/installPath`；队列、通道、监听器、进程和错误日志分别追加自身维度。错误日志指标扫描 `processList.logPaths` 下的 `AMQERR*.LOG`，分别统计 AMQ9999、AMQ9526、AMQ7310、AMQ9506、AMQ9209、AMQ9202 命中次数。按队列管理器匹配显式路径。路径为空时依次检查 MQ_DATA_PATH、系统默认数据目录（Linux /var/mqm，Windows %ProgramData%/IBM/MQ）和 installPath 下的 qmgrs/<QMGR>/errors，采用首个匹配目录。路径只用于本轮采集。每轮全文统计匹配文件的历史命中，未实现 Zabbix 的增量读取与 5 分钟事件窗口。
 所有别名指标均配置中文 `displayName`，例如“队列占用率”“死信队列当前深度”“通道接收字节数”“进程CPU使用率”，提升监控前端可读性。
 
 ## 权限与限制
 
 - Linux Agent执行账号必须能通过 `su - <processList.user>` 切换到IBM MQ进程运行用户；Windows Agent需以具备 `dspmq.exe/runmqsc.exe` 权限的用户执行。
-- 本套件0.4.10同时支持Linux和Windows执行节点；Windows默认探测 `C:\Program Files\IBM\MQ\bin` 与 `C:\Program Files (x86)\IBM\MQ\bin`，命令会追加 `.exe`；`qmgrName`优先由`processList.cmdline`推导，缺失时由`dspmq`自动发现，`mqBinPath`不再作为任务参数。
-- 告警模板为 `IBM_MQ监控_告警规则模板_0.4.11.xlsx`，需通过事件中心Excel入口导入。本地/传输队列占用率80%/90%、死信队列深度连续2点大于0、队列管理器和监听器单点异常，以及六类AMQ错误日志命中告警对齐Zabbix导出模板；队列绝对深度1000/5000和最老消息年龄300/900秒为补充策略，生产使用前必须按队列SLA调整。GET/PUT异常默认只采集展示，不启用告警，与Zabbix导出中禁用触发器的策略一致。
+- 本套件同时支持Linux和Windows执行节点；Windows默认探测 `C:\Program Files\IBM\MQ\bin` 与 `C:\Program Files (x86)\IBM\MQ\bin`，命令会追加 `.exe`；`qmgrName`优先由`processList.cmdline`推导，缺失时由`dspmq`自动发现，`mqBinPath`不再作为任务参数。
+- 告警模板为 `IBM_MQ监控_告警规则模板_0.4.12.xlsx`，需通过事件中心Excel入口导入。本地/传输队列占用率80%/90%、死信队列深度连续2点大于0、队列管理器和监听器单点异常，以及六类AMQ错误日志命中告警对齐Zabbix导出模板；队列绝对深度1000/5000和最老消息年龄300/900秒为补充策略，生产使用前必须按队列SLA调整。GET/PUT异常默认只采集展示，不启用告警，与Zabbix导出中禁用触发器的策略一致。
 - 排查“指标未采集”时，将任务参数 `logLevel` 改为 `DEBUG` 并在前端执行输出中直接复制stdout日志：日志包含MQ命令目录候选、命令输入/返回码/原始输出、队列过滤原因、队列管理器分类计数、通道字段和最终缺失指标清单。DEBUG可能影响指标自动解析，仅作诊断，完成后恢复ERROR；默认 `ERROR` 仅输出缺失指标名摘要到stderr。
 - 套件按本地MQ命令采集，不做客户端Put/Get链路拨测；目标实例到执行主机的关联需在导入后用真实任务验证。
 

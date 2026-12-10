@@ -1,6 +1,6 @@
 type: simple-script
 name: IBM MQ监控
-version: "0.4.11"
+version: "0.4.12"
 command:
     collect:
         interpreter: ""

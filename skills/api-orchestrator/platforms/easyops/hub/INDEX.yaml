@@ -59,9 +59,10 @@ items:
   - id: ibmmq-monitor-kit
     name: IBM MQ监控
     category: monitor-kits
-    files: [监控套件_IBM_MQ监控_0.4.10.zip, IBM_MQ监控_告警规则模板_0.4.10.xlsx]
-    version: "0.4.10"
+    files: [监控套件_IBM_MQ监控_0.4.12.zip, IBM_MQ监控_告警规则模板_0.4.12.xlsx]
+    version: "0.4.12"
     history:
+      - {ver: "0.4.12", date: "2026-12-10", change: "按队列管理器自动定位 AMQERR 日志目录，显式路径优先，离线验证通过"}
       - {ver: "0.4.10", date: "2026-11-18", change: "修复Python 2下中文unicode输出与UTF-8字节标记直接包含判断触发的ASCII解码异常；统一安全文本匹配，不影响0.4.9换行属性解析修复"}
       - {ver: "0.4.9", date: "2026-11-17", change: "按真实MQSC回显修复属性换行解析，合并QLOCAL/QSTATUS字段，补齐队列配置深度、句柄、GET/PUT、传输队列、DLQ和通道字节数；兼容中文运行状态与命令成功回显"}
       - {ver: "0.4.8", date: "2026-11-17", change: "修复0.4.6/0.4.7 join数组参数违反Agent ParamGroups string契约导致任务无输出问题：插件回退使用$.processList按进程展开单dict，保留cmdline/user关联，并保留MQSC语法修复"}

@@ -17,7 +17,7 @@ import time
 import traceback
 import glob
 
-VERSION = "0.4.11"
+VERSION = "0.4.12"
 QMGR_COMMAND = "DISPLAY QMGR DEADQ"
 STATUS_COMMAND = "DISPLAY QSTATUS(*) CURDEPTH MSGAGE IPPROCS OPPROCS"
 QUEUE_COMMAND = "DISPLAY QLOCAL(*) CURDEPTH MAXDEPTH USAGE GET PUT"
@@ -271,20 +271,42 @@ def process_run_user(item):
     user = item.get("user", "") if isinstance(item, dict) else ""
     return str(user).strip()
 
-def process_log_paths(settings):
+def process_log_paths(settings, qmgr_name):
     values = settings.get("processList", "")
     items = values if isinstance(values, (list, tuple)) else json_items(values, "processList")
     paths = []
     for item in items:
         item = decode_process_item(item)
-        if isinstance(item, dict):
+        if isinstance(item, dict) and process_qmgr_name(item) == qmgr_name:
             log_paths = item.get("logPaths") or []
-            if isinstance(log_paths, str):
+            if not isinstance(log_paths, (list, tuple)):
                 log_paths = [log_paths]
             for path in log_paths:
-                if path and path not in paths:
+                if hasattr(path, "strip") and path.strip() and path not in paths:
                     paths.append(path)
     return paths
+
+def discover_log_paths(settings, qmgr_name):
+    """返回日志目录候选，显式logPaths优先，自动候选只读不回写CMDB。"""
+    explicit = process_log_paths(settings, qmgr_name)
+    if explicit:
+        LOGGER.debug("[discover_log_paths] qmgr=%s explicit=%s", qmgr_name, explicit)
+        return explicit
+    if not re.match(r"^[A-Za-z0-9._%-]+\Z", qmgr_name) or qmgr_name in (".", ".."):
+        return []
+    default_root = os.path.join(os.environ.get("ProgramData") or r"C:\ProgramData", "IBM", "MQ") if is_windows() else "/var/mqm"
+    candidates = []
+    for root in (os.environ.get("MQ_DATA_PATH"), default_root, settings.get("installPath")):
+        if root and os.path.isabs(root):
+            path = os.path.join(root, "qmgrs", qmgr_name, "errors")
+            if path not in candidates:
+                candidates.append(path)
+    for path in candidates:
+        if glob.glob(os.path.join(path, "AMQERR*.LOG")):
+            LOGGER.debug("[discover_log_paths] qmgr=%s candidates=%s selected=%s", qmgr_name, candidates, path)
+            return [path]
+    LOGGER.debug("[discover_log_paths] qmgr=%s no logs candidates=%s", qmgr_name, candidates)
+    return []
 
 
 def json_items(value, name):
@@ -435,7 +457,7 @@ def discover_qmgrs(mq_bin, settings, run_user=""):
         attrs = parse_attributes(line)
         name = attrs.get("QMNAME")
         if name and not any(row["qmgrName"] == name for row in qmgrs):
-            qmgrs.append({"qmgrName": name, "status": attrs.get("STATUS", ""), "dspmqReturnCode": returncode, "logPaths": settings.get("logPaths", [])})
+            qmgrs.append({"qmgrName": name, "status": attrs.get("STATUS", ""), "dspmqReturnCode": returncode, "logPaths": discover_log_paths(settings, name)})
     if not qmgrs and returncode != 0:
         LOGGER.error("[discover_qmgrs] failed returncode=%s output=<%s>", returncode, output.strip())
         raise RuntimeError("[discover_qmgrs] dspmq执行失败: " + output.strip()[-500:])
@@ -462,7 +484,7 @@ def discover_process_qmgrs(mq_bin, settings, targets):
                 "[discover_process_qmgrs] target missing in dspmq result qmgr=%s returncode=%s",
                 target["qmgrName"], returncode,
             )
-            row = {"qmgrName": target["qmgrName"], "status": "", "dspmqReturnCode": returncode, "logPaths": settings.get("logPaths", [])}
+            row = {"qmgrName": target["qmgrName"], "status": "", "dspmqReturnCode": returncode, "logPaths": discover_log_paths(settings, target["qmgrName"])}
             row["targetMatched"] = False
         row["runUser"] = target.get("runUser", "")
         qmgrs.append(row)
@@ -921,7 +943,6 @@ def collect_qmgr(qmgr, mq_bin, settings):
 
 
 def collect(settings):
-    settings["logPaths"] = process_log_paths(settings)
     mq_bin = find_mq_bin(settings)
     if not mq_bin:
         raise RuntimeError("[collect] 未找到可执行dspmq；请确认installPath、MQ_INSTALLATION_PATH、PATH或常见IBM MQ安装目录可用")
