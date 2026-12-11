@@ -2,7 +2,7 @@
 
 ## 结论
 
-- 新增套件「Oracle监控」0.1.0：`simple-script / metric_sampler / agentType=easyops`，关联现网内置受保护模型 `ORACLE@ONEMODEL`（不修改模型）。通过 sqlplus 连接 Oracle（本地或远端），120 个原始指标、17 个指标集、55 条告警条件。
+- 新增套件「Oracle监控」0.1.1（0.1.0 导入验收后补一处缓存目录回退，升版重新导入）：`simple-script / metric_sampler / agentType=easyops`，关联现网内置受保护模型 `ORACLE@ONEMODEL`（不修改模型）。通过 sqlplus 连接 Oracle（本地或远端），120 个原始指标、17 个指标集、55 条告警条件。
 - 多实例发现依据 CMDB 实例的 `processList`：平台按进程展开为多个 paramGroup，脚本对每个进程各跑一次，**实例名取自进程 cmdline、sqlplus 执行用户取自进程 `user`、端口取自进程 `ports`**。
 - 指标与告警逐条对齐 Zabbix 5.4 导出的 6 个 Oracle 模板：108 个监控项 key（95 叶子 + 13 容器）、64 条触发器事实全部映射，另有 22 个补充指标和 12 条补充告警条件。
 - 兼容基线 **Oracle 19.0（19c）**，由用户确认；更低版本未验证。
@@ -40,7 +40,7 @@
 4. **连接目标**：`serviceName` > `instanceName` > 实例进程的 SID > 实例 `sid` 属性 > lsnrctl 注册的非 ASM 实例（READY 优先）> 本机 `ora_pmon_<SID>`。连接串为内联 TNS 描述符，不依赖 tnsnames.ora。
 5. **预检**：`sqlplus -S -L /nolog`，stdin 里 `CONNECT` + 一条只读查询，超时 `preflightTimeout`（默认 5 秒）。失败即跳过本轮全量采集并输出 `oracle_ping=0 / oracle_collect_success=0 / oracle_last_error_code`；认证类失败（ORA-01017/28000/28001）写入退避标记，`authBackoffSeconds`（默认 600 秒）内不再登录，避免触发 Oracle 账号锁定。
 6. **主查询**：一次 sqlplus 会话跑完 19 个 `@@BEGIN/@@END` 标记段，每段独立（`WHENEVER SQLERROR CONTINUE`），单段失败只丢该段指标并计入 `oracle_metric_error_count`。字段分隔符 `CHR(31)`，状态文本到数值编码的映射在脚本里完成，SQL 只输出原始值。
-7. **去重**：同一数据库实例（实例 ID + 主机 + 端口 + SID/服务名 + 账号）的多个进程组在 `dedupeWindowSeconds`（默认 10 秒）内只真实采集一次，其余进程组复用结果。标记文件放 Agent 基目录 `EASYOPS_BASE_PATH/oracle_monitor_cache/`（无该变量时用系统临时目录），任何读写失败只关闭缓存。
+7. **去重**：同一数据库实例（实例 ID + 主机 + 端口 + SID/服务名 + 账号）的多个进程组在 `dedupeWindowSeconds`（默认 10 秒）内只真实采集一次，其余进程组复用结果。标记文件放 Agent 基目录 `EASYOPS_BASE_PATH/oracle_monitor_cache/`；该目录建不出来或不可写时依次回退系统临时目录，全部不可用只关闭缓存（不去重、不记退避），不影响采集。
 8. **日志关键字**：主机级指标，每个 CMDB 实例每轮只扫一次。显式 `logPaths` 优先；否则按执行用户 `ORACLE_BASE`、lsnrctl 监听日志路径、进程 `cwd`、`/etc/oratab` 推导 ORACLE_BASE，匹配 `<base>/diag/crs/*/crs/trace/alert.log`、`<base>/diag/{rdbms,asm}/*/*/trace/alert_*.log` 和 `/home/*/rman_*.log`。读取每个文件末尾 256KB，统计近 `logWindowMinutes`（默认 10 分钟）内的命中条数；多行条目的续行沿用上一条时间戳，支持 ADR（`2026-12-11T10:00:00.123456+08:00`）和 CRS alert.log（`2026-12-11 10:00:00.123`）两种时间格式。
 
 平台机制（源码 `easy_metric_sampler/collector/easyops.go`）：`$.processList` 展开的多个 paramGroup 逐组顺序执行脚本，**任一进程组输出非法 JSON 就判该实例的指标失败**，所以非 Oracle 进程必须输出 `[]` 而不是报错文本。
@@ -77,7 +77,7 @@ SQL 引用的数据字典对象全部在 19c 内，回归测试 `Oracle19cCompat
   - 监控账号密码到期宏 `{$ORACLE.EXPIRE.PASSWORD.MIN.WARN}` 被导出脱敏，取官方默认 7 天。
   - 无数据触发器（信息/警告/灾难三档）以 `oracle_collect_success equal 0 → critical` 承载。
   - 日志关键字 10 条（`logrt.nodata(5m)=0`）对应 10 个日志指标，窗口 10 分钟覆盖 Zabbix 5 分钟采集 + 5 分钟驻留。
-- 比对表：`Oracle监控_Zabbix指标阈值比对表_0.1.0.xlsx`（监控项比对 / 触发器比对 / 套件指标 / 告警规则 / Zabbix宏默认值 五页），与指标定义、告警模板出自同一份构建数据。
+- 比对表：`Oracle监控_Zabbix指标阈值比对表_0.1.1.xlsx`（监控项比对 / 触发器比对 / 套件指标 / 告警规则 / Zabbix宏默认值 五页），与指标定义、告警模板出自同一份构建数据。
 
 ## DEBUG 诊断协议（2026-12-11 用户立规）
 
@@ -96,7 +96,7 @@ COLLECT_ERROR:
 | CONNECT zabbix_mon/"<redacted>"@(DESCRIPTION=...)
 [OUTPUT] >>> …
 [OUTPUT] <<< lsnrctl.status.stdout                                        # 命令原始输出，不截断
-[SUMMARY] version=0.1.0 … metrics=110/120 missing=10 problems=1 elapsed=0.13s
+[SUMMARY] version=0.1.1 … metrics=110/120 missing=10 problems=1 elapsed=0.13s
 [SUMMARY] 未输出 10 项（日志：…）：oracle_log_crs_1607, …
 METRICS:
 [{...指标 JSON...}]

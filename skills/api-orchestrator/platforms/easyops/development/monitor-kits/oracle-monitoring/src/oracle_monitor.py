@@ -33,7 +33,7 @@ import time
 import traceback
 import zlib
 
-VERSION = "0.1.0"
+VERSION = "0.1.1"
 PY2 = sys.version_info[0] == 2
 if PY2:
     text_type = unicode  # noqa: F821
@@ -1542,17 +1542,29 @@ class Stamps(object):
     def __init__(self, log):
         self.enabled = False
         self.root = ""
-        try:
-            base = os.environ.get("EASYOPS_BASE_PATH") or tempfile.gettempdir()
-            root = os.path.join(base, STAMP_DIRNAME)
-            if not os.path.isdir(root):
-                os.mkdir(root, 0o700)
-            self.root = root
-            self.enabled = True
-        except (OSError, AttributeError) as exc:
-            log.event("WARN", "stamp.disabled", error="%s: %s" % (type(exc).__name__, exc))
-            return
-        log.event("DEBUG", "stamp.ready", root=self.root)
+        # 依次尝试 Agent 基目录、系统临时目录；建不出来或不可写就换下一个，全部失败只关闭缓存
+        bases = []
+        if os.environ.get("EASYOPS_BASE_PATH"):
+            bases.append(os.environ["EASYOPS_BASE_PATH"])
+        bases.append(tempfile.gettempdir())
+        last_error = ""
+        for base in bases:
+            try:
+                root = os.path.join(base, STAMP_DIRNAME)
+                if not os.path.isdir(root):
+                    os.mkdir(root, 0o700)
+                if not os.access(root, os.W_OK):
+                    raise OSError("cache dir not writable: %s" % root)
+                self.root = root
+                self.enabled = True
+                break
+            except (OSError, AttributeError) as exc:
+                last_error = "%s: %s" % (type(exc).__name__, exc)
+                log.event("WARN", "stamp.candidate_failed", base=base, error=last_error)
+        if self.enabled:
+            log.event("DEBUG", "stamp.ready", note=u"结果缓存目录：%s" % self.root, root=self.root)
+        else:
+            log.event("WARN", "stamp.disabled", note=u"结果缓存不可用（%s）：本轮不去重、不记认证退避" % last_error, error=last_error)
 
     def path(self, key):
         return os.path.join(self.root, hashlib.sha1(key.encode("utf-8")).hexdigest() + ".json")

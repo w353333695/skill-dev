@@ -4,7 +4,7 @@
 # password 为 Secret 加密手填（isFromSecret+isEncrypt），必须配套 secretName 参数。
 type: simple-script
 name: Oracle监控
-version: "0.1.0"
+version: "0.1.1"
 agentType: easyops
 samplerType: metric_sampler
 relateObjectId: ORACLE@ONEMODEL

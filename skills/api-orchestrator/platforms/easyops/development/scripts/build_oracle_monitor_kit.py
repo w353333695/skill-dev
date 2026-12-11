@@ -32,7 +32,7 @@ FACTS = ROOT / "tests/monitor-kits/fixtures/oracle/zabbix_facts.json"
 BASE_XLSX = ROOT / "monitor-kits/host-deploy-instance-monitoring/主机部署实例监控_告警规则模板.xlsx"
 
 NAME = "Oracle监控"
-VERSION = "0.1.0"
+VERSION = "0.1.1"
 OBJECT_ID = "ORACLE@ONEMODEL"
 CATEGORY = "数据库"
 SUPPORTED_PLATFORMS = ("Linux",)

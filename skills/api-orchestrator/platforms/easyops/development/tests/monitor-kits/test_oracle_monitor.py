@@ -41,7 +41,7 @@ VALIDATOR = BASE / "scripts/validate_monitor_kit.py"
 PY2CHECK = BASE / "scripts/py2check.py"
 # 可选：用真实的 Python 2.7 解释器跑回放（例如 PyPy）: ORACLE_TEST_PYTHON=/path/to/pypy
 PYTHON2 = os.environ.get("ORACLE_TEST_PYTHON") or ""
-VERSION = "0.1.0"
+VERSION = "0.1.1"
 XLSX = KIT / ("Oracle监控_告警规则模板_%s.xlsx" % VERSION)
 COMPARE = KIT / ("Oracle监控_Zabbix指标阈值比对表_%s.xlsx" % VERSION)
 
@@ -761,6 +761,39 @@ class OracleMonitorExtraReplayTest(TempDirMixin, unittest.TestCase):
         begin = [json.loads(line[len("[DEBUG] "):]) for line in output.splitlines()
                  if line.startswith("[DEBUG] ") and '"target.begin"' in line][0]
         self.assertEqual(begin["name"], "assp1")      # instanceName 参数覆盖进程解析出的监听名
+
+
+class OracleMonitorStampsTest(TempDirMixin, unittest.TestCase):
+    def test_unusable_base_path_falls_back_to_temp_dir(self):
+        m = module()
+        temp = os.path.join(self.tmp, "tmpdir")
+        os.mkdir(temp)
+        with mock.patch.dict(os.environ, {"EASYOPS_BASE_PATH": os.path.join(self.tmp, "no-such-base")}), \
+                mock.patch.object(m.tempfile, "gettempdir", return_value=temp):
+            stamps = m.Stamps(m.DebugLog("DEBUG"))
+        self.assertTrue(stamps.enabled)
+        self.assertEqual(stamps.root, os.path.join(temp, m.STAMP_DIRNAME))
+        stamps.put("k", {"rows": [1]}, m.DebugLog("DEBUG"))
+        self.assertEqual(stamps.get("k", 10)[0], {"rows": [1]})
+
+    def test_no_writable_directory_disables_cache_without_failing(self):
+        m = module()
+        log = m.DebugLog("DEBUG")
+        readonly = os.path.join(self.tmp, "readonly")
+        os.mkdir(readonly)
+        os.chmod(readonly, 0o500)
+        try:
+            with mock.patch.dict(os.environ, {"EASYOPS_BASE_PATH": ""}), \
+                    mock.patch.object(m.tempfile, "gettempdir", return_value=readonly):
+                stamps = m.Stamps(log)
+            self.assertFalse(stamps.enabled)
+            stamps.put("k", {"rows": [1]}, log)                 # 关闭缓存后写入静默跳过，不抛异常
+            self.assertEqual(stamps.get("k", 10), (None, None))
+        finally:
+            os.chmod(readonly, 0o700)
+        stages = [entry[1]["stage"] for entry in log.entries if entry[0] == "event"]
+        self.assertIn("stamp.candidate_failed", stages)
+        self.assertIn("stamp.disabled", stages)
 
 
 class OracleMonitorDebugProtocolTest(TempDirMixin, unittest.TestCase):
