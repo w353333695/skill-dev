@@ -37,10 +37,12 @@ VERSION = "0.1.0"
 PY2 = sys.version_info[0] == 2
 if PY2:
     text_type = unicode  # noqa: F821
+    NUM_TYPES = (int, float, long)  # noqa: F821
     import pwd
     import tempfile
 else:
     text_type = str
+    NUM_TYPES = (int, float)
     try:
         import pwd
     except ImportError:
@@ -229,15 +231,17 @@ def get_param(name, default=""):
 
 
 def _jsonable(value):
+    """转为可直接 json.dumps 的值：文本统一为 unicode（py2 的字节串先解码），不预先转义。
+    py2 下若先做 unicode_escape 再交给 JSON，反斜杠会被二次转义成字面量 \\uXXXX。"""
     if isinstance(value, bytes):
         return safe_text(value)
+    if value is None or isinstance(value, (bool, NUM_TYPES, text_type)):
+        return value
     if isinstance(value, (list, tuple)):
         return [_jsonable(item) for item in value]
     if isinstance(value, dict):
         return dict((safe_text(key), _jsonable(item)) for key, item in value.items())
-    if value is None or isinstance(value, (bool, int, float, text_type)):
-        return ascii_line(value) if isinstance(value, text_type) else value
-    return ascii_line(str(value))
+    return safe_text(value)
 
 
 class DebugLog(object):
@@ -252,9 +256,12 @@ class DebugLog(object):
         self.entries = []
         self.problems = []
 
-    def event(self, level, stage, **fields):
+    def event(self, level, stage, note=None, **fields):
+        """note 为面向人的叙事行（UTF-8 明文中文），输出成 [TRACE]；fields 输出成 [DEBUG] JSON 行。"""
         if not self.enabled or LOG_LEVELS.get(level, 40) < self.level:
             return
+        if note:
+            self.entries.append(("trace", time.strftime("%H:%M:%S"), stage, safe_text(note)))
         entry = {"ts": time.strftime("%H:%M:%S"), "level": level, "stage": stage}
         for key in fields:
             entry[key] = _jsonable(fields[key])
@@ -279,19 +286,23 @@ class DebugLog(object):
         entry = {"level": level, "code": code, "symptom": symptom, "cause": safe_text(cause),
                  "fix": safe_text(fix), "repeat": 1}
         self.problems.append(entry)
-        self.event("WARN" if level != "ERROR" else "ERROR", "problem", code=code, symptom=symptom,
-                   cause=entry["cause"], fix=entry["fix"])
+        self.event("WARN" if level != "ERROR" else "ERROR", "problem",
+                   note=u"[%s] %s：%s → 处理：%s" % (level, code, symptom, entry["fix"]),
+                   code=code, symptom=symptom, cause=entry["cause"], fix=entry["fix"])
 
     def render(self):
         lines = []
         for entry in self.entries:
             if entry[0] == "event":
                 lines.append("[DEBUG] " + json.dumps(entry[1], ensure_ascii=True))
+            elif entry[0] == "trace":
+                lines.append(u"[TRACE] %s %s %s" % (entry[1], entry[2], entry[3]))
             else:
                 name, text = entry[1], entry[2]
                 lines.append("[OUTPUT] <<< %s (%d bytes)" % (name, len(text.encode("utf-8"))))
-                for raw in text.splitlines():
-                    lines.append("| " + ascii_line(raw))
+                # 原文按 UTF-8 原样输出（中文可读）；不做 ASCII 转义
+                for raw in text.replace("\r\n", "\n").split("\n"):
+                    lines.append(u"| " + raw)
                 lines.append("[OUTPUT] >>> %s" % name)
         return lines
 
@@ -650,7 +661,8 @@ def is_local_host(host, cfg, log):
             pass
         local = host in addresses or (route_ip != "" and route_ip == host) or host in ("127.0.0.1", "localhost") or host == hostname
         why = (u"host=%s 本机地址=%s 路由源地址=%s hostname=%s" % (host, addresses, route_ip or "-", hostname or "-"))
-    log.event("DEBUG", "local.check", host=host, mode=mode, local=local, reason=why)
+    log.event("DEBUG", "local.check", note=u"执行节点%s数据库主机（%s）" % (u"就是" if local else u"不是", why),
+              host=host, mode=mode, local=local, reason=why)
     return local
 
 
@@ -671,8 +683,10 @@ def tcp_reachable(host, port, timeout, log, stage="tcp.probe"):
         detail = "%s: %s" % (type(exc).__name__, exc)
     finally:
         sock.close()
-    log.event("DEBUG", stage, host=host, port=port, timeout=timeout, reachable=ok, detail=detail,
-              elapsed=round(time.time() - started, 3))
+    log.event("DEBUG", stage, note=u"TCP 探测 %s:%s → %s（%s，%.2f 秒）" % (
+        host, port, u"可达" if ok else u"不可达", detail, time.time() - started),
+        host=host, port=port, timeout=timeout, reachable=ok, detail=detail,
+        elapsed=round(time.time() - started, 3))
     return ok, detail
 
 
@@ -694,9 +708,12 @@ def run_command(args, input_text, timeout, log, name, env=None):
         popen_env = dict(os.environ)
         popen_env.update(env)
     argv = [safe_text(part) for part in args]
-    log.event("DEBUG", "command.start", name=name, argv=argv, timeout=timeout,
-              stdin_bytes=len(stdin_bytes) if stdin_bytes is not None else 0,
-              env_keys=sorted(env.keys()) if env else [], env_values=env or {})
+    log.event("DEBUG", "command.start", note=u"执行 %s：%s（超时 %s 秒，stdin %s 字节）" % (
+        name, u" ".join(shell_quote(part) for part in argv), timeout,
+        len(stdin_bytes) if stdin_bytes is not None else 0),
+        name=name, argv=argv, timeout=timeout,
+        stdin_bytes=len(stdin_bytes) if stdin_bytes is not None else 0,
+        env_keys=sorted(env.keys()) if env else [], env_values=env or {})
     popen_kwargs = {}
     if hasattr(os, "setsid"):
         popen_kwargs["preexec_fn"] = os.setsid
@@ -740,9 +757,12 @@ def run_command(args, input_text, timeout, log, name, env=None):
     log.block(name + ".stdout", stdout_text)
     if stderr_text.strip():
         log.block(name + ".stderr", stderr_text)
-    log.event("DEBUG", "command.done", name=name, returncode=rc, expired=expired[0],
-              elapsed=round(time.time() - started, 3), stdout_lines=len(stdout_text.splitlines()),
-              stderr_lines=len(stderr_text.splitlines()))
+    log.event("DEBUG", "command.done", note=u"完成 %s：返回码 %s，耗时 %.2f 秒，stdout %d 行 / stderr %d 行%s" % (
+        name, rc, time.time() - started, len(stdout_text.splitlines()), len(stderr_text.splitlines()),
+        u"（已超时并被终止）" if expired[0] else u""),
+        name=name, returncode=rc, expired=expired[0],
+        elapsed=round(time.time() - started, 3), stdout_lines=len(stdout_text.splitlines()),
+        stderr_lines=len(stderr_text.splitlines()))
     return rc, stdout_text, stderr_text, expired[0]
 
 
@@ -823,7 +843,8 @@ def find_tool(tool, homes, log):
         report.append([path, usable])
         if usable and not selected:
             selected = path
-    log.event("DEBUG", "tool.find", tool=tool, homes=homes, candidates=report, selected=selected or None)
+    log.event("DEBUG", "tool.find", note=u"定位 %s：%s" % (tool, selected or u"未找到（共检查 %d 个候选）" % len(report)),
+              tool=tool, homes=homes, candidates=report, selected=selected or None)
     return selected
 
 
@@ -857,7 +878,9 @@ def effective_user(target, cfg, log):
     """sqlplus 执行用户：参数 runUser 覆盖 > 进程运行用户。"""
     run_user = cfg["runUser"] or target.get("user", "")
     source = u"runUser 参数" if cfg["runUser"] else (u"进程 processList.user" if run_user else u"未指定（Agent 当前用户）")
-    log.event("DEBUG", "target.run_user", run_user=run_user or None, source=source, agent_user=current_user())
+    log.event("DEBUG", "target.run_user", note=u"sqlplus/lsnrctl 执行用户：%s（来源：%s；Agent 当前用户 %s）" % (
+        run_user or u"Agent 当前用户", source, current_user()),
+        run_user=run_user or None, source=source, agent_user=current_user())
     return run_user
 
 
@@ -1105,7 +1128,10 @@ def parse_sections(text, log):
     if stray:
         log.event("DEBUG", "sqlparse.stray_lines", count=len(stray), lines=[ascii_line(item) for item in stray[:40]])
     report = dict((name, {"rows": len(sec["lines"]), "errors": len(sec["errors"])}) for name, sec in sections.items())
-    log.event("DEBUG", "sqlparse.sections", sections=report, stray_codes=stray_codes)
+    error_sections = [name for name in sections if sections[name]["errors"]]
+    log.event("DEBUG", "sqlparse.sections", note=u"SQL 段解析：共 %d 段，%d 段有数据，%d 段报错%s" % (
+        len(sections), sum(1 for name in sections if sections[name]["lines"]), len(error_sections),
+        (u"（" + u"、".join(error_sections) + u"）") if error_sections else u""), sections=report, stray_codes=stray_codes)
     for name in sections:
         if sections[name]["errors"]:
             log.event("WARN", "sqlparse.section_errors", section=name, errors=sections[name]["errors"])
@@ -1358,7 +1384,10 @@ def build_db_rows(base_dims, target, dbt, secs, cfg, log):
             errors.append((name, message))
     if vals:
         rows.insert(0, {"dims": dict(dims), "vals": vals})
-    log.event("DEBUG", "db.rows", dbInstance=dims["dbInstance"], instance_metrics=len(vals), rows=len(rows),
+    log.event("DEBUG", "db.rows", note=u"实例 %s：实例级指标 %d 个，资源行 %d 行（%s）" % (
+        dims["dbInstance"], len(vals), len(rows) - (1 if vals else 0),
+        u"，".join(u"%s %d" % (name, number) for name, number in sorted(stats["tables"].items())) or u"无资源明细"),
+        dbInstance=dims["dbInstance"], instance_metrics=len(vals), rows=len(rows),
               tables=stats["tables"], filtered=stats["filtered"], section_errors=[list(item) for item in errors])
     return rows, errors, stats
 
@@ -1469,7 +1498,11 @@ def listener_status(target, cfg, log, run_user):
     parsed = parse_lsnrctl(out + "\n" + err)
     info.update(parsed)
     info["returncode"] = rc
-    log.event("DEBUG", "lsnrctl.parsed", listener=target["name"], returncode=rc, up=info["up"], uptime=info["uptime"],
+    log.event("DEBUG", "lsnrctl.parsed", note=u"监听器 %s：%s，运行 %s 秒，注册 %d 个服务 / %d 个实例%s" % (
+        target["name"], u"运行中" if info["up"] else u"未运行", int(info["uptime"] or 0),
+        len(set(item[0] for item in info["instances"])),
+        len(info["instances"]), (u"，TNS 错误 " + u"、".join(info["errors"])) if info["errors"] else u""),
+        listener=target["name"], returncode=rc, up=info["up"], uptime=info["uptime"],
               tcp_ports=info["tcp_ports"], log_base=info["log_base"], instances=info["instances"], tns_errors=info["errors"])
     if not info["up"]:
         log.problem("LISTENER_DOWN", u"lsnrctl status %s 未返回监听器状态（%s）" % (target["name"], ", ".join(info["errors"]) or u"无 TNS 错误码"),
@@ -1910,7 +1943,9 @@ def resolve_db_targets(target, cfg, log, listener_info, local):
     for sid in found:
         if sid not in [item["sid"] for item in result]:
             result.append({"sid": sid, "service": "", "why": why})
-    log.event("DEBUG", "db.resolve_targets", listener=target["name"], targets=result, why=why)
+    log.event("DEBUG", "db.resolve_targets", note=u"连接目标：%s（来源：%s）" % (
+        u"、".join(item["service"] or item["sid"] for item in result) or u"未解析出", why),
+        listener=target["name"], targets=result, why=why)
     return result
 
 
@@ -1931,15 +1966,19 @@ def collect_db(base_dims, target, dbt, port, cfg, log, stamps):
     key = "db|" + dedupe_key(cfg, target, dbt, port)
     cached, age = stamps.get(key, cfg["dedupeWindowSeconds"])
     if cached is not None and age is not None:
-        log.event("DEBUG", "db.dedupe_reuse", target=label, age=age, rows=len(cached.get("rows", [])))
+        log.event("DEBUG", "db.dedupe_reuse", note=u"实例 %s 在 %.1f 秒前已由同实例其他进程组采集，本轮复用其 %d 行结果" % (
+            label, age, len(cached.get("rows", []))), target=label, age=age, rows=len(cached.get("rows", [])))
         return list(cached.get("rows", [])), dict(cached.get("status", {}))
     blocked, blocked_age = stamps.get(key + "|authfail", cfg["authBackoffSeconds"])
     if blocked is not None and blocked_age is not None:
-        log.event("DEBUG", "db.auth_backoff", target=label, age=blocked_age, code=blocked)
+        log.event("DEBUG", "db.auth_backoff", note=u"实例 %s 处于认证失败退避期（%.0f 秒前失败 %s，退避 %s 秒），本轮不登录" % (
+            label, blocked_age, ora_code_text(blocked), cfg["authBackoffSeconds"]),
+            target=label, age=blocked_age, code=blocked)
         status.update({"oracle_ping": 0.0, "oracle_collect_success": 0.0, "oracle_last_error_code": float(blocked)})
         return rows, status
 
-    log.event("DEBUG", "db.preflight", target=label, connect=safe_connect, host=cfg["hostIp"], port=port)
+    log.event("DEBUG", "db.preflight", note=u"认证预检 %s（超时 %s 秒）" % (safe_connect, cfg["preflightTimeout"]),
+              target=label, connect=safe_connect, host=cfg["hostIp"], port=port)
     real = preflight_sql(connect)
     safe = preflight_sql(safe_connect)
     result = sqlplus_run(real, safe, target, cfg, log, "sqlplus.preflight." + label, cfg["preflightTimeout"])
@@ -1964,7 +2003,9 @@ def collect_db(base_dims, target, dbt, port, cfg, log, stamps):
             first_line = line
             break
     pre_fields = fields(first_line)
-    log.event("DEBUG", "db.preflight_ok", target=label, connect=safe_connect, db_name=pre_fields[1] if len(pre_fields) > 1 else None,
+    log.event("DEBUG", "db.preflight_ok", note=u"预检通过：数据库 %s，实例 %s，服务 %s" % tuple(
+        (pre_fields + ["-", "-", "-"])[1:4]),
+        target=label, connect=safe_connect, db_name=pre_fields[1] if len(pre_fields) > 1 else None,
               instance=pre_fields[2] if len(pre_fields) > 2 else None, service=pre_fields[3] if len(pre_fields) > 3 else None,
               mode=result["mode"], sqlplus=result["path"])
     status["oracle_ping"] = 1.0
@@ -2006,7 +2047,8 @@ def collect_db(base_dims, target, dbt, port, cfg, log, stamps):
     status["oracle_collect_success"] = 1.0
     status["oracle_last_error_code"] = 0.0
     stamps.put(key, {"rows": db_rows, "status": dict(status)}, log)
-    log.event("DEBUG", "db.collect_done", target=label, rows=len(db_rows), status=status)
+    log.event("DEBUG", "db.collect_done", note=u"实例 %s 采集成功：%d 行指标，%d 段查询失败" % (
+        label, len(db_rows), int(status.get("oracle_metric_error_count", 0.0))), target=label, rows=len(db_rows), status=status)
     return db_rows, status
 
 
@@ -2089,7 +2131,8 @@ def collect_target(target, cfg, log, ctx):
         else:
             listener_state = "unknown"
     allowed, why = db_role(target, cfg)
-    log.event("DEBUG", "db.role", kind=target["kind"], collect=allowed, reason=why)
+    log.event("DEBUG", "db.role", note=u"数据库指标：%s（%s）" % (u"采集" if allowed else u"不采集", why),
+              kind=target["kind"], collect=allowed, reason=why)
     db_results = []
     if allowed:
         merged = {}
@@ -2129,7 +2172,8 @@ def collect_target(target, cfg, log, ctx):
     ctx["results"].append({"name": name, "kind": target["kind"], "port": port, "listener": listener_state,
                            "port_ok": main_ok, "db": db_results})
     ctx["db_failed"] = ctx["db_failed"] or bool([item for item in db_results if not item["ok"]])
-    log.event("DEBUG", "target.finish", name=name, rows=len(rows), metrics=sorted(set(key for row in rows for key in row["vals"])))
+    log.event("DEBUG", "target.finish", note=u"目标 %s 结束：输出 %d 行、%d 个指标" % (name, rows and len(rows) or 0, len(set(key for row in rows for key in row["vals"]))),
+              name=name, rows=len(rows), metrics=sorted(set(key for row in rows for key in row["vals"])))
     if ctx.get("target") is None:
         ctx["target"] = target
     return rows
@@ -2145,7 +2189,9 @@ def collect(cfg, log):
     items = process_items(cfg["processList"], log)
     for item in items:
         target = classify(item, log)
-        log.event("DEBUG", "target.classify", kind=target["kind"], name=target["name"] or target["sid"], why=target["why"])
+        log.event("DEBUG", "target.classify", note=u"进程分类：%s（%s）" % (
+            KIND_LABEL.get(target["kind"], u"非 Oracle 进程") if target["kind"] != "other" else u"非 Oracle 进程", target["why"]),
+            kind=target["kind"], name=target["name"] or target["sid"], why=target["why"])
         if target["kind"] != "other":
             targets.append(target)
     if not items:
@@ -2178,8 +2224,10 @@ def collect(cfg, log):
             stamps.put(stamp_key, True, log)
     emitted = set(key for row in rows for key in row["vals"])
     missing = [key for key in EXPECTED_METRICS if key not in emitted]
-    log.event("DEBUG", "collect.finish", elapsed=round(time.time() - started, 3), rows=len(rows), metrics=len(emitted),
-              missing=missing, payload=rows)
+    log.event("DEBUG", "collect.finish", note=u"本轮结束：%d 行指标，覆盖 %d / %d 个指标，未输出 %d 个" % (
+        len(rows), len(emitted), len(EXPECTED_METRICS), len(missing)),
+        elapsed=round(time.time() - started, 3), rows=len(rows), metrics=len(emitted),
+        missing=sorted(missing), payload=rows)
     log.summary = {"local": local, "targets": len(targets), "rows": len(rows), "metrics": len(emitted),
                    "elapsed": round(time.time() - started, 3)}
     log.results, log.db_failed = ctx["results"], ctx["db_failed"]

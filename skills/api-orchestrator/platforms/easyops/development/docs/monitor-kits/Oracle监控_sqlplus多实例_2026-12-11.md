@@ -89,7 +89,9 @@ COLLECT_ERROR:
 [VERDICT] LISTENER（本地监听器，端口 1521）；监听器运行中；端口 TCP 不可达；数据库实例 assp1 采集失败（ORA-01017）
 [DIAGNOSIS] 1. [ERROR] ORA-01017
 [DIAGNOSIS]    症状: … / 原因: … / 处理: …
-[DEBUG] {"stage": "command.start", "argv": [...], "timeout": 5, ...}      # 每一步的输入与决策依据
+[TRACE] 12:07:55 target.run_user sqlplus/lsnrctl 执行用户：grid（来源：进程 processList.user；Agent 当前用户 root）
+[TRACE] 12:07:55 db.resolve_targets 连接目标：assp1（来源：lsnrctl status 注册实例）
+[DEBUG] {"stage": "command.start", "argv": [...], "timeout": 5, ...}      # 结构化事件（中文为 \uXXXX 转义）
 [OUTPUT] <<< sqlplus.main.assp1.stdin                                     # 命令 stdin（SQL 全文，口令为 <redacted>）
 | CONNECT zabbix_mon/"<redacted>"@(DESCRIPTION=...)
 [OUTPUT] >>> …
@@ -102,6 +104,7 @@ METRICS:
 
 - `[VERDICT]` 置顶：成功还是失败、哪个目标、哪个数据库实例、什么错。
 - `[DIAGNOSIS]` 按严重度排序（ERROR > WARN > INFO），每条必须有症状、原因、处理三行；同一问题重复出现只累计次数。内置诊断覆盖：认证失败/账号锁定/密码过期、TCP 超时、无监听、SID 或服务名不被监听器认识、实例不可用、未填账号、解析不出连接目标、找不到 sqlplus/lsnrctl、执行用户不存在或无权 `su`、端口不通、SQL 段权限不足（附授权语句）、sqlplus 超时/输出不可解析、日志找不到或无读取权限、参数非法。
+- `[TRACE]` 每步一行明文叙事（UTF-8 中文）：执行节点是否数据库主机、每次 TCP 探测结果、执行用户及来源、工具定位结果、每条命令的执行与完成（返回码/耗时/行数）、监听器解析摘要、是否采集数据库及原因、连接目标及来源、预检结果、SQL 段解析汇总、去重/退避命中、本轮汇总。监控脚本源码必须保持 `ensure_ascii=True`（校验器拦截），JSON 行里的中文只能是转义形式，所以叙事单独出明文行。
 - `[DEBUG]` 单行 JSON 事件：参数快照、进程解析与分类依据、实例名/用户/端口来源、工具探测候选与选中项、每条命令的 argv/超时/返回码/耗时、SQL 段解析行数与错误。
 - `[SUMMARY]` 按原因分组列出未输出的指标。
 - 密码只以 `<len=N>` 出现，CONNECT 行固定为 `<redacted>`；任何级别不输出密码，不写 stderr，不写主机侧日志文件。
@@ -120,7 +123,7 @@ python3 scripts/validate_monitor_kit.py monitor-kits/oracle-monitoring
 - 回放桩：`tests/monitor-kits/fixtures/oracle/home/bin/{sqlplus,lsnrctl}`，按 stdin 里的 `PROMPT @@BEGIN <段>` 回放 `sqlplus/sections.json`；样本取值参照现网两台 19c 主机的真实量级。测试临时目录建在仓库 `tmp/` 下，`TMPDIR` 指向它，不写项目外文件。
 - 回归覆盖：参考实例三条监听进程回放、表空间派生值与告警级别、RAC 节点会话、PDB/归档/ASM、远端模式、端口探测、认证失败退避、预检失败不执行主查询、连接超时上界、sqlplus 缺失、SQL 段权限隔离、同实例去重、日志窗口与自动发现、DEBUG 协议与密码不出现在输出、参数错误的 traceback 与处理建议、19c 白名单、Zabbix 覆盖、定义文件与构建脚本一致、告警模板与比对表、ZIP 结构。
 - 随机顺序三轮通过，用例间无依赖。
-- 沙箱无 Python 2 解释器：py2 兼容性为静态检查（`py2check.py`）。
+- 真实 Python 2.7：沙箱没有 python2，下载 PyPy 2.7.18（7.3.17）到仓库 `tmp/` 后，用 `ORACLE_TEST_PYTHON=<pypy 路径>` 把采集脚本放在 py2 下跑完同一套回放（桩与测试运行器仍在 py3）。静态检查（`py2check.py`）之外的唯一 py2 佐证来自这里；Agent 实际使用的是 CPython 2.7，不是 PyPy。
 
 ## 开发期踩坑
 
@@ -131,6 +134,8 @@ python3 scripts/validate_monitor_kit.py monitor-kits/oracle-monitoring
 5. 补丁式修改在文件里留下了两份同名的顶层定义，后者静默覆盖前者；已加 AST 守卫测试（顶层函数/类/常量唯一）。
 6. 结果缓存最初落在系统临时目录，开发冒烟时写到了项目外；改为优先 Agent 基目录，开发与测试一律 `TMPDIR` 指向仓库 `tmp/`。
 7. 去重缓存与日志扫描都用缓存文件，TTL 必须远小于采集周期（默认 10 秒），否则下一轮会复用上一轮结果。
+8. py2 下 JSON 序列化前对文本做了 `unicode_escape`，反斜杠被二次转义，中文字段值输出成字面量 `\uXXXX`——py3 回放和静态检查都发现不了，用 PyPy 2.7 跑同一套回放才暴露（63 项里 2 项失败）。修复：文本先解码成 unicode 直接交给 `json.dumps(ensure_ascii=True)`；人读的叙事另出 `[TRACE]` 明文行，`[OUTPUT]` 原文按 UTF-8 原样输出。
+9. `get_param` 最初直接返回环境变量字节串：py2 下带中文的参数值（如 `collectDatabase=是`）和含非 ASCII 的 ip 在拼接诊断消息时会 `UnicodeDecodeError`。取参入口统一解码成文本。
 
 ## 导入验收
 

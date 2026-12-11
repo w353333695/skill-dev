@@ -18,14 +18,16 @@ DEBUG 输出的读者是拿到前端任务正文后排障的人（或开发人�
 
 1. **结论置顶**：`COLLECT_ERROR:` 之后第一段是 `[VERDICT]`——本轮成功还是失败、哪个进程目标、哪个数据库/实例、什么错误码；每目标一行。
 2. **诊断可执行**：`[DIAGNOSIS]` 按严重度排序（ERROR > WARN > INFO），每条固定「症状 / 原因 / 处理」三行，处理建议要能照着改（改哪个任务参数、执行什么授权语句、在哪台主机执行什么命令），不写“请检查配置”这类空话；同一问题重复出现只累计次数。
-3. **每一步都有输入和输出**：每条命令记录 argv、超时、stdin 全文、返回码、耗时，stdout/stderr 原文放 `[OUTPUT]` 块不截断；每次决策记录依据（实例名/用户/端口取自哪里、工具探测的全部候选与选中项、SQL 段解析行数与错误）。
+3. **每一步都有输入和输出**：每条命令记录 argv、超时、stdin 全文、返回码、耗时，stdout/stderr 原文放 `[OUTPUT]` 块不截断（按 UTF-8 原样输出，不做 ASCII 转义）；每次决策记录依据（实例名/用户/端口取自哪里、工具探测的全部候选与选中项、SQL 段解析行数与错误）。
+   - 结构化事件用 `[DEBUG]` 单行 JSON（源码里必须保持 `ensure_ascii=True`，校验器会拦截别的写法），因此 JSON 行里的中文只能是 `\uXXXX` 转义、py2 下尤其不可读。**每一步另出一行明文叙事 `[TRACE] <时间> <阶段> <中文一句话>`**，保证人读输出时每一步都看得懂；`[DEBUG]` JSON 行留给需要完整字段的场合。
 4. **未输出指标有原因**：`[SUMMARY]` 按原因分组列出未输出的指标，并指向对应的诊断条目。
 5. 凭证仍然不出现在任何级别：密码只给长度，连接串去掉口令后的描述符（主机/端口/SID）可以输出，否则无法判断连到了哪里。
-6. 新增套件或新增采集路径时，离线测试必须断言 VERDICT 文案、诊断三段齐全、命令原始输出在 `[OUTPUT]` 中、凭证不在输出里。参照实现：oracle-monitoring（`verdict_lines` + `DebugLog.problem` + `[OUTPUT]` 块）。
+6. 文本一律先解码成文本再用（py2 的环境变量、命令输出、文件内容都是字节串），JSON 序列化前不要自己做 `unicode_escape`——py2 下会把反斜杠再转义一次，输出成字面量 `\uXXXX`。
+7. 新增套件或新增采集路径时，离线测试必须断言 VERDICT 文案、TRACE 叙事行、诊断三段齐全、命令原始输出在 `[OUTPUT]` 中、JSON 行里的中文没有被二次转义、凭证不在输出里；并且**用真实的 Python 2.7 解释器跑一遍回放**（沙箱没有 python2 时可下载 PyPy 2.7 到仓库 `tmp/` 下，测试用 `ORACLE_TEST_PYTHON=<pypy 路径>` 指定解释器）——静态检查抓不到文本编码类问题。参照实现：oracle-monitoring（`verdict_lines` + `DebugLog.problem` + `[TRACE]` 行 + `[OUTPUT]` 块）。
 
 ## Oracle监控（2026-12-11）
 
-新增 `Oracle监控` 0.1.0：通过 sqlplus 连接 Oracle（本地或远端），关联现网内置 `ORACLE@ONEMODEL`，120 个指标 / 17 个指标集。多实例发现读取 CMDB 实例 `processList`，**实例名取进程 cmdline、sqlplus 执行用户取进程 `user`、端口取进程 `ports`**；两条参考实例（19c RAC 节点）的进程都是 grid 用户的 `tnslsnr`，本地监听器按 lsnrctl 注册实例逐个连接数据库，ASM/SCAN 监听器只出监听器指标。指标与告警逐条对齐 Zabbix 导出的 6 个 Oracle 模板（108 个监控项 key、64 条触发器事实全覆盖，另有 22 个补充指标、12 条补充告警条件），比对表随包交付。兼容基线 Oracle 19.0，回归测试固化数据字典对象白名单。**仅支持 Linux 执行节点**（用户确认；无 Windows 环境可验证）。认证失败带退避，避免触发 Oracle 账号锁定；sqlplus 口令经 stdin 传入不进命令行。离线回放（sqlplus/lsnrctl 桩）63 项回归通过；真实 19c 实例采集待目标环境建任务验证。设计、SQL 口径与踩坑见 [Oracle监控_sqlplus多实例_2026-12-11.md](Oracle监控_sqlplus多实例_2026-12-11.md)。
+新增 `Oracle监控` 0.1.0：通过 sqlplus 连接 Oracle（本地或远端），关联现网内置 `ORACLE@ONEMODEL`，120 个指标 / 17 个指标集。多实例发现读取 CMDB 实例 `processList`，**实例名取进程 cmdline、sqlplus 执行用户取进程 `user`、端口取进程 `ports`**；两条参考实例（19c RAC 节点）的进程都是 grid 用户的 `tnslsnr`，本地监听器按 lsnrctl 注册实例逐个连接数据库，ASM/SCAN 监听器只出监听器指标。指标与告警逐条对齐 Zabbix 导出的 6 个 Oracle 模板（108 个监控项 key、64 条触发器事实全覆盖，另有 22 个补充指标、12 条补充告警条件），比对表随包交付。兼容基线 Oracle 19.0，回归测试固化数据字典对象白名单。**仅支持 Linux 执行节点**（用户确认；无 Windows 环境可验证）。认证失败带退避，避免触发 Oracle 账号锁定；sqlplus 口令经 stdin 传入不进命令行。离线回放（sqlplus/lsnrctl 桩）在 Python 3 与真实 Python 2.7.18（PyPy）下全部通过；真实 19c 实例采集待目标环境建任务验证。设计、SQL 口径与踩坑见 [Oracle监控_sqlplus多实例_2026-12-11.md](Oracle监控_sqlplus多实例_2026-12-11.md)。
 
 ## 告警规则模板
 

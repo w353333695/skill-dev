@@ -139,7 +139,7 @@ class OracleMonitorUnitTest(unittest.TestCase):
     def test_version(self):
         result = subprocess.run([PYTHON2 or sys.executable, str(SOURCE), "--version"], capture_output=True, text=True)
         self.assertEqual(result.returncode, 0)
-        self.assertIn(VERSION, result.stdout)
+        self.assertIn(VERSION, result.stdout + result.stderr)      # PyPy 2.7 的 argparse 把版本写到 stderr
 
     def test_no_duplicate_top_level_definitions(self):
         """补丁式修改容易留下重复定义（后者静默覆盖前者）：顶层函数/类/常量必须唯一。"""
@@ -786,6 +786,31 @@ class OracleMonitorDebugProtocolTest(TempDirMixin, unittest.TestCase):
                       "command.start", "command.done", "lsnrctl.parsed", "db.role", "db.resolve_targets", "db.preflight",
                       "db.preflight_ok", "sqlparse.sections", "db.rows", "db.collect_done", "target.finish", "collect.finish"):
             self.assertIn(stage, stages)
+        # 每一步都有一行人读的明文叙事（py2 下 JSON 行里的中文只能是 \uXXXX 转义，靠 TRACE 行保证可读）
+        trace = [line for line in head.splitlines() if line.startswith("[TRACE] ")]
+        self.assertGreaterEqual(len(trace), 18)
+        for expected in (u"执行节点就是数据库主机", u"TCP 探测 127.0.0.1:1521", u"sqlplus/lsnrctl 执行用户：grid（来源：进程 processList.user",
+                         u"定位 lsnrctl：", u"定位 sqlplus：", u"监听器 LISTENER：运行中", u"连接目标：assp1", u"认证预检 zabbix_mon/\"<redacted>\"",
+                         u"实例 assp1 采集成功", u"本轮结束："):
+            self.assertTrue(any(expected in line for line in trace), expected)
+        # [DEBUG] JSON 行可以逐行解析；中文字段值是真正的中文，不是被二次转义的字面量 \uXXXX（py2 回归）
+        events = [json.loads(line[len("[DEBUG] "):]) for line in head.splitlines() if line.startswith("[DEBUG] ")]
+
+        def texts(value):
+            if isinstance(value, str):
+                yield value
+            elif isinstance(value, dict):
+                for item in value.values():
+                    for text in texts(item):
+                        yield text
+            elif isinstance(value, (list, tuple)):
+                for item in value:
+                    for text in texts(item):
+                        yield text
+        for event in events:
+            for text in texts(event):
+                self.assertNotIn("\\u", text, event["stage"])
+        self.assertEqual([item for item in events if item["stage"] == "target.run_user"][0]["source"], u"进程 processList.user")
         for block in ("[OUTPUT] <<< lsnrctl.status.stdout", "[OUTPUT] <<< sqlplus.preflight.assp1.stdin",
                       "[OUTPUT] <<< sqlplus.main.assp1.stdin", "[OUTPUT] <<< sqlplus.main.assp1.stdout"):
             self.assertIn(block, head)
