@@ -2,7 +2,7 @@
 
 ## 结论
 
-- 新增套件「Oracle监控」0.1.1（0.1.0 导入验收后补一处缓存目录回退，升版重新导入）：`simple-script / metric_sampler / agentType=easyops`，关联现网内置受保护模型 `ORACLE@ONEMODEL`（不修改模型）。通过 sqlplus 连接 Oracle（本地或远端），120 个原始指标、17 个指标集、55 条告警条件。
+- 新增套件「Oracle监控」0.1.2（0.1.1 补缓存目录回退；0.1.2 把连接地址参数放开可改，均升版重新导入）：`simple-script / metric_sampler / agentType=easyops`，关联现网内置受保护模型 `ORACLE@ONEMODEL`（不修改模型）。通过 sqlplus 连接 Oracle（本地或远端），120 个原始指标、17 个指标集、55 条告警条件。
 - 多实例发现依据 CMDB 实例的 `processList`：平台按进程展开为多个 paramGroup，脚本对每个进程各跑一次，**实例名取自进程 cmdline、sqlplus 执行用户取自进程 `user`、端口取自进程 `ports`**。
 - 指标与告警逐条对齐 Zabbix 5.4 导出的 6 个 Oracle 模板：108 个监控项 key（95 叶子 + 13 容器）、64 条触发器事实全部映射，另有 22 个补充指标和 12 条补充告警条件。
 - 兼容基线 **Oracle 19.0（19c）**，由用户确认；更低版本未验证。
@@ -34,7 +34,8 @@
 
 ## 采集链路
 
-1. **参数**：`$.instanceId / $.ip / $.processList / $.installPath / $.sid / $.ports` 六个动态参数（值缺失时平台丢弃该参数，脚本均有回退），加 21 个手填参数。排除类正则（`tablespaceExclude`、`dbNameExclude`）被注入为空串表示使用者主动清空，不再回退默认值。
+1. **参数**：`$.instanceId / $.ip / $.processList / $.installPath / $.sid / $.ports` 六个动态参数（值缺失时平台丢弃该参数，脚本均有回退），加 22 个手填或可见参数。
+   - **连接地址可改（0.1.2，用户要求）**：有的 Oracle 监听不在主机 IP 上（VIP、SCAN IP）。`hostIp`（显示名「数据库地址(监听IP)」）默认 `$.ip`、`display=true`，在任务参数里可手动改成监听实际监听的地址，sqlplus 和 TCP 探测都用它，指标维度 `hostIp` 也记它。另设隐藏参数 `instanceIp`（`$.ip`）只用于判断执行节点是否数据库主机——如果仍拿改过的连接地址判断，SCAN 地址会让本机 Agent 被当成远程，`lsnrctl`、监听进程数和日志关键字全部不采。`instanceIp` 未注入（旧任务、手工运行）时退回连接地址。排除类正则（`tablespaceExclude`、`dbNameExclude`）被注入为空串表示使用者主动清空，不再回退默认值。
 2. **端口**：`port` 参数 > 进程 `ports`（含 1521 优先，否则取最小）> 实例 `ports` > 1521。对进程全部端口做 TCP 探测（单端口 3 秒）。
 3. **监听器**（执行节点是数据库主机时）：`/proc` 按 `tnslsnr <监听名>` 计数；`su - <user> -c "<ORACLE_HOME>/bin/lsnrctl status <监听名>"`，解析运行状态、运行时长、TCP 端口、监听日志路径和已注册的服务/实例。执行用户不存在于执行节点或 Agent 无权 `su` 时回退 Agent 当前用户。
 4. **连接目标**：`serviceName` > `instanceName` > 实例进程的 SID > 实例 `sid` 属性 > lsnrctl 注册的非 ASM 实例（READY 优先）> 本机 `ora_pmon_<SID>`。连接串为内联 TNS 描述符，不依赖 tnsnames.ora。
@@ -77,7 +78,7 @@ SQL 引用的数据字典对象全部在 19c 内，回归测试 `Oracle19cCompat
   - 监控账号密码到期宏 `{$ORACLE.EXPIRE.PASSWORD.MIN.WARN}` 被导出脱敏，取官方默认 7 天。
   - 无数据触发器（信息/警告/灾难三档）以 `oracle_collect_success equal 0 → critical` 承载。
   - 日志关键字 10 条（`logrt.nodata(5m)=0`）对应 10 个日志指标，窗口 10 分钟覆盖 Zabbix 5 分钟采集 + 5 分钟驻留。
-- 比对表：`Oracle监控_Zabbix指标阈值比对表_0.1.1.xlsx`（监控项比对 / 触发器比对 / 套件指标 / 告警规则 / Zabbix宏默认值 五页），与指标定义、告警模板出自同一份构建数据。
+- 比对表：`Oracle监控_Zabbix指标阈值比对表_0.1.2.xlsx`（监控项比对 / 触发器比对 / 套件指标 / 告警规则 / Zabbix宏默认值 五页），与指标定义、告警模板出自同一份构建数据。
 
 ## DEBUG 诊断协议（2026-12-11 用户立规）
 

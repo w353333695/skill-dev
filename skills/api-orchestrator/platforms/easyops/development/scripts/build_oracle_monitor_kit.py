@@ -32,7 +32,7 @@ FACTS = ROOT / "tests/monitor-kits/fixtures/oracle/zabbix_facts.json"
 BASE_XLSX = ROOT / "monitor-kits/host-deploy-instance-monitoring/主机部署实例监控_告警规则模板.xlsx"
 
 NAME = "Oracle监控"
-VERSION = "0.1.1"
+VERSION = "0.1.2"
 OBJECT_ID = "ORACLE@ONEMODEL"
 CATEGORY = "数据库"
 SUPPORTED_PLATFORMS = ("Linux",)
@@ -203,7 +203,8 @@ METRIC_KEYS = [row[0] for row in METRICS]
 # ---------------------------------------------------------------------------
 PARAMETERS = (
     ("instanceId", "string", "$.instanceId", False, "Oracle实例ID", "取ORACLE实例instanceId，用于指标维度", False, "collectParams", False, False),
-    ("hostIp", "string", "$.ip", False, "数据库主机IP", "取实例ip属性；sqlplus连接该地址，可远程", False, "collectParams", False, False),
+    ("hostIp", "string", "$.ip", True, "数据库地址(监听IP)", "默认取实例ip，sqlplus连接该地址，可远程；监听不在主机IP上（VIP、SCAN IP等）时在此手动改成监听实际监听的地址", False, "collectParams", False, False),
+    ("instanceIp", "string", "$.ip", False, "实例主机IP", "取实例ip；只用于判断执行节点是否数据库主机（决定是否执行lsnrctl、读进程和日志），不受连接地址修改影响", True, "collectParams", False, False),
     ("processList", "string", "$.processList", False, "进程结构", "取processList单元素dict JSON；从cmdline解析监听名或实例名、取user作为sqlplus执行用户、取ports作为端口", True, "collectParams", False, False),
     ("installPath", "string", "$.installPath", False, "安装路径", "取实例installPath；为空时按<installPath>/bin定位sqlplus/lsnrctl", True, "collectParams", False, False),
     ("sid", "string", "$.sid", False, "实例SID", "取实例sid属性；进程名解析不出实例名时作为连接目标", True, "collectParams", False, False),
@@ -514,6 +515,8 @@ def plugin_yaml():
         "# 参数经 EASYOPS_COLLECTOR_<name> 注入；processList 由 collector_service 按进程展开，",
         "# 每个进程组拿到单 dict JSON，脚本据此得到监听名/实例名、sqlplus 执行用户与端口。",
         "# password 为 Secret 加密手填（isFromSecret+isEncrypt），必须配套 secretName 参数。",
+        "# hostIp 是 sqlplus 的连接地址，任务里可见可改（监听在 VIP / SCAN IP 上时不等于主机 IP）；",
+        "# instanceIp 取实例 ip，只用于判断执行节点是否数据库主机。",
         "type: simple-script",
         "name: %s" % NAME,
         'version: "%s"' % VERSION,
@@ -524,7 +527,8 @@ def plugin_yaml():
         "category: %s" % CATEGORY,
         "protected: false",
         "memo: \"通过sqlplus连接Oracle数据库（支持远程），按CMDB实例processList的进程逐个发现监听名/实例名、执行用户和端口，"
-        "采集监听器、实例、会话、系统指标、PGA/SGA、快速恢复区、表空间、ASM、归档与日志关键字指标；仅支持Linux执行节点。"
+        "采集监听器、实例、会话、系统指标、PGA/SGA、快速恢复区、表空间、ASM、归档与日志关键字指标；仅支持Linux执行节点；"
+        "监听不在主机IP上（VIP、SCAN IP）时可在任务参数修改连接地址。"
         "密码经stdin传入不进命令行和日志；logLevel=DEBUG时逐步骤诊断按COLLECT_ERROR:协议输出到前端任务输出。\"",
         "noPackage: false",
         "command:",

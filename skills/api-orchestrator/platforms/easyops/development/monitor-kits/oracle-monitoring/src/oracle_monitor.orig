@@ -33,7 +33,7 @@ import time
 import traceback
 import zlib
 
-VERSION = "0.1.1"
+VERSION = "0.1.2"
 PY2 = sys.version_info[0] == 2
 if PY2:
     text_type = unicode  # noqa: F821
@@ -371,9 +371,14 @@ def _exclude_regex_param(name, default, fix):
 def config(log):
     """读取并校验注入参数。必填项缺失快速失败；密码只进入 cfg，不进任何日志。"""
     lock_default = u"把任务参数 lockMaxTime 改为 1-86400 的整数（Zabbix 默认 600）"
+    # hostIp = sqlplus 的连接地址（任务里可见可改：监听在 VIP / SCAN IP 上时不等于主机 IP）
+    # instanceIp = CMDB 实例的主机 IP，只用来判断执行节点是不是数据库主机；未注入时退回连接地址
+    host_ip = get_param("hostIp")
+    instance_ip = get_param("instanceIp") or host_ip
     cfg = {
         "instanceId": get_param("instanceId"),
-        "hostIp": get_param("hostIp"),
+        "hostIp": host_ip,
+        "instanceIp": instance_ip,
         "processList": get_param("processList"),
         "installPath": get_param("installPath"),
         "sid": get_param("sid"),
@@ -410,7 +415,7 @@ def config(log):
         cfg["port"] = _int_param("port", 1521, 1, 65535, u"把任务参数 port 改为 1-65535 的整数，或清空以使用进程端口")
     else:
         cfg["port"] = 0
-    if cfg["instanceId"].startswith("$.") or cfg["hostIp"].startswith("$."):
+    if cfg["instanceId"].startswith("$.") or cfg["hostIp"].startswith("$.") or cfg["instanceIp"].startswith("$."):
         raise ConfigError(u"instanceId/hostIp 仍为 $. 动态路径占位，未取到真实值",
                           u"确认监控任务关联的 ORACLE@ONEMODEL 实例已填写 ip，且任务参数 defaultValue 指向模型已有属性")
     if cfg["password"] and '"' in cfg["password"]:
@@ -900,9 +905,9 @@ def connect_string(username, password, host, port, service, sid, log):
                     u"在采集任务里填写 username（建议专用只读监控账号，如 zabbix_mon / oraclemonitor）")
         return None, None
     if not host or _HOST_RE.match(host) is None:
-        log.problem("HOST_INVALID", u"数据库主机地址为空或含非法字符：%r" % host,
-                    u"实例 ip 属性为空或不是合法主机名/IP",
-                    u"在 CMDB 的 ORACLE@ONEMODEL 实例上填写 ip（数据库主机地址）")
+        log.problem("HOST_INVALID", u"连接地址（监听IP）为空或含非法字符：%r" % host,
+                    u"实例 ip 属性为空或不是合法主机名/IP，或手填的连接地址不合法",
+                    u"在 CMDB 的 ORACLE@ONEMODEL 实例上填写 ip，或在采集任务的「数据库地址(监听IP)」参数手填监听地址（主机 IP、VIP 或 SCAN IP）")
         return None, None
     raw = safe_text(service).strip()
     if raw.startswith("(") or raw.startswith("//"):
@@ -2069,9 +2074,13 @@ def collect_target(target, cfg, log, ctx):
     port, port_source = choose_port(target, cfg, log)
     name = cfg["instanceName"] or target["name"] or cfg["sid"] or "-"
     base_dims = {"oracleInstanceId": cfg["instanceId"] or "-", "instanceName": name, "hostIp": cfg["hostIp"] or "-", "port": str(port)}
-    log.event("DEBUG", "target.begin", kind=target["kind"], name=name, exe=target["exe"], user=target["user"],
-              process_ports=target["ports"], port=port, port_source=port_source, classify=target["why"],
-              cmdline=target["cmdline"], cwd=target["cwd"], home=target["home"], base=target["base"])
+    address_note = u"连接地址 %s:%s" % (cfg["hostIp"] or u"-", port)
+    if cfg["hostIp"] != cfg["instanceIp"]:
+        address_note += u"（实例主机 IP 为 %s，已手动改成监听地址；本机判断仍按实例主机 IP）" % cfg["instanceIp"]
+    log.event("DEBUG", "target.begin", note=address_note, kind=target["kind"], name=name, exe=target["exe"],
+              user=target["user"], process_ports=target["ports"], port=port, port_source=port_source,
+              classify=target["why"], cmdline=target["cmdline"], cwd=target["cwd"], home=target["home"],
+              base=target["base"], host_ip=cfg["hostIp"], instance_ip=cfg["instanceIp"])
     rows = []
     probe_ports = []
     for item in target["ports"][:6]:
@@ -2097,9 +2106,10 @@ def collect_target(target, cfg, log, ctx):
                 "oracle_process_port_reachable": float(reachable)}
     rows.append({"dims": dict(base_dims), "vals": tcp_vals})
     if not main_ok:
-        log.problem("PORT_UNREACHABLE", u"数据库主机 %s:%s 的 TCP 端口不可达（%s）" % (cfg["hostIp"] or "-", port, main_detail),
-                    u"监听器未监听该端口，或执行节点到数据库的网络不通/被防火墙拦截",
-                    u"在数据库主机执行 lsnrctl status 确认监听端口；在执行节点执行 nc -vz %s %s 检查连通性" % (cfg["hostIp"] or u"<数据库IP>", port), "WARN")
+        log.problem("PORT_UNREACHABLE", u"连接地址 %s:%s 的 TCP 端口不可达（%s）" % (cfg["hostIp"] or "-", port, main_detail),
+                    u"该地址上没有监听器监听此端口，或执行节点到该地址的网络不通/被防火墙拦截",
+                    u"先确认任务参数「数据库地址(监听IP)」填的是监听实际监听的地址（主机 IP、VIP 或 SCAN IP）且端口正确；"
+                    u"再在数据库主机执行 lsnrctl status 确认监听，在执行节点执行 nc -vz %s %s 检查连通性" % (cfg["hostIp"] or u"<监听地址>", port), "WARN")
     run_user = effective_user(target, cfg, log)
     local = ctx["local"]
     listener_info = {"available": False, "up": False, "uptime": None, "tcp_ports": [], "log_base": "", "instances": [], "errors": []}
@@ -2181,7 +2191,8 @@ def collect_target(target, cfg, log, ctx):
             else:
                 merged.setdefault("oracle_last_error_code", 0.0)
         rows.append({"dims": dict(base_dims), "vals": merged})
-    ctx["results"].append({"name": name, "kind": target["kind"], "port": port, "listener": listener_state,
+    ctx["results"].append({"name": name, "kind": target["kind"], "port": port, "host": cfg["hostIp"] or "-",
+                           "listener": listener_state,
                            "port_ok": main_ok, "db": db_results})
     ctx["db_failed"] = ctx["db_failed"] or bool([item for item in db_results if not item["ok"]])
     log.event("DEBUG", "target.finish", note=u"目标 %s 结束：输出 %d 行、%d 个指标" % (name, rows and len(rows) or 0, len(set(key for row in rows for key in row["vals"]))),
@@ -2195,7 +2206,7 @@ def collect(cfg, log):
     """入口：解析进程 -> 逐目标采集 -> 日志关键字（主机级）。非 Oracle 进程返回 []。"""
     started = time.time()
     stamps = Stamps(log)
-    local = is_local_host(cfg["hostIp"], cfg, log)
+    local = is_local_host(cfg["instanceIp"], cfg, log)
     ctx = {"local": local, "stamps": stamps, "listener_log_base": "", "target": None, "results": [], "db_failed": False}
     targets = []
     items = process_items(cfg["processList"], log)
@@ -2225,7 +2236,7 @@ def collect(cfg, log):
         log.results, log.db_failed = [], False
         return []
     if local:
-        stamp_key = "log|%s|%s" % (cfg["instanceId"], cfg["hostIp"])
+        stamp_key = "log|%s|%s" % (cfg["instanceId"], cfg["instanceIp"])
         done, age = stamps.get(stamp_key, cfg["dedupeWindowSeconds"])
         if done is not None and age is not None:
             log.event("DEBUG", "log.scan_skipped", age=age, note=u"同实例其他进程组本轮已扫描日志")
@@ -2268,7 +2279,8 @@ def verdict_lines(results):
         head = u"[VERDICT] 采集成功：%d 个进程目标、%d 个数据库实例全部采集成功。" % (len(results), len(instances))
     lines = [head]
     for result in results:
-        parts = [u"%s（%s，端口 %s）" % (result["name"], KIND_LABEL.get(result["kind"], result["kind"]), result["port"])]
+        parts = [u"%s（%s，%s:%s）" % (result["name"], KIND_LABEL.get(result["kind"], result["kind"]),
+                                      result.get("host") or "-", result["port"])]
         if result["listener"]:
             parts.append(LISTENER_LABEL[result["listener"]])
         if result["port_ok"] is False and result["listener"] not in ("port-up", "port-down"):

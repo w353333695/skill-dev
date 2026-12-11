@@ -41,7 +41,7 @@ VALIDATOR = BASE / "scripts/validate_monitor_kit.py"
 PY2CHECK = BASE / "scripts/py2check.py"
 # 可选：用真实的 Python 2.7 解释器跑回放（例如 PyPy）: ORACLE_TEST_PYTHON=/path/to/pypy
 PYTHON2 = os.environ.get("ORACLE_TEST_PYTHON") or ""
-VERSION = "0.1.1"
+VERSION = "0.1.2"
 XLSX = KIT / ("Oracle监控_告警规则模板_%s.xlsx" % VERSION)
 COMPARE = KIT / ("Oracle监控_Zabbix指标阈值比对表_%s.xlsx" % VERSION)
 
@@ -99,7 +99,7 @@ class TempDirMixin(object):
         DEBUG 模式下 records 由调用方从输出的 METRICS: 之后提取，这里返回 []。"""
         process = (dict(process) if isinstance(process, dict) else list(process)
                    if isinstance(process, list) else dict(REF_LISTENER))     # 一律用副本，不改模块级参考数据
-        base = {"instanceId": "66252854df771", "hostIp": "127.0.0.1", "installPath": "/u01/app/19.0.0/grid",
+        base = {"instanceId": "66252854df771", "hostIp": "127.0.0.1", "instanceIp": "127.0.0.1", "installPath": "/u01/app/19.0.0/grid",
                 "username": "zabbix_mon", "password": PASSWORD, "oracleHome": FIXTURES / "home", "localMode": "on"}
         for key, value in base.items():
             params.setdefault(key, value)
@@ -747,6 +747,26 @@ class OracleMonitorExtraReplayTest(TempDirMixin, unittest.TestCase):
         self.assertIn("oracle_listener_status", metrics)
         self.assertFalse([key for key in metrics if key in ("oracle_collect_success", "oracle_ping", "oracle_tbs_used_pct")])
 
+    def test_connect_address_is_editable_and_local_check_uses_instance_ip(self):
+        """监听不在主机 IP 上（VIP / SCAN IP）：把连接地址改成别的地址后，sqlplus 连该地址；
+        执行节点是否数据库主机仍按实例主机 IP 判断，本机的 lsnrctl / 进程数 / 日志照常采集。"""
+        _records, result = self.listener_run(process=dict(REF_LISTENER, ports=["1521"]), hostIp="10.9.8.7", localMode="auto",
+                                             log_level="DEBUG")
+        output = result.stdout.decode("utf-8")
+        self.assertIn('CONNECT zabbix_mon/"<redacted>"@(DESCRIPTION=(ADDRESS=(PROTOCOL=TCP)(HOST=10.9.8.7)(PORT=1521))(CONNECT_DATA=(SID=assp1)))', output)
+        self.assertIn(u"连接地址 10.9.8.7:1521（实例主机 IP 为 127.0.0.1，已手动改成监听地址；本机判断仍按实例主机 IP）", output)
+        self.assertIn(u"[VERDICT] LISTENER（本地监听器，10.9.8.7:1521）；监听器运行中", output)
+        table = values(json.loads(output.split("\nMETRICS:\n", 1)[1]))
+        self.assertEqual(pick(table, "oracle_collect_success"), [1.0])                    # sqlplus 连的是改后的地址
+        self.assertEqual(pick(table, "oracle_listener_process_count"), [0.0])             # 本机模式才输出进程数
+        self.assertEqual(sorted(set(dict(dims)["hostIp"] for metric, dims in table if metric == "oracle_port_status")), ["10.9.8.7"])
+        events = [json.loads(line[len("[DEBUG] "):]) for line in output.splitlines() if line.startswith("[DEBUG] ")]
+        self.assertTrue([item for item in events if item["stage"] == "lsnrctl.parsed"])
+        # 旧任务没有注入 instanceIp：退回用连接地址判断，改成一个非本机地址后就按远程处理
+        records, _result = self.listener_run(process=dict(REF_LISTENER, ports=["1521"]), hostIp="10.9.8.7", instanceIp="",
+                                             localMode="auto")
+        self.assertEqual(pick(values(records), "oracle_listener_process_count"), [-1.0])
+
     def test_run_user_override_is_used_for_tools(self):
         _records, result = self.listener_run(runUser="nobody-such-user", log_level="DEBUG")
         events = [json.loads(line[len("[DEBUG] "):]) for line in result.stdout.decode("utf-8").splitlines()
@@ -809,7 +829,7 @@ class OracleMonitorDebugProtocolTest(TempDirMixin, unittest.TestCase):
         self.assertEqual(output.splitlines()[:3], [
             "COLLECT_ERROR:",
             u"[VERDICT] 采集成功：1 个进程目标、1 个数据库实例全部采集成功。",
-            u"[VERDICT] LISTENER（本地监听器，端口 1521）；监听器运行中；端口 TCP 不可达；"
+            u"[VERDICT] LISTENER（本地监听器，127.0.0.1:1521）；监听器运行中；端口 TCP 不可达；"
             u"数据库实例 assp1 采集成功（%d 行指标）" % len(db_rows)])
         self.assertIn("\nMETRICS:\n", output)
         head, payload = output.split("\nMETRICS:\n", 1)
@@ -973,20 +993,25 @@ class OracleKitDefinitionTest(TempDirMixin, unittest.TestCase):
         for name, row in define.items():
             if str(row["defaultValue"]).startswith("$."):
                 self.assertFalse(row["isFromSecret"] or row["isEncrypt"], name)
-                self.assertIn(name, {"instanceId", "hostIp", "processList", "installPath", "sid", "ports"})
+                self.assertIn(name, {"instanceId", "hostIp", "instanceIp", "processList", "installPath", "sid", "ports"})
             self.assertFalse(str(row["defaultValue"]).endswith(".join()"), name)
         secret = define["password"]
         self.assertTrue(secret["isFromSecret"] and secret["isEncrypt"])
         self.assertEqual(define["secretName"]["use"], "collectorParams")
         self.assertEqual(define["logLevel"]["defaultValue"], "ERROR")
-        for hidden in ("instanceId", "hostIp", "processList", "installPath", "sid", "ports"):
+        for hidden in ("instanceId", "instanceIp", "processList", "installPath", "sid", "ports"):
             self.assertFalse(define[hidden]["display"])
+        # 连接地址可见可改：监听不在主机 IP 上（VIP / SCAN IP）时手动修改；实例主机 IP 另取，用于本机判断
+        self.assertEqual(define["hostIp"]["display"], True)
+        self.assertEqual(define["hostIp"]["displayName"], u"数据库地址(监听IP)")
+        self.assertEqual((define["hostIp"]["defaultValue"], define["instanceIp"]["defaultValue"]), ("$.ip", "$.ip"))
 
     def test_resource_discovery_and_readme(self):
         discovery = json.loads((KIT / "resource_discovery_define.json").read_text(encoding="utf-8"))
         self.assertEqual(discovery, [{"objectId": "ORACLE@ONEMODEL", "category": "平台资源.数据库", "type": "ARTIFACT_INST@ONEMODEL"}])
         readme = (KIT / "readme").read_text(encoding="utf-8")
-        for text in ("Linux", "19.0", VERSION, "logLevel", "DEBUG", "[DIAGNOSIS]", "processList", "仅支持 Linux 执行节点", "尚未在真实 Oracle 19c"):
+        for text in ("Linux", "19.0", VERSION, "logLevel", "DEBUG", "[DIAGNOSIS]", "processList", "仅支持 Linux 执行节点", "尚未在真实 Oracle 19c",
+                     "数据库地址(监听IP)"):
             self.assertIn(text, readme)
 
     def test_zabbix_items_and_triggers_fully_covered(self):
