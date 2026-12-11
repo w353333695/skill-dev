@@ -16,6 +16,7 @@ import threading
 import time
 import traceback
 import glob
+import hashlib
 
 VERSION = "0.4.12"
 QMGR_COMMAND = "DISPLAY QMGR DEADQ"
@@ -41,8 +42,8 @@ EXPECTED_METRICS = (
     "ibmmq_channel_bytes_received", "ibmmq_channel_bytes_sent", "ibmmq_process_alive",
     "ibmmq_process_count", "ibmmq_process_cpu_percent", "ibmmq_process_memory_bytes",
     "ibmmq_process_thread_count", "ibmmq_process_fd_count",
-    "ibmmq_log_amq9999", "ibmmq_log_amq9526", "ibmmq_log_amq7310",
-    "ibmmq_log_amq9506", "ibmmq_log_amq9209", "ibmmq_log_amq9202",
+    "ibmmq_log_amq9999_5m_count", "ibmmq_log_amq9526_5m_count", "ibmmq_log_amq7310_5m_count",
+    "ibmmq_log_amq9506_5m_count", "ibmmq_log_amq9209_5m_count", "ibmmq_log_amq9202_5m_count",
 )
 
 MQ_ERROR_CODES = ("AMQ9999", "AMQ9526", "AMQ7310", "AMQ9506", "AMQ9209", "AMQ9202")
@@ -307,6 +308,45 @@ def discover_log_paths(settings, qmgr_name):
             return [path]
     LOGGER.debug("[discover_log_paths] qmgr=%s no logs candidates=%s", qmgr_name, candidates)
     return []
+
+def read_recent_log_hits(paths, instance_id, qmgr_name):
+    state_root = os.environ.get("EASYOPS_MQ_LOG_STATE_DIR", "/tmp/ibmmq-monitor-state")
+    state_path = os.path.join(state_root, hashlib.md5((instance_id + ":" + qmgr_name).encode("utf-8")).hexdigest() + ".json")
+    try:
+        with open(state_path, "r") as handle:
+            state = json.load(handle)
+    except (IOError, ValueError):
+        state = {"files": {}, "events": {}}
+    now = time.time()
+    events = dict((code, []) for code in MQ_ERROR_CODES)
+    for code, values in (state.get("events") or {}).items():
+        if code in events:
+            events[code] = [float(value) for value in values if now - float(value) <= 300]
+    files = {}
+    for directory in paths:
+        for path in sorted(set(glob.glob(os.path.join(directory, "AMQERR*.LOG")))):
+            try:
+                stat_info = os.stat(path)
+                old = (state.get("files") or {}).get(path, {})
+                offset = old.get("offset", 0) if old.get("inode") == getattr(stat_info, "st_ino", 0) and stat_info.st_size >= old.get("offset", 0) else 0
+                with open(path, "rb") as handle:
+                    handle.seek(offset)
+                    content = decode(handle.read())
+                for line in content.splitlines():
+                    for code in MQ_ERROR_CODES:
+                        if re.search(code, line, re.I):
+                            events[code].append(now)
+                files[path] = {"inode": getattr(stat_info, "st_ino", 0), "offset": stat_info.st_size}
+            except (IOError, OSError, UnicodeError):
+                LOGGER.exception("[read_recent_log_hits] failed path=%s", path)
+    try:
+        if not os.path.isdir(state_root):
+            os.makedirs(state_root)
+        with open(state_path, "w") as handle:
+            json.dump({"files": files, "events": events}, handle)
+    except (IOError, OSError):
+        LOGGER.exception("[read_recent_log_hits] failed saving state path=%s", state_path)
+    return dict((code, float(len(values))) for code, values in events.items())
 
 
 def json_items(value, name):
@@ -924,18 +964,10 @@ def collect_qmgr(qmgr, mq_bin, settings):
     for path in log_paths:
         if path:
             log_files.extend(glob.glob(os.path.join(path, "AMQERR*.LOG")))
-    log_hits = dict((code, 0.0) for code in MQ_ERROR_CODES)
-    for path in sorted(set(log_files)):
-        try:
-            with open(path, "rb") as handle:
-                content = decode(handle.read())
-            for code in MQ_ERROR_CODES:
-                log_hits[code] += float(len(re.findall(code, content, re.I)))
-        except (IOError, OSError, UnicodeError):
-            LOGGER.exception("[collect_qmgr] failed reading MQ error log qmgr=%s path=%s", qmgr["qmgrName"], path)
+    log_hits = read_recent_log_hits(log_paths, settings["ibmmqInstanceId"], qmgr["qmgrName"]) if log_files else dict((code, 0.0) for code in MQ_ERROR_CODES)
     if log_files:
         rows.append(dict(dims=dict(base, logSource="AMQERR"), vals=dict(
-            ("ibmmq_log_" + code.lower(), value) for code, value in log_hits.items())))
+            ("ibmmq_log_" + code.lower() + "_5m_count", value) for code, value in log_hits.items())))
     else:
         LOGGER.debug("[collect_qmgr] no AMQERR logs found qmgr=%s paths=%s", qmgr["qmgrName"], log_paths)
     LOGGER.debug("[collect_qmgr] finish qmgr=%s rows=%d metrics=%s", qmgr["qmgrName"], len(rows), json.dumps(sorted(set(key for row in rows for key in row["vals"]))))

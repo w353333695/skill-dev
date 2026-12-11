@@ -1568,7 +1568,7 @@
     "agentType": "easyops",
     "dataType": "double",
     "instanceId": "",
-    "key": "ibmmq_log_amq9999",
+    "key": "ibmmq_log_amq9999_5m_count",
     "labels": [
       "ibmmqInstanceId",
       "qmgrName",
@@ -1604,7 +1604,7 @@
     "agentType": "easyops",
     "dataType": "double",
     "instanceId": "",
-    "key": "ibmmq_log_amq9526",
+    "key": "ibmmq_log_amq9526_5m_count",
     "labels": [
       "ibmmqInstanceId",
       "qmgrName",
@@ -1640,7 +1640,7 @@
     "agentType": "easyops",
     "dataType": "double",
     "instanceId": "",
-    "key": "ibmmq_log_amq7310",
+    "key": "ibmmq_log_amq7310_5m_count",
     "labels": [
       "ibmmqInstanceId",
       "qmgrName",
@@ -1676,7 +1676,7 @@
     "agentType": "easyops",
     "dataType": "double",
     "instanceId": "",
-    "key": "ibmmq_log_amq9506",
+    "key": "ibmmq_log_amq9506_5m_count",
     "labels": [
       "ibmmqInstanceId",
       "qmgrName",
@@ -1712,7 +1712,7 @@
     "agentType": "easyops",
     "dataType": "double",
     "instanceId": "",
-    "key": "ibmmq_log_amq9209",
+    "key": "ibmmq_log_amq9209_5m_count",
     "labels": [
       "ibmmqInstanceId",
       "qmgrName",
@@ -1748,7 +1748,7 @@
     "agentType": "easyops",
     "dataType": "double",
     "instanceId": "",
-    "key": "ibmmq_log_amq9202",
+    "key": "ibmmq_log_amq9202_5m_count",
     "labels": [
       "ibmmqInstanceId",
       "qmgrName",

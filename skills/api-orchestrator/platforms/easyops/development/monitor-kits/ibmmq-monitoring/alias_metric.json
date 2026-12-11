@@ -2141,7 +2141,7 @@
   {
     "agentType": "easyops",
     "dataType": "double",
-    "description": "AMQ9999错误日志命中次数",
+    "description": "近5分钟AMQ9999错误数",
     "dims": [
       {
         "dimDisplayName": "ibmmqInstanceId",
@@ -2174,15 +2174,15 @@
         "originDimName": "logSource"
       }
     ],
-    "displayName": "AMQ9999错误日志",
+    "displayName": "近5分钟AMQ9999错误数",
     "expression": "",
     "metricSet": [
       "错误日志"
     ],
-    "name": "ibmmq_log_amq9999",
+    "name": "ibmmq_log_amq9999_5m_count",
     "objectId": "IBMMQ@ONEMODEL",
     "originalMetrics": [
-      "ibmmq_log_amq9999"
+      "ibmmq_log_amq9999_5m_count"
     ],
     "type": "normal",
     "unit": "次"
@@ -2190,7 +2190,7 @@
   {
     "agentType": "easyops",
     "dataType": "double",
-    "description": "AMQ9526错误日志命中次数",
+    "description": "近5分钟AMQ9526错误数",
     "dims": [
       {
         "dimDisplayName": "ibmmqInstanceId",
@@ -2223,15 +2223,15 @@
         "originDimName": "logSource"
       }
     ],
-    "displayName": "AMQ9526错误日志",
+    "displayName": "近5分钟AMQ9526错误数",
     "expression": "",
     "metricSet": [
       "错误日志"
     ],
-    "name": "ibmmq_log_amq9526",
+    "name": "ibmmq_log_amq9526_5m_count",
     "objectId": "IBMMQ@ONEMODEL",
     "originalMetrics": [
-      "ibmmq_log_amq9526"
+      "ibmmq_log_amq9526_5m_count"
     ],
     "type": "normal",
     "unit": "次"
@@ -2239,7 +2239,7 @@
   {
     "agentType": "easyops",
     "dataType": "double",
-    "description": "AMQ7310错误日志命中次数",
+    "description": "近5分钟AMQ7310错误数",
     "dims": [
       {
         "dimDisplayName": "ibmmqInstanceId",
@@ -2272,15 +2272,15 @@
         "originDimName": "logSource"
       }
     ],
-    "displayName": "AMQ7310错误日志",
+    "displayName": "近5分钟AMQ7310错误数",
     "expression": "",
     "metricSet": [
       "错误日志"
     ],
-    "name": "ibmmq_log_amq7310",
+    "name": "ibmmq_log_amq7310_5m_count",
     "objectId": "IBMMQ@ONEMODEL",
     "originalMetrics": [
-      "ibmmq_log_amq7310"
+      "ibmmq_log_amq7310_5m_count"
     ],
     "type": "normal",
     "unit": "次"
@@ -2288,7 +2288,7 @@
   {
     "agentType": "easyops",
     "dataType": "double",
-    "description": "AMQ9506错误日志命中次数",
+    "description": "近5分钟AMQ9506错误数",
     "dims": [
       {
         "dimDisplayName": "ibmmqInstanceId",
@@ -2321,15 +2321,15 @@
         "originDimName": "logSource"
       }
     ],
-    "displayName": "AMQ9506错误日志",
+    "displayName": "近5分钟AMQ9506错误数",
     "expression": "",
     "metricSet": [
       "错误日志"
     ],
-    "name": "ibmmq_log_amq9506",
+    "name": "ibmmq_log_amq9506_5m_count",
     "objectId": "IBMMQ@ONEMODEL",
     "originalMetrics": [
-      "ibmmq_log_amq9506"
+      "ibmmq_log_amq9506_5m_count"
     ],
     "type": "normal",
     "unit": "次"
@@ -2337,7 +2337,7 @@
   {
     "agentType": "easyops",
     "dataType": "double",
-    "description": "AMQ9209错误日志命中次数",
+    "description": "近5分钟AMQ9209错误数",
     "dims": [
       {
         "dimDisplayName": "ibmmqInstanceId",
@@ -2370,15 +2370,15 @@
         "originDimName": "logSource"
       }
     ],
-    "displayName": "AMQ9209错误日志",
+    "displayName": "近5分钟AMQ9209错误数",
     "expression": "",
     "metricSet": [
       "错误日志"
     ],
-    "name": "ibmmq_log_amq9209",
+    "name": "ibmmq_log_amq9209_5m_count",
     "objectId": "IBMMQ@ONEMODEL",
     "originalMetrics": [
-      "ibmmq_log_amq9209"
+      "ibmmq_log_amq9209_5m_count"
     ],
     "type": "normal",
     "unit": "次"
@@ -2386,7 +2386,7 @@
   {
     "agentType": "easyops",
     "dataType": "double",
-    "description": "AMQ9202错误日志命中次数",
+    "description": "近5分钟AMQ9202错误数",
     "dims": [
       {
         "dimDisplayName": "ibmmqInstanceId",
@@ -2419,15 +2419,15 @@
         "originDimName": "logSource"
       }
     ],
-    "displayName": "AMQ9202错误日志",
+    "displayName": "近5分钟AMQ9202错误数",
     "expression": "",
     "metricSet": [
       "错误日志"
     ],
-    "name": "ibmmq_log_amq9202",
+    "name": "ibmmq_log_amq9202_5m_count",
     "objectId": "IBMMQ@ONEMODEL",
     "originalMetrics": [
-      "ibmmq_log_amq9202"
+      "ibmmq_log_amq9202_5m_count"
     ],
     "type": "normal",
     "unit": "次"
