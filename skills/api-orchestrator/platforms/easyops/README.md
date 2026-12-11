@@ -302,6 +302,10 @@ object_model.list(查证objectId) → collector_metric.list(查证指标名) →
 
 通用交换机监控 1.1.9：保留 `$.ip`，空/null SNMP 端口默认 161；已同步配置环境并回流 Hub。光纤交换机监控 1.0.17 已修复并同步配置环境与 Hub，24项离线回归通过；未激活或启动采集任务，不能据此认定CSV设备恢复。光交修复验收见 `development/docs/monitor-kits/光纤交换机监控修复验收_2026-11-09.md`。证据、适用环境和未验收边界见 `development/docs/monitor-kits/交换机与光纤交换机监控_2026-11-09.md`，成品见 `hub/INDEX.yaml`。
 
+## 网络设备监控对齐 Zabbix（2026-12-11）
+
+路由器监控 1.4.0、光纤交换机监控 1.0.18、通用交换机监控 1.2.0：只补 Zabbix 有、hub 缺的监控项和告警，OID 复用 Zabbix 现网模板，已有的指标和阈值不动；阈值取华为/Brocade 口径。光纤交换机监控修正了 Brocade 传感器表三列列号，传感器状态告警改为「=2 严重、≠4 提示」。三套件已在配置环境 192.168.110.24 升级并回读（instanceId 不变），未激活、未改任务、未真机采集。改动、取舍、同名别名避让和踩坑见 `development/docs/monitor-kits/网络设备监控对齐Zabbix_2026-12-11.md`，成品见 `hub/INDEX.yaml`。上一节是 1.1.9 / 1.0.17 的历史。
+
 ### 网关同步与立即采集（2026-11-11）
 
 用户已确认Ping任务立即同步与采集成功；接口已录入`easyops-collector-service.yaml`，流程见`flows/activate-and-test-monitor-kit.yaml`。

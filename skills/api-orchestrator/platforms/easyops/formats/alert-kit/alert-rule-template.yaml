@@ -15,8 +15,8 @@
 # -----------------------------------------------------------------------------
 template_form:
   desc: |
-    监控套件配套告警规则模板 = hub/monitor-kits/<套件名>_告警规则模板.xlsx。
-    结构：两行表头 + 一行规则数据（克隆光纤交换机监控_告警规则模板.xlsx 实测结构）。
+    监控套件配套告警规则模板 = hub/monitor-kits/<套件名>_告警规则模板_<版本>.xlsx（2026-09-17 起带版本号；个别旧模板仍是无版本名）。
+    结构：两行表头 + 一行规则数据（克隆光纤交换机监控告警规则模板实测结构，hub 现为 光纤交换机监控_告警规则模板_1.0.18.xlsx）。
     关键列（0 起）：
       0=模板名称 | 1=资源模型(objectId) | 2=规则名称格式 | 3=优先级
       17=复合告警条件（multiConditions JSON——核心，见 condition_types）
@@ -53,10 +53,23 @@ condition_types: |
 # 三、路由器监控模板现行条件（参照实例）
 # -----------------------------------------------------------------------------
 router_example: |
-  当前 hub 落位版本（路由器监控_告警规则模板.xlsx）6 条：
+  当前 hub 落位版本（路由器监控_告警规则模板_1.4.0.xlsx）18 条 = 1.3.x 的 6 条原样 + 1.4.0 对齐 Zabbix 新增的 12 条。
+  1.3.x 的 6 条（2026-10-21 定稿，1.4.0 未改）：
     snmp_netware_cpu_utilization      bigger_than  info@60/warning@70/critical@90
     snmp_netware_memory_utilization   bigger_than  info@70/warning@80/critical@90
     snmp_netware_temperature_val      bigger_than  warning@60/critical@75
     snmp_netware_fan_status           diff         alert=1/recover=0（任意跃变即报，不自动恢复）
     snmp_netware_power_status         diff         alert=1/recover=0
     m_port_oper_status               diff         alert=1/recover=0
+  1.4.0 新增的 12 条（华为/Brocade 口径，级别只用 warning/critical，阈值类 3/3 恢复 1）：
+    ping_available                   equal 0                critical  3/3 恢复 0
+    ping_packet_loss_pct             bigger_than 20          warning
+    ping_rtt_avg_ms                  bigger_than 500         warning
+    snmp_available                   equal 0                warning
+    m_uptime                         smaller_than 600        warning
+    m_port_in/out_utilization        bigger_than 90          warning
+    m_port_in/out_errors_rate        bigger_than 2           warning
+    m_port_duplex_status             equal 2                warning    1/1 恢复 1
+    m_port_rx/tx_power               smaller_than -15        warning
+  取舍与同名别名避让（m_uptime 而非 snmp_netware_uptime 等）见 development/docs/monitor-kits/网络设备监控对齐Zabbix_2026-12-11.md。
+  同一批还落位了 光纤交换机监控_告警规则模板_1.0.18.xlsx（21 条）和 通用交换机监控_告警规则模板_1.2.0.xlsx（17 条，metricbeat 型套件首次带告警模板，metricName 用下划线别名）。

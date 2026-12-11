@@ -75,7 +75,10 @@ platform_conventions:
          b) 关键分支依据（品牌探测 sysDescr 原文、过滤命中、哨兵值跳过）；
          c) 每阶段进出+中间结构行数；d) 最终输出全量。
          目的：跨环境协同调试——内部环境开 DEBUG 抓日志回传，开发侧远程定位，不改代码不重发包。
-         参照实现：hub/monitor-kits 路由器监控套件 src（raw output 全量进 debug）。
+         参照实现：development/monitor-kits/router-monitoring（1.4.0 起 DEBUG 由任务参数 logLevel=DEBUG 触发，
+         经 stdout 按 COLLECT_ERROR/[VERDICT]/[DIAGNOSIS]/[TRACE]/[OUTPUT]/[SUMMARY]/METRICS: 协议输出，raw output 全量在
+         [OUTPUT] 块；环境变量 EASYOPS_LOG_LEVEL=DEBUG 仍只写 stderr）。监控套件的日志协议全文以
+         development/docs/monitor-kits/README.md「本地采集日志与缺失指标排障强制要求」为准（2026-12-11 用户立规）。
       适用对象：EasyOps agent 工具脚本（.tar.gz 里的 script）、编排挡交付给用户的示例/封装代码。
     environment_defaults:
       rule: |

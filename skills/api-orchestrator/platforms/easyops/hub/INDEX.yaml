@@ -138,12 +138,13 @@ items:
   - id: generic-switch-monitor-kit
     name: 通用交换机监控
     category: monitor-kits
-    files: [监控套件_通用交换机监控_1.1.9.zip]
-    version: "1.1.9"
+    files: [监控套件_通用交换机监控_1.2.0.zip, 通用交换机监控_告警规则模板_1.2.0.xlsx]
+    version: "1.2.0"
     history:
       - {ver: "1.1.9", date: "2026-11-09", change: "从环境1.1.8导出升级；地址保持$.ip；空/null端口在Go模板降级161；保持指标、品牌分支、处理器和仪表盘"}
-    scenario: 通用交换机 SNMP metricbeat 指标采集；动态端口空值兼容
-    notes: "环境192.168.110.24/org1888，instanceId=65dc3d5759319；已升级并回读为1.1.9/enabled，重新导出核验模板和指标定义；57项离线模板场景通过。不代表CSV来源11.66.19.194真机采集已恢复，未批量改任务或设备数据。"
+      - {ver: "1.2.0", date: 2026-12-11, change: "对齐 Zabbix：新增接口入/出丢包及每秒速率、接口双工状态、STP拓扑变化、H3C/华为光模块收发光功率共10个指标（原始指标24→34）；首次提供告警规则模板（17条，华为/Brocade口径：CPU/内存90%、温度65/75℃、运行时长<600秒、端口带宽利用率90%、错误率2个/秒、半双工、光功率<-15dBm、风扇/电源状态与端口速率diff）；包内不带告警JSON；配置环境升级回读1.2.0"}
+    scenario: 通用交换机 SNMP metricbeat 指标采集；动态端口空值兼容；接口丢包/双工/光功率与告警规则模板
+    notes: "环境192.168.110.24/org1888，instanceId=65dc3d5759319；已升级并回读为1.2.0/enabled，重新导出后配置模板、处理器、仪表盘、指标定义与上传包一致（指标24→34）。未激活刷新监控资源，未新建或修改采集任务，未对真实设备发SNMP；本机没有metricbeat，未实跑采集，calculate覆盖自身在带端口维度的序列上未验证。告警模板为配套xlsx（事件中心Excel导入），端口类告警作用于interface_names采到的接口，Link Down需排除空端口。温度取Brocade口径65/75而非华为模板50/60（现网H3C楼层交换机温度95分位即60℃）。不代表CSV来源11.66.19.194真机采集已恢复。详见development/docs/monitor-kits/网络设备监控对齐Zabbix_2026-12-11.md"
     added: "2026-11-09"
 
   - id: easyops-development-script-bundle
@@ -358,14 +359,15 @@ items:
   - id: fc-switch-monitor-kit
     name: 光纤交换机监控套件
     category: monitor-kits
-    files: [监控套件_光纤交换机监控_1.0.17.zip, 光纤交换机监控_告警规则模板.xlsx]
-    version: "1.0.17"
+    files: [监控套件_光纤交换机监控_1.0.18.zip, 光纤交换机监控_告警规则模板_1.0.18.xlsx]
+    version: "1.0.18"
     history:
       - {ver: "1.0.16", date: "2026-08-29", change: 初版入库}
       - {ver: "1.0.15", date: "2026-11-04", change: "将配套告警规则模板同步打包到 alertRule/*.json"}
       - {ver: "1.0.17", date: "2026-11-09", change: "修复null端口、认证、子进程超时和NA转换；规范单根目录；24项离线回归通过，导入配置环境并回读"}
+      - {ver: "1.0.18", date: 2026-12-11, change: "对齐 Zabbix：新增Ping、SNMP可达性、传感器温度与风扇转速、IF-MIB光纤通道接口流量/带宽利用率/错误率共18个指标（33→51）和13条告警；修正Brocade swSensorTable三列列号（类型/状态/值=2/3/4），传感器状态告警由「≠2严重」改为「=2严重、≠4提示」并加传感器温度过高/过低告警；修复py2下SNMP前置检查失败时的UnicodeDecodeError；DEBUG按VERDICT/DIAGNOSIS/TRACE/OUTPUT/SUMMARY协议输出；43项离线回归通过（含真实Python 2.7回放），配置环境升级回读1.0.18"}
     scenario: 光纤交换机(Brocade/华为OEM) SNMP 指标监控套件+告警规则模板
-    notes: "配置环境192.168.110.24套件65fd29bf3b835，available；未激活、未建任务、未真机采集；33原始/33别名/6指标集定义已回读。详见development/docs/monitor-kits/光纤交换机监控修复验收_2026-11-09.md"
+    notes: "配置环境192.168.110.24套件65fd29bf3b835，available，已升级回读1.0.18，重新导出后脚本、告警、指标定义与上传包一致（指标33→51，新增pingCount/pingTimeout/sampleInterval三个参数）。未激活、未建任务、未真机采集；仅支持Linux执行节点（依赖snmpget/snmpwalk/ping）；速率类指标靠一次采集内两次采样，每轮多等sampleInterval秒（默认10）。1.0.18行为变化：SNMP前置检查失败时仍输出纯JSON数据点（m_snmp_available=0）；传感器名称维度取值由Sensor_<索引>变为Temp_/Fan_/PS_<索引>；传感器状态=2时严重与提示两条会同时触发。修复前的历史见development/docs/monitor-kits/光纤交换机监控修复验收_2026-11-09.md，本次见网络设备监控对齐Zabbix_2026-12-11.md"
     added: "2026-08-29"
   - id: sangfor-ad-monitor-kit
     name: 深信服AD负载均衡器监控套件
@@ -418,8 +420,8 @@ items:
   - id: router-monitor-kit
     name: 路由器监控套件(通用)
     category: monitor-kits
-    files: [路由器监控套件_v1.3.4.zip, 路由器监控_告警规则模板.xlsx]
-    version: "1.3.3"
+    files: [监控套件_路由器监控_1.4.0.zip, 路由器监控_告警规则模板_1.4.0.xlsx]
+    version: "1.4.0"
     history:
       - {date: "2026-10-19", change: "1.0.0 初版入库（simple-script 型品牌自适应：sysDescr 探测 Cisco/H3C/华为/回退；指标 OID 复用三家品牌套件；mock 冒烟全过；.24 已导入 instanceId 65e2943d3cbf9）"}
       - {date: "2026-10-19", change: "1.0.1：加迈普品牌（MAIPU-SMI 1.3.6.1.4.1.5651——CPU 表/内存标量 OID，使用率缺失按 used/total 计算；风扇/电源/温度无公开 OID 留空；mock 冒烟过；.24 已升级）"}
@@ -442,8 +444,9 @@ items:
       - {date: "2026-10-21", change: "1.3.3：盘拆双盘——端口区独立「端口状态」盘（用户决策：选端口 pushQuery 刷新全盘不合理），概览回退纯设备指标；双盘对齐交换机盘结构；盘实例 概览65e2e35b930d1(_v11)/端口65e4f829c0411"}
       - {date: "2026-10-21", change: "配套告警规则模板 xlsx——6 指标条件（CPU 60/70/90、内存 70/80/90、温度 60/75、风扇/电源/端口状态 ≠1 critical）；克隆光纤交换机模板结构（复合告警条件 JSON 列），Excel 导入告警规则页用"}
       - {date: "2026-10-21", change: "状态类条件改值变化（用户真机样例校准）——type=diff/threshold=[x,null]数组/params(offset,window)/无 comparator.type 键；风扇/电源/端口状态任意跃变即报（alert=1）3点恢复（recover=3），备用/未启动不再误报；阈值类 bigger_than 不变"}
-    scenario: 通用路由器 SNMP 监控——跨品牌统一指标名（CPU/内存/运行时长/风扇/电源/温度/端口状态/入出流量/入出错误）；接口指标走 IF-MIB 全品牌通用；Cisco 内存按 used/(used+free) 计算利用率；迈普 CPU=5651.3.20.1.1.3.5.1.10 内存=.1.9.0（标量）
-    notes: "instanceId 65e2943d3cbf9（.24）；目标模型 ROUTER@ONEMODEL；11 指标/3 指标集；OID 来源=Cisco(9.9.109/9.9.48/9.9.13)+H3C(25506.2.6/25506.8.35)+华为(2011.5.25.31)；品牌探测靠 sysDescr 关键字，新品牌加 VENDOR_MAP 条目即可"
+      - {ver: "1.4.0", date: 2026-12-11, change: "对齐 Zabbix：新增Ping、SNMP可达性、运行时长、STP拓扑变化、端口速率/双工/带宽利用率/错误率/丢包率、光功率（H3C、华为）共16个指标（16→32）和12条告警（6→18，华为/Brocade口径）；新增logLevel/sampleInterval/pingCount/pingTimeout四个任务参数；DEBUG由任务参数logLevel=DEBUG触发并按VERDICT/DIAGNOSIS/TRACE/OUTPUT/SUMMARY协议输出；首次补齐.orig、单根目录和默认ensure_ascii（旧包不合规）；62项离线回归通过（含真实Python 2.7回放），配置环境升级回读1.4.0"}
+    scenario: 通用路由器 SNMP 监控——跨品牌统一指标名（CPU/内存/运行时长/风扇/电源/温度/端口状态/入出流量/入出错误/带宽利用率/错误率/光功率）；接口指标走 IF-MIB 全品牌通用；含 Ping 与 SNMP 可达性；Cisco 内存按 used/(used+free) 计算利用率；迈普 CPU=5651.3.20.1.1.3.5.1.10 内存=.1.9.0（标量）
+    notes: "instanceId 65e2943d3cbf9（.24）；目标模型 ROUTER@ONEMODEL；1.4.0 为 32 指标/4 指标集；OID 来源=Cisco(9.9.109/9.9.48/9.9.13)+H3C(25506.2.6/25506.8.35)+华为(2011.5.25.31)，新增项的 OID 复用 Zabbix 现网模板；品牌探测靠 sysDescr 关键字，新品牌加 VENDOR_MAP 条目即可。1.4.0 已导入 192.168.110.24 升级回读（instanceId 不变，enabled），重新导出与上传包一致；未激活刷新监控资源、未改采集任务、未真机采集；仅支持 Linux 执行节点（依赖 snmpget/snmpwalk/ping）；速率类指标靠一次采集内两次采样。运行时长、STP 拓扑变化用套件自己的指标名 m_uptime、m_stp_topchanges（snmp_netware_uptime 等已被通用交换机套件占用且维度不同）。原样保留的已知瑕疵：内存「已用/空闲」两个指标中文名互换；告警策略名仍叫「光纤交换机通用告警规则」。源码与回归在 development/monitor-kits/router-monitoring，说明见 development/docs/monitor-kits/网络设备监控对齐Zabbix_2026-12-11.md"
     added: "2026-10-19"
   # ---- scripts（19 商品）----
   - id: hardware-collect-readiness

@@ -83,7 +83,9 @@ python3 skills/api-orchestrator/platforms/easyops/development/scripts/validate_m
 
 校验器必须阻断以下问题：
 
-- 告警 `metricName` 不存在于 `origin_metric.json`，导致规则导入后无法绑定指标。
+- 告警 `metricName` 既不是 `origin_metric.json` 的原始指标键，也不是 `alias_metric.json` 的别名指标名，导致规则导入后无法绑定指标。告警绑定的是平台存储的指标名：脚本型套件两者相同；原始键带点的套件（如路由器、metricbeat 型的通用交换机）告警写的是下划线别名。
+- 别名指标的维度与原始指标的维度不一致。原始指标的维度同时认 `labels` 和 `tagDefine[].name`（metricbeat 型套件是平台导出格式，`labels` 为空）；别名维度按 `originDimName` 对应原始标签，没有 `originDimName` 时用 `dimName`。
+- `src/*.py` 缺少同名 `.orig`，或两者内容不一致。
 - `resource_discovery_define.json` 顶层不是数组，或条目缺少 `objectId`、`category`、`type`。
 - ZIP 顶层目录超过一个、缺少 `plugin.yaml`、版本号为空。
 - Python 采集脚本包含 `ensure_ascii=False`，在 Python 2.7 环境遇到中文字节串时触发 `UnicodeDecodeError`。
@@ -127,7 +129,23 @@ python3 skills/api-orchestrator/platforms/easyops/development/scripts/validate_m
 
 ## 通用交换机与光纤交换机排查（2026-11-09）
 
+本节是 1.1.9 / 1.0.17 的历史，这两个版本已被下节的 1.2.0 / 1.0.18 取代。
+
 见 `交换机与光纤交换机监控_2026-11-09.md`：通用交换机 1.1.9 已在配置环境升级并回读；地址保持 `$.ip`、空/null 端口默认 161。光交后续已修复为1.0.17，完成24项离线回归、配置环境导入和导出核验，详情见 `光纤交换机监控修复验收_2026-11-09.md`。未激活或启动任务，不能把 `exit status 1` 直接归因到某个OID，也不能声称CSV设备已恢复。
+
+## 网络设备监控对齐 Zabbix（2026-12-11）
+
+路由器监控 1.4.0、光纤交换机监控 1.0.18、通用交换机监控 1.2.0：只补 Zabbix 有、hub 缺的监控项和告警，OID 复用 Zabbix 现网模板，hub 已有的指标和阈值不动。阈值取华为/Brocade 口径，级别只用 warning/critical。三套件已在配置环境 192.168.110.24 用 `import_update` 升级并回读（instanceId 不变），重新导出与上传包一致；未激活、未改任务、未真机采集。改动、取舍和踩坑见 [网络设备监控对齐Zabbix_2026-12-11.md](网络设备监控对齐Zabbix_2026-12-11.md)。
+
+通用约定（后续改这三个套件或新增网络设备套件时照做）：
+
+- **同名别名必须同定义**：新增指标前先在路由器、光纤交换机、通用交换机、主机Ping 四个套件之间比对同名别名的中文名、单位、维度；撞名就改新增方。已被占用的名字举例：`snmp_netware_uptime`、`snmp_netware_stp_topchanges`（通用交换机，维度为空）、`m_port_speed`（光纤交换机，Gbps）、`m_port_*` 在路由器与光纤交换机里是两个数据源。
+- **Link Down 告警**：Zabbix 的接口发现只认管理 up 且运行 up 的口，告警是「由 up 变 down」。端口清单由使用者指定时（通用交换机的 `interface_names`）用 equal 2；采所有管理 up 的口时（光纤交换机 IF-MIB）用 diff，否则没连线的口会持续告警。
+- **速率类指标**在脚本里用一次采集内两次采样计算（参数 `sampleInterval`，默认 10 秒，0 关闭）；回绕、Δ秒≤0、速率为 0 的口不输出、不补 0。
+- **SNMP 前置检查失败时仍输出数据点**（可达 = 0 加 Ping），否则「SNMP 不可达」告警发不出来；失败原因放 DEBUG。
+- **告警交付格式是 xlsx**。路由器、光纤交换机原有的包内 `alertRule` JSON 保留并同步更新；包内本来没有告警文件的套件（含 metricbeat 型）不新增。
+- 三个脚本型 / 模板型套件共用 `development/scripts/validate_monitor_kit.py`，改校验规则要同时更新 `test_monitor_kit_validator.py`。
+
 ## 主机Ping监控（2026-11-10）
 
 新增 `主机Ping监控` 0.1.0：关联 `HOST` 模型，地址取 `$.ip`，执行节点通过系统 `ping` 命令采集可达状态、丢包率和最小/平均/最大往返时延，默认3次、单次超时2秒。套件只代表ICMP可达性，不替代TCP端口或业务协议探测；成品包见 Hub 索引，尚未导入配置环境或执行真实设备Ping。
