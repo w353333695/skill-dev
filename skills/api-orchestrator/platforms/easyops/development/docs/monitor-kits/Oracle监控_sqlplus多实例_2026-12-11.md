@@ -114,7 +114,8 @@ METRICS:
 
 ```bash
 cd skills/api-orchestrator/platforms/easyops/development
-PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests/monitor-kits -p 'test_oracle_monitor*.py'   # 63 项
+PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests/monitor-kits -p 'test_oracle_monitor*.py'   # 65 项
+ORACLE_TEST_PYTHON=<pypy 路径> PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests/monitor-kits -p 'test_oracle_monitor*.py'   # 采集脚本放到 Python 2.7 下跑同一套
 python3 scripts/py2check.py monitor-kits/oracle-monitoring/src/oracle_monitor.orig
 python3 scripts/build_oracle_monitor_kit.py --check                 # Zabbix 覆盖自检
 python3 scripts/validate_monitor_kit.py monitor-kits/oracle-monitoring
