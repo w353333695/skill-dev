@@ -137,6 +137,23 @@ python3 scripts/validate_monitor_kit.py monitor-kits/oracle-monitoring
 8. py2 下 JSON 序列化前对文本做了 `unicode_escape`，反斜杠被二次转义，中文字段值输出成字面量 `\uXXXX`——py3 回放和静态检查都发现不了，用 PyPy 2.7 跑同一套回放才暴露（63 项里 2 项失败）。修复：文本先解码成 unicode 直接交给 `json.dumps(ensure_ascii=True)`；人读的叙事另出 `[TRACE]` 明文行，`[OUTPUT]` 原文按 UTF-8 原样输出。
 9. `get_param` 最初直接返回环境变量字节串：py2 下带中文的参数值（如 `collectDatabase=是`）和含非 ASCII 的 ip 在拼接诊断消息时会 `UnicodeDecodeError`。取参入口统一解码成文本。
 
-## 导入验收
+## 导入验收记录（192.168.110.24 / org 1888，2026-12-11）
 
-见文末「导入验收记录」（导入完成后补充）。
+| 步骤 | 结果 | 证据 |
+|---|---|---|
+| 同名查重 | 0 个同名套件，按新建导入（`upsert=false`） | `_COLLECTOR_EASYOPS_PLUGIN` name=Oracle监控 查询为空 |
+| 0.1.0 导入 | `code=0`，`instanceId=66254bebd119d`，`agentType=easyops` | `POST /api/v1/plugin/import`（curl -F 直连 8151） |
+| 0.1.0 激活 | `code=0`，`totalStatus=success`，6 类资源全部 success | `kit.activate --endpoint frontend --insecure`，`notRequireJob=true, needUpdateJob=false` |
+| 升级到 0.1.1 | `code=0`，`instanceId` 不变，`packageVersion=0.1.1` | `PUT /api/v1/plugin/import_update/66254bebd119d`；口令参数 `isFromSecret/isEncrypt` 与 `secretName` 保留 |
+| 0.1.1 激活 | `code=0`，`totalStatus=success`，metricSet 120，其余资源类 count=0（collectorJob count=1 仅为资源类别计数） | 同上 |
+| 远端导出核验 | `src/oracle_monitor.py`、`.orig`、`resource_discovery_define.json` 与交付源码逐字节一致 | `GET /api/v1/plugin/export/66254bebd119d`；脚本 sha256 `1a26aafa…7380` |
+| CMDB 回读 | `status=enabled`、`relateObjectId=ORACLE@ONEMODEL`、`pluginResConfig` 1 条、`relateMetricSets` 17 条（17 个指标集名全部一致）、`aliasMetrics` 120 条 | `_COLLECTOR_EASYOPS_PLUGIN` |
+| 别名指标落库 | 120 条，objectId 均为 `ORACLE@ONEMODEL`，120 条带 dims；各指标集条数与定义一致（系统指标 26、会话 10、实例信息 10、表空间 10、日志关键字 10、监听器 8、采集状态 8……） | `_COLLECTOR_ALIAS_METRIC` displayName like `Oracle-%` |
+| 运行任务 | 激活前后 `_COLLECTOR_JOB` 均为 12 条，没有一条引用本套件——未创建任务，符合约定 | `_COLLECTOR_JOB` 全量比对 |
+
+平台行为记录：激活会把别名指标的内部 `name` 从 `<套件ID>-<指标名>` 改写成纯指标名，`GET /api/v1/plugin/metrics/list/{instanceId}` 在激活前返回 120 行、激活后返回 0 行；`plugin.detail` 的 `metricSets/aliasMetrics/alertRules` 列表也不回传。落库核对必须直接查 `_COLLECTOR_ALIAS_METRIC` 与套件实例的 `aliasMetrics/relateMetricSets` 关系，不能据这两个接口判丢失。
+
+未验收项：
+- 真实 Oracle 19c 实例采集。两条参考实例在 `.24` 没有对应 HOST 记录和执行 Agent，未建采集任务、未连过任何真实数据库。
+- 告警模板《Oracle监控_告警规则模板_0.1.1.xlsx》的前端 Excel 导入。事件中心的导入入口只有前端页面，本次只做了离线结构校验（克隆自已验证可导入的底版，条件窗口不超过 3）。
+- Agent 实际使用的 CPython 2.7：本次用 PyPy 2.7.18 代替执行，未在 CPython 2.7 上实跑。
