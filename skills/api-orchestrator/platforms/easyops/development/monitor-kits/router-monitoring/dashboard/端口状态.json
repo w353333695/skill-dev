@@ -1,0 +1,121 @@
+{
+ "name": "端口状态",
+ "category": "资源监控",
+ "dashboardVersion": "v2",
+ "template": "normal",
+ "timerange": "now-1h",
+ "namespace": "resource-monitor.ROUTER@ONEMODEL",
+ "adaptive": true,
+ "context": [
+  {
+   "id": "d1o",
+   "name": "portOptions",
+   "type": "cmdb-olap",
+   "provider": "easyops.api.data_exchange.olap@Query:1.0.0",
+   "dataType": "array",
+   "args": "- model: easyops.ROUTER@ONEMODEL\n  fillEmptyData: false\n  dims:\n    - time(1200s)\n\n    - port_name\n  filters:\n    - name: time\n      operator: '>='\n      value: <% QUERY.from ?? \"now-1h\" %>\n    - name: time\n      operator: <=\n      value: <% QUERY.to ?? \"now-1s\" %>\n  measures:\n    - name: m_port_oper_status\n      function:\n        expression: last\n        args:\n          - m_port_oper_status\n  translate: []\n  query:\n    instanceId: <% QUERY.instanceId %>",
+   "transform": "|\n  <%\n  _.chain(DATA?.list ?? [])\n      .filter(v => !/^(Vlan|Virtual-Template|InLoopBack|Loopback|NULL|Management|Mgmt)\\d*/i.test(v.port_name))\n      .groupBy('port_name')\n      .mapValues(items => _.maxBy(items, 'time'))\n      .map(item => ({label: item.port_name, value: item.port_name}))\n      .value()\n  %>",
+   "outputFields": [
+    {
+     "alisa": "",
+     "key": "label"
+    },
+    {
+     "alisa": "",
+     "key": "value"
+    }
+   ]
+  },
+  {
+   "id": "d1t",
+   "name": "portTrend",
+   "type": "cmdb-olap",
+   "provider": "easyops.api.data_exchange.olap@Query:1.0.0",
+   "dataType": "array",
+   "args": "- model: easyops.ROUTER@ONEMODEL\n  fillEmptyData: false\n  dims:\n    - time(auto)\n\n  filters:\n    - name: time\n      operator: '>='\n      value: <% QUERY.from ?? \"now-1h\" %>\n    - name: time\n      operator: <=\n      value: <% QUERY.to ?? \"now-1s\" %>\n    - name: port_name\n      operator: '=='\n      value: <% QUERY.portName %>\n  measures:\n    - name: admin_status\n      function:\n        expression: last\n        args:\n          - m_port_admin_status\n    - name: oper_status\n      function:\n        expression: last\n        args:\n          - m_port_oper_status\n    - name: in_bytes\n      function:\n        expression: rate\n        args:\n          - m_port_in_bytes\n    - name: out_bytes\n      function:\n        expression: rate\n        args:\n          - m_port_out_bytes\n    - name: in_errors\n      function:\n        expression: last\n        args:\n          - m_port_in_errors\n    - name: out_errors\n      function:\n        expression: last\n        args:\n          - m_port_out_errors\n    - name: in_discards\n      function:\n        expression: last\n        args:\n          - m_port_in_discards\n    - name: out_discards\n      function:\n        expression: last\n        args:\n          - m_port_out_discards\n  translate: []\n  query:\n    instanceId: <% QUERY.instanceId %>",
+   "transform": "<% DATA?.list ?? [] %>",
+   "outputFields": []
+  }
+ ],
+ "variables": [],
+ "panels": [
+  {
+   "brickId": "presentational-bricks.dynamic-grid-container",
+   "title": null,
+   "mode": "yaml",
+   "source": "brick",
+   "wrapped": false,
+   "x": 0,
+   "y": 0,
+   "width": 24,
+   "height": 2,
+   "brickConf": "{\"brick\": \"presentational-bricks.dynamic-grid-container\", \"properties\": {\"containerStyle\": {\"display\": \"flex\", \"alignItems\": \"center\", \"gap\": \"40px\"}, \"useBrick\": [{\"brick\": \"forms.general-select\", \"events\": {\"general.select.change\": {\"action\": \"history.pushQuery\", \"args\": [{\"portName\": \"<% EVENT.detail %>\"}]}}, \"properties\": {\"inputBoxStyle\": {\"width\": 200}, \"label\": \"选择端口\", \"name\": \"portName\", \"options\": \"<% CTX.DS.portOptions %>\", \"placeholder\": \"请选择需要查询的端口\", \"value\": \"<% QUERY.portName %>\"}}]}, \"slots\": {}}",
+   "formData": {
+    "column": 24,
+    "row": 2
+   }
+  },
+  {
+   "brickId": "chart-v2.time-series-chart",
+   "title": "端口状态(管理|运行)",
+   "mode": "yaml",
+   "source": "brick",
+   "wrapped": true,
+   "x": 0,
+   "y": 2,
+   "width": 12,
+   "height": 9,
+   "brickConf": "{\"brick\": \"chart-v2.time-series-chart\", \"properties\": {\"data\": \"<% CTX.DS.portTrend %>\", \"xField\": \"time\", \"yFields\": [\"admin_status\", \"oper_status\"], \"showPoint\": false, \"timeFormat\": \"MM-DD HH:mm\", \"labelSettings\": false, \"legends\": true, \"showTooltip\": true, \"style\": {\"height\": \"100%\"}, \"thresholds\": [], \"lineVisible\": true, \"usePublicThresholds\": true}, \"slots\": {}}",
+   "formData": {
+    "title": "端口状态(管理|运行)",
+    "column": 12,
+    "row": 9,
+    "dataSource": "portTrend",
+    "backgroundColor": "#ffffff",
+    "backgroundType": "color"
+   }
+  },
+  {
+   "brickId": "chart-v2.time-series-chart",
+   "title": "端口出入流量",
+   "mode": "yaml",
+   "source": "brick",
+   "wrapped": true,
+   "x": 12,
+   "y": 2,
+   "width": 12,
+   "height": 9,
+   "brickConf": "{\"brick\": \"chart-v2.time-series-chart\", \"properties\": {\"data\": \"<% CTX.DS.portTrend %>\", \"xField\": \"time\", \"yFields\": [\"in_bytes\", \"out_bytes\"], \"showPoint\": false, \"timeFormat\": \"MM-DD HH:mm\", \"labelSettings\": false, \"legends\": true, \"showTooltip\": true, \"style\": {\"height\": \"100%\"}, \"thresholds\": [], \"lineVisible\": true, \"usePublicThresholds\": true, \"axis\": {\"yAxis\": {\"unit\": \"B/s\", \"precision\": 2}}}, \"slots\": {}}",
+   "formData": {
+    "title": "端口出入流量",
+    "column": 12,
+    "row": 9,
+    "dataSource": "portTrend",
+    "backgroundColor": "#ffffff",
+    "backgroundType": "color"
+   }
+  },
+  {
+   "brickId": "chart-v2.time-series-chart",
+   "title": "端口错误|丢包数",
+   "mode": "yaml",
+   "source": "brick",
+   "wrapped": true,
+   "x": 0,
+   "y": 11,
+   "width": 24,
+   "height": 9,
+   "brickConf": "{\"brick\": \"chart-v2.time-series-chart\", \"properties\": {\"data\": \"<% CTX.DS.portTrend %>\", \"xField\": \"time\", \"yFields\": [\"in_errors\", \"out_errors\", \"in_discards\", \"out_discards\"], \"showPoint\": false, \"timeFormat\": \"MM-DD HH:mm\", \"labelSettings\": false, \"legends\": true, \"showTooltip\": true, \"style\": {\"height\": \"100%\"}, \"thresholds\": [], \"lineVisible\": true, \"usePublicThresholds\": true}, \"slots\": {}}",
+   "formData": {
+    "title": "端口错误|丢包数",
+    "column": 24,
+    "row": 9,
+    "dataSource": "portTrend",
+    "backgroundColor": "#ffffff",
+    "backgroundType": "color"
+   }
+  }
+ ],
+ "messages": [],
+ "hiddenTimeRange": false
+}

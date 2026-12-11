@@ -1,6 +1,6 @@
 type: simple-script
 name: 光纤交换机监控
-version: 1.0.17
+version: 1.0.18
 command:
   collect:
     interpreter: ''
@@ -22,6 +22,9 @@ params:
 - security_level
 - context_name
 - logLevel
+- pingCount
+- pingTimeout
+- sampleInterval
 paramDefine:
 - name: ip
   valueType: cmdb
@@ -155,11 +158,44 @@ paramDefine:
   isFromSecret: false
   isEncrypt: false
   extraArgs: null
+- name: pingCount
+  valueType: int
+  defaultValue: "3"
+  display: true
+  displayName: Ping次数
+  description: 每次采集发送的ICMP请求数，1~10，默认3；执行节点需要ping命令
+  use: collectParams
+  optional: true
+  isFromSecret: false
+  isEncrypt: false
+  extraArgs: null
+- name: pingTimeout
+  valueType: int
+  defaultValue: "2"
+  display: true
+  displayName: Ping单次超时秒数
+  description: 单个ICMP请求的超时时间，1~30秒，默认2
+  use: collectParams
+  optional: true
+  isFromSecret: false
+  isEncrypt: false
+  extraArgs: null
+- name: sampleInterval
+  valueType: int
+  defaultValue: "10"
+  display: true
+  displayName: 二次采样间隔秒数
+  description: 一次采集内两次读取IF-MIB计数列的间隔秒数，0~300，默认10；0表示不做二次采样、不输出接口带宽利用率和错误率
+  use: collectParams
+  optional: true
+  isFromSecret: false
+  isEncrypt: false
+  extraArgs: null
 agentType: easyops
 category: 基础设施.网络资源
 scriptType: python
 interpreter: ''
-memo: 光纤交换机SNMP监控；空端口默认161，前置认证检查，指标安全转换与阶段隔离
+memo: 光纤交换机SNMP监控；空端口默认161，前置认证检查，指标安全转换与阶段隔离；1.0.18起增加ICMP Ping、SNMP可达性、传感器温度/风扇转速、IF-MIB光纤通道接口流量与带宽利用率、错误率，阈值对齐Zabbix
 icon: null
 relateObjectId: FIBERCHANNEL_SWITCH@ONEMODEL
 installPath: 光纤交换机监控

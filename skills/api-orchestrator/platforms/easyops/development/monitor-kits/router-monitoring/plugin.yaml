@@ -1,0 +1,173 @@
+type: simple-script
+name: 路由器监控
+version: "1.4.0"
+command:
+    collect:
+        interpreter: ""
+        scriptPath:
+            - src
+            - 路由器监控.py
+        type: python
+        user: ""
+params:
+    - ip
+    - port
+    - version
+    - community
+    - username
+    - auth_key
+    - auth_protocol
+    - priv_key
+    - priv_protocol
+    - logLevel
+    - sampleInterval
+    - pingCount
+    - pingTimeout
+paramDefine:
+    - name: ip
+      valueType: string
+      defaultValue: $.ip
+      display: true
+      displayName: "设备IP"
+      description: "路由器管理IP"
+      use: collectParams
+      optional: false
+      isFromSecret: false
+      isEncrypt: false
+      extraArgs: null
+    - name: port
+      valueType: string
+      defaultValue: $.snmpPort
+      display: true
+      displayName: "SNMP端口"
+      description: "SNMP服务端口"
+      use: collectParams
+      optional: false
+      isFromSecret: false
+      isEncrypt: false
+      extraArgs: null
+    - name: version
+      valueType: string
+      defaultValue: $.auth.snmpVersion
+      display: true
+      displayName: "SNMP版本"
+      description: "SNMP协议版本(1/2c/3)"
+      use: collectParams
+      optional: false
+      isFromSecret: false
+      isEncrypt: false
+      extraArgs: null
+    - name: community
+      valueType: string
+      defaultValue: $.auth.community
+      display: true
+      displayName: "SNMP团体名"
+      description: "SNMP v1/v2c 团体名"
+      use: collectParams
+      optional: false
+      isFromSecret: false
+      isEncrypt: false
+      extraArgs: null
+    - name: username
+      valueType: string
+      defaultValue: $.auth.securityName
+      display: true
+      displayName: "v3用户名"
+      description: "SNMP v3 用户名"
+      use: collectParams
+      optional: true
+      isFromSecret: false
+      isEncrypt: false
+      extraArgs: null
+    - name: auth_key
+      valueType: string
+      defaultValue: $.auth.authKey
+      display: true
+      displayName: "v3认证密码"
+      description: "SNMP v3 认证密钥"
+      use: collectParams
+      optional: true
+      isFromSecret: false
+      isEncrypt: false
+      extraArgs: null
+    - name: auth_protocol
+      valueType: string
+      defaultValue: $.auth.authProtocol
+      display: true
+      displayName: "v3认证协议"
+      description: "SNMP v3 认证协议"
+      use: collectParams
+      optional: true
+      isFromSecret: false
+      isEncrypt: false
+      extraArgs: null
+    - name: priv_key
+      valueType: string
+      defaultValue: $.auth.privKey
+      display: true
+      displayName: "v3加密密码"
+      description: "SNMP v3 加密密钥"
+      use: collectParams
+      optional: true
+      isFromSecret: false
+      isEncrypt: false
+      extraArgs: null
+    - name: priv_protocol
+      valueType: string
+      defaultValue: $.auth.privProtocol
+      display: true
+      displayName: "v3加密协议"
+      description: "SNMP v3 加密协议"
+      use: collectParams
+      optional: true
+      isFromSecret: false
+      isEncrypt: false
+      extraArgs: null
+    - name: logLevel
+      valueType: string
+      defaultValue: "ERROR"
+      display: true
+      displayName: "日志级别"
+      description: "排障时改为 DEBUG：任务输出里显示逐步诊断日志和处理建议，排障后改回 ERROR"
+      use: collectParams
+      optional: true
+      isFromSecret: false
+      isEncrypt: false
+      extraArgs: null
+    - name: sampleInterval
+      valueType: int
+      defaultValue: "10"
+      display: true
+      displayName: "二次采样间隔（秒）"
+      description: "计算端口带宽利用率、每秒错误/丢包时两次采样的间隔秒数；0 表示不做二次采样、不输出这些指标"
+      use: collectParams
+      optional: true
+      isFromSecret: false
+      isEncrypt: false
+      extraArgs: null
+    - name: pingCount
+      valueType: int
+      defaultValue: "3"
+      display: true
+      displayName: "Ping次数"
+      description: "每轮采集发送的 ICMP 请求数，默认3"
+      use: collectParams
+      optional: true
+      isFromSecret: false
+      isEncrypt: false
+      extraArgs: null
+    - name: pingTimeout
+      valueType: int
+      defaultValue: "2"
+      display: true
+      displayName: "单次Ping超时（秒）"
+      description: "单个 ICMP 请求的超时时间，默认2秒"
+      use: collectParams
+      optional: true
+      isFromSecret: false
+      isEncrypt: false
+      extraArgs: null
+metricbeatName: ""
+agentType: easyops
+relateObjectId: ROUTER@ONEMODEL
+memo: "通用路由器SNMP监控（Cisco/H3C/华为/迈普/UNIS 自适应）。除CPU/内存/温度/风扇/电源和端口状态、流量外，还采集 Ping 与 SNMP 可达性、运行时长、STP拓扑变化、端口速率/双工/带宽利用率/错误率/丢包率、光模块收发光功率（仅H3C、华为）。"

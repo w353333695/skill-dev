@@ -1,6 +1,6 @@
 type: metricbeat
 name: 通用交换机监控
-version: 1.1.9
+version: 1.2.0
 command:
     collect: null
 params:
@@ -294,6 +294,58 @@ processors:
         param:
             expression: ([snmp.netware.device_ifhcoutoctets_per] * 8) / ([snmp.netware.device_ifspeed] * 1000000) * 100
             targetField: snmp.netware.device_if_out_utilization
+      output: {}
+      parents: []
+    - name: cal_device_ifindiscards_per_sec
+      action:
+        func: rate
+        param:
+            dims:
+                - snmp.netware.device_ifname
+            metricName: snmp.netware.device_ifindiscards
+            targetField: snmp.netware.device_ifindiscards_per
+      output: {}
+      parents: []
+    - name: cal_device_ifoutdiscards_per_sec
+      action:
+        func: rate
+        param:
+            dims:
+                - snmp.netware.device_ifname
+            metricName: snmp.netware.device_ifoutdiscards
+            targetField: snmp.netware.device_ifoutdiscards_per
+      output: {}
+      parents: []
+    - name: cal_device_ifrxpower_dbm
+      action:
+        func: calculate
+        param:
+            expression: '[snmp.netware.device_ifrxpower] * 0.01'
+            targetField: snmp.netware.device_ifrxpower
+      output: {}
+      parents: []
+    - name: cal_device_iftxpower_dbm
+      action:
+        func: calculate
+        param:
+            expression: '[snmp.netware.device_iftxpower] * 0.01'
+            targetField: snmp.netware.device_iftxpower
+      output: {}
+      parents: []
+    - name: cal_device_ifrxpower_legacy_dbm
+      action:
+        func: calculate
+        param:
+            expression: '[snmp.netware.device_ifrxpower_legacy] * 0.01'
+            targetField: snmp.netware.device_ifrxpower_legacy
+      output: {}
+      parents: []
+    - name: cal_device_iftxpower_legacy_dbm
+      action:
+        func: calculate
+        param:
+            expression: '[snmp.netware.device_iftxpower_legacy] * 0.01'
+            targetField: snmp.netware.device_iftxpower_legacy
       output: {}
       parents: []
 extInfo:

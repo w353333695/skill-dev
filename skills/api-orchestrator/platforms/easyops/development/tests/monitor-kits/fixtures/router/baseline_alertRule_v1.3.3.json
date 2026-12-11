@@ -1,0 +1,322 @@
+{
+  "alertConditionStrategy": [
+    {
+      "alertInterval": 60,
+      "conditionType": "metricThreshold",
+      "conditionsOperator": "or",
+      "effectiveTime": {
+        "static": {
+          "dayEndTime": "23:59:59",
+          "dayOfWeek": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            0
+          ],
+          "dayStartTime": "00:00:00"
+        },
+        "type": "static"
+      },
+      "eventFilterQuery": {
+        "filter": {
+          "conditionGroup": [
+            {
+              "conditionList": []
+            }
+          ]
+        },
+        "type": "filter"
+      },
+      "instanceId": "alertConditions-strategy-8a343b13ae1d",
+      "multiConditions": [
+        {
+          "alertCount": 3,
+          "alertDims": null,
+          "comparators": [
+            {
+              "level": "info",
+              "threshold": 60,
+              "displayThreshold": 60,
+              "tolerance": 0,
+              "type": "bigger_than"
+            },
+            {
+              "level": "warning",
+              "threshold": 70,
+              "displayThreshold": 70,
+              "tolerance": 0,
+              "type": "bigger_than"
+            },
+            {
+              "level": "critical",
+              "threshold": 90,
+              "displayThreshold": 90,
+              "tolerance": 0,
+              "type": "bigger_than"
+            }
+          ],
+          "detectWindow": 3,
+          "metricName": "snmp_netware_cpu_utilization",
+          "mode": "static",
+          "recoverCount": 1,
+          "type": "bigger_than"
+        },
+        {
+          "alertCount": 3,
+          "alertDims": null,
+          "comparators": [
+            {
+              "level": "info",
+              "threshold": 70,
+              "displayThreshold": 70,
+              "tolerance": 0,
+              "type": "bigger_than"
+            },
+            {
+              "level": "warning",
+              "threshold": 80,
+              "displayThreshold": 80,
+              "tolerance": 0,
+              "type": "bigger_than"
+            },
+            {
+              "level": "critical",
+              "threshold": 90,
+              "displayThreshold": 90,
+              "tolerance": 0,
+              "type": "bigger_than"
+            }
+          ],
+          "detectWindow": 3,
+          "metricName": "snmp_netware_memory_utilization",
+          "mode": "static",
+          "recoverCount": 1,
+          "type": "bigger_than"
+        },
+        {
+          "alertCount": 3,
+          "alertDims": null,
+          "comparators": [
+            {
+              "level": "warning",
+              "threshold": 60,
+              "displayThreshold": 60,
+              "tolerance": 0,
+              "type": "bigger_than"
+            },
+            {
+              "level": "critical",
+              "threshold": 75,
+              "displayThreshold": 75,
+              "tolerance": 0,
+              "type": "bigger_than"
+            }
+          ],
+          "detectWindow": 3,
+          "metricName": "snmp_netware_temperature_val",
+          "mode": "static",
+          "recoverCount": 1,
+          "type": "bigger_than"
+        },
+        {
+          "alertCount": 1,
+          "alertDims": [],
+          "comparators": [
+            {
+              "displayThreshold": [
+                null,
+                null
+              ],
+              "displayUnit": "",
+              "level": "warning",
+              "params": [
+                {
+                  "key": "offset",
+                  "value": 0
+                },
+                {
+                  "key": "window",
+                  "value": 8
+                }
+              ],
+              "threshold": [
+                null,
+                null
+              ],
+              "tolerance": 0
+            },
+            {
+              "displayThreshold": [
+                null,
+                null
+              ],
+              "displayUnit": "",
+              "level": "critical",
+              "params": [
+                {
+                  "key": "offset",
+                  "value": 0
+                },
+                {
+                  "key": "window",
+                  "value": 8
+                }
+              ],
+              "threshold": [
+                null,
+                null
+              ],
+              "tolerance": 0
+            }
+          ],
+          "detectWindow": 1,
+          "metricName": "snmp_netware_fan_status",
+          "mode": "static",
+          "recoverCount": 0,
+          "type": "diff"
+        },
+        {
+          "alertCount": 1,
+          "alertDims": [],
+          "comparators": [
+            {
+              "displayThreshold": [
+                null,
+                null
+              ],
+              "displayUnit": "",
+              "level": "warning",
+              "params": [
+                {
+                  "key": "offset",
+                  "value": 0
+                },
+                {
+                  "key": "window",
+                  "value": 8
+                }
+              ],
+              "threshold": [
+                null,
+                null
+              ],
+              "tolerance": 0
+            },
+            {
+              "displayThreshold": [
+                null,
+                null
+              ],
+              "displayUnit": "",
+              "level": "critical",
+              "params": [
+                {
+                  "key": "offset",
+                  "value": 0
+                },
+                {
+                  "key": "window",
+                  "value": 8
+                }
+              ],
+              "threshold": [
+                null,
+                null
+              ],
+              "tolerance": 0
+            }
+          ],
+          "detectWindow": 1,
+          "metricName": "snmp_netware_power_status",
+          "mode": "static",
+          "recoverCount": 0,
+          "type": "diff"
+        },
+        {
+          "alertCount": 1,
+          "alertDims": [],
+          "comparators": [
+            {
+              "displayThreshold": [
+                null,
+                null
+              ],
+              "displayUnit": "",
+              "level": "warning",
+              "params": [
+                {
+                  "key": "offset",
+                  "value": 0
+                },
+                {
+                  "key": "window",
+                  "value": 8
+                }
+              ],
+              "threshold": [
+                null,
+                null
+              ],
+              "tolerance": 0
+            },
+            {
+              "displayThreshold": [
+                null,
+                null
+              ],
+              "displayUnit": "",
+              "level": "critical",
+              "params": [
+                {
+                  "key": "offset",
+                  "value": 0
+                },
+                {
+                  "key": "window",
+                  "value": 8
+                }
+              ],
+              "threshold": [
+                null,
+                null
+              ],
+              "tolerance": 0
+            }
+          ],
+          "detectWindow": 1,
+          "metricName": "m_port_oper_status",
+          "mode": "static",
+          "recoverCount": 0,
+          "type": "diff"
+        }
+      ],
+      "name": "光纤交换机通用告警规则",
+      "objectId": "ROUTER@ONEMODEL",
+      "upgradeCondition": {
+        "enable": false
+      }
+    }
+  ],
+  "alertGroupStrategy": null,
+  "alertMetricFillStrategy": null,
+  "alertNotifyStrategy": null,
+  "cmdbInstanceStrategy": [
+    {
+      "instanceId": "instances-strategy-8a343b13ae1d",
+      "instances": {
+        "objectId": "ROUTER@ONEMODEL",
+        "type": "all"
+      },
+      "name": "{appSystemName}{serviceSetName}目标资源",
+      "objectId": "ROUTER@ONEMODEL"
+    }
+  ],
+  "name": "路由器通用告警规则模板",
+  "objectId": "ROUTER@ONEMODEL",
+  "priority": 50,
+  "_source_template": "路由器监控_告警规则模板.xlsx",
+  "_rule_name_format": "{objectName}{appSystemName}{serviceSetName}路由器告警规则"
+}

@@ -20,6 +20,17 @@ def load_json(path, label):
         raise ValidationError("%s 不是合法 JSON: %s" % (label, exc))
 
 
+def dimension_labels(row):
+    """原始指标的维度标签集合。
+
+    脚本型套件把维度写在 labels；metricbeat 型套件（如通用交换机监控，平台导出格式）labels 为空、
+    维度写在 tagDefine[].name。两种写法都认。
+    """
+    labels = set(row.get("labels") or [])
+    labels.update(tag.get("name") for tag in (row.get("tagDefine") or []) if isinstance(tag, dict) and tag.get("name"))
+    return labels
+
+
 def validate_alert(data, label, metric_keys):
     required = ("name", "objectId", "priority", "_rule_name_format", "alertConditionStrategy", "cmdbInstanceStrategy")
     for key in required:
@@ -122,10 +133,13 @@ def validate_dir(root, require_name_match=False):
     if not isinstance(aliases, list) or not aliases:
         raise ValidationError("alias_metric.json 必须是非空数组")
     origin_dimensions = {
-        row.get("key"): set(row.get("labels") or [])
+        row.get("key"): dimension_labels(row)
         for row in origin
         if isinstance(row, dict) and row.get("key")
     }
+    # 告警绑定的是平台存储的指标名：脚本型套件原始指标键就是别名指标名；metricbeat 型套件
+    # （如通用交换机监控）原始键带点（snmp.netware.*），告警引用下划线别名（OLAP 字段）。两类都算已定义。
+    alias_names = {alias.get("name") for alias in aliases if isinstance(alias, dict) and alias.get("name")}
     for index, alias in enumerate(aliases):
         if not isinstance(alias, dict):
             raise ValidationError("alias_metric.json[%d] 必须是对象" % index)
@@ -140,7 +154,12 @@ def validate_dir(root, require_name_match=False):
         unknown = set(alias["originalMetrics"]) - metric_keys
         if unknown:
             raise ValidationError("alias_metric.json[%d] 引用了未定义原始指标 %s" % (index, sorted(unknown)))
-        alias_dimensions = {row.get("dimName") for row in alias["dims"] if isinstance(row, dict)}
+        # 别名维度的来源名：metricbeat 型套件 dimName 是下划线化的存储字段、originDimName 才对应原始指标标签；
+        # 脚本型套件没有 originDimName，dimName 就是原始指标标签。
+        alias_dimensions = {
+            (row.get("originDimName") or row.get("dimName"))
+            for row in alias["dims"] if isinstance(row, dict)
+        }
         if len(alias["originalMetrics"]) == 1:
             expected_dimensions = origin_dimensions.get(alias["originalMetrics"][0], set())
             if alias_dimensions != expected_dimensions:
@@ -148,7 +167,7 @@ def validate_dir(root, require_name_match=False):
     alert_dir = root / "alertRule"
     if alert_dir.exists():
         for path in alert_dir.glob("*.json"):
-            validate_alert(load_json(path, str(path)), str(path), metric_keys)
+            validate_alert(load_json(path, str(path)), str(path), metric_keys | alias_names)
     discovery = root / "resource_discovery_define.json"
     if discovery.exists():
         data = load_json(discovery, "resource_discovery_define.json")

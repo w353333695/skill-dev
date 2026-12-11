@@ -295,5 +295,170 @@
         "labels": [],
         "metricType": "gauge",
         "tagDefine": [{"name": "ip", "readOnly": false}, {"name": "port_name", "readOnly": false}]
+    },
+    {
+        "agentType": "easyops",
+        "dataType": "double",
+        "instanceId": "",
+        "key": "ping_available",
+        "labels": ["ip"],
+        "metricType": "gauge",
+        "tagDefine": [{"name": "ip", "readOnly": false}],
+        "unit": ""
+    },
+    {
+        "agentType": "easyops",
+        "dataType": "double",
+        "instanceId": "",
+        "key": "ping_packet_loss_pct",
+        "labels": ["ip"],
+        "metricType": "gauge",
+        "tagDefine": [{"name": "ip", "readOnly": false}],
+        "unit": "percent"
+    },
+    {
+        "agentType": "easyops",
+        "dataType": "double",
+        "instanceId": "",
+        "key": "ping_rtt_avg_ms",
+        "labels": ["ip"],
+        "metricType": "gauge",
+        "tagDefine": [{"name": "ip", "readOnly": false}],
+        "unit": "ms"
+    },
+    {
+        "agentType": "easyops",
+        "dataType": "double",
+        "instanceId": "",
+        "key": "m_snmp_available",
+        "labels": [],
+        "metricType": "gauge",
+        "tagDefine": [{"name": "ip", "readOnly": false}]
+    },
+    {
+        "agentType": "easyops",
+        "dataType": "double",
+        "instanceId": "",
+        "key": "m_sensor_temperature",
+        "labels": [],
+        "metricType": "gauge",
+        "tagDefine": [{"name": "ip", "readOnly": false}, {"name": "sensor_name", "readOnly": false}]
+    },
+    {
+        "agentType": "easyops",
+        "dataType": "double",
+        "instanceId": "",
+        "key": "m_sensor_fan_speed",
+        "labels": [],
+        "metricType": "gauge",
+        "tagDefine": [{"name": "ip", "readOnly": false}, {"name": "sensor_name", "readOnly": false}]
+    },
+    {
+        "agentType": "easyops",
+        "dataType": "double",
+        "instanceId": "",
+        "key": "m_if_in_bytes",
+        "labels": [],
+        "metricType": "counter",
+        "tagDefine": [{"name": "ip", "readOnly": false}, {"name": "if_name", "readOnly": false}]
+    },
+    {
+        "agentType": "easyops",
+        "dataType": "double",
+        "instanceId": "",
+        "key": "m_if_out_bytes",
+        "labels": [],
+        "metricType": "counter",
+        "tagDefine": [{"name": "ip", "readOnly": false}, {"name": "if_name", "readOnly": false}]
+    },
+    {
+        "agentType": "easyops",
+        "dataType": "double",
+        "instanceId": "",
+        "key": "m_if_in_errors",
+        "labels": [],
+        "metricType": "counter",
+        "tagDefine": [{"name": "ip", "readOnly": false}, {"name": "if_name", "readOnly": false}]
+    },
+    {
+        "agentType": "easyops",
+        "dataType": "double",
+        "instanceId": "",
+        "key": "m_if_out_errors",
+        "labels": [],
+        "metricType": "counter",
+        "tagDefine": [{"name": "ip", "readOnly": false}, {"name": "if_name", "readOnly": false}]
+    },
+    {
+        "agentType": "easyops",
+        "dataType": "double",
+        "instanceId": "",
+        "key": "m_if_in_discards",
+        "labels": [],
+        "metricType": "counter",
+        "tagDefine": [{"name": "ip", "readOnly": false}, {"name": "if_name", "readOnly": false}]
+    },
+    {
+        "agentType": "easyops",
+        "dataType": "double",
+        "instanceId": "",
+        "key": "m_if_out_discards",
+        "labels": [],
+        "metricType": "counter",
+        "tagDefine": [{"name": "ip", "readOnly": false}, {"name": "if_name", "readOnly": false}]
+    },
+    {
+        "agentType": "easyops",
+        "dataType": "double",
+        "instanceId": "",
+        "key": "m_if_speed",
+        "labels": [],
+        "metricType": "gauge",
+        "tagDefine": [{"name": "ip", "readOnly": false}, {"name": "if_name", "readOnly": false}]
+    },
+    {
+        "agentType": "easyops",
+        "dataType": "double",
+        "instanceId": "",
+        "key": "m_if_oper_status",
+        "labels": [],
+        "metricType": "gauge",
+        "tagDefine": [{"name": "ip", "readOnly": false}, {"name": "if_name", "readOnly": false}]
+    },
+    {
+        "agentType": "easyops",
+        "dataType": "double",
+        "instanceId": "",
+        "key": "m_if_in_utilization",
+        "labels": [],
+        "metricType": "gauge",
+        "tagDefine": [{"name": "ip", "readOnly": false}, {"name": "if_name", "readOnly": false}]
+    },
+    {
+        "agentType": "easyops",
+        "dataType": "double",
+        "instanceId": "",
+        "key": "m_if_out_utilization",
+        "labels": [],
+        "metricType": "gauge",
+        "tagDefine": [{"name": "ip", "readOnly": false}, {"name": "if_name", "readOnly": false}]
+    },
+    {
+        "agentType": "easyops",
+        "dataType": "double",
+        "instanceId": "",
+        "key": "m_if_in_errors_rate",
+        "labels": [],
+        "metricType": "gauge",
+        "tagDefine": [{"name": "ip", "readOnly": false}, {"name": "if_name", "readOnly": false}]
+    },
+    {
+        "agentType": "easyops",
+        "dataType": "double",
+        "instanceId": "",
+        "key": "m_if_out_errors_rate",
+        "labels": [],
+        "metricType": "gauge",
+        "tagDefine": [{"name": "ip", "readOnly": false}, {"name": "if_name", "readOnly": false}]
     }
 ]

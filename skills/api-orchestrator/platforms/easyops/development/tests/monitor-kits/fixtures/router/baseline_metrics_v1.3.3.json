@@ -1,0 +1,487 @@
+{
+ "version": "1.3.3",
+ "origin": [
+  {
+   "key": "snmp.netware.memory_utilization",
+   "agentType": "metricbeat",
+   "tagDefine": [
+    "snmp.netware.memory_name"
+   ],
+   "unit": null
+  },
+  {
+   "key": "snmp.netware.memory_used",
+   "agentType": "metricbeat",
+   "tagDefine": [
+    "snmp.netware.memory_name"
+   ],
+   "unit": null
+  },
+  {
+   "key": "snmp.netware.fan_status",
+   "agentType": "metricbeat",
+   "tagDefine": [
+    "snmp.netware.fan_name"
+   ],
+   "unit": null
+  },
+  {
+   "key": "snmp.netware.temperature_val",
+   "agentType": "metricbeat",
+   "tagDefine": [
+    "snmp.netware.temperature_name"
+   ],
+   "unit": null
+  },
+  {
+   "key": "snmp.netware.cpu_utilization",
+   "agentType": "metricbeat",
+   "tagDefine": [
+    "snmp.netware.cpu_name"
+   ],
+   "unit": null
+  },
+  {
+   "key": "snmp.netware.power_status",
+   "agentType": "metricbeat",
+   "tagDefine": [
+    "snmp.netware.power_name"
+   ],
+   "unit": null
+  },
+  {
+   "key": "snmp.netware.memory_free",
+   "agentType": "metricbeat",
+   "tagDefine": [
+    "snmp.netware.memory_name"
+   ],
+   "unit": null
+  },
+  {
+   "key": "snmp.netware.temperature_status",
+   "agentType": "metricbeat",
+   "tagDefine": [
+    "snmp.netware.temperature_name"
+   ],
+   "unit": null
+  },
+  {
+   "key": "m_port_admin_status",
+   "agentType": "easyops",
+   "tagDefine": [
+    "ip",
+    "port_name"
+   ],
+   "unit": null
+  },
+  {
+   "key": "m_port_oper_status",
+   "agentType": "easyops",
+   "tagDefine": [
+    "ip",
+    "port_name"
+   ],
+   "unit": null
+  },
+  {
+   "key": "m_port_in_bytes",
+   "agentType": "easyops",
+   "tagDefine": [
+    "ip",
+    "port_name"
+   ],
+   "unit": null
+  },
+  {
+   "key": "m_port_out_bytes",
+   "agentType": "easyops",
+   "tagDefine": [
+    "ip",
+    "port_name"
+   ],
+   "unit": null
+  },
+  {
+   "key": "m_port_in_errors",
+   "agentType": "easyops",
+   "tagDefine": [
+    "ip",
+    "port_name"
+   ],
+   "unit": null
+  },
+  {
+   "key": "m_port_out_errors",
+   "agentType": "easyops",
+   "tagDefine": [
+    "ip",
+    "port_name"
+   ],
+   "unit": null
+  },
+  {
+   "key": "m_port_in_discards",
+   "agentType": "easyops",
+   "tagDefine": [
+    "ip",
+    "port_name"
+   ],
+   "unit": null
+  },
+  {
+   "key": "m_port_out_discards",
+   "agentType": "easyops",
+   "tagDefine": [
+    "ip",
+    "port_name"
+   ],
+   "unit": null
+  }
+ ],
+ "alias": [
+  {
+   "name": "snmp_netware_memory_free",
+   "displayName": "使用内存",
+   "unit": "",
+   "objectId": "ROUTER@ONEMODEL",
+   "dims": [
+    [
+     "snmp_netware_memory_name",
+     "snmp.netware.memory_name"
+    ]
+   ],
+   "metricSet": [
+    "netware"
+   ],
+   "originalMetrics": [
+    "snmp.netware.memory_free"
+   ],
+   "description": "通过SNMP协议采集Cisco路由器内存使用情况。使用OID 1.3.6.1.4.1.9.9.48.1.1.1.6 (ciscoMemoryPoolFree)获取空闲内存大小，单位为字节。通过lookup机制关联OID 1.3.6.1.4.1.9.9.48.1.1.1.2 (ciscoMemoryPoolName)获取内存池名称作为维度标签。采集周期为10秒，使用SNMP GET/GETBULK操作获取数据。"
+  },
+  {
+   "name": "snmp_netware_memory_used",
+   "displayName": "空闲内存",
+   "unit": "",
+   "objectId": "ROUTER@ONEMODEL",
+   "dims": [
+    [
+     "snmp_netware_memory_name",
+     "snmp.netware.memory_name"
+    ]
+   ],
+   "metricSet": [
+    "netware"
+   ],
+   "originalMetrics": [
+    "snmp.netware.memory_used"
+   ],
+   "description": "通过SNMP协议采集Cisco路由器内存使用情况。使用OID 1.3.6.1.4.1.9.9.48.1.1.1.5 (ciscoMemoryPoolUsed)获取已使用内存大小，单位为字节。通过lookup机制关联OID 1.3.6.1.4.1.9.9.48.1.1.1.2 (ciscoMemoryPoolName)获取内存池名称作为维度标签。采集周期为10秒，使用SNMP GET/GETBULK操作获取数据。"
+  },
+  {
+   "name": "snmp_netware_cpu_utilization",
+   "displayName": "CPU使用率",
+   "unit": "",
+   "objectId": "ROUTER@ONEMODEL",
+   "dims": [
+    [
+     "snmp_netware_cpu_name",
+     "snmp.netware.cpu_name"
+    ]
+   ],
+   "metricSet": [
+    "netware"
+   ],
+   "originalMetrics": [
+    "snmp.netware.cpu_utilization"
+   ],
+   "description": "通过SNMP协议采集Cisco路由器CPU使用率。使用OID 1.3.6.1.4.1.9.9.109.1.1.1.1.8 (cpmCPUTotal5minRev)获取5分钟平均CPU使用率百分比。通过indexes机制关联OID 1.3.6.1.4.1.9.9.109.1.1.1.1.2 (cpmCPUTotalIndex)获取CPU名称作为维度标签。采集周期为10秒，使用SNMP GET/GETBULK操作获取数据。"
+  },
+  {
+   "name": "snmp_netware_fan_status",
+   "displayName": "风扇状态",
+   "unit": "",
+   "objectId": "ROUTER@ONEMODEL",
+   "dims": [
+    [
+     "snmp_netware_fan_name",
+     "snmp.netware.fan_name"
+    ]
+   ],
+   "metricSet": [
+    "netware"
+   ],
+   "originalMetrics": [
+    "snmp.netware.fan_status"
+   ],
+   "description": "通过SNMP协议采集Cisco路由器风扇状态。使用OID 1.3.6.1.4.1.9.9.13.1.4.1.3 (cefcFanTrayOperStatus)获取风扇托盘运行状态，状态值包括：1=unknown, 2=up, 3=down, 4=warning。通过lookup机制关联OID 1.3.6.1.4.1.9.9.13.1.4.1.2 (cefcFanTrayStatusDescr)获取风扇名称作为维度标签。采集周期为10秒，使用SNMP GET/GETBULK操作获取数据。"
+  },
+  {
+   "name": "snmp_netware_power_status",
+   "displayName": "电源状态",
+   "unit": "",
+   "objectId": "ROUTER@ONEMODEL",
+   "dims": [
+    [
+     "snmp_netware_power_name",
+     "snmp.netware.power_name"
+    ]
+   ],
+   "metricSet": [
+    "netware"
+   ],
+   "originalMetrics": [
+    "snmp.netware.power_status"
+   ],
+   "description": "通过SNMP协议采集Cisco路由器电源状态。使用OID 1.3.6.1.4.1.9.9.13.1.5.1.3 (cefcFRUPowerOperStatus)获取电源模块运行状态，状态值包括：1=unknown, 2=off, 3=on, 4=offline, 5=offduty, 6=bypass, 7=chassisChassisNotReady, 8=chassisChassisIncompatible, 9=chassisChassisModeNotSupported, 10=chassisChassisIncomplete, 11=chassisChassisPowerOff, 12=chassisChassisInoperable, 13=chassisChassisMismatch, 14=chassisChassisFruMismatch, 15=chassisChassisUnsupportedConfig, 16=chassisChassisSomeInoperable, 17=chassisChassisNotReady, 18=chassisChassisNotAligned, 19=chassisChassisCbNotReady, 20=chassisChassisCbNotAligned, 21=chassisChassisIomNotReady, 22=chassisChassisIomNotAligned, 23=chassisChassisPwrNotReady, 24=chassisChassisPwrNotAligned, 25=chassisChassisFmNotReady, 26=chassisChassisFmNotAligned, 27=chassisChassisClkNotReady, 28=chassisChassisClkNotAligned, 29=chassisChassisFanNotReady, 30=chassisChassisFanNotAligned, 31=chassisChassisUnknown, 32=chassisChassisFruNotReady, 33=chassisChassisFruNotAligned, 34=chassisChassisFruIncompatible, 35=chassisChassisFruMismatch, 36=chassisChassisFruNotSupported, 37=chassisChassisFruInoperable, 38=chassisChassisFruIncomplete, 39=chassisChassisFruPowerOff, 40=chassisChassisFruInoperable, 41=chassisChassisFruMismatch, 42=chassisChassisFruUnsupportedConfig, 43=chassisChassisFruSomeInoperable, 44=chassisChassisFruNotReady, 45=chassisChassisFruNotAligned, 46=chassisChassisFruCbNotReady, 47=chassisChassisFruCbNotAligned, 48=chassisChassisFruIomNotReady, 49=chassisChassisFruIomNotAligned, 50=chassisChassisFruPwrNotReady, 51=chassisChassisFruPwrNotAligned, 52=chassisChassisFruFmNotReady, 53=chassisChassisFruFmNotAligned, 54=chassisChassisFruClkNotReady, 55=chassisChassisFruClkNotAligned, 56=chassisChassisFruFanNotReady, 57=chassisChassisFruFanNotAligned, 58=chassisChassisFruUnknown。通过lookup机制关联OID 1.3.6.1.4.1.9.9.13.1.5.1.2 (cefcFRUPowerStatusDescr)获取电源名称作为维度标签。采集周期为10秒，使用SNMP GET/GETBULK操作获取数据。"
+  },
+  {
+   "name": "snmp_netware_temperature_val",
+   "displayName": "温度值",
+   "unit": "",
+   "objectId": "ROUTER@ONEMODEL",
+   "dims": [
+    [
+     "snmp_netware_temperature_name",
+     "snmp.netware.temperature_name"
+    ]
+   ],
+   "metricSet": [
+    "netware"
+   ],
+   "originalMetrics": [
+    "snmp.netware.temperature_val"
+   ],
+   "description": "通过SNMP协议采集Cisco路由器温度值。使用OID 1.3.6.1.4.1.9.9.13.1.3.1.3 (cefcFRUTemperatureValue)获取温度传感器当前温度值，单位为摄氏度。通过lookup机制关联OID 1.3.6.1.4.1.9.9.13.1.3.1.2 (cefcFRUTemperatureStatusDescr)获取温度传感器名称作为维度标签。采集周期为10秒，使用SNMP GET/GETBULK操作获取数据。"
+  },
+  {
+   "name": "snmp_netware_temperature_status",
+   "displayName": "温度状态",
+   "unit": "",
+   "objectId": "ROUTER@ONEMODEL",
+   "dims": [
+    [
+     "snmp_netware_temperature_name",
+     "snmp.netware.temperature_name"
+    ]
+   ],
+   "metricSet": [
+    "netware"
+   ],
+   "originalMetrics": [
+    "snmp.netware.temperature_status"
+   ],
+   "description": "通过SNMP协议采集Cisco路由器温度状态。使用OID 1.3.6.1.4.1.9.9.13.1.3.1.6 (cefcFRUTemperatureOperStatus)获取温度传感器运行状态，状态值包括：1=unknown, 2=up, 3=down, 4=warning。通过lookup机制关联OID 1.3.6.1.4.1.9.9.13.1.3.1.2 (cefcFRUTemperatureStatusDescr)获取温度传感器名称作为维度标签。采集周期为10秒，使用SNMP GET/GETBULK操作获取数据。"
+  },
+  {
+   "name": "snmp_netware_memory_utilization",
+   "displayName": "内存使用率",
+   "unit": "",
+   "objectId": "ROUTER@ONEMODEL",
+   "dims": [
+    [
+     "snmp_netware_memory_name",
+     "snmp.netware.memory_name"
+    ]
+   ],
+   "metricSet": [
+    "netware"
+   ],
+   "originalMetrics": [
+    "snmp.netware.memory_utilization"
+   ],
+   "description": "通过计算得出Cisco路由器内存使用率百分比。计算公式：memory_used / (memory_used + memory_free) * 100。基于SNMP采集的OID 1.3.6.1.4.1.9.9.48.1.1.1.5 (ciscoMemoryPoolUsed)和OID 1.3.6.1.4.1.9.9.48.1.1.1.6 (ciscoMemoryPoolFree)数据，通过lookup机制关联OID 1.3.6.1.4.1.9.9.48.1.1.1.2 (ciscoMemoryPoolName)获取内存池名称作为维度标签。采集周期为10秒，使用SNMP GET/GETBULK操作获取原始数据后进行计算。"
+  },
+  {
+   "name": "m_port_admin_status",
+   "displayName": "端口管理状态",
+   "unit": "",
+   "objectId": "ROUTER@ONEMODEL",
+   "dims": [
+    [
+     "ip",
+     "ip"
+    ],
+    [
+     "port_name",
+     "port_name"
+    ]
+   ],
+   "metricSet": [
+    "端口指标"
+   ],
+   "originalMetrics": [
+    "m_port_admin_status"
+   ],
+   "description": "管理状态(1=up,2=down,3=testing)"
+  },
+  {
+   "name": "m_port_oper_status",
+   "displayName": "端口运行状态",
+   "unit": "",
+   "objectId": "ROUTER@ONEMODEL",
+   "dims": [
+    [
+     "ip",
+     "ip"
+    ],
+    [
+     "port_name",
+     "port_name"
+    ]
+   ],
+   "metricSet": [
+    "端口指标"
+   ],
+   "originalMetrics": [
+    "m_port_oper_status"
+   ],
+   "description": "运行状态(1=up,2=down,3=testing,4=unknown,5=dormant,6=notPresent,7=lowerLayerDown)"
+  },
+  {
+   "name": "m_port_in_bytes",
+   "displayName": "端口入流量",
+   "unit": "B",
+   "objectId": "ROUTER@ONEMODEL",
+   "dims": [
+    [
+     "ip",
+     "ip"
+    ],
+    [
+     "port_name",
+     "port_name"
+    ]
+   ],
+   "metricSet": [
+    "端口指标"
+   ],
+   "originalMetrics": [
+    "m_port_in_bytes"
+   ],
+   "description": "接收字节数(64位计数器)"
+  },
+  {
+   "name": "m_port_out_bytes",
+   "displayName": "端口出流量",
+   "unit": "B",
+   "objectId": "ROUTER@ONEMODEL",
+   "dims": [
+    [
+     "ip",
+     "ip"
+    ],
+    [
+     "port_name",
+     "port_name"
+    ]
+   ],
+   "metricSet": [
+    "端口指标"
+   ],
+   "originalMetrics": [
+    "m_port_out_bytes"
+   ],
+   "description": "发送字节数(64位计数器)"
+  },
+  {
+   "name": "m_port_in_errors",
+   "displayName": "端口入错误数",
+   "unit": "",
+   "objectId": "ROUTER@ONEMODEL",
+   "dims": [
+    [
+     "ip",
+     "ip"
+    ],
+    [
+     "port_name",
+     "port_name"
+    ]
+   ],
+   "metricSet": [
+    "端口指标"
+   ],
+   "originalMetrics": [
+    "m_port_in_errors"
+   ],
+   "description": "接收错误包数"
+  },
+  {
+   "name": "m_port_out_errors",
+   "displayName": "端口出错误数",
+   "unit": "",
+   "objectId": "ROUTER@ONEMODEL",
+   "dims": [
+    [
+     "ip",
+     "ip"
+    ],
+    [
+     "port_name",
+     "port_name"
+    ]
+   ],
+   "metricSet": [
+    "端口指标"
+   ],
+   "originalMetrics": [
+    "m_port_out_errors"
+   ],
+   "description": "发送错误包数"
+  },
+  {
+   "name": "m_port_in_discards",
+   "displayName": "端口入丢包数",
+   "unit": "",
+   "objectId": "ROUTER@ONEMODEL",
+   "dims": [
+    [
+     "ip",
+     "ip"
+    ],
+    [
+     "port_name",
+     "port_name"
+    ]
+   ],
+   "metricSet": [
+    "端口指标"
+   ],
+   "originalMetrics": [
+    "m_port_in_discards"
+   ],
+   "description": "接收丢弃包数"
+  },
+  {
+   "name": "m_port_out_discards",
+   "displayName": "端口出丢包数",
+   "unit": "",
+   "objectId": "ROUTER@ONEMODEL",
+   "dims": [
+    [
+     "ip",
+     "ip"
+    ],
+    [
+     "port_name",
+     "port_name"
+    ]
+   ],
+   "metricSet": [
+    "端口指标"
+   ],
+   "originalMetrics": [
+    "m_port_out_discards"
+   ],
+   "description": "发送丢弃包数"
+  }
+ ],
+ "metric_sets": [
+  {
+   "name": "netware"
+  },
+  {
+   "name": "端口指标"
+  }
+ ]
+}

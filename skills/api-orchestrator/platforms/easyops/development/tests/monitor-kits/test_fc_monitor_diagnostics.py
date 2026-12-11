@@ -12,7 +12,7 @@ class FCMonitorPackageTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         platform = Path(__file__).resolve().parents[3]
-        default = platform / "hub/monitor-kits/监控套件_光纤交换机监控_1.0.17.zip"
+        default = platform / "hub/monitor-kits/监控套件_光纤交换机监控_1.0.18.zip"
         cls.package = zipfile.ZipFile(os.environ.get("FC_MONITOR_PACKAGE", str(default)))
         cls.prefix = "光纤交换机监控/"
 
@@ -30,12 +30,12 @@ class FCMonitorPackageTests(unittest.TestCase):
             self.assertEqual(stat.S_IMODE(item.external_attr >> 16), 0o755 if item.is_dir() else 0o664)
         plugin = yaml.safe_load(self.package.read(self.prefix + "plugin.yaml"))
         self.assertEqual(plugin["name"], "光纤交换机监控")
-        self.assertEqual(plugin["version"], "1.0.17")
+        self.assertEqual(plugin["version"], "1.0.18")
         self.assertEqual(plugin["relateObjectId"], "FIBERCHANNEL_SWITCH@ONEMODEL")
         script = self.package.read(self.prefix + "src/光纤交换机监控.py")
         self.assertEqual(script, self.package.read(self.prefix + "src/光纤交换机监控.orig"))
         self.assertTrue(script.splitlines()[1].startswith(b"# -*- coding: utf-8 -*-"))
-        self.assertIn(b'VERSION = "1.0.17"', script)
+        self.assertIn(b'VERSION = "1.0.18"', script)
 
     def test_cmdb_parameters_are_dynamic_not_double_encrypted(self):
         plugin = yaml.safe_load(self.package.read(self.prefix + "plugin.yaml"))
@@ -55,7 +55,7 @@ class FCMonitorPackageTests(unittest.TestCase):
         origins = json.loads(self.package.read(self.prefix + "origin_metric.json"))
         aliases = json.loads(self.package.read(self.prefix + "alias_metric.json"))
         sets = json.loads(self.package.read(self.prefix + "metric_set.json"))
-        self.assertEqual((len(origins), len(aliases), len(sets)), (33, 33, 6))
+        self.assertEqual((len(origins), len(aliases), len(sets)), (51, 51, 8))
         keys = {item["key"] for item in origins}
         names = {item["name"] for item in aliases}
         set_names = {item["name"] for item in sets}

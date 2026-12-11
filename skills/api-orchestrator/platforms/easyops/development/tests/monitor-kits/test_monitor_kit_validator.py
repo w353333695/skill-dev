@@ -139,6 +139,83 @@ class MonitorKitValidatorTests(unittest.TestCase):
                 module.validate_dir(root)
             self.assertIn("维度", str(context.exception))
 
+    @staticmethod
+    def write_metricbeat_kit(root, alert_metric, alias_source=None, origin_dim="snmp.netware.cpu_name"):
+        """metricbeat 型套件的最小定义（照通用交换机监控的写法）。
+
+        原始指标键带点、labels 为空、维度写在 tagDefine；别名指标名是下划线形式，
+        维度用 originDimName 对应原始指标标签。告警 metricName 由调用方指定。
+        """
+        (root / "plugin.yaml").write_text("name: test-kit\nversion: 1.2.0\n", encoding="utf-8")
+        (root / "origin_metric.json").write_text(json.dumps([
+            {"key": "snmp.netware.cpu", "labels": [], "tagDefine": [{"name": "snmp.netware.cpu_name", "readOnly": False}]},
+        ]), encoding="utf-8")
+        (root / "metric_set.json").write_text(json.dumps([{"name": "netware"}]), encoding="utf-8")
+        (root / "alias_metric.json").write_text(json.dumps([{
+            "name": "snmp_netware_cpu_utilization", "objectId": "SWITCH@ONEMODEL", "dataType": "double", "type": "normal",
+            "dims": [{"dimDisplayName": "", "dimName": "snmp_netware_cpu_name", "isArray": False, "originDimName": origin_dim}],
+            "metricSet": ["netware"], "originalMetrics": [alias_source or "snmp.netware.cpu"],
+        }]), encoding="utf-8")
+        (root / "alertRule").mkdir()
+        (root / "alertRule" / "test-kit.json").write_text(json.dumps({
+            "name": "test-kit默认告警模板", "objectId": "SWITCH@ONEMODEL", "priority": 50, "_rule_name_format": "test-kit",
+            "alertConditionStrategy": [{
+                "name": "s", "instanceId": "i", "objectId": "SWITCH@ONEMODEL", "conditionType": "metricThreshold",
+                "multiConditions": [{"metricName": alert_metric}], "upgradeCondition": {"enable": False},
+            }],
+            "cmdbInstanceStrategy": [],
+        }), encoding="utf-8")
+
+    def test_alert_may_reference_alias_name_in_metricbeat_kit(self):
+        """metricbeat 型套件的告警引用下划线别名指标名（平台存储字段），原始键带点，两者都算已定义。"""
+        module = validator()
+        with tempfile.TemporaryDirectory(dir=WORKTREE_ROOT / ".local") as temporary:
+            root = Path(temporary) / "kit"
+            root.mkdir()
+            self.write_metricbeat_kit(root, "snmp_netware_cpu_utilization")
+            self.assertIn("目录校验通过", module.validate_dir(root))
+
+    def test_alert_may_reference_origin_key(self):
+        module = validator()
+        with tempfile.TemporaryDirectory(dir=WORKTREE_ROOT / ".local") as temporary:
+            root = Path(temporary) / "kit"
+            root.mkdir()
+            self.write_metricbeat_kit(root, "snmp.netware.cpu")
+            self.assertIn("目录校验通过", module.validate_dir(root))
+
+    def test_alert_with_undefined_metric_is_rejected(self):
+        """既不是原始指标键也不是别名指标名：仍然阻断。"""
+        module = validator()
+        with tempfile.TemporaryDirectory(dir=WORKTREE_ROOT / ".local") as temporary:
+            root = Path(temporary) / "kit"
+            root.mkdir()
+            self.write_metricbeat_kit(root, "snmp_netware_not_defined_anywhere")
+            with self.assertRaises(module.ValidationError) as context:
+                module.validate_dir(root)
+            self.assertIn("引用了未定义指标", str(context.exception))
+
+    def test_alias_cannot_reference_another_alias(self):
+        """放宽的只是告警引用；别名的 originalMetrics 仍必须是原始指标键。"""
+        module = validator()
+        with tempfile.TemporaryDirectory(dir=WORKTREE_ROOT / ".local") as temporary:
+            root = Path(temporary) / "kit"
+            root.mkdir()
+            self.write_metricbeat_kit(root, "snmp_netware_cpu_utilization", alias_source="snmp_netware_cpu_utilization")
+            with self.assertRaises(module.ValidationError) as context:
+                module.validate_dir(root)
+            self.assertIn("引用了未定义原始指标", str(context.exception))
+
+    def test_metricbeat_alias_dimension_mismatch_is_rejected(self):
+        """维度可以写在 tagDefine、用 originDimName 对应，但对不上仍然阻断。"""
+        module = validator()
+        with tempfile.TemporaryDirectory(dir=WORKTREE_ROOT / ".local") as temporary:
+            root = Path(temporary) / "kit"
+            root.mkdir()
+            self.write_metricbeat_kit(root, "snmp_netware_cpu_utilization", origin_dim="snmp.netware.another_name")
+            with self.assertRaises(module.ValidationError) as context:
+                module.validate_dir(root)
+            self.assertIn("维度", str(context.exception))
+
 
 if __name__ == "__main__":
     unittest.main()

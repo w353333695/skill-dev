@@ -1,0 +1,368 @@
+# -*- coding: utf-8 -*-
+"""路由器监控 1.4.0 回归（定义、告警、模板与打包）：已有内容与 1.3.3 基线逐项一致，
+新增 16 个指标 / 12 条告警符合 SPEC，xlsx 与 JSON 同源，构建幂等，ZIP 结构合规。
+
+全部离线；1.3.3 基线快照在 fixtures/router（取自 hub 的路由器监控套件_v1.3.4.zip）。
+运行:
+  PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover \\
+      -s skills/api-orchestrator/platforms/easyops/development/tests/monitor-kits -p 'test_router_monitor_*.py'
+"""
+import importlib.util
+import json
+import shutil
+import stat
+import subprocess
+import sys
+import tempfile
+import unittest
+import zipfile
+from importlib.machinery import SourceFileLoader
+from pathlib import Path
+
+import yaml
+from openpyxl import load_workbook
+
+BASE = Path(__file__).resolve().parents[2]          # .../platforms/easyops/development
+REPO_ROOT = BASE.parents[4]
+KIT = BASE / "monitor-kits/router-monitoring"
+FIXTURES = BASE / "tests/monitor-kits/fixtures/router"
+BUILD = BASE / "scripts/build_router_monitor_kit.py"
+VALIDATOR = BASE / "scripts/validate_monitor_kit.py"
+VERSION = "1.4.0"
+KIT_NAME = "路由器监控"
+ALERT_JSON = KIT / "alertRule" / (KIT_NAME + ".json")
+XLSX_BASE = KIT / "alertRule" / (KIT_NAME + "_告警规则模板.base.xlsx")
+XLSX_OUT = KIT / ("%s_告警规则模板_%s.xlsx" % (KIT_NAME, VERSION))
+NEW_KEYS = ["ping_available", "ping_packet_loss_pct", "ping_rtt_avg_ms", "snmp_available", "m_uptime", "m_stp_topchanges",
+            "m_port_speed_mbps", "m_port_duplex_status", "m_port_in_utilization", "m_port_out_utilization",
+            "m_port_in_errors_rate", "m_port_out_errors_rate", "m_port_in_discards_rate", "m_port_out_discards_rate",
+            "m_port_rx_power", "m_port_tx_power"]
+# (指标, 类型, 阈值, 级别, alertCount, detectWindow, recoverCount)
+NEW_ALERTS = [
+    ("ping_available", "equal", 0, "critical", 3, 3, 0),
+    ("ping_packet_loss_pct", "bigger_than", 20, "warning", 3, 3, 1),
+    ("ping_rtt_avg_ms", "bigger_than", 500, "warning", 3, 3, 1),
+    ("snmp_available", "equal", 0, "warning", 3, 3, 1),
+    ("m_uptime", "smaller_than", 600, "warning", 3, 3, 1),
+    ("m_port_in_utilization", "bigger_than", 90, "warning", 3, 3, 1),
+    ("m_port_out_utilization", "bigger_than", 90, "warning", 3, 3, 1),
+    ("m_port_in_errors_rate", "bigger_than", 2, "warning", 3, 3, 1),
+    ("m_port_out_errors_rate", "bigger_than", 2, "warning", 3, 3, 1),
+    ("m_port_duplex_status", "equal", 2, "warning", 1, 1, 1),
+    ("m_port_rx_power", "smaller_than", -15, "warning", 3, 3, 1),
+    ("m_port_tx_power", "smaller_than", -15, "warning", 3, 3, 1),
+]
+
+
+def load_module(name, path):
+    sys.dont_write_bytecode = True
+    loader = SourceFileLoader(name, str(path))
+    spec = importlib.util.spec_from_loader(loader.name, loader)
+    module = importlib.util.module_from_spec(spec)
+    loader.exec_module(module)
+    return module
+
+
+def load_json(path):
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def baseline(name):
+    return load_json(FIXTURES / name)
+
+
+def conditions(data):
+    return data["alertConditionStrategy"][0]["multiConditions"]
+
+
+def validate(target):
+    result = subprocess.run([sys.executable, str(VALIDATOR), str(target)], capture_output=True, text=True)
+    return result.returncode, (result.stdout + result.stderr).strip()
+
+
+class TempKitMixin(object):
+    """在仓库 tmp 下复制一份套件目录，构建脚本的路径常量指到这份副本上。"""
+
+    def setUp(self):
+        root = REPO_ROOT / "tmp"
+        root.mkdir(exist_ok=True)
+        self.tmp = Path(tempfile.mkdtemp(prefix="router-pkg-", dir=str(root)))
+        self.kit = self.tmp / "router-monitoring"
+        shutil.copytree(str(KIT), str(self.kit), ignore=shutil.ignore_patterns("__pycache__"))
+        self.build = load_module("build_router_monitor_kit_pkg", BUILD)
+        self.build.KIT = self.kit
+        self.build.ALERT_JSON = self.kit / "alertRule" / (KIT_NAME + ".json")
+        self.build.XLSX_BASE = self.kit / "alertRule" / (KIT_NAME + "_告警规则模板.base.xlsx")
+        self.build.XLSX_OUT = self.kit / ("%s_告警规则模板_%s.xlsx" % (KIT_NAME, VERSION))
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+
+# ===========================================================================
+# 套件目录与校验
+# ===========================================================================
+class RouterPackageTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.origin = load_json(KIT / "origin_metric.json")
+        cls.alias = load_json(KIT / "alias_metric.json")
+        cls.alert = load_json(ALERT_JSON)
+        cls.plugin = yaml.safe_load((KIT / "plugin.yaml").read_text(encoding="utf-8"))
+
+    def test_orig_and_runtime_are_identical(self):
+        self.assertEqual((KIT / "src/路由器监控.py").read_bytes(), (KIT / "src/路由器监控.orig").read_bytes())
+        self.assertIn('VERSION = "%s"' % VERSION, (KIT / "src/路由器监控.orig").read_text(encoding="utf-8"))
+
+    def test_validator_passes_on_kit_dir(self):
+        code, text = validate(KIT)
+        self.assertEqual(code, 0, text)
+        self.assertIn("version=%s" % VERSION, text)
+
+    def test_kit_dir_has_no_cache_or_stray_files(self):
+        names = sorted(str(path.relative_to(KIT)) for path in KIT.rglob("*") if path.is_file())
+        self.assertFalse([name for name in names if "__pycache__" in name or name.endswith(".pyc")], names)
+        for name in ("plugin.yaml", "origin_metric.json", "alias_metric.json", "metric_set.json", "readme", "resource_discovery_define.json",
+                     "ROUTER@ONEMODEL.json", "alertRule/路由器监控.json", "dashboard/概览.json", "dashboard/端口状态.json",
+                     "src/路由器监控.py", "src/路由器监控.orig", "alertRule/路由器监控_告警规则模板.base.xlsx",
+                     "路由器监控_告警规则模板_%s.xlsx" % VERSION):
+            self.assertIn(name, names)
+
+    def test_existing_origin_metrics_unchanged(self):
+        old = baseline("baseline_metrics_v1.3.3.json")["origin"]
+        self.assertEqual(len(old), 16)
+        head = self.origin[:16]
+        self.assertEqual([row["key"] for row in head], [row["key"] for row in old])
+        for now, before in zip(head, old):
+            self.assertEqual(now.get("agentType"), before["agentType"], before["key"])
+            self.assertEqual([tag["name"] for tag in now["tagDefine"]], before["tagDefine"], before["key"])
+            self.assertEqual(now.get("unit"), before["unit"], before["key"])
+            self.assertEqual(now["labels"], before["tagDefine"], before["key"])     # labels 与 tagDefine 一致（已验证套件的写法）
+
+    def test_existing_alias_metrics_unchanged(self):
+        old = baseline("baseline_metrics_v1.3.3.json")["alias"]
+        head = self.alias[:16]
+        self.assertEqual([row["name"] for row in head], [row["name"] for row in old])
+        for now, before in zip(head, old):
+            for field in ("displayName", "unit", "objectId", "metricSet", "originalMetrics", "description"):
+                self.assertEqual(now.get(field), before.get(field), (before["name"], field))
+            self.assertEqual([[d["dimName"], d["originDimName"]] for d in now["dims"]], before["dims"], before["name"])
+        self.assertEqual([row["name"] for row in load_json(KIT / "metric_set.json")][:2],
+                         [row["name"] for row in baseline("baseline_metrics_v1.3.3.json")["metric_sets"]])
+
+    def test_new_origin_metrics(self):
+        self.assertEqual([row["key"] for row in self.origin[16:]], NEW_KEYS)
+        self.assertEqual(len(self.origin), 32)
+        units = dict((row["key"], row.get("unit", "")) for row in self.origin[16:])
+        self.assertEqual(units, {"ping_available": "", "ping_packet_loss_pct": "percent", "ping_rtt_avg_ms": "ms", "snmp_available": "",
+                                 "m_uptime": "s", "m_stp_topchanges": "次", "m_port_speed_mbps": "Mbps", "m_port_duplex_status": "",
+                                 "m_port_in_utilization": "%", "m_port_out_utilization": "%", "m_port_in_errors_rate": "个/s",
+                                 "m_port_out_errors_rate": "个/s", "m_port_in_discards_rate": "个/s", "m_port_out_discards_rate": "个/s",
+                                 "m_port_rx_power": "dBm", "m_port_tx_power": "dBm"})
+        for row in self.origin[16:]:
+            self.assertEqual(row["agentType"], "easyops")
+            self.assertEqual((row["dataType"], row["metricType"]), ("double", "gauge"))
+            self.assertEqual(row["labels"], [tag["name"] for tag in row["tagDefine"]])
+            self.assertEqual(row["labels"], ["ip"] if row["key"] in NEW_KEYS[:6] else ["ip", "port_name"])
+        for name in ("snmp.netware.uptime", "snmp.netware.stp_topchanges"):
+            self.assertNotIn(name, [row["key"] for row in self.origin])              # 不与通用交换机套件的同名指标撞维度
+
+    def test_new_alias_metrics(self):
+        new = self.alias[16:]
+        self.assertEqual([row["name"] for row in new], NEW_KEYS)                    # 原始指标键就是别名指标名
+        by_name = dict((row["name"], row) for row in new)
+        for key in NEW_KEYS:
+            row = by_name[key]
+            self.assertEqual(row["objectId"], "ROUTER@ONEMODEL")
+            self.assertEqual(row["originalMetrics"], [key])
+            self.assertEqual(row["type"], "normal")
+            self.assertTrue(row["displayName"] and row["description"], key)
+            self.assertEqual([d["originDimName"] for d in row["dims"]], ["ip"] if key in NEW_KEYS[:6] else ["ip", "port_name"])
+        # Ping 三项与光纤交换机套件、主机Ping监控的同名别名保持一致
+        self.assertEqual([(by_name[k]["displayName"], by_name[k]["unit"]) for k in ("ping_available", "ping_packet_loss_pct", "ping_rtt_avg_ms")],
+                         [("Ping可达", ""), ("Ping丢包率", "percent"), ("平均往返时延", "ms")])
+        ping_kit = load_json(BASE / "monitor-kits/ping-monitoring/origin_metric.json")   # 主机Ping监控的原始指标定义（已验证导入）
+        for row in ping_kit:
+            if row["key"] in ("ping_available", "ping_packet_loss_pct", "ping_rtt_avg_ms"):
+                self.assertEqual(by_name[row["key"]]["unit"], row.get("unit") or "", row["key"])
+        self.assertEqual(by_name["m_uptime"]["displayName"], "运行时长")
+        self.assertEqual(by_name["m_stp_topchanges"]["displayName"], "STP拓扑变化次数")
+        names = [row["name"] for row in load_json(KIT / "metric_set.json")]
+        self.assertEqual(names, ["netware", "端口指标", "可达性指标", "系统状态指标"])
+        self.assertEqual(sorted(set(s for row in new for s in row["metricSet"])), sorted(set(names[1:])))
+        for row in new:
+            self.assertEqual(len(row["metricSet"]), 1)
+            expected = "端口指标" if row["name"].startswith("m_port_") else ("可达性指标" if row["name"] in NEW_KEYS[:4] else "系统状态指标")
+            self.assertEqual(row["metricSet"], [expected], row["name"])
+
+    # ---- 告警 ----
+    def test_existing_alert_conditions_unchanged(self):
+        old = baseline("baseline_alertRule_v1.3.3.json")
+        self.assertEqual(len(conditions(old)), 6)
+        self.assertEqual(conditions(self.alert)[:6], conditions(old))
+
+    def test_new_alert_conditions(self):
+        new = conditions(self.alert)[6:]
+        self.assertEqual(len(conditions(self.alert)), 18)
+        alias_names = set(row["name"] for row in self.alias)
+        got = []
+        for row in new:
+            self.assertEqual(row["metricName"] in alias_names, True, row["metricName"])
+            self.assertIsNone(row["alertDims"])
+            self.assertEqual(row["mode"], "static")
+            self.assertEqual(row["type"], row["comparators"][0]["type"])
+            self.assertEqual(len(row["comparators"]), 1)
+            for comparator in row["comparators"]:
+                self.assertEqual(comparator, {"level": comparator["level"], "threshold": comparator["threshold"],
+                                              "displayThreshold": comparator["threshold"], "tolerance": 0, "type": row["type"]})
+                self.assertIn(comparator["level"], ("warning", "critical"))
+            got.append((row["metricName"], row["type"], row["comparators"][0]["threshold"], row["comparators"][0]["level"],
+                        row["alertCount"], row["detectWindow"], row["recoverCount"]))
+        self.assertEqual(got, NEW_ALERTS)
+
+    def test_alert_json_other_fields_unchanged(self):
+        old = baseline("baseline_alertRule_v1.3.3.json")
+        self.assertEqual(list(self.alert), list(old))
+        for key in old:
+            if key != "alertConditionStrategy":
+                self.assertEqual(self.alert[key], old[key], key)
+        now, before = dict(self.alert["alertConditionStrategy"][0]), dict(old["alertConditionStrategy"][0])
+        now.pop("multiConditions"), before.pop("multiConditions")
+        self.assertEqual(now, before)                                      # 策略名等原样保留（含历史遗留的“光纤交换机通用告警规则”）
+
+    # ---- 模板 xlsx ----
+    def test_xlsx_matches_json_and_keeps_base_cells(self):
+        workbook, base = load_workbook(XLSX_OUT), load_workbook(XLSX_BASE)
+        self.assertEqual(workbook.sheetnames, base.sheetnames)
+        sheet, origin = workbook.active, base.active
+        self.assertEqual(json.loads(sheet["R3"].value), conditions(self.alert))
+        self.assertIn("Zabbix", sheet["X3"].value)
+        self.assertIn("华为/Brocade", sheet["X3"].value)
+        changed = []
+        for row in origin.iter_rows():
+            for cell in row:
+                value = sheet[cell.coordinate].value
+                if value != cell.value:
+                    changed.append(cell.coordinate)
+        self.assertEqual(sorted(changed), ["R3", "X3"])
+        self.assertEqual([str(item) for item in sheet.merged_cells.ranges], [str(item) for item in origin.merged_cells.ranges])
+        self.assertEqual(sheet["B3"].value, "ROUTER@ONEMODEL")
+
+    # ---- plugin.yaml / readme ----
+    def test_plugin_yaml(self):
+        plugin, old = self.plugin, yaml.safe_load((FIXTURES / "baseline_plugin_v1.3.3.yaml").read_text(encoding="utf-8"))
+        self.assertEqual(plugin["version"], VERSION)
+        self.assertEqual(plugin["name"], KIT_NAME)
+        self.assertEqual((plugin["type"], plugin["agentType"], plugin["relateObjectId"], plugin["command"]),
+                         ("simple-script", "easyops", "ROUTER@ONEMODEL", old["command"]))
+        self.assertEqual(plugin["params"], old["params"] + ["logLevel", "sampleInterval", "pingCount", "pingTimeout"])
+        self.assertEqual(plugin["paramDefine"][:9], old["paramDefine"])      # 原有 9 个参数原样
+        new = dict((row["name"], row) for row in plugin["paramDefine"][9:])
+        self.assertEqual(list(new), ["logLevel", "sampleInterval", "pingCount", "pingTimeout"])
+        for name, value_type, default in (("logLevel", "string", "ERROR"), ("sampleInterval", "int", "10"),
+                                          ("pingCount", "int", "3"), ("pingTimeout", "int", "2")):
+            row = new[name]
+            self.assertEqual((row["valueType"], str(row["defaultValue"])), (value_type, default))
+            self.assertEqual((row["use"], row["display"], row["optional"], row["isFromSecret"], row["isEncrypt"]),
+                             ("collectParams", True, True, False, False))
+        for key in old:
+            if key not in ("version", "params", "paramDefine"):
+                self.assertEqual(plugin[key], old[key], key)
+
+    def test_readme(self):
+        text = (KIT / "readme").read_text(encoding="utf-8")
+        for needle in ("v1.4.0", "snmpget", "ping", "logLevel", "sampleInterval", "ping_available", "m_port", "光功率",
+                       "路由器监控_告警规则模板_%s.xlsx" % VERSION, "snmp_available=0", "net-snmp"):
+            self.assertIn(needle, text)
+        self.assertGreater(len(text), len((FIXTURES / "baseline_readme_v1.3.3.txt").read_text(encoding="utf-8")))
+
+
+# ===========================================================================
+# 构建脚本：幂等、与开发目录一致、ZIP 结构
+# ===========================================================================
+class RouterBuildTest(TempKitMixin, unittest.TestCase):
+    def snapshot(self):
+        return dict((name, (self.kit / name).read_bytes()) for name in ("origin_metric.json", "alias_metric.json", "metric_set.json", "alertRule/路由器监控.json"))
+
+    def test_build_is_idempotent_and_matches_kit_dir(self):
+        self.build.sync_metrics()
+        self.build.sync_alert_json()
+        first = self.snapshot()
+        self.build.sync_metrics()
+        self.build.sync_alert_json()
+        self.assertEqual(self.snapshot(), first)                               # 再跑一遍结果不变
+        for name, content in first.items():
+            self.assertEqual((KIT / name).read_bytes(), content, name)         # 开发目录里的文件就是构建产物，没有陈旧内容
+
+    def test_build_from_baseline_reaches_same_result(self):
+        """从 1.3.3 基线出发构建，得到的指标定义与告警和当前开发目录一致。"""
+        origin = [row for row in load_json(KIT / "origin_metric.json") if row["key"] not in NEW_KEYS]
+        for row in origin:
+            row["labels"] = []                                                  # 1.3.3 的原始指标没有 labels
+        (self.kit / "origin_metric.json").write_text(json.dumps(origin, ensure_ascii=False), encoding="utf-8")
+        (self.kit / "alias_metric.json").write_text(json.dumps(self.alias_without_new(), ensure_ascii=False), encoding="utf-8")
+        (self.kit / "metric_set.json").write_text(json.dumps([{"name": "netware"}, {"name": "端口指标"}], ensure_ascii=False), encoding="utf-8")
+        (self.build.ALERT_JSON).write_text((FIXTURES / "baseline_alertRule_v1.3.3.json").read_text(encoding="utf-8"), encoding="utf-8")
+        self.build.sync_metrics()
+        self.build.sync_alert_json()
+        for name in ("origin_metric.json", "alias_metric.json", "metric_set.json", "alertRule/路由器监控.json"):
+            self.assertEqual(load_json(self.kit / name), load_json(KIT / name), name)
+
+    def alias_without_new(self):
+        return [row for row in load_json(KIT / "alias_metric.json") if row["name"] not in NEW_KEYS]
+
+    def test_rebuild_from_generated_files_does_not_duplicate(self):
+        """已经构建过的文件再构建：不会重复追加，也不会把新增项当成“已有”。"""
+        self.build.sync_metrics()
+        self.build.sync_alert_json()
+        self.assertEqual(len(load_json(self.kit / "origin_metric.json")), 32)
+        self.assertEqual(len(conditions(load_json(self.build.ALERT_JSON))), 18)
+
+    def test_pack_zip_structure_and_validation(self):
+        self.build.sync_metrics()
+        self.build.sync_alert_json()
+        conditions_now = load_json(self.build.ALERT_JSON)["alertConditionStrategy"][0]["multiConditions"]
+        self.build.build_xlsx(conditions_now)
+        output = self.tmp / "out"
+        zip_path, xlsx_path = self.build.pack(output)
+        self.assertEqual(zip_path.name, "监控套件_路由器监控_%s.zip" % VERSION)
+        self.assertEqual(xlsx_path.name, "路由器监控_告警规则模板_%s.xlsx" % VERSION)
+        with zipfile.ZipFile(str(zip_path)) as archive:
+            entries = archive.infolist()
+            names = [item.filename for item in entries]
+            self.assertEqual({name.split("/", 1)[0] for name in names}, {KIT_NAME})            # 单根目录，且等于 plugin.yaml 的 name
+            dirs = [item.filename for item in entries if item.filename.endswith("/")]
+            self.assertEqual(names[:len(dirs)], dirs)                                          # 目录先于文件
+            self.assertEqual(sorted(dirs), sorted(KIT_NAME + "/" + part for part in ("", "alertRule/", "dashboard/", "src/")))
+            dirs_so_far = set(dirs)
+            for item in entries:
+                mode = stat.S_IMODE(item.external_attr >> 16)
+                self.assertEqual(mode, 0o755 if item.filename.endswith("/") else 0o664, item.filename)
+                self.assertEqual(item.date_time, (1980, 1, 1, 0, 0, 0))
+                parent = item.filename.rsplit("/", 1)[0] + "/"
+                if not item.filename.endswith("/"):
+                    self.assertIn(parent, dirs_so_far)
+                    self.assertGreater(item.file_size, 0)
+                self.assertNotIn("__pycache__", item.filename)
+                self.assertFalse(item.filename.endswith((".pyc", ".xlsx")))
+            self.assertIn(KIT_NAME + "/src/路由器监控.orig", names)
+            self.assertIn(KIT_NAME + "/src/路由器监控.py", names)
+            self.assertEqual(archive.read(KIT_NAME + "/src/路由器监控.py"), archive.read(KIT_NAME + "/src/路由器监控.orig"))
+            self.assertEqual(yaml.safe_load(archive.read(KIT_NAME + "/plugin.yaml").decode("utf-8"))["version"], VERSION)
+            self.assertEqual(len(names), 4 + len(self.build.PACKAGE_FILES))
+        code, text = validate(zip_path)
+        self.assertEqual(code, 0, text)
+        digest = (output / (zip_path.name + ".sha256")).read_text(encoding="utf-8").split()
+        self.assertEqual(len(digest[0]), 64)
+        self.assertEqual(digest[1], zip_path.name)
+        self.assertEqual(xlsx_path.read_bytes(), self.build.XLSX_OUT.read_bytes())
+
+    def test_build_script_help(self):
+        result = subprocess.run([sys.executable, str(BUILD), "-h"], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0)
+        self.assertIn("--definitions-only", result.stdout)
+        self.assertIn("示例", result.stdout)
+
+
+if __name__ == "__main__":
+    unittest.main()

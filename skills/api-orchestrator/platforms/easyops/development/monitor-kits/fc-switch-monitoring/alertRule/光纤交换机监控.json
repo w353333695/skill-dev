@@ -133,7 +133,7 @@
           "type": "unequal"
         },
         {
-          "alertCount": 3,
+          "alertCount": 1,
           "alertDims": null,
           "comparators": [
             {
@@ -141,13 +141,31 @@
               "threshold": 2,
               "displayThreshold": 2,
               "tolerance": 0,
+              "type": "equal"
+            }
+          ],
+          "detectWindow": 1,
+          "metricName": "m_sensor_status",
+          "mode": "static",
+          "recoverCount": 1,
+          "type": "equal"
+        },
+        {
+          "alertCount": 1,
+          "alertDims": null,
+          "comparators": [
+            {
+              "level": "warning",
+              "threshold": 4,
+              "displayThreshold": 4,
+              "tolerance": 0,
               "type": "unequal"
             }
           ],
-          "detectWindow": 3,
+          "detectWindow": 1,
           "metricName": "m_sensor_status",
           "mode": "static",
-          "recoverCount": 0,
+          "recoverCount": 1,
           "type": "unequal"
         },
         {
@@ -199,6 +217,279 @@
           "mode": "static",
           "recoverCount": 0,
           "type": "smaller_than"
+        },
+        {
+          "alertCount": 3,
+          "alertDims": null,
+          "comparators": [
+            {
+              "level": "critical",
+              "threshold": 0,
+              "displayThreshold": 0,
+              "tolerance": 0,
+              "type": "equal"
+            }
+          ],
+          "detectWindow": 3,
+          "metricName": "ping_available",
+          "mode": "static",
+          "recoverCount": 0,
+          "type": "equal"
+        },
+        {
+          "alertCount": 3,
+          "alertDims": null,
+          "comparators": [
+            {
+              "level": "warning",
+              "threshold": 20,
+              "displayThreshold": 20,
+              "tolerance": 0,
+              "type": "bigger_than"
+            }
+          ],
+          "detectWindow": 3,
+          "metricName": "ping_packet_loss_pct",
+          "mode": "static",
+          "recoverCount": 1,
+          "type": "bigger_than"
+        },
+        {
+          "alertCount": 3,
+          "alertDims": null,
+          "comparators": [
+            {
+              "level": "warning",
+              "threshold": 800,
+              "displayThreshold": 800,
+              "tolerance": 0,
+              "type": "bigger_than"
+            }
+          ],
+          "detectWindow": 3,
+          "metricName": "ping_rtt_avg_ms",
+          "mode": "static",
+          "recoverCount": 1,
+          "type": "bigger_than"
+        },
+        {
+          "alertCount": 3,
+          "alertDims": null,
+          "comparators": [
+            {
+              "level": "warning",
+              "threshold": 0,
+              "displayThreshold": 0,
+              "tolerance": 0,
+              "type": "equal"
+            }
+          ],
+          "detectWindow": 3,
+          "metricName": "m_snmp_available",
+          "mode": "static",
+          "recoverCount": 1,
+          "type": "equal"
+        },
+        {
+          "alertCount": 3,
+          "alertDims": null,
+          "comparators": [
+            {
+              "level": "warning",
+              "threshold": 600,
+              "displayThreshold": 600,
+              "tolerance": 0,
+              "type": "smaller_than"
+            }
+          ],
+          "detectWindow": 3,
+          "metricName": "m_sys_uptime",
+          "mode": "static",
+          "recoverCount": 1,
+          "type": "smaller_than"
+        },
+        {
+          "alertCount": 3,
+          "alertDims": null,
+          "comparators": [
+            {
+              "level": "warning",
+              "threshold": 65,
+              "displayThreshold": 65,
+              "tolerance": 0,
+              "type": "bigger_than"
+            },
+            {
+              "level": "critical",
+              "threshold": 75,
+              "displayThreshold": 75,
+              "tolerance": 0,
+              "type": "bigger_than"
+            }
+          ],
+          "detectWindow": 3,
+          "metricName": "m_sensor_temperature",
+          "mode": "static",
+          "recoverCount": 1,
+          "type": "bigger_than"
+        },
+        {
+          "alertCount": 3,
+          "alertDims": null,
+          "comparators": [
+            {
+              "level": "warning",
+              "threshold": 5,
+              "displayThreshold": 5,
+              "tolerance": 0,
+              "type": "smaller_than"
+            }
+          ],
+          "detectWindow": 3,
+          "metricName": "m_sensor_temperature",
+          "mode": "static",
+          "recoverCount": 1,
+          "type": "smaller_than"
+        },
+        {
+          "alertCount": 1,
+          "alertDims": [],
+          "comparators": [
+            {
+              "displayThreshold": [
+                null,
+                null
+              ],
+              "displayUnit": "",
+              "level": "warning",
+              "params": [
+                {
+                  "key": "offset",
+                  "value": 0
+                },
+                {
+                  "key": "window",
+                  "value": 8
+                }
+              ],
+              "threshold": [
+                null,
+                null
+              ],
+              "tolerance": 0
+            }
+          ],
+          "detectWindow": 1,
+          "metricName": "m_if_oper_status",
+          "mode": "static",
+          "recoverCount": 0,
+          "type": "diff"
+        },
+        {
+          "alertCount": 3,
+          "alertDims": null,
+          "comparators": [
+            {
+              "level": "warning",
+              "threshold": 90,
+              "displayThreshold": 90,
+              "tolerance": 0,
+              "type": "bigger_than"
+            }
+          ],
+          "detectWindow": 3,
+          "metricName": "m_if_in_utilization",
+          "mode": "static",
+          "recoverCount": 1,
+          "type": "bigger_than"
+        },
+        {
+          "alertCount": 3,
+          "alertDims": null,
+          "comparators": [
+            {
+              "level": "warning",
+              "threshold": 90,
+              "displayThreshold": 90,
+              "tolerance": 0,
+              "type": "bigger_than"
+            }
+          ],
+          "detectWindow": 3,
+          "metricName": "m_if_out_utilization",
+          "mode": "static",
+          "recoverCount": 1,
+          "type": "bigger_than"
+        },
+        {
+          "alertCount": 3,
+          "alertDims": null,
+          "comparators": [
+            {
+              "level": "warning",
+              "threshold": 2,
+              "displayThreshold": 2,
+              "tolerance": 0,
+              "type": "bigger_than"
+            }
+          ],
+          "detectWindow": 3,
+          "metricName": "m_if_in_errors_rate",
+          "mode": "static",
+          "recoverCount": 1,
+          "type": "bigger_than"
+        },
+        {
+          "alertCount": 3,
+          "alertDims": null,
+          "comparators": [
+            {
+              "level": "warning",
+              "threshold": 2,
+              "displayThreshold": 2,
+              "tolerance": 0,
+              "type": "bigger_than"
+            }
+          ],
+          "detectWindow": 3,
+          "metricName": "m_if_out_errors_rate",
+          "mode": "static",
+          "recoverCount": 1,
+          "type": "bigger_than"
+        },
+        {
+          "alertCount": 1,
+          "alertDims": [],
+          "comparators": [
+            {
+              "displayThreshold": [
+                null,
+                null
+              ],
+              "displayUnit": "",
+              "level": "warning",
+              "params": [
+                {
+                  "key": "offset",
+                  "value": 0
+                },
+                {
+                  "key": "window",
+                  "value": 8
+                }
+              ],
+              "threshold": [
+                null,
+                null
+              ],
+              "tolerance": 0
+            }
+          ],
+          "detectWindow": 1,
+          "metricName": "m_if_speed",
+          "mode": "static",
+          "recoverCount": 0,
+          "type": "diff"
         }
       ],
       "name": "光纤交换机通用告警规则",

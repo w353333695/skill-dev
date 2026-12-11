@@ -1,0 +1,254 @@
+{
+ "name": "概览",
+ "category": "资源监控",
+ "dashboardVersion": "v2",
+ "template": "normal",
+ "timerange": "now-1h",
+ "namespace": "resource-monitor.ROUTER@ONEMODEL",
+ "adaptive": true,
+ "context": [
+  {
+   "id": "d1",
+   "name": "cpuTrend",
+   "type": "cmdb-olap",
+   "provider": "easyops.api.data_exchange.olap@Query:1.0.0",
+   "dataType": "array",
+   "args": "- model: easyops.ROUTER@ONEMODEL\n  fillEmptyData: false\n  dims:\n    - time(auto)\n\n    - snmp_netware_cpu_name\n  filters:\n    - name: time\n      operator: '>='\n      value: <% QUERY.from ?? \"now-1h\" %>\n    - name: time\n      operator: <=\n      value: <% QUERY.to ?? \"now-1s\" %>\n  measures:\n    - name: cpu_utilization\n      function:\n        expression: last\n        args:\n          - snmp_netware_cpu_utilization\n  translate: []\n  query:\n    instanceId: <% QUERY.instanceId %>",
+   "transform": "<% DATA?.list ?? [] %>",
+   "outputFields": []
+  },
+  {
+   "id": "d2",
+   "name": "memTrend",
+   "type": "cmdb-olap",
+   "provider": "easyops.api.data_exchange.olap@Query:1.0.0",
+   "dataType": "array",
+   "args": "- model: easyops.ROUTER@ONEMODEL\n  fillEmptyData: false\n  dims:\n    - time(auto)\n\n    - snmp_netware_memory_name\n  filters:\n    - name: time\n      operator: '>='\n      value: <% QUERY.from ?? \"now-1h\" %>\n    - name: time\n      operator: <=\n      value: <% QUERY.to ?? \"now-1s\" %>\n  measures:\n    - name: memory_utilization\n      function:\n        expression: last\n        args:\n          - snmp_netware_memory_utilization\n  translate: []\n  query:\n    instanceId: <% QUERY.instanceId %>",
+   "transform": "<% DATA?.list ?? [] %>",
+   "outputFields": []
+  },
+  {
+   "id": "d3",
+   "name": "tempTrend",
+   "type": "cmdb-olap",
+   "provider": "easyops.api.data_exchange.olap@Query:1.0.0",
+   "dataType": "array",
+   "args": "- model: easyops.ROUTER@ONEMODEL\n  fillEmptyData: false\n  dims:\n    - time(auto)\n\n    - snmp_netware_temperature_name\n  filters:\n    - name: time\n      operator: '>='\n      value: <% QUERY.from ?? \"now-1h\" %>\n    - name: time\n      operator: <=\n      value: <% QUERY.to ?? \"now-1s\" %>\n  measures:\n    - name: temperature_val\n      function:\n        expression: last\n        args:\n          - snmp_netware_temperature_val\n    - name: temperature_status\n      function:\n        expression: last\n        args:\n          - snmp_netware_temperature_status\n  translate: []\n  query:\n    instanceId: <% QUERY.instanceId %>",
+   "transform": "<% DATA?.list ?? [] %>",
+   "outputFields": []
+  },
+  {
+   "id": "d4",
+   "name": "fanTrend",
+   "type": "cmdb-olap",
+   "provider": "easyops.api.data_exchange.olap@Query:1.0.0",
+   "dataType": "array",
+   "args": "- model: easyops.ROUTER@ONEMODEL\n  fillEmptyData: false\n  dims:\n    - time(auto)\n\n    - snmp_netware_fan_name\n  filters:\n    - name: time\n      operator: '>='\n      value: <% QUERY.from ?? \"now-1h\" %>\n    - name: time\n      operator: <=\n      value: <% QUERY.to ?? \"now-1s\" %>\n  measures:\n    - name: fan_status\n      function:\n        expression: last\n        args:\n          - snmp_netware_fan_status\n  translate: []\n  query:\n    instanceId: <% QUERY.instanceId %>",
+   "transform": "<% DATA?.list ?? [] %>",
+   "outputFields": []
+  },
+  {
+   "id": "d5",
+   "name": "powerTrend",
+   "type": "cmdb-olap",
+   "provider": "easyops.api.data_exchange.olap@Query:1.0.0",
+   "dataType": "array",
+   "args": "- model: easyops.ROUTER@ONEMODEL\n  fillEmptyData: false\n  dims:\n    - time(auto)\n\n    - snmp_netware_power_name\n  filters:\n    - name: time\n      operator: '>='\n      value: <% QUERY.from ?? \"now-1h\" %>\n    - name: time\n      operator: <=\n      value: <% QUERY.to ?? \"now-1s\" %>\n  measures:\n    - name: power_status\n      function:\n        expression: last\n        args:\n          - snmp_netware_power_status\n  translate: []\n  query:\n    instanceId: <% QUERY.instanceId %>",
+   "transform": "<% DATA?.list ?? [] %>",
+   "outputFields": []
+  }
+ ],
+ "variables": [],
+ "panels": [
+  {
+   "brickId": "general-charts.statistic-item",
+   "title": null,
+   "mode": "yaml",
+   "source": "brick",
+   "wrapped": true,
+   "x": 0,
+   "y": 0,
+   "width": 6,
+   "height": 3,
+   "brickConf": "{\"brick\": \"general-charts.statistic-item\", \"properties\": {\"text\": \"<% CTX.DS.cpuTrend?.length ? (CTX.DS.cpuTrend[CTX.DS.cpuTrend.length-1]?.[\\\"cpu_utilization\\\"] ?? \\\"-\\\") : \\\"-\\\" %>\", \"itemTitle\": \"CPU使用率\", \"fontSize\": \"10px\", \"description\": \"\", \"colorMap\": [], \"showCard\": false}, \"slots\": {}}",
+   "formData": {
+    "cardTitle": "CPU使用率",
+    "column": 6,
+    "row": 3
+   }
+  },
+  {
+   "brickId": "general-charts.statistic-item",
+   "title": null,
+   "mode": "yaml",
+   "source": "brick",
+   "wrapped": true,
+   "x": 6,
+   "y": 0,
+   "width": 6,
+   "height": 3,
+   "brickConf": "{\"brick\": \"general-charts.statistic-item\", \"properties\": {\"text\": \"<% CTX.DS.memTrend?.length ? (CTX.DS.memTrend[CTX.DS.memTrend.length-1]?.[\\\"memory_utilization\\\"] ?? \\\"-\\\") : \\\"-\\\" %>\", \"itemTitle\": \"内存使用率\", \"fontSize\": \"10px\", \"description\": \"\", \"colorMap\": [], \"showCard\": false}, \"slots\": {}}",
+   "formData": {
+    "cardTitle": "内存使用率",
+    "column": 6,
+    "row": 3
+   }
+  },
+  {
+   "brickId": "general-charts.statistic-item",
+   "title": null,
+   "mode": "yaml",
+   "source": "brick",
+   "wrapped": true,
+   "x": 12,
+   "y": 0,
+   "width": 6,
+   "height": 3,
+   "brickConf": "{\"brick\": \"general-charts.statistic-item\", \"properties\": {\"text\": \"<% CTX.DS.tempTrend?.length ? (CTX.DS.tempTrend[CTX.DS.tempTrend.length-1]?.[\\\"temperature_val\\\"] ?? \\\"-\\\") : \\\"-\\\" %>\", \"itemTitle\": \"温度(C)\", \"fontSize\": \"10px\", \"description\": \"\", \"colorMap\": [], \"showCard\": false}, \"slots\": {}}",
+   "formData": {
+    "cardTitle": "温度(C)",
+    "column": 6,
+    "row": 3
+   }
+  },
+  {
+   "brickId": "general-charts.statistic-item",
+   "title": null,
+   "mode": "yaml",
+   "source": "brick",
+   "wrapped": true,
+   "x": 18,
+   "y": 0,
+   "width": 6,
+   "height": 3,
+   "brickConf": "{\"brick\": \"general-charts.statistic-item\", \"properties\": {\"text\": \"<% CTX.DS.fanTrend?.length ? (CTX.DS.fanTrend[CTX.DS.fanTrend.length-1]?.[\\\"fan_status\\\"] ?? \\\"-\\\") : \\\"-\\\" %>\", \"itemTitle\": \"风扇状态\", \"fontSize\": \"10px\", \"description\": \"\", \"colorMap\": [], \"showCard\": false}, \"slots\": {}}",
+   "formData": {
+    "cardTitle": "风扇状态",
+    "column": 6,
+    "row": 3
+   }
+  },
+  {
+   "brickId": "chart-v2.time-series-chart",
+   "title": "CPU使用率趋势",
+   "mode": "yaml",
+   "source": "brick",
+   "wrapped": true,
+   "x": 0,
+   "y": 3,
+   "width": 12,
+   "height": 8,
+   "brickConf": "{\"brick\": \"chart-v2.time-series-chart\", \"properties\": {\"data\": \"<% CTX.DS.cpuTrend %>\", \"xField\": \"time\", \"yField\": \"cpu_utilization\", \"groupField\": \"snmp_netware_cpu_name\", \"showPoint\": false, \"timeFormat\": \"MM-DD HH:mm\", \"labelSettings\": false, \"legends\": true, \"showTooltip\": true, \"style\": {\"height\": \"100%\"}, \"thresholds\": [], \"lineVisible\": true, \"usePublicThresholds\": true, \"axis\": {\"yAxis\": {\"unit\": \"percent(100)\", \"precision\": 2}}}, \"slots\": {}}",
+   "formData": {
+    "title": "CPU使用率趋势",
+    "column": 12,
+    "row": 8,
+    "dataSource": "cpuTrend",
+    "backgroundColor": "#ffffff",
+    "backgroundType": "color"
+   }
+  },
+  {
+   "brickId": "chart-v2.time-series-chart",
+   "title": "内存使用率趋势",
+   "mode": "yaml",
+   "source": "brick",
+   "wrapped": true,
+   "x": 12,
+   "y": 3,
+   "width": 12,
+   "height": 8,
+   "brickConf": "{\"brick\": \"chart-v2.time-series-chart\", \"properties\": {\"data\": \"<% CTX.DS.memTrend %>\", \"xField\": \"time\", \"yField\": \"memory_utilization\", \"groupField\": \"snmp_netware_memory_name\", \"showPoint\": false, \"timeFormat\": \"MM-DD HH:mm\", \"labelSettings\": false, \"legends\": true, \"showTooltip\": true, \"style\": {\"height\": \"100%\"}, \"thresholds\": [], \"lineVisible\": true, \"usePublicThresholds\": true, \"axis\": {\"yAxis\": {\"unit\": \"percent(100)\", \"precision\": 2}}}, \"slots\": {}}",
+   "formData": {
+    "title": "内存使用率趋势",
+    "column": 12,
+    "row": 8,
+    "dataSource": "memTrend",
+    "backgroundColor": "#ffffff",
+    "backgroundType": "color"
+   }
+  },
+  {
+   "brickId": "chart-v2.time-series-chart",
+   "title": "温度值趋势",
+   "mode": "yaml",
+   "source": "brick",
+   "wrapped": true,
+   "x": 0,
+   "y": 11,
+   "width": 12,
+   "height": 8,
+   "brickConf": "{\"brick\": \"chart-v2.time-series-chart\", \"properties\": {\"data\": \"<% CTX.DS.tempTrend %>\", \"xField\": \"time\", \"yField\": \"temperature_val\", \"groupField\": \"snmp_netware_temperature_name\", \"showPoint\": false, \"timeFormat\": \"MM-DD HH:mm\", \"labelSettings\": false, \"legends\": true, \"showTooltip\": true, \"style\": {\"height\": \"100%\"}, \"thresholds\": [], \"lineVisible\": true, \"usePublicThresholds\": true, \"axis\": {\"yAxis\": {\"unit\": \"C\", \"precision\": 2}}}, \"slots\": {}}",
+   "formData": {
+    "title": "温度值趋势",
+    "column": 12,
+    "row": 8,
+    "dataSource": "tempTrend",
+    "backgroundColor": "#ffffff",
+    "backgroundType": "color"
+   }
+  },
+  {
+   "brickId": "chart-v2.time-series-chart",
+   "title": "温度状态趋势",
+   "mode": "yaml",
+   "source": "brick",
+   "wrapped": true,
+   "x": 12,
+   "y": 11,
+   "width": 12,
+   "height": 8,
+   "brickConf": "{\"brick\": \"chart-v2.time-series-chart\", \"properties\": {\"data\": \"<% CTX.DS.tempTrend %>\", \"xField\": \"time\", \"yField\": \"temperature_status\", \"groupField\": \"snmp_netware_temperature_name\", \"showPoint\": false, \"timeFormat\": \"MM-DD HH:mm\", \"labelSettings\": false, \"legends\": true, \"showTooltip\": true, \"style\": {\"height\": \"100%\"}, \"thresholds\": [], \"lineVisible\": true, \"usePublicThresholds\": true}, \"slots\": {}}",
+   "formData": {
+    "title": "温度状态趋势",
+    "column": 12,
+    "row": 8,
+    "dataSource": "tempTrend",
+    "backgroundColor": "#ffffff",
+    "backgroundType": "color"
+   }
+  },
+  {
+   "brickId": "chart-v2.time-series-chart",
+   "title": "风扇状态趋势",
+   "mode": "yaml",
+   "source": "brick",
+   "wrapped": true,
+   "x": 0,
+   "y": 19,
+   "width": 12,
+   "height": 8,
+   "brickConf": "{\"brick\": \"chart-v2.time-series-chart\", \"properties\": {\"data\": \"<% CTX.DS.fanTrend %>\", \"xField\": \"time\", \"yField\": \"fan_status\", \"groupField\": \"snmp_netware_fan_name\", \"showPoint\": false, \"timeFormat\": \"MM-DD HH:mm\", \"labelSettings\": false, \"legends\": true, \"showTooltip\": true, \"style\": {\"height\": \"100%\"}, \"thresholds\": [], \"lineVisible\": true, \"usePublicThresholds\": true}, \"slots\": {}}",
+   "formData": {
+    "title": "风扇状态趋势",
+    "column": 12,
+    "row": 8,
+    "dataSource": "fanTrend",
+    "backgroundColor": "#ffffff",
+    "backgroundType": "color"
+   }
+  },
+  {
+   "brickId": "chart-v2.time-series-chart",
+   "title": "电源状态趋势",
+   "mode": "yaml",
+   "source": "brick",
+   "wrapped": true,
+   "x": 12,
+   "y": 19,
+   "width": 12,
+   "height": 8,
+   "brickConf": "{\"brick\": \"chart-v2.time-series-chart\", \"properties\": {\"data\": \"<% CTX.DS.powerTrend %>\", \"xField\": \"time\", \"yField\": \"power_status\", \"groupField\": \"snmp_netware_power_name\", \"showPoint\": false, \"timeFormat\": \"MM-DD HH:mm\", \"labelSettings\": false, \"legends\": true, \"showTooltip\": true, \"style\": {\"height\": \"100%\"}, \"thresholds\": [], \"lineVisible\": true, \"usePublicThresholds\": true}, \"slots\": {}}",
+   "formData": {
+    "title": "电源状态趋势",
+    "column": 12,
+    "row": 8,
+    "dataSource": "powerTrend",
+    "backgroundColor": "#ffffff",
+    "backgroundType": "color"
+   }
+  }
+ ],
+ "messages": [],
+ "hiddenTimeRange": false
+}
