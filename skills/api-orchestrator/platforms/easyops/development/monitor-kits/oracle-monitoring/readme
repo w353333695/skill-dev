@@ -36,7 +36,7 @@ GRANT SELECT ON sys.v_$asm_diskgroup TO zabbix_mon;                            -
 GRANT SELECT ON sys.v_$active_session_history, sys.v_$osstat TO zabbix_mon;    -- 并发等待率，属诊断包
 ```
 
-4. 采集周期建议 60 秒：告警模板的阈值类条件按「连续 5 点」窗口，对应 Zabbix 的 5 分钟窗口；周期改成 5 分钟则窗口变为 25 分钟。
+4. 采集周期建议 60 秒：告警模板的阈值类条件按「连续 3 点」窗口，即持续 3 分钟触发；Zabbix 对应条件是 5 分钟窗口，套件触发更早、阈值相同，不会少报。采集周期改成 5 分钟则窗口变为 15 分钟。
 
 ## 参数
 

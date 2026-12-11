@@ -57,6 +57,8 @@ SQL 引用的数据字典对象全部在 19c 内，回归测试 `Oracle19cCompat
 
 监控账号授权（最简）：`CREATE SESSION` + `SELECT_CATALOG_ROLE`，再对 `dba_users`、`dba_data_files`、`dba_tablespaces`、`dba_free_space`、`dba_temp_files` 授 `SELECT`。`v$active_session_history` 属诊断包，`v$asm_diskgroup` 通常需在 ASM 实例授权，两者为可选。
 
+语法保险：20 段 SQL（19 段主查询 + 预检）用 Oracle 方言解析器（sqlglot 30.40，开发期一次性检查，装在仓库 `tmp/` 下，不进套件依赖）逐段解析通过，引用对象与白名单一致；只证明语法成立，不证明对象权限与列语义。
+
 未验证项：真实 19c 实例上的 SQL 执行、sqlplus 19c 客户端的实际输出格式、lsnrctl 19c 实际输出。回放样本按 19c 格式手工构造。
 
 ## 指标与告警对齐
@@ -64,7 +66,8 @@ SQL 引用的数据字典对象全部在 19c 内，回归测试 `Oracle19cCompat
 数据源 `apps/zabbix-template-export/zabbix54_20261112_144121_866000`，提取事实固化在 `development/tests/monitor-kits/fixtures/oracle/zabbix_facts.json`（生成脚本同目录）。6 个模板：Oracle by ODBC、Oracle by Zabbix Agent 2、Oracle by ODBC 11G RAC-shuiwu、Oracle by ODBC 11G 节点监控-shuiwu、TEMP_PBC_DB_ORACLE_BASE_Agent2、TEMP_PBC_DB_ORACLE_LOG。
 
 - 监控项：108 个 key 全部映射。13 个主监控项容器按其叶子指标逐行对应；Agent2 与 ODBC 的同义指标（`oracle.datafiles.stats` / `oracle.db_files_count` 等）映射到同一个套件指标；`oracle.session.active1/2`、`inactive1/2` 以 `racNode` 维度承载全部节点；字符项（实例名、主机名、版本）以 CRC32 数值签名承载。
-- 触发器：64 条事实全部映射到 55 条条件。Zabbix `min/max(5m)` 落为 `alertCount=5 / detectWindow=5`，`last()` 落为单点；`proc.num.max(#3)=0`、`net.tcp.service.max(#3)=0`（最近 3 次均为 0）落为单点，灵敏度不低于 Zabbix。
+- 触发器：64 条事实全部映射到 55 条条件。Zabbix `min/max(5m)` 的阈值类条件落为 `alertCount=3 / detectWindow=3`（采集间隔 1 分钟即持续 3 分钟，比 Zabbix 的 5 分钟触发更早；阈值相同，不会少报），`last()` 落为单点；`proc.num.max(#3)=0`、`net.tcp.service.max(#3)=0`（最近 3 次均为 0）落为单点，灵敏度不低于 Zabbix。
+- 窗口取 3 而不是照搬 5：平台侧（`alert_service` 源码、proto 注释）只确认了「detect_window 个时间窗内命中 alert_count 个点」的语义和级别枚举 info/warning/critical，没有窗口范围约束的证据；Hub 既有模板（含平台导出底版）的条件窗口和模板级「告警命中个数 / 告警判断窗口」格最大都只用到 3。3 点在已验证的导入范围内；要与 Zabbix 的 5 分钟逐点对齐，把构建脚本的 `WZ` 改成 `(5, 1, 5)` 并同步模板级两格，但窗口 5 未经前端 Excel 导入验证。
 - 级别：信息→info，警告→warning，一般严重/严重/灾难→critical；同一条件对应多条事实时取最高级别。
 - 特殊处理：
   - `oracle.tbs_used_pct`（已分配/最大）在官方和 PBC 模板里 >90 同时配了警告和一般严重（宏 `TBS.USED.PCT.MAX.WARN` 与 `TBS.UTIL.PCT.MAX.HIGH` 默认都是 90），同阈值只能取最高级别，落为 `critical@90`。

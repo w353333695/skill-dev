@@ -237,7 +237,11 @@ PARAMETERS = (
 # 窗口：Zabbix min/max(5m) → 5点窗口；last() → 单点。级别：信息→info，警告→warning，
 # 一般严重/严重/灾难→critical（多条事实取最高）。
 # ---------------------------------------------------------------------------
-W5 = (5, 1, 5)   # 连续5点（对齐 Zabbix 5 分钟窗口，任务采集间隔建议 1 分钟）
+# 窗口：Zabbix min/max(5m) 的阈值类条件 → 3 点窗口；last() → 单点。
+#   3 点是 Hub 既有模板（含平台导出底版）验证过的最大窗口：采集间隔 1 分钟时即「持续 3 分钟」，
+#   比 Zabbix 的 5 分钟触发更早，阈值不变，不会少报。要与 Zabbix 的 5 分钟逐点对齐时把 WZ 改成 (5, 1, 5)
+#   并同步模板级 F3/K3，但窗口 5 未经前端 Excel 导入验证。
+WZ = (3, 1, 3)   # Zabbix min/max(5m) 阈值类：3 点窗口
 W1 = (1, 1, 1)   # 单点
 
 
@@ -280,42 +284,42 @@ RULES = (
               "LISTENER进程未运行；Zabbix为最近3次最大值为0，模板取单点；-1(不可获取)不触发", "R04"),
     threshold("oracle_uptime", "smaller_than", 600, W1, [("warning", 600)], ["oracle.uptime.last()<10m"],
               "实例重启(运行时长<10分钟)；PBC/官方为信息、税务为警告，取warning", "R05"),
-    # ================= 阈值类（Zabbix min/max(5m) → 5点窗口）=================
-    threshold("oracle_redo_logs_available", "smaller_than", 3, W5, [("warning", 3)],
+    # ================= 阈值类（Zabbix min/max(5m) → 3点窗口）=================
+    threshold("oracle_redo_logs_available", "smaller_than", 3, WZ, [("warning", 3)],
               ["oracle.redo_logs_available.max(5m) < 3", "oracle.redolog.info.max(5m) < 3"],
               "可切换REDO日志少于 {$ORACLE.REDO.MIN.WARN}=3", "R06"),
-    threshold("oracle_session_lock_rate", "bigger_than", 20, W5, [("warning", 20)], ["oracle.session_lock_rate.min(5m) > 20"],
+    threshold("oracle_session_lock_rate", "bigger_than", 20, WZ, [("warning", 20)], ["oracle.session_lock_rate.min(5m) > 20"],
               "锁定会话率超过 {$ORACLE.SESSIONS.LOCK.MAX.WARN}=20%", "R07"),
-    threshold("oracle_session_long_time_locked", "bigger_than", 3, W5, [("warning", 3)], ["oracle.session_long_time_locked.min(5m) > 3"],
+    threshold("oracle_session_long_time_locked", "bigger_than", 3, WZ, [("warning", 3)], ["oracle.session_long_time_locked.min(5m) > 3"],
               "长锁会话(等待>{$ORACLE.SESSION.LOCK.MAX.TIME}=600秒)超过 {$ORACLE.SESSION.LONG.LOCK.MAX.WARN}=3", "R08"),
-    threshold("oracle_session_concurrency_rate", "bigger_than", 80, W5, [("warning", 80)], ["oracle.session_concurrency_rate.min(5m) > 80"],
+    threshold("oracle_session_concurrency_rate", "bigger_than", 80, WZ, [("warning", 80)], ["oracle.session_concurrency_rate.min(5m) > 80"],
               "并发等待率超过 {$ORACLE.CONCURRENCY.MAX.WARN}=80%", "R09"),
-    threshold("oracle_sessions_usage_pct", "bigger_than", 80, W5, [("warning", 80)],
+    threshold("oracle_sessions_usage_pct", "bigger_than", 80, WZ, [("warning", 80)],
               ["oracle.session_count.min(5m) * 100 / oracle.session_limit.last() > 80"],
               "会话使用率超过 {$ORACLE.SESSIONS.MAX.WARN}=80%（Zabbix为两指标比值，套件落为独立指标）", "R10"),
-    threshold("oracle_processes_usage_pct", "bigger_than", 80, W5, [("warning", 80)],
+    threshold("oracle_processes_usage_pct", "bigger_than", 80, WZ, [("warning", 80)],
               ["oracle.proc.stats.min(5m) * 100 / oracle.processes_limit.last() > 80",
                "oracle.processes_count.min(5m) * 100 / oracle.processes_limit.last() > 80"],
               "进程使用率超过 {$ORACLE.PROCESSES.MAX.WARN}=80%", "R11"),
-    threshold("oracle_datafiles_usage_pct", "bigger_than", 80, W5, [("warning", 80)],
+    threshold("oracle_datafiles_usage_pct", "bigger_than", 80, WZ, [("warning", 80)],
               ["oracle.datafiles.stats.min(5m) * 100 / oracle.db_files_limit.last() > 80",
                "oracle.db_files_count.min(5m) * 100 / oracle.db_files_limit.last() > 80"],
               "数据文件使用率超过 {$ORACLE.DB.FILE.MAX.WARN}=80%", "R12"),
-    threshold("oracle_pga_usage_pct", "bigger_than", 90, W5, [("warning", 90)],
+    threshold("oracle_pga_usage_pct", "bigger_than", 90, WZ, [("warning", 90)],
               ["oracle.total_pga_used.min(5m) * 100 / oracle.pga_target.last() > 90"],
               "PGA使用率超过 {$ORACLE.PGA.USE.MAX.WARN}=90%", "R13"),
-    threshold("oracle_shared_pool_free", "smaller_than", 5, W5, [("warning", 5)], ["oracle.shared_pool_free.max(5m)<5"],
+    threshold("oracle_shared_pool_free", "smaller_than", 5, WZ, [("warning", 5)], ["oracle.shared_pool_free.max(5m)<5"],
               "共享池空闲率低于 {$ORACLE.SHARED.FREE.MIN.WARN}=5%", "R14"),
     threshold("oracle_user_expire_password", "smaller_than", 7, W1, [("warning", 7)],
               ["oracle.user.info.last()", "oracle.user_expire_password.last()"],
               "监控账号密码将过期：少于 {$ORACLE.EXPIRE.PASSWORD.MIN.WARN} 天（宏值被导出脱敏，取官方默认7）", "R15"),
-    threshold("oracle_asm_used_pct", "bigger_than", 90, W5, [("warning", 90), ("critical", 95)],
+    threshold("oracle_asm_used_pct", "bigger_than", 90, WZ, [("warning", 90), ("critical", 95)],
               ["oracle.asm_used_pct.min(5m)>90", "oracle.asm_used_pct.min(5m)>95"],
               "ASM磁盘组使用率：{$ORACLE.ASM.USED.PCT.MAX.WARN}=90 warning、{$ORACLE.ASM.USED.PCT.MAX.HIGH}=95 critical", "R16"),
-    threshold("oracle_tbs_used_file_pct", "bigger_than", 90, W5, [("warning", 90), ("critical", 95)],
+    threshold("oracle_tbs_used_file_pct", "bigger_than", 90, WZ, [("warning", 90), ("critical", 95)],
               ["oracle.tbs_used_file_pct.min(5m)>90", "oracle.tbs_used_file_pct.min(5m)>95"],
               "表空间使用率(按文件)：{$ORACLE.TBS.USED.PCT.MAX.WARN}=90 warning、{$ORACLE.TBS.USED.PCT.MAX.HIGH}=95 critical", "R17"),
-    threshold("oracle_tbs_used_pct", "bigger_than", 90, W5, [("critical", 90)], ["oracle.tbs_used_pct.min(5m)>90"],
+    threshold("oracle_tbs_used_pct", "bigger_than", 90, WZ, [("critical", 90)], ["oracle.tbs_used_pct.min(5m)>90"],
               "表空间分配占比：Zabbix在>90同时配警告(USED.PCT.MAX.WARN=90)和严重(UTIL.PCT.MAX.HIGH=90)，同阈值取最高级别critical", "R18"),
     threshold("oracle_tbs_extent_alarm_level", "bigger_than", 0, W1, [("warning", 1), ("critical", 2)],
               ["oracle.tbs_used_pct.last()>90 and", "oracle.tbs_used_pct.last()>=90 and"],
@@ -352,7 +356,7 @@ RULES = (
     # ================= 补充策略（Zabbix 导出之外，生产上线前按业务调整）=================
     threshold("oracle_instance_status", "unequal", 3, W1, [("warning", 3)], [], "补充：实例非OPEN（STARTED/MOUNTED/MIGRATE）", "X01"),
     threshold("oracle_archiver_state", "equal", 3, W1, [("critical", 3)], [], "补充：归档进程FAILED", "X02"),
-    threshold("oracle_fra_usable_pct", "smaller_than", 10, W5, [("warning", 10), ("critical", 5)], [], "补充：快速恢复区可用率低于10%/5%（写满会导致数据库挂起）", "X03"),
+    threshold("oracle_fra_usable_pct", "smaller_than", 10, WZ, [("warning", 10), ("critical", 5)], [], "补充：快速恢复区可用率低于10%/5%（写满会导致数据库挂起）", "X03"),
     threshold("oracle_cache_blocks_lost", "bigger_than", 0, W1, [("warning", 0)], [], "补充：全局缓存丢失块", "X04"),
     threshold("oracle_cache_blocks_corrupt", "bigger_than", 0, W1, [("critical", 0)], [], "补充：全局缓存损坏块", "X05"),
     threshold("oracle_asm_offline_disk_count", "bigger_than", 0, W1, [("critical", 0)], [], "补充：ASM磁盘组存在离线盘", "X06"),
@@ -581,14 +585,14 @@ def build_xlsx():
     sheet["C3"] = "Oracle数据库监控告警"
     sheet["D3"] = 50
     sheet["E3"] = "Oracle数据库关键指标告警"
-    sheet["F3"] = 5
+    sheet["F3"] = 3
     sheet["G3"] = 60
     sheet["J3"] = "or"
-    sheet["K3"] = 5
+    sheet["K3"] = 3
     sheet["M3"] = ("Oracle数据库默认告警；逐条对齐Zabbix导出的6个Oracle模板64条触发器：表空间90/95、分配占比90、"
                    "ASM 90/95、会话/进程/数据文件使用率80%、PGA 90%、并发80%、锁会话20%、长锁>3、共享池<5%、"
                    "可切换REDO<3、运行时长<10分钟、密码到期<7天、税务节点连接数200/3000与表空间剩余30GB/10GB、"
-                   "10类日志关键字；阈值类按5点窗口(采集间隔建议1分钟)。标记「补充」的为Zabbix之外的策略。")
+                   "10类日志关键字；阈值类按3点窗口(采集间隔建议1分钟，比Zabbix的5分钟触发更早)。标记「补充」的为Zabbix之外的策略。")
     sheet["R3"] = json.dumps(alert_conditions(), ensure_ascii=False, separators=(",", ":"))
     sheet["U3"] = 1
     sheet["W3"] = "Oracle数据库监控目标"

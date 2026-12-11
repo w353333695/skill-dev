@@ -956,19 +956,19 @@ class OracleKitDefinitionTest(TempDirMixin, unittest.TestCase):
     def test_zabbix_thresholds_in_alert_template(self):
         rules = dict((rule["id"], rule) for rule in self.build.RULES)
         expectations = {
-            "R06": ("oracle_redo_logs_available", "smaller_than", 3, 5, [("warning", 3)]),
-            "R07": ("oracle_session_lock_rate", "bigger_than", 20, 5, [("warning", 20)]),
-            "R08": ("oracle_session_long_time_locked", "bigger_than", 3, 5, [("warning", 3)]),
-            "R09": ("oracle_session_concurrency_rate", "bigger_than", 80, 5, [("warning", 80)]),
-            "R10": ("oracle_sessions_usage_pct", "bigger_than", 80, 5, [("warning", 80)]),
-            "R11": ("oracle_processes_usage_pct", "bigger_than", 80, 5, [("warning", 80)]),
-            "R12": ("oracle_datafiles_usage_pct", "bigger_than", 80, 5, [("warning", 80)]),
-            "R13": ("oracle_pga_usage_pct", "bigger_than", 90, 5, [("warning", 90)]),
-            "R14": ("oracle_shared_pool_free", "smaller_than", 5, 5, [("warning", 5)]),
+            "R06": ("oracle_redo_logs_available", "smaller_than", 3, 3, [("warning", 3)]),
+            "R07": ("oracle_session_lock_rate", "bigger_than", 20, 3, [("warning", 20)]),
+            "R08": ("oracle_session_long_time_locked", "bigger_than", 3, 3, [("warning", 3)]),
+            "R09": ("oracle_session_concurrency_rate", "bigger_than", 80, 3, [("warning", 80)]),
+            "R10": ("oracle_sessions_usage_pct", "bigger_than", 80, 3, [("warning", 80)]),
+            "R11": ("oracle_processes_usage_pct", "bigger_than", 80, 3, [("warning", 80)]),
+            "R12": ("oracle_datafiles_usage_pct", "bigger_than", 80, 3, [("warning", 80)]),
+            "R13": ("oracle_pga_usage_pct", "bigger_than", 90, 3, [("warning", 90)]),
+            "R14": ("oracle_shared_pool_free", "smaller_than", 5, 3, [("warning", 5)]),
             "R15": ("oracle_user_expire_password", "smaller_than", 7, 1, [("warning", 7)]),
-            "R16": ("oracle_asm_used_pct", "bigger_than", 90, 5, [("warning", 90), ("critical", 95)]),
-            "R17": ("oracle_tbs_used_file_pct", "bigger_than", 90, 5, [("warning", 90), ("critical", 95)]),
-            "R18": ("oracle_tbs_used_pct", "bigger_than", 90, 5, [("critical", 90)]),
+            "R16": ("oracle_asm_used_pct", "bigger_than", 90, 3, [("warning", 90), ("critical", 95)]),
+            "R17": ("oracle_tbs_used_file_pct", "bigger_than", 90, 3, [("warning", 90), ("critical", 95)]),
+            "R18": ("oracle_tbs_used_pct", "bigger_than", 90, 3, [("critical", 90)]),
             "R19": ("oracle_tbs_extent_alarm_level", "bigger_than", 0, 1, [("warning", 1), ("critical", 2)]),
             "R05": ("oracle_uptime", "smaller_than", 600, 1, [("warning", 600)]),
             "R28": ("oracle_archivelog_log_status", "smaller_than", 2, 1, [("critical", 2)]),
@@ -997,13 +997,15 @@ class OracleKitDefinitionTest(TempDirMixin, unittest.TestCase):
         self.assertEqual(sheet["A3"].value, "Oracle监控默认告警模板")
         self.assertEqual(sheet["B3"].value, "ORACLE@ONEMODEL")
         self.assertEqual(sheet["J3"].value, "or")
+        # 模板级「告警命中个数/判断窗口/恢复个数」与已验证可导入的底版一致；条件窗口不超过 3
+        self.assertEqual((sheet["F3"].value, sheet["K3"].value, sheet["U3"].value), (3, 3, 1))
         conditions = json.loads(sheet["R3"].value)
         self.assertEqual(conditions, [self.build.condition(rule) for rule in self.build.RULES])
         self.assertEqual(len(conditions), 55)
         metric_keys = set(row["key"] for row in json.loads((KIT / "origin_metric.json").read_text(encoding="utf-8")))
         for item in conditions:
             self.assertIn(item["metricName"], metric_keys)
-            self.assertTrue(item["alertCount"] >= 1 and item["detectWindow"] >= item["alertCount"])
+            self.assertTrue(1 <= item["alertCount"] <= item["detectWindow"] <= 3, item)
         # 克隆自环境已验证可导入的底版：表头与基础列保持一致
         base = load_workbook(BASE / "monitor-kits/host-deploy-instance-monitoring/主机部署实例监控_告警规则模板.xlsx").active
         for column in range(1, base.max_column + 1):
