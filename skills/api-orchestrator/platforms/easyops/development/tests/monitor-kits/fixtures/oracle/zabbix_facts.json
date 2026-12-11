@@ -1,0 +1,3277 @@
+{
+ "source": "apps/zabbix-template-export/zabbix54_20261112_144121_866000 (Zabbix 5.4.5)",
+ "templates": [
+  "TEMP_PBC_DB_ORACLE_BASE_Agent2",
+  "TEMP_PBC_DB_ORACLE_LOG",
+  "Oracle by ODBC 11G RAC-shuiwu",
+  "Oracle by ODBC 11G single-shuiwu",
+  "Oracle by ODBC",
+  "Oracle by Zabbix Agent 2"
+ ],
+ "items": [
+  {
+   "key": "db.odbc.get",
+   "names": [
+    "Oracle: Get archive log info",
+    "Oracle: Get CDB and No-CDB info",
+    "Oracle: Get instance state",
+    "Oracle: Get PDB info",
+    "Oracle: Get Session stats",
+    "Oracle: Get system metrics",
+    "Oracle: Get tablespaces stats",
+    "Oracle: Get ASM stats"
+   ],
+   "unit": "",
+   "value_type": "text",
+   "delay": "5m",
+   "templates": [
+    "Oracle by ODBC 11G RAC-shuiwu",
+    "Oracle by ODBC 11G single-shuiwu",
+    "Oracle by ODBC"
+   ],
+   "prototype": false,
+   "key_example": "db.odbc.get[get_archivelog_stat,,\"Driver={$ORACLE.DRIVER};DBQ=//{HOST.HOST}:{$ORACLE.PORT}/{$ORACLE.SERVICE};\"]",
+   "description": "",
+   "container": true
+  },
+  {
+   "key": "logrt",
+   "names": [
+    "Oracle数据库日志alert.log发现节点被驱逐，脑裂",
+    "Oracle数据库日志alert_assp.log中发现空间不足",
+    "Oracle数据库日志rman.log中发现执行命令失败",
+    "Oracle数据库日志alert.log发现本节点被驱逐，脑裂",
+    "Oracle数据库日志alert.log发现心跳包丢失超过50%，即将脑裂",
+    "Oracle数据库日志alert.log发现本地时间跟集群时间不一致",
+    "Oracle数据库日志alert.log发现检测资源失败",
+    "Oracle数据库日志alert.log发现节点DOWN",
+    "Oracle数据库日志alert.log发现crsd检测到节点之间通信问题"
+   ],
+   "unit": "",
+   "value_type": "log",
+   "delay": "5m",
+   "templates": [
+    "TEMP_PBC_DB_ORACLE_LOG"
+   ],
+   "prototype": false,
+   "key_example": "logrt[\"/u01/app/grid/diag/crs/db.*/crs/trace/alert.log\",CRS-1607,,,skip,,,]",
+   "description": "",
+   "container": true
+  },
+  {
+   "key": "net.tcp.service",
+   "names": [
+    "Oracle: Service's TCP port state"
+   ],
+   "unit": "",
+   "value_type": "uint",
+   "delay": "30s",
+   "templates": [
+    "Oracle by ODBC"
+   ],
+   "prototype": false,
+   "key_example": "net.tcp.service[tcp,{HOST.CONN},{$ORACLE.PORT}]",
+   "description": "Test the availability of Oracle on TCP port.",
+   "container": false
+  },
+  {
+   "key": "oracle.active_parallel_sessions",
+   "names": [
+    "Oracle: Active parallel sessions"
+   ],
+   "unit": "",
+   "value_type": "float",
+   "delay": "0",
+   "templates": [
+    "TEMP_PBC_DB_ORACLE_BASE_Agent2",
+    "Oracle by ODBC 11G RAC-shuiwu",
+    "Oracle by ODBC 11G single-shuiwu",
+    "Oracle by ODBC",
+    "Oracle by Zabbix Agent 2"
+   ],
+   "prototype": false,
+   "key_example": "oracle.active_parallel_sessions",
+   "description": "The number of active parallel sessions.",
+   "container": false
+  },
+  {
+   "key": "oracle.active_serial_sessions",
+   "names": [
+    "Oracle: Active serial sessions"
+   ],
+   "unit": "",
+   "value_type": "float",
+   "delay": "0",
+   "templates": [
+    "TEMP_PBC_DB_ORACLE_BASE_Agent2",
+    "Oracle by ODBC 11G RAC-shuiwu",
+    "Oracle by ODBC 11G single-shuiwu",
+    "Oracle by ODBC",
+    "Oracle by Zabbix Agent 2"
+   ],
+   "prototype": false,
+   "key_example": "oracle.active_serial_sessions",
+   "description": "The number of active serial sessions.",
+   "container": false
+  },
+  {
+   "key": "oracle.active_sessions",
+   "names": [
+    "Oracle: Average active sessions"
+   ],
+   "unit": "",
+   "value_type": "float",
+   "delay": "0",
+   "templates": [
+    "TEMP_PBC_DB_ORACLE_BASE_Agent2",
+    "Oracle by ODBC 11G RAC-shuiwu",
+    "Oracle by ODBC 11G single-shuiwu",
+    "Oracle by ODBC",
+    "Oracle by Zabbix Agent 2"
+   ],
+   "prototype": false,
+   "key_example": "oracle.active_sessions",
+   "description": "The average active sessions at a point in time. It is the number of sessions that are either working or waiting.",
+   "container": false
+  },
+  {
+   "key": "oracle.archive.info",
+   "names": [
+    "Oracle: Get archive log info"
+   ],
+   "unit": "",
+   "value_type": "text",
+   "delay": "5m",
+   "templates": [
+    "TEMP_PBC_DB_ORACLE_BASE_Agent2",
+    "Oracle by Zabbix Agent 2"
+   ],
+   "prototype": false,
+   "key_example": "oracle.archive.info[\"{$ORACLE.CONNSTRING}\",\"{$ORACLE.USER}\",\"{$ORACLE.PASSWORD}\",\"{$ORACLE.SERVICE}\"]",
+   "description": "",
+   "container": true
+  },
+  {
+   "key": "oracle.archivelog_error",
+   "names": [
+    "Archivelog '{#MACRO}': Error"
+   ],
+   "unit": "",
+   "value_type": "text",
+   "delay": "0",
+   "templates": [
+    "TEMP_PBC_DB_ORACLE_BASE_Agent2",
+    "Oracle by ODBC 11G RAC-shuiwu",
+    "Oracle by ODBC",
+    "Oracle by Zabbix Agent 2"
+   ],
+   "prototype": true,
+   "key_example": "oracle.archivelog_error[\"{#DEST_NAME}\"]",
+   "description": "Displays the error text",
+   "container": false
+  },
+  {
+   "key": "oracle.archivelog_log_sequence",
+   "names": [
+    "Archivelog '{#MACRO}': Last sequence"
+   ],
+   "unit": "",
+   "value_type": "uint",
+   "delay": "0",
+   "templates": [
+    "TEMP_PBC_DB_ORACLE_BASE_Agent2",
+    "Oracle by ODBC 11G RAC-shuiwu",
+    "Oracle by ODBC",
+    "Oracle by Zabbix Agent 2"
+   ],
+   "prototype": true,
+   "key_example": "oracle.archivelog_log_sequence[\"{#DEST_NAME}\"]",
+   "description": "Identifies the sequence number of the last archived redo log to be archived",
+   "container": false
+  },
+  {
+   "key": "oracle.archivelog_log_status",
+   "names": [
+    "Archivelog '{#MACRO}': Status"
+   ],
+   "unit": "",
+   "value_type": "uint",
+   "delay": "0",
+   "templates": [
+    "TEMP_PBC_DB_ORACLE_BASE_Agent2",
+    "Oracle by ODBC 11G RAC-shuiwu",
+    "Oracle by ODBC",
+    "Oracle by Zabbix Agent 2"
+   ],
+   "prototype": true,
+   "key_example": "oracle.archivelog_log_status[\"{#DEST_NAME}\"]",
+   "description": "Identifies the current status of the destination: 1 - 'Valid', 2 - 'Dederred',3 - 'Error', 0 - 'Unknown'",
+   "container": false
+  },
+  {
+   "key": "oracle.archiver_state",
+   "names": [
+    "Oracle: Archiver state"
+   ],
+   "unit": "",
+   "value_type": "uint",
+   "delay": "0",
+   "templates": [
+    "TEMP_PBC_DB_ORACLE_BASE_Agent2",
+    "Oracle by ODBC 11G RAC-shuiwu",
+    "Oracle by ODBC 11G single-shuiwu",
+    "Oracle by ODBC",
+    "Oracle by Zabbix Agent 2"
+   ],
+   "prototype": false,
+   "key_example": "oracle.archiver_state",
+   "description": "Automatic archiving status.",
+   "container": false
+  },
+  {
+   "key": "oracle.asm_free_size",
+   "names": [
+    "ASM '{#MACRO}': Free size"
+   ],
+   "unit": "B",
+   "value_type": "uint",
+   "delay": "0",
+   "templates": [
+    "TEMP_PBC_DB_ORACLE_BASE_Agent2",
+    "Oracle by ODBC 11G RAC-shuiwu",
+    "Oracle by ODBC",
+    "Oracle by Zabbix Agent 2"
+   ],
+   "prototype": true,
+   "key_example": "oracle.asm_free_size[\"{#DGNAME}\"]",
+   "description": "Free size of ASM disk group.",
+   "container": false
+  },
+  {
+   "key": "oracle.asm_total_size",
+   "names": [
+    "ASM '{#MACRO}': Total size"
+   ],
+   "unit": "B",
+   "value_type": "uint",
+   "delay": "0",
+   "templates": [
+    "TEMP_PBC_DB_ORACLE_BASE_Agent2",
+    "Oracle by ODBC 11G RAC-shuiwu",
+    "Oracle by ODBC",
+    "Oracle by Zabbix Agent 2"
+   ],
+   "prototype": true,
+   "key_example": "oracle.asm_total_size[\"{#DGNAME}\"]",
+   "description": "Total size of ASM disk group.",
+   "container": false
+  },
+  {
+   "key": "oracle.asm_used_pct",
+   "names": [
+    "ASM '{#MACRO}': Used percent",
+    "ASM '{#MACRO}': Free size"
+   ],
+   "unit": "%",
+   "value_type": "float",
+   "delay": "0",
+   "templates": [
+    "TEMP_PBC_DB_ORACLE_BASE_Agent2",
+    "Oracle by ODBC 11G RAC-shuiwu",
+    "Oracle by ODBC",
+    "Oracle by Zabbix Agent 2"
+   ],
+   "prototype": true,
+   "key_example": "oracle.asm_used_pct[\"{#DGNAME}\"]",
+   "description": "Usage percent of ASM disk group.",
+   "container": false
+  },
+  {
+   "key": "oracle.buffer_cache_hit_ratio",
+   "names": [
+    "Oracle: Buffer cache hit ratio"
+   ],
+   "unit": "%",
+   "value_type": "float",
+   "delay": "0",
+   "templates": [
+    "TEMP_PBC_DB_ORACLE_BASE_Agent2",
+    "Oracle by ODBC 11G RAC-shuiwu",
+    "Oracle by ODBC 11G single-shuiwu",
+    "Oracle by ODBC",
+    "Oracle by Zabbix Agent 2"
+   ],
+   "prototype": false,
+   "key_example": "oracle.buffer_cache_hit_ratio",
+   "description": "Ratio of buffer cache hits. (LogRead - PhyRead)/LogRead",
+   "container": false
+  },
+  {
+   "key": "oracle.cache_blocks_corrupt",
+   "names": [
+    "Oracle: Global cache blocks corrupted"
+   ],
+   "unit": "",
+   "value_type": "uint",
+   "delay": "0",
+   "templates": [
+    "TEMP_PBC_DB_ORACLE_BASE_Agent2",
+    "Oracle by ODBC 11G RAC-shuiwu",
+    "Oracle by ODBC 11G single-shuiwu",
+    "Oracle by ODBC",
+    "Oracle by Zabbix Agent 2"
+   ],
+   "prototype": false,
+   "key_example": "oracle.cache_blocks_corrupt",
+   "description": "The number of blocks that encountered a corruption or checksum failure during interconnect.",
+   "container": false
+  },
+  {
+   "key": "oracle.cache_blocks_lost",
+   "names": [
+    "Oracle: Global cache blocks lost"
+   ],
+   "unit": "",
+   "value_type": "uint",
+   "delay": "0",
+   "templates": [
+    "TEMP_PBC_DB_ORACLE_BASE_Agent2",
+    "Oracle by ODBC 11G RAC-shuiwu",
+    "Oracle by ODBC 11G single-shuiwu",
+    "Oracle by ODBC",
+    "Oracle by Zabbix Agent 2"
+   ],
+   "prototype": false,
+   "key_example": "oracle.cache_blocks_lost",
+   "description": "The number of global cache blocks lost",
+   "container": false
+  },
+  {
+   "key": "oracle.cdb.info",
+   "names": [
+    "Oracle: Get CDB and No-CDB info"
+   ],
+   "unit": "",
+   "value_type": "text",
+   "delay": "1m",
+   "templates": [
+    "TEMP_PBC_DB_ORACLE_BASE_Agent2",
+    "Oracle by Zabbix Agent 2"
+   ],
+   "prototype": false,
+   "key_example": "oracle.cdb.info[\"{$ORACLE.CONNSTRING}\",\"{$ORACLE.USER}\",\"{$ORACLE.PASSWORD}\",\"{$ORACLE.SERVICE}\"]",
+   "description": "Get info about CDB and  No-CDB databases on instansce.",
+   "container": true
+  },
+  {
+   "key": "oracle.cursor_cache_hit_ratio",
+   "names": [
+    "Oracle: Cursor cache hit ratio"
+   ],
+   "unit": "%",
+   "value_type": "float",
+   "delay": "0",
+   "templates": [
+    "TEMP_PBC_DB_ORACLE_BASE_Agent2",
+    "Oracle by ODBC 11G RAC-shuiwu",
+    "Oracle by ODBC 11G single-shuiwu",
+    "Oracle by ODBC",
+    "Oracle by Zabbix Agent 2"
+   ],
+   "prototype": false,
+   "key_example": "oracle.cursor_cache_hit_ratio",
+   "description": "Ratio of cursor cache hits. CursorCacheHit/SoftParse",
+   "container": false
+  },
+  {
+   "key": "oracle.database_cpu_time_ratio",
+   "names": [
+    "Oracle: Database CPU time ratio"
+   ],
+   "unit": "%",
+   "value_type": "float",
+   "delay": "0",
+   "templates": [
+    "TEMP_PBC_DB_ORACLE_BASE_Agent2",
+    "Oracle by ODBC 11G RAC-shuiwu",
+    "Oracle by ODBC 11G single-shuiwu",
+    "Oracle by ODBC",
+    "Oracle by Zabbix Agent 2"
+   ],
+   "prototype": false,
+   "key_example": "oracle.database_cpu_time_ratio",
+   "description": "Calculated by dividing the total CPU used by the database by the Oracle time model statistic DB time.",
+   "container": false
+  },
+  {
+   "key": "oracle.database_wait_time_ratio",
+   "names": [
+    "Oracle: Database wait time ratio"
+   ],
+   "unit": "%",
+   "value_type": "float",
+   "delay": "0",
+   "templates": [
+    "TEMP_PBC_DB_ORACLE_BASE_Agent2",
+    "Oracle by ODBC 11G RAC-shuiwu",
+    "Oracle by ODBC 11G single-shuiwu",
+    "Oracle by ODBC",
+    "Oracle by Zabbix Agent 2"
+   ],
+   "prototype": false,
+   "key_example": "oracle.database_wait_time_ratio",
+   "description": "Wait time: the time that the server process spends waiting for available shared resources (to be released by other server processes) such as latches, locks, data buffers, and so on",
+   "container": false
+  },
+  {
+   "key": "oracle.datafiles.stats",
+   "names": [
+    "Oracle: Datafiles count"
+   ],
+   "unit": "",
+   "value_type": "uint",
+   "delay": "1m",
+   "templates": [
+    "TEMP_PBC_DB_ORACLE_BASE_Agent2",
+    "Oracle by Zabbix Agent 2"
+   ],
+   "prototype": false,
+   "key_example": "oracle.datafiles.stats[\"{$ORACLE.CONNSTRING}\",\"{$ORACLE.USER}\",\"{$ORACLE.PASSWORD}\",\"{$ORACLE.SERVICE}\"]",
+   "description": "Current number of datafile.",
+   "container": false
+  },
+  {
+   "key": "oracle.db_files_count",
+   "names": [
+    "Oracle: Datafiles count"
+   ],
+   "unit": "",
+   "value_type": "uint",
+   "delay": "0",
+   "templates": [
+    "Oracle by ODBC 11G RAC-shuiwu",
+    "Oracle by ODBC 11G single-shuiwu",
+    "Oracle by ODBC"
+   ],
+   "prototype": false,
+   "key_example": "oracle.db_files_count",
+   "description": "Current number of datafile.",
+   "container": false
+  },
+  {
+   "key": "oracle.db_files_limit",
+   "names": [
+    "Oracle: Datafiles limit"
+   ],
+   "unit": "",
+   "value_type": "uint",
+   "delay": "0",
+   "templates": [
+    "TEMP_PBC_DB_ORACLE_BASE_Agent2",
+    "Oracle by ODBC 11G RAC-shuiwu",
+    "Oracle by ODBC 11G single-shuiwu",
+    "Oracle by ODBC",
+    "Oracle by Zabbix Agent 2"
+   ],
+   "prototype": false,
+   "key_example": "oracle.db_files_limit",
+   "description": "Max allowable number of  datafile.",
+   "container": false
+  },
+  {
+   "key": "oracle.db_force_logging",
+   "names": [
+    "Oracle Database '{#MACRO}': Force logging"
+   ],
+   "unit": "",
+   "value_type": "uint",
+   "delay": "0",
+   "templates": [
+    "TEMP_PBC_DB_ORACLE_BASE_Agent2",
+    "Oracle by ODBC 11G RAC-shuiwu",
+    "Oracle by ODBC",
+    "Oracle by Zabbix Agent 2"
+   ],
+   "prototype": true,
+   "key_example": "oracle.db_force_logging[\"{#DBNAME}\"]",
+   "description": "Indicates whether the database is under force logging mode (YES) or not (NO)",
+   "container": false
+  },
+  {
+   "key": "oracle.db_log_mode",
+   "names": [
+    "Oracle Database '{#MACRO}': Log mode"
+   ],
+   "unit": "",
+   "value_type": "uint",
+   "delay": "0",
+   "templates": [
+    "TEMP_PBC_DB_ORACLE_BASE_Agent2",
+    "Oracle by ODBC 11G RAC-shuiwu",
+    "Oracle by ODBC",
+    "Oracle by Zabbix Agent 2"
+   ],
+   "prototype": true,
+   "key_example": "oracle.db_log_mode[\"{#DBNAME}\"]",
+   "description": "Archive log mode, 0 - 'NOARCHIVELOG', 1 - 'ARCHIVELOG', 2 - 'MANUAL'",
+   "container": false
+  },
+  {
+   "key": "oracle.db_open_mode",
+   "names": [
+    "Oracle Database '{#MACRO}': Open status"
+   ],
+   "unit": "",
+   "value_type": "uint",
+   "delay": "0",
+   "templates": [
+    "TEMP_PBC_DB_ORACLE_BASE_Agent2",
+    "Oracle by ODBC 11G RAC-shuiwu",
+    "Oracle by ODBC",
+    "Oracle by Zabbix Agent 2"
+   ],
+   "prototype": true,
+   "key_example": "oracle.db_open_mode[\"{#DBNAME}\"]",
+   "description": "1 - 'MOUNTED', 2 - 'READ WRITE', 3 - 'READ ONLY', 4 - 'READ ONLY WITH APPLY' (A physical standby database is open in real-time query mode)",
+   "container": false
+  },
+  {
+   "key": "oracle.db_role",
+   "names": [
+    "Oracle Database '{#MACRO}': Role"
+   ],
+   "unit": "",
+   "value_type": "uint",
+   "delay": "0",
+   "templates": [
+    "TEMP_PBC_DB_ORACLE_BASE_Agent2",
+    "Oracle by ODBC 11G RAC-shuiwu",
+    "Oracle by ODBC",
+    "Oracle by Zabbix Agent 2"
+   ],
+   "prototype": true,
+   "key_example": "oracle.db_role[\"{#DBNAME}\"]",
+   "description": "Current role of the database, 1 - 'SNAPSHOT STANDBY', 2 - 'LOGICAL STANDBY', 3 - 'PHYSICAL STANDBY', 4 - 'PRIMARY ', 5 -'FAR SYNC'",
+   "container": false
+  },
+  {
+   "key": "oracle.disk_sorts",
+   "names": [
+    "Oracle: Disk sort per second"
+   ],
+   "unit": "Rps",
+   "value_type": "float",
+   "delay": "0",
+   "templates": [
+    "TEMP_PBC_DB_ORACLE_BASE_Agent2",
+    "Oracle by ODBC 11G RAC-shuiwu",
+    "Oracle by ODBC 11G single-shuiwu",
+    "Oracle by ODBC",
+    "Oracle by Zabbix Agent 2"
+   ],
+   "prototype": false,
+   "key_example": "oracle.disk_sorts",
+   "description": "The number of sorts going to disk per second",
+   "container": false
+  },
+  {
+   "key": "oracle.diskgroups.stats",
+   "names": [
+    "Oracle: Get ASM stats"
+   ],
+   "unit": "",
+   "value_type": "text",
+   "delay": "1m",
+   "templates": [
+    "TEMP_PBC_DB_ORACLE_BASE_Agent2",
+    "Oracle by Zabbix Agent 2"
+   ],
+   "prototype": false,
+   "key_example": "oracle.diskgroups.stats[\"{$ORACLE.CONNSTRING}\",\"{$ORACLE.USER}\",\"{$ORACLE.PASSWORD}\",\"{$ORACLE.SERVICE}\"]",
+   "description": "Get ASM disk groups stats.",
+   "container": true
+  },
+  {
+   "key": "oracle.enqueue_timeouts_rate",
+   "names": [
+    "Oracle: Enqueue timeouts per second"
+   ],
+   "unit": "Rps",
+   "value_type": "float",
+   "delay": "0",
+   "templates": [
+    "TEMP_PBC_DB_ORACLE_BASE_Agent2",
+    "Oracle by ODBC 11G RAC-shuiwu",
+    "Oracle by ODBC 11G single-shuiwu",
+    "Oracle by ODBC",
+    "Oracle by Zabbix Agent 2"
+   ],
+   "prototype": false,
+   "key_example": "oracle.enqueue_timeouts_rate",
+   "description": "Enqueue timeouts per second.",
+   "container": false
+  },
+  {
+   "key": "oracle.fra.stats",
+   "names": [
+    "Oracle: Get FRA stats"
+   ],
+   "unit": "",
+   "value_type": "text",
+   "delay": "1m",
+   "templates": [
+    "TEMP_PBC_DB_ORACLE_BASE_Agent2",
+    "Oracle by Zabbix Agent 2"
+   ],
+   "prototype": false,
+   "key_example": "oracle.fra.stats[\"{$ORACLE.CONNSTRING}\",\"{$ORACLE.USER}\",\"{$ORACLE.PASSWORD}\",\"{$ORACLE.SERVICE}\"]",
+   "description": "Get FRA statistics.",
+   "container": true
+  },
+  {
+   "key": "oracle.fra_number_of_files",
+   "names": [
+    "Oracle: FRA, Number of files"
+   ],
+   "unit": "",
+   "value_type": "uint",
+   "delay": "0",
+   "templates": [
+    "TEMP_PBC_DB_ORACLE_BASE_Agent2",
+    "Oracle by ODBC 11G RAC-shuiwu",
+    "Oracle by ODBC 11G single-shuiwu",
+    "Oracle by ODBC",
+    "Oracle by Zabbix Agent 2"
+   ],
+   "prototype": false,
+   "key_example": "oracle.fra_number_of_files",
+   "description": "Number of files in the fast recovery area",
+   "container": false
+  },
+  {
+   "key": "oracle.fra_restore_point",
+   "names": [
+    "Oracle: FRA, Number of restore points"
+   ],
+   "unit": "",
+   "value_type": "float",
+   "delay": "0",
+   "templates": [
+    "TEMP_PBC_DB_ORACLE_BASE_Agent2",
+    "Oracle by ODBC 11G RAC-shuiwu",
+    "Oracle by ODBC 11G single-shuiwu",
+    "Oracle by ODBC",
+    "Oracle by Zabbix Agent 2"
+   ],
+   "prototype": false,
+   "key_example": "oracle.fra_restore_point",
+   "description": "",
+   "container": false
+  },
+  {
+   "key": "oracle.fra_space_limit",
+   "names": [
+    "Oracle: FRA, Space limit"
+   ],
+   "unit": "B",
+   "value_type": "uint",
+   "delay": "0",
+   "templates": [
+    "TEMP_PBC_DB_ORACLE_BASE_Agent2",
+    "Oracle by ODBC 11G RAC-shuiwu",
+    "Oracle by ODBC 11G single-shuiwu",
+    "Oracle by ODBC",
+    "Oracle by Zabbix Agent 2"
+   ],
+   "prototype": false,
+   "key_example": "oracle.fra_space_limit",
+   "description": "Maximum amount of disk space (in bytes) that the database can use for the fast recovery area.",
+   "container": false
+  },
+  {
+   "key": "oracle.fra_space_reclaimable",
+   "names": [
+    "Oracle: FRA, Space reclaimable"
+   ],
+   "unit": "B",
+   "value_type": "uint",
+   "delay": "0",
+   "templates": [
+    "TEMP_PBC_DB_ORACLE_BASE_Agent2",
+    "Oracle by ODBC 11G RAC-shuiwu",
+    "Oracle by ODBC 11G single-shuiwu",
+    "Oracle by ODBC",
+    "Oracle by Zabbix Agent 2"
+   ],
+   "prototype": false,
+   "key_example": "oracle.fra_space_reclaimable",
+   "description": "Total amount of disk space (in bytes) that can be created by deleting obsolete, redundant, and other low priority files from the fast recovery area.",
+   "container": false
+  },
+  {
+   "key": "oracle.fra_space_used",
+   "names": [
+    "Oracle: FRA, Used space"
+   ],
+   "unit": "B",
+   "value_type": "uint",
+   "delay": "0",
+   "templates": [
+    "TEMP_PBC_DB_ORACLE_BASE_Agent2",
+    "Oracle by ODBC 11G RAC-shuiwu",
+    "Oracle by ODBC 11G single-shuiwu",
+    "Oracle by ODBC",
+    "Oracle by Zabbix Agent 2"
+   ],
+   "prototype": false,
+   "key_example": "oracle.fra_space_used",
+   "description": "Amount of disk space (in bytes) used by fast recovery area files created in current and all previous fast recovery areas.",
+   "container": false
+  },
+  {
+   "key": "oracle.fra_usable_pct",
+   "names": [
+    "Oracle: FRA, Usable space in %"
+   ],
+   "unit": "%",
+   "value_type": "float",
+   "delay": "0",
+   "templates": [
+    "TEMP_PBC_DB_ORACLE_BASE_Agent2",
+    "Oracle by ODBC 11G RAC-shuiwu",
+    "Oracle by ODBC 11G single-shuiwu",
+    "Oracle by ODBC",
+    "Oracle by Zabbix Agent 2"
+   ],
+   "prototype": false,
+   "key_example": "oracle.fra_usable_pct",
+   "description": "",
+   "container": false
+  },
+  {
+   "key": "oracle.gc_cr_block_received_rate",
+   "names": [
+    "Oracle: GC CR block received per second"
+   ],
+   "unit": "Rps",
+   "value_type": "float",
+   "delay": "0",
+   "templates": [
+    "TEMP_PBC_DB_ORACLE_BASE_Agent2",
+    "Oracle by ODBC 11G RAC-shuiwu",
+    "Oracle by ODBC 11G single-shuiwu",
+    "Oracle by ODBC",
+    "Oracle by Zabbix Agent 2"
+   ],
+   "prototype": false,
+   "key_example": "oracle.gc_cr_block_received_rate",
+   "description": "GC CR block received per second.",
+   "container": false
+  },
+  {
+   "key": "oracle.instance.info",
+   "names": [
+    "Oracle: Get instance state"
+   ],
+   "unit": "",
+   "value_type": "text",
+   "delay": "1m",
+   "templates": [
+    "TEMP_PBC_DB_ORACLE_BASE_Agent2",
+    "Oracle by Zabbix Agent 2"
+   ],
+   "prototype": false,
+   "key_example": "oracle.instance.info[\"{$ORACLE.CONNSTRING}\",\"{$ORACLE.USER}\",\"{$ORACLE.PASSWORD}\",\"{$ORACLE.SERVICE}\"]",
+   "description": "The item gets state of the current instance.",
+   "container": true
+  },
+  {
+   "key": "oracle.instance.role",
+   "names": [
+    "Oracle: Instance role"
+   ],
+   "unit": "",
+   "value_type": "uint",
+   "delay": "0",
+   "templates": [
+    "TEMP_PBC_DB_ORACLE_BASE_Agent2",
+    "Oracle by ODBC 11G RAC-shuiwu",
+    "Oracle by ODBC 11G single-shuiwu",
+    "Oracle by ODBC",
+    "Oracle by Zabbix Agent 2"
+   ],
+   "prototype": false,
+   "key_example": "oracle.instance.role",
+   "description": "Indicates whether the instance is an active instance or an inactive secondary instance.",
+   "container": false
+  },
+  {
+   "key": "oracle.instance_hostname",
+   "names": [
+    "Oracle: Instance hostname"
+   ],
+   "unit": "",
+   "value_type": "char",
+   "delay": "0",
+   "templates": [
+    "TEMP_PBC_DB_ORACLE_BASE_Agent2",
+    "Oracle by ODBC 11G RAC-shuiwu",
+    "Oracle by ODBC 11G single-shuiwu",
+    "Oracle by ODBC",
+    "Oracle by Zabbix Agent 2"
+   ],
+   "prototype": false,
+   "key_example": "oracle.instance_hostname",
+   "description": "Name of the host machine.",
+   "container": false
+  },
+  {
+   "key": "oracle.instance_name",
+   "names": [
+    "Oracle: Instance name"
+   ],
+   "unit": "",
+   "value_type": "char",
+   "delay": "0",
+   "templates": [
+    "TEMP_PBC_DB_ORACLE_BASE_Agent2",
+    "Oracle by ODBC 11G RAC-shuiwu",
+    "Oracle by ODBC 11G single-shuiwu",
+    "Oracle by ODBC",
+    "Oracle by Zabbix Agent 2"
+   ],
+   "prototype": false,
+   "key_example": "oracle.instance_name",
+   "description": "Name of the instance.",
+   "container": false
+  },
+  {
+   "key": "oracle.instance_status",
+   "names": [
+    "Oracle: Instance status"
+   ],
+   "unit": "",
+   "value_type": "uint",
+   "delay": "0",
+   "templates": [
+    "TEMP_PBC_DB_ORACLE_BASE_Agent2",
+    "Oracle by ODBC 11G RAC-shuiwu",
+    "Oracle by ODBC 11G single-shuiwu",
+    "Oracle by ODBC",
+    "Oracle by Zabbix Agent 2"
+   ],
+   "prototype": false,
+   "key_example": "oracle.instance_status",
+   "description": "Status of the instance.",
+   "container": false
+  },
+  {
+   "key": "oracle.library_cache_hit_ratio",
+   "names": [
+    "Oracle: Library cache hit ratio"
+   ],
+   "unit": "%",
+   "value_type": "float",
+   "delay": "0",
+   "templates": [
+    "TEMP_PBC_DB_ORACLE_BASE_Agent2",
+    "Oracle by ODBC 11G RAC-shuiwu",
+    "Oracle by ODBC 11G single-shuiwu",
+    "Oracle by ODBC",
+    "Oracle by Zabbix Agent 2"
+   ],
+   "prototype": false,
+   "key_example": "oracle.library_cache_hit_ratio",
+   "description": "Ratio of library cache hits. Hits/Pins",
+   "container": false
+  },
+  {
+   "key": "oracle.logons_rate",
+   "names": [
+    "Oracle: Logons per second"
+   ],
+   "unit": "Rps",
+   "value_type": "float",
+   "delay": "0",
+   "templates": [
+    "TEMP_PBC_DB_ORACLE_BASE_Agent2",
+    "Oracle by ODBC 11G RAC-shuiwu",
+    "Oracle by ODBC 11G single-shuiwu",
+    "Oracle by ODBC",
+    "Oracle by Zabbix Agent 2"
+   ],
+   "prototype": false,
+   "key_example": "oracle.logons_rate",
+   "description": "The number of logon attempts.",
+   "container": false
+  },
+  {
+   "key": "oracle.long_table_scans_rate",
+   "names": [
+    "Oracle: Long table scans per second"
+   ],
+   "unit": "Rps",
+   "value_type": "float",
+   "delay": "0",
+   "templates": [
+    "TEMP_PBC_DB_ORACLE_BASE_Agent2",
+    "Oracle by ODBC 11G RAC-shuiwu",
+    "Oracle by ODBC 11G single-shuiwu",
+    "Oracle by ODBC",
+    "Oracle by Zabbix Agent 2"
+   ],
+   "prototype": false,
+   "key_example": "oracle.long_table_scans_rate",
+   "description": "The number of long table scans per second. A table is considered 'long' if the table is not cached and if its high-water mark is greater than 5 blocks.",
+   "container": false
+  },
+  {
+   "key": "oracle.memory_sorts_ratio",
+   "names": [
+    "Oracle: Memory sorts ratio"
+   ],
+   "unit": "%",
+   "value_type": "float",
+   "delay": "0",
+   "templates": [
+    "TEMP_PBC_DB_ORACLE_BASE_Agent2",
+    "Oracle by ODBC 11G RAC-shuiwu",
+    "Oracle by ODBC 11G single-shuiwu",
+    "Oracle by ODBC",
+    "Oracle by Zabbix Agent 2"
+   ],
+   "prototype": false,
+   "key_example": "oracle.memory_sorts_ratio",
+   "description": "The percentage of sorts (from ORDER BY clauses or index building) that are done to disk vs in-memory.",
+   "container": false
+  },
+  {
+   "key": "oracle.pdb.info",
+   "names": [
+    "Oracle: Get PDB info"
+   ],
+   "unit": "",
+   "value_type": "text",
+   "delay": "1m",
+   "templates": [
+    "TEMP_PBC_DB_ORACLE_BASE_Agent2",
+    "Oracle by Zabbix Agent 2"
+   ],
+   "prototype": false,
+   "key_example": "oracle.pdb.info[\"{$ORACLE.CONNSTRING}\",\"{$ORACLE.USER}\",\"{$ORACLE.PASSWORD}\",\"{$ORACLE.SERVICE}\"]",
+   "description": "Get info about PDB databases on instansce.",
+   "container": true
+  },
+  {
+   "key": "oracle.pdb_open_mode",
+   "names": [
+    "Oracle Database '{#MACRO}': Open status"
+   ],
+   "unit": "",
+   "value_type": "uint",
+   "delay": "0",
+   "templates": [
+    "Oracle by ODBC 11G RAC-shuiwu",
+    "Oracle by ODBC 11G single-shuiwu",
+    "Oracle by ODBC",
+    "Oracle by Zabbix Agent 2"
+   ],
+   "prototype": true,
+   "key_example": "oracle.pdb_open_mode[\"{#DBNAME}\"]",
+   "description": "1 - 'MOUNTED', 2 - 'READ WRITE', 3 - 'READ ONLY', 4 - 'READ ONLY WITH APPLY' (A physical standby database is open in real-time query mode)",
+   "container": false
+  },
+  {
+   "key": "oracle.pga.stats",
+   "names": [
+    "Oracle: Get PGA stats"
+   ],
+   "unit": "",
+   "value_type": "text",
+   "delay": "1m",
+   "templates": [
+    "TEMP_PBC_DB_ORACLE_BASE_Agent2",
+    "Oracle by Zabbix Agent 2"
+   ],
+   "prototype": false,
+   "key_example": "oracle.pga.stats[\"{$ORACLE.CONNSTRING}\",\"{$ORACLE.USER}\",\"{$ORACLE.PASSWORD}\",\"{$ORACLE.SERVICE}\"]",
+   "description": "Get PGA statistics.",
+   "container": true
+  },
+  {
+   "key": "oracle.pga_global_bound",
+   "names": [
+    "Oracle: PGA, Global memory bound"
+   ],
+   "unit": "B",
+   "value_type": "uint",
+   "delay": "0",
+   "templates": [
+    "TEMP_PBC_DB_ORACLE_BASE_Agent2",
+    "Oracle by ODBC 11G RAC-shuiwu",
+    "Oracle by ODBC 11G single-shuiwu",
+    "Oracle by ODBC",
+    "Oracle by Zabbix Agent 2"
+   ],
+   "prototype": false,
+   "key_example": "oracle.pga_global_bound",
+   "description": "Maximum size of a work area executed in automatic mode.",
+   "container": false
+  },
+  {
+   "key": "oracle.pga_target",
+   "names": [
+    "Oracle: PGA, Aggregate target parameter"
+   ],
+   "unit": "B",
+   "value_type": "uint",
+   "delay": "0",
+   "templates": [
+    "TEMP_PBC_DB_ORACLE_BASE_Agent2",
+    "Oracle by ODBC 11G RAC-shuiwu",
+    "Oracle by ODBC 11G single-shuiwu",
+    "Oracle by ODBC",
+    "Oracle by Zabbix Agent 2"
+   ],
+   "prototype": false,
+   "key_example": "oracle.pga_target",
+   "description": "Current value of the PGA_AGGREGATE_TARGET initialization parameter. If this parameter is not set, then its value is 0 and automatic management of PGA memory is disabled.",
+   "container": false
+  },
+  {
+   "key": "oracle.physical_read_bytes_rate",
+   "names": [
+    "Oracle: Physical reads bytes per second"
+   ],
+   "unit": "Bps",
+   "value_type": "float",
+   "delay": "0",
+   "templates": [
+    "TEMP_PBC_DB_ORACLE_BASE_Agent2",
+    "Oracle by ODBC 11G RAC-shuiwu",
+    "Oracle by ODBC 11G single-shuiwu",
+    "Oracle by ODBC",
+    "Oracle by Zabbix Agent 2"
+   ],
+   "prototype": false,
+   "key_example": "oracle.physical_read_bytes_rate",
+   "description": "Read bytes per second.",
+   "container": false
+  },
+  {
+   "key": "oracle.physical_reads_rate",
+   "names": [
+    "Oracle: Physical reads per second"
+   ],
+   "unit": "Rps",
+   "value_type": "float",
+   "delay": "0",
+   "templates": [
+    "TEMP_PBC_DB_ORACLE_BASE_Agent2",
+    "Oracle by ODBC 11G RAC-shuiwu",
+    "Oracle by ODBC 11G single-shuiwu",
+    "Oracle by ODBC",
+    "Oracle by Zabbix Agent 2"
+   ],
+   "prototype": false,
+   "key_example": "oracle.physical_reads_rate",
+   "description": "Reads per second.",
+   "container": false
+  },
+  {
+   "key": "oracle.physical_write_bytes_rate",
+   "names": [
+    "Oracle: Physical writes bytes per second"
+   ],
+   "unit": "Bps",
+   "value_type": "float",
+   "delay": "0",
+   "templates": [
+    "TEMP_PBC_DB_ORACLE_BASE_Agent2",
+    "Oracle by ODBC 11G RAC-shuiwu",
+    "Oracle by ODBC 11G single-shuiwu",
+    "Oracle by ODBC",
+    "Oracle by Zabbix Agent 2"
+   ],
+   "prototype": false,
+   "key_example": "oracle.physical_write_bytes_rate",
+   "description": "Write bytes per second.",
+   "container": false
+  },
+  {
+   "key": "oracle.physical_writes_rate",
+   "names": [
+    "Oracle: Physical writes per second"
+   ],
+   "unit": "Rps",
+   "value_type": "float",
+   "delay": "0",
+   "templates": [
+    "TEMP_PBC_DB_ORACLE_BASE_Agent2",
+    "Oracle by ODBC 11G RAC-shuiwu",
+    "Oracle by ODBC 11G single-shuiwu",
+    "Oracle by ODBC",
+    "Oracle by Zabbix Agent 2"
+   ],
+   "prototype": false,
+   "key_example": "oracle.physical_writes_rate",
+   "description": "Writes per second.",
+   "container": false
+  },
+  {
+   "key": "oracle.ping",
+   "names": [
+    "Oracle: Ping"
+   ],
+   "unit": "",
+   "value_type": "uint",
+   "delay": "30s",
+   "templates": [
+    "TEMP_PBC_DB_ORACLE_BASE_Agent2",
+    "Oracle by Zabbix Agent 2"
+   ],
+   "prototype": false,
+   "key_example": "oracle.ping[\"{$ORACLE.CONNSTRING}\",\"{$ORACLE.USER}\",\"{$ORACLE.PASSWORD}\",\"{$ORACLE.SERVICE}\"]",
+   "description": "Test the connection to Oracle Database state",
+   "container": false
+  },
+  {
+   "key": "oracle.proc.stats",
+   "names": [
+    "Oracle: Number of processes"
+   ],
+   "unit": "",
+   "value_type": "uint",
+   "delay": "1m",
+   "templates": [
+    "TEMP_PBC_DB_ORACLE_BASE_Agent2",
+    "Oracle by Zabbix Agent 2"
+   ],
+   "prototype": false,
+   "key_example": "oracle.proc.stats[\"{$ORACLE.CONNSTRING}\",\"{$ORACLE.USER}\",\"{$ORACLE.PASSWORD}\",\"{$ORACLE.SERVICE}\"]",
+   "description": "",
+   "container": false
+  },
+  {
+   "key": "oracle.processes_count",
+   "names": [
+    "Oracle: Number of processes"
+   ],
+   "unit": "",
+   "value_type": "uint",
+   "delay": "0",
+   "templates": [
+    "Oracle by ODBC 11G RAC-shuiwu",
+    "Oracle by ODBC 11G single-shuiwu",
+    "Oracle by ODBC"
+   ],
+   "prototype": false,
+   "key_example": "oracle.processes_count",
+   "description": "",
+   "container": false
+  },
+  {
+   "key": "oracle.processes_limit",
+   "names": [
+    "Oracle: Processes limit"
+   ],
+   "unit": "",
+   "value_type": "uint",
+   "delay": "0",
+   "templates": [
+    "TEMP_PBC_DB_ORACLE_BASE_Agent2",
+    "Oracle by ODBC 11G RAC-shuiwu",
+    "Oracle by ODBC 11G single-shuiwu",
+    "Oracle by ODBC",
+    "Oracle by Zabbix Agent 2"
+   ],
+   "prototype": false,
+   "key_example": "oracle.processes_limit",
+   "description": "Max user processes.",
+   "container": false
+  },
+  {
+   "key": "oracle.redo_logs_available",
+   "names": [
+    "Oracle: Redo logs available to switch"
+   ],
+   "unit": "",
+   "value_type": "uint",
+   "delay": "0",
+   "templates": [
+    "Oracle by ODBC 11G RAC-shuiwu",
+    "Oracle by ODBC 11G single-shuiwu",
+    "Oracle by ODBC"
+   ],
+   "prototype": false,
+   "key_example": "oracle.redo_logs_available",
+   "description": "Number of available for log switching inactive/unused REDO logs.",
+   "container": false
+  },
+  {
+   "key": "oracle.redolog.info",
+   "names": [
+    "Oracle: Redo logs available to switch"
+   ],
+   "unit": "",
+   "value_type": "uint",
+   "delay": "1m",
+   "templates": [
+    "TEMP_PBC_DB_ORACLE_BASE_Agent2",
+    "Oracle by Zabbix Agent 2"
+   ],
+   "prototype": false,
+   "key_example": "oracle.redolog.info[\"{$ORACLE.CONNSTRING}\",\"{$ORACLE.USER}\",\"{$ORACLE.PASSWORD}\",\"{$ORACLE.SERVICE}\"]",
+   "description": "Number of available for log switching inactive/unused REDO logs.",
+   "container": false
+  },
+  {
+   "key": "oracle.rows_per_sort",
+   "names": [
+    "Oracle: Rows per sort"
+   ],
+   "unit": "",
+   "value_type": "float",
+   "delay": "0",
+   "templates": [
+    "TEMP_PBC_DB_ORACLE_BASE_Agent2",
+    "Oracle by ODBC 11G RAC-shuiwu",
+    "Oracle by ODBC 11G single-shuiwu",
+    "Oracle by ODBC",
+    "Oracle by Zabbix Agent 2"
+   ],
+   "prototype": false,
+   "key_example": "oracle.rows_per_sort",
+   "description": "The average number of rows per sort for all types of sorts performed.",
+   "container": false
+  },
+  {
+   "key": "oracle.service_response_time",
+   "names": [
+    "Oracle: SQL service response time"
+   ],
+   "unit": "s",
+   "value_type": "float",
+   "delay": "0",
+   "templates": [
+    "TEMP_PBC_DB_ORACLE_BASE_Agent2",
+    "Oracle by ODBC 11G RAC-shuiwu",
+    "Oracle by ODBC 11G single-shuiwu",
+    "Oracle by ODBC",
+    "Oracle by Zabbix Agent 2"
+   ],
+   "prototype": false,
+   "key_example": "oracle.service_response_time",
+   "description": "SQL service response time in seconds.",
+   "container": false
+  },
+  {
+   "key": "oracle.session.active1",
+   "names": [
+    "Oracle:节点1 Session  Active"
+   ],
+   "unit": "",
+   "value_type": "uint",
+   "delay": "0",
+   "templates": [
+    "Oracle by ODBC 11G RAC-shuiwu",
+    "Oracle by ODBC 11G single-shuiwu"
+   ],
+   "prototype": false,
+   "key_example": "oracle.session.active1",
+   "description": "Status of the instance.",
+   "container": false
+  },
+  {
+   "key": "oracle.session.active2",
+   "names": [
+    "Oracle:节点2 Session  Active"
+   ],
+   "unit": "",
+   "value_type": "uint",
+   "delay": "0",
+   "templates": [
+    "Oracle by ODBC 11G RAC-shuiwu",
+    "Oracle by ODBC 11G single-shuiwu"
+   ],
+   "prototype": false,
+   "key_example": "oracle.session.active2",
+   "description": "Status of the instance.",
+   "container": false
+  },
+  {
+   "key": "oracle.session.inactive1",
+   "names": [
+    "Oracle:节点1 Session  Inactive"
+   ],
+   "unit": "",
+   "value_type": "uint",
+   "delay": "0",
+   "templates": [
+    "Oracle by ODBC 11G RAC-shuiwu",
+    "Oracle by ODBC 11G single-shuiwu"
+   ],
+   "prototype": false,
+   "key_example": "oracle.session.inactive1",
+   "description": "Status of the instance.",
+   "container": false
+  },
+  {
+   "key": "oracle.session.inactive2",
+   "names": [
+    "Oracle:节点2 Session  Inactive"
+   ],
+   "unit": "",
+   "value_type": "uint",
+   "delay": "0",
+   "templates": [
+    "Oracle by ODBC 11G RAC-shuiwu",
+    "Oracle by ODBC 11G single-shuiwu"
+   ],
+   "prototype": false,
+   "key_example": "oracle.session.inactive2",
+   "description": "Status of the instance.",
+   "container": false
+  },
+  {
+   "key": "oracle.session_active_background",
+   "names": [
+    "Oracle: Active background sessions"
+   ],
+   "unit": "",
+   "value_type": "float",
+   "delay": "0",
+   "templates": [
+    "TEMP_PBC_DB_ORACLE_BASE_Agent2",
+    "Oracle by ODBC 11G RAC-shuiwu",
+    "Oracle by ODBC 11G single-shuiwu",
+    "Oracle by ODBC",
+    "Oracle by Zabbix Agent 2"
+   ],
+   "prototype": false,
+   "key_example": "oracle.session_active_background",
+   "description": "The number of active background sessions.",
+   "container": false
+  },
+  {
+   "key": "oracle.session_active_user",
+   "names": [
+    "Oracle: Active user sessions"
+   ],
+   "unit": "",
+   "value_type": "float",
+   "delay": "0",
+   "templates": [
+    "TEMP_PBC_DB_ORACLE_BASE_Agent2",
+    "Oracle by ODBC 11G RAC-shuiwu",
+    "Oracle by ODBC 11G single-shuiwu",
+    "Oracle by ODBC",
+    "Oracle by Zabbix Agent 2"
+   ],
+   "prototype": false,
+   "key_example": "oracle.session_active_user",
+   "description": "The number of active user sessions.",
+   "container": false
+  },
+  {
+   "key": "oracle.session_concurrency_rate",
+   "names": [
+    "Oracle: Sessions concurrency"
+   ],
+   "unit": "%",
+   "value_type": "float",
+   "delay": "0",
+   "templates": [
+    "TEMP_PBC_DB_ORACLE_BASE_Agent2",
+    "Oracle by ODBC 11G RAC-shuiwu",
+    "Oracle by ODBC 11G single-shuiwu",
+    "Oracle by ODBC",
+    "Oracle by Zabbix Agent 2"
+   ],
+   "prototype": false,
+   "key_example": "oracle.session_concurrency_rate",
+   "description": "The percentage of concurrency. Concurrency is a DB behaviour when different transactions request to change the same resource - in case of modifying data transactions sequentially block temporarily the right to change data, the rest of the transactions are waiting for access. In the case when access for resource is locked for a long time, then the concurrency grows (like the transaction queue) and this often has an extremely negative impact on performance. A high contention value does not indicate the root cause of the problem, but is a signal to search for it.",
+   "container": false
+  },
+  {
+   "key": "oracle.session_count",
+   "names": [
+    "Oracle: Session count"
+   ],
+   "unit": "",
+   "value_type": "float",
+   "delay": "0",
+   "templates": [
+    "TEMP_PBC_DB_ORACLE_BASE_Agent2",
+    "Oracle by ODBC 11G RAC-shuiwu",
+    "Oracle by ODBC 11G single-shuiwu",
+    "Oracle by ODBC",
+    "Oracle by Zabbix Agent 2"
+   ],
+   "prototype": false,
+   "key_example": "oracle.session_count",
+   "description": "Session count.",
+   "container": false
+  },
+  {
+   "key": "oracle.session_inactive_user",
+   "names": [
+    "Oracle: Inactive user sessions"
+   ],
+   "unit": "",
+   "value_type": "float",
+   "delay": "0",
+   "templates": [
+    "TEMP_PBC_DB_ORACLE_BASE_Agent2",
+    "Oracle by ODBC 11G RAC-shuiwu",
+    "Oracle by ODBC 11G single-shuiwu",
+    "Oracle by ODBC",
+    "Oracle by Zabbix Agent 2"
+   ],
+   "prototype": false,
+   "key_example": "oracle.session_inactive_user",
+   "description": "The number of inactive user sessions.",
+   "container": false
+  },
+  {
+   "key": "oracle.session_limit",
+   "names": [
+    "Oracle: Sessions limit"
+   ],
+   "unit": "",
+   "value_type": "uint",
+   "delay": "0",
+   "templates": [
+    "TEMP_PBC_DB_ORACLE_BASE_Agent2",
+    "Oracle by ODBC 11G RAC-shuiwu",
+    "Oracle by ODBC 11G single-shuiwu",
+    "Oracle by ODBC",
+    "Oracle by Zabbix Agent 2"
+   ],
+   "prototype": false,
+   "key_example": "oracle.session_limit",
+   "description": "User and system sessions.",
+   "container": false
+  },
+  {
+   "key": "oracle.session_lock_rate",
+   "names": [
+    "Oracle: Sessions lock rate"
+   ],
+   "unit": "%",
+   "value_type": "float",
+   "delay": "0",
+   "templates": [
+    "TEMP_PBC_DB_ORACLE_BASE_Agent2",
+    "Oracle by ODBC 11G RAC-shuiwu",
+    "Oracle by ODBC 11G single-shuiwu",
+    "Oracle by ODBC",
+    "Oracle by Zabbix Agent 2"
+   ],
+   "prototype": false,
+   "key_example": "oracle.session_lock_rate",
+   "description": "The percentage of locked sessions. Locks are mechanisms that prevent destructive interaction between transactions accessing the same resource—either user objects such as tables and rows or system objects not visible to users, such as shared data structures in memory and data dictionary rows.",
+   "container": false
+  },
+  {
+   "key": "oracle.session_long_time_locked",
+   "names": [
+    "Oracle: Sessions locked over {$ORACLE.SESSION.LOCK.MAX.TIME}s"
+   ],
+   "unit": "",
+   "value_type": "float",
+   "delay": "0",
+   "templates": [
+    "TEMP_PBC_DB_ORACLE_BASE_Agent2",
+    "Oracle by ODBC 11G RAC-shuiwu",
+    "Oracle by ODBC 11G single-shuiwu",
+    "Oracle by ODBC",
+    "Oracle by Zabbix Agent 2"
+   ],
+   "prototype": false,
+   "key_example": "oracle.session_long_time_locked",
+   "description": "Count of the prolongely locked sessions. (You can change maximum session lock duration in seconds for query by {$ORACLE.SESSION.LOCK.MAX.TIME} macro. Default 600 sec)",
+   "container": false
+  },
+  {
+   "key": "oracle.sessions.stats",
+   "names": [
+    "Oracle: Get sessions stats"
+   ],
+   "unit": "",
+   "value_type": "text",
+   "delay": "1m",
+   "templates": [
+    "TEMP_PBC_DB_ORACLE_BASE_Agent2",
+    "Oracle by Zabbix Agent 2"
+   ],
+   "prototype": false,
+   "key_example": "oracle.sessions.stats[\"{$ORACLE.CONNSTRING}\",\"{$ORACLE.USER}\",\"{$ORACLE.PASSWORD}\",\"{$ORACLE.SERVICE}\",\"{$ORACLE.SESSION.LOCK.MAX.TIME}\"]",
+   "description": "Get sessions statistics. {$ORACLE.SESSION.LOCK.MAX.TIME} -- maximum seconds in the current wait condition for counting long time locked sessions. Default: 600 seconds.",
+   "container": true
+  },
+  {
+   "key": "oracle.sga.stats",
+   "names": [
+    "Oracle: Get SGA stats"
+   ],
+   "unit": "",
+   "value_type": "text",
+   "delay": "1m",
+   "templates": [
+    "TEMP_PBC_DB_ORACLE_BASE_Agent2",
+    "Oracle by Zabbix Agent 2"
+   ],
+   "prototype": false,
+   "key_example": "oracle.sga.stats[\"{$ORACLE.CONNSTRING}\",\"{$ORACLE.USER}\",\"{$ORACLE.PASSWORD}\",\"{$ORACLE.SERVICE}\"]",
+   "description": "Get SGA statistics.",
+   "container": true
+  },
+  {
+   "key": "oracle.sga_buffer_cache",
+   "names": [
+    "Oracle: SGA, buffer cache"
+   ],
+   "unit": "B",
+   "value_type": "uint",
+   "delay": "0",
+   "templates": [
+    "TEMP_PBC_DB_ORACLE_BASE_Agent2",
+    "Oracle by ODBC 11G RAC-shuiwu",
+    "Oracle by ODBC 11G single-shuiwu",
+    "Oracle by ODBC",
+    "Oracle by Zabbix Agent 2"
+   ],
+   "prototype": false,
+   "key_example": "oracle.sga_buffer_cache",
+   "description": "The size of the cache of standard blocks.",
+   "container": false
+  },
+  {
+   "key": "oracle.sga_fixed",
+   "names": [
+    "Oracle: SGA, fixed"
+   ],
+   "unit": "B",
+   "value_type": "uint",
+   "delay": "0",
+   "templates": [
+    "TEMP_PBC_DB_ORACLE_BASE_Agent2",
+    "Oracle by ODBC 11G RAC-shuiwu",
+    "Oracle by ODBC 11G single-shuiwu",
+    "Oracle by ODBC",
+    "Oracle by Zabbix Agent 2"
+   ],
+   "prototype": false,
+   "key_example": "oracle.sga_fixed",
+   "description": "The fixed SGA is an internal housekeeping area.",
+   "container": false
+  },
+  {
+   "key": "oracle.sga_java_pool",
+   "names": [
+    "Oracle: SGA, java pool"
+   ],
+   "unit": "B",
+   "value_type": "uint",
+   "delay": "0",
+   "templates": [
+    "TEMP_PBC_DB_ORACLE_BASE_Agent2",
+    "Oracle by ODBC 11G RAC-shuiwu",
+    "Oracle by ODBC 11G single-shuiwu",
+    "Oracle by ODBC",
+    "Oracle by Zabbix Agent 2"
+   ],
+   "prototype": false,
+   "key_example": "oracle.sga_java_pool",
+   "description": "Memory is allocated from the java pool.",
+   "container": false
+  },
+  {
+   "key": "oracle.sga_large_pool",
+   "names": [
+    "Oracle: SGA, large pool"
+   ],
+   "unit": "B",
+   "value_type": "uint",
+   "delay": "0",
+   "templates": [
+    "TEMP_PBC_DB_ORACLE_BASE_Agent2",
+    "Oracle by ODBC 11G RAC-shuiwu",
+    "Oracle by ODBC 11G single-shuiwu",
+    "Oracle by ODBC",
+    "Oracle by Zabbix Agent 2"
+   ],
+   "prototype": false,
+   "key_example": "oracle.sga_large_pool",
+   "description": "Memory is allocated from the large pool.",
+   "container": false
+  },
+  {
+   "key": "oracle.sga_log_buffer",
+   "names": [
+    "Oracle: SGA, log buffer"
+   ],
+   "unit": "B",
+   "value_type": "uint",
+   "delay": "0",
+   "templates": [
+    "TEMP_PBC_DB_ORACLE_BASE_Agent2",
+    "Oracle by ODBC 11G RAC-shuiwu",
+    "Oracle by ODBC 11G single-shuiwu",
+    "Oracle by ODBC",
+    "Oracle by Zabbix Agent 2"
+   ],
+   "prototype": false,
+   "key_example": "oracle.sga_log_buffer",
+   "description": "The number of bytes allocated for the redo log buffer.",
+   "container": false
+  },
+  {
+   "key": "oracle.sga_shared_pool",
+   "names": [
+    "Oracle: SGA, shared pool"
+   ],
+   "unit": "B",
+   "value_type": "uint",
+   "delay": "0",
+   "templates": [
+    "TEMP_PBC_DB_ORACLE_BASE_Agent2",
+    "Oracle by ODBC 11G RAC-shuiwu",
+    "Oracle by ODBC 11G single-shuiwu",
+    "Oracle by ODBC",
+    "Oracle by Zabbix Agent 2"
+   ],
+   "prototype": false,
+   "key_example": "oracle.sga_shared_pool",
+   "description": "Memory is allocated from the shared pool.",
+   "container": false
+  },
+  {
+   "key": "oracle.shared_pool_free",
+   "names": [
+    "Oracle: Shared pool free %"
+   ],
+   "unit": "%",
+   "value_type": "float",
+   "delay": "0",
+   "templates": [
+    "TEMP_PBC_DB_ORACLE_BASE_Agent2",
+    "Oracle by ODBC 11G RAC-shuiwu",
+    "Oracle by ODBC 11G single-shuiwu",
+    "Oracle by ODBC",
+    "Oracle by Zabbix Agent 2"
+   ],
+   "prototype": false,
+   "key_example": "oracle.shared_pool_free",
+   "description": "Shared pool free memory percent. Free/Total",
+   "container": false
+  },
+  {
+   "key": "oracle.sorts_per_user_call",
+   "names": [
+    "Oracle: Total sorts per user call"
+   ],
+   "unit": "",
+   "value_type": "float",
+   "delay": "0",
+   "templates": [
+    "TEMP_PBC_DB_ORACLE_BASE_Agent2",
+    "Oracle by ODBC 11G RAC-shuiwu",
+    "Oracle by ODBC 11G single-shuiwu",
+    "Oracle by ODBC",
+    "Oracle by Zabbix Agent 2"
+   ],
+   "prototype": false,
+   "key_example": "oracle.sorts_per_user_call",
+   "description": "Total sorts per user call.",
+   "container": false
+  },
+  {
+   "key": "oracle.sys.metrics",
+   "names": [
+    "Oracle: Get system metrics"
+   ],
+   "unit": "",
+   "value_type": "text",
+   "delay": "0;m0-59",
+   "templates": [
+    "TEMP_PBC_DB_ORACLE_BASE_Agent2",
+    "Oracle by Zabbix Agent 2"
+   ],
+   "prototype": false,
+   "key_example": "oracle.sys.metrics[\"{$ORACLE.CONNSTRING}\",\"{$ORACLE.USER}\",\"{$ORACLE.PASSWORD}\",\"{$ORACLE.SERVICE}\"]",
+   "description": "The item gets system metric values.",
+   "container": true
+  },
+  {
+   "key": "oracle.sys.params",
+   "names": [
+    "Oracle: Get system parameters"
+   ],
+   "unit": "",
+   "value_type": "text",
+   "delay": "1m",
+   "templates": [
+    "TEMP_PBC_DB_ORACLE_BASE_Agent2",
+    "Oracle by Zabbix Agent 2"
+   ],
+   "prototype": false,
+   "key_example": "oracle.sys.params[\"{$ORACLE.CONNSTRING}\",\"{$ORACLE.USER}\",\"{$ORACLE.PASSWORD}\",\"{$ORACLE.SERVICE}\"]",
+   "description": "Get a set of system parameter values.",
+   "container": true
+  },
+  {
+   "key": "oracle.tbs_alloc_bytes",
+   "names": [
+    "Oracle TBS '{#MACRO}': Tablespace allocated, bytes"
+   ],
+   "unit": "B",
+   "value_type": "uint",
+   "delay": "0",
+   "templates": [
+    "TEMP_PBC_DB_ORACLE_BASE_Agent2",
+    "Oracle by ODBC 11G RAC-shuiwu",
+    "Oracle by ODBC",
+    "Oracle by Zabbix Agent 2"
+   ],
+   "prototype": true,
+   "key_example": "oracle.tbs_alloc_bytes[\"{#TABLESPACE}\"]",
+   "description": "Currently allocated bytes for tablespace (sum of the current size of datafiles).",
+   "container": false
+  },
+  {
+   "key": "oracle.tbs_allow_free_bytes",
+   "names": [
+    "Oracle TBS '{#MACRO}': Tablespace allow free, bytes"
+   ],
+   "unit": "B",
+   "value_type": "uint",
+   "delay": "0",
+   "templates": [
+    "Oracle by ODBC 11G RAC-shuiwu"
+   ],
+   "prototype": true,
+   "key_example": "oracle.tbs_allow_free_bytes[\"{#TABLESPACE}\"]",
+   "description": "Allow Free bytes of allocated space.",
+   "container": false
+  },
+  {
+   "key": "oracle.tbs_free_bytes",
+   "names": [
+    "Oracle TBS '{#MACRO}': Tablespace free, bytes"
+   ],
+   "unit": "B",
+   "value_type": "uint",
+   "delay": "0",
+   "templates": [
+    "TEMP_PBC_DB_ORACLE_BASE_Agent2",
+    "Oracle by ODBC 11G RAC-shuiwu",
+    "Oracle by ODBC",
+    "Oracle by Zabbix Agent 2"
+   ],
+   "prototype": true,
+   "key_example": "oracle.tbs_free_bytes[\"{#TABLESPACE}\"]",
+   "description": "Free bytes of allocated space.",
+   "container": false
+  },
+  {
+   "key": "oracle.tbs_max_bytes",
+   "names": [
+    "Oracle TBS '{#MACRO}': Tablespace MAX size, bytes"
+   ],
+   "unit": "B",
+   "value_type": "uint",
+   "delay": "0",
+   "templates": [
+    "TEMP_PBC_DB_ORACLE_BASE_Agent2",
+    "Oracle by ODBC 11G RAC-shuiwu",
+    "Oracle by ODBC",
+    "Oracle by Zabbix Agent 2"
+   ],
+   "prototype": true,
+   "key_example": "oracle.tbs_max_bytes[\"{#TABLESPACE}\"]",
+   "description": "Maximum size of tablespace.",
+   "container": false
+  },
+  {
+   "key": "oracle.tbs_status",
+   "names": [
+    "Oracle TBS '{#MACRO}': Open status"
+   ],
+   "unit": "",
+   "value_type": "uint",
+   "delay": "0",
+   "templates": [
+    "TEMP_PBC_DB_ORACLE_BASE_Agent2",
+    "Oracle by ODBC 11G RAC-shuiwu",
+    "Oracle by ODBC",
+    "Oracle by Zabbix Agent 2"
+   ],
+   "prototype": true,
+   "key_example": "oracle.tbs_status[\"{#TABLESPACE}\"]",
+   "description": "Tablespace status. 1 - 'ONLINE' 2 - 'OFFLINE' 3- 'READ ONLY'",
+   "container": false
+  },
+  {
+   "key": "oracle.tbs_used_bytes",
+   "names": [
+    "Oracle TBS '{#MACRO}': Tablespace used, bytes"
+   ],
+   "unit": "B",
+   "value_type": "uint",
+   "delay": "0",
+   "templates": [
+    "TEMP_PBC_DB_ORACLE_BASE_Agent2",
+    "Oracle by ODBC 11G RAC-shuiwu",
+    "Oracle by ODBC",
+    "Oracle by Zabbix Agent 2"
+   ],
+   "prototype": true,
+   "key_example": "oracle.tbs_used_bytes[\"{#TABLESPACE}\"]",
+   "description": "Currently used bytes for tablespace (current size of datafiles-free space).",
+   "container": false
+  },
+  {
+   "key": "oracle.tbs_used_file_pct",
+   "names": [
+    "Oracle TBS '{#MACRO}': Tablespace usage, percent"
+   ],
+   "unit": "%",
+   "value_type": "float",
+   "delay": "0",
+   "templates": [
+    "TEMP_PBC_DB_ORACLE_BASE_Agent2",
+    "Oracle by ODBC 11G RAC-shuiwu",
+    "Oracle by ODBC",
+    "Oracle by Zabbix Agent 2"
+   ],
+   "prototype": true,
+   "key_example": "oracle.tbs_used_file_pct[\"{#TABLESPACE}\"]",
+   "description": "Used bytes/Allocated bytes*100",
+   "container": false
+  },
+  {
+   "key": "oracle.tbs_used_pct",
+   "names": [
+    "Oracle TBS '{#MACRO}': Tablespace allocated, percent"
+   ],
+   "unit": "%",
+   "value_type": "float",
+   "delay": "0",
+   "templates": [
+    "TEMP_PBC_DB_ORACLE_BASE_Agent2",
+    "Oracle by ODBC 11G RAC-shuiwu",
+    "Oracle by ODBC",
+    "Oracle by Zabbix Agent 2"
+   ],
+   "prototype": true,
+   "key_example": "oracle.tbs_used_pct[\"{#TABLESPACE}\"]",
+   "description": "Allocated bytes/Max bytes*100",
+   "container": false
+  },
+  {
+   "key": "oracle.temp_space_used",
+   "names": [
+    "Oracle: Temp space used"
+   ],
+   "unit": "B",
+   "value_type": "float",
+   "delay": "0",
+   "templates": [
+    "TEMP_PBC_DB_ORACLE_BASE_Agent2",
+    "Oracle by ODBC 11G RAC-shuiwu",
+    "Oracle by ODBC 11G single-shuiwu",
+    "Oracle by ODBC",
+    "Oracle by Zabbix Agent 2"
+   ],
+   "prototype": false,
+   "key_example": "oracle.temp_space_used",
+   "description": "Temp space used.",
+   "container": false
+  },
+  {
+   "key": "oracle.total_pga_allocated",
+   "names": [
+    "Oracle: PGA, Total allocated"
+   ],
+   "unit": "B",
+   "value_type": "uint",
+   "delay": "0",
+   "templates": [
+    "TEMP_PBC_DB_ORACLE_BASE_Agent2",
+    "Oracle by ODBC 11G RAC-shuiwu",
+    "Oracle by ODBC 11G single-shuiwu",
+    "Oracle by ODBC",
+    "Oracle by Zabbix Agent 2"
+   ],
+   "prototype": false,
+   "key_example": "oracle.total_pga_allocated",
+   "description": "Current amount of PGA memory allocated by the instance. The Oracle Database attempts to keep this number below the value of the PGA_AGGREGATE_TARGET initialization parameter. However, it is possible for the PGA allocated to exceed that value by a small percentage and for a short period of time when the work area workload is increasing very rapidly or when PGA_AGGREGATE_TARGET is set to a small value.",
+   "container": false
+  },
+  {
+   "key": "oracle.total_pga_freeable",
+   "names": [
+    "Oracle: PGA, Total freeable"
+   ],
+   "unit": "B",
+   "value_type": "uint",
+   "delay": "0",
+   "templates": [
+    "TEMP_PBC_DB_ORACLE_BASE_Agent2",
+    "Oracle by ODBC 11G RAC-shuiwu",
+    "Oracle by ODBC 11G single-shuiwu",
+    "Oracle by ODBC",
+    "Oracle by Zabbix Agent 2"
+   ],
+   "prototype": false,
+   "key_example": "oracle.total_pga_freeable",
+   "description": "Number of bytes of PGA memory in all processes that could be freed back to the operating system.",
+   "container": false
+  },
+  {
+   "key": "oracle.total_pga_used",
+   "names": [
+    "Oracle: PGA, Total inuse"
+   ],
+   "unit": "B",
+   "value_type": "uint",
+   "delay": "0",
+   "templates": [
+    "TEMP_PBC_DB_ORACLE_BASE_Agent2",
+    "Oracle by ODBC 11G RAC-shuiwu",
+    "Oracle by ODBC 11G single-shuiwu",
+    "Oracle by ODBC",
+    "Oracle by Zabbix Agent 2"
+   ],
+   "prototype": false,
+   "key_example": "oracle.total_pga_used",
+   "description": "Indicates how much PGA memory is currently consumed by work areas. This number can be used to determine how much memory is consumed by other consumers of the PGA memory (for example, PL/SQL or Java).",
+   "container": false
+  },
+  {
+   "key": "oracle.ts.stats",
+   "names": [
+    "Oracle: Get tablespaces stats"
+   ],
+   "unit": "",
+   "value_type": "text",
+   "delay": "1m",
+   "templates": [
+    "TEMP_PBC_DB_ORACLE_BASE_Agent2",
+    "Oracle by Zabbix Agent 2"
+   ],
+   "prototype": false,
+   "key_example": "oracle.ts.stats[\"{$ORACLE.CONNSTRING}\",\"{$ORACLE.USER}\",\"{$ORACLE.PASSWORD}\",\"{$ORACLE.SERVICE}\"]",
+   "description": "Get tablespaces stats.",
+   "container": true
+  },
+  {
+   "key": "oracle.uptime",
+   "names": [
+    "Oracle: Uptime"
+   ],
+   "unit": "s",
+   "value_type": "uint",
+   "delay": "0",
+   "templates": [
+    "TEMP_PBC_DB_ORACLE_BASE_Agent2",
+    "Oracle by ODBC 11G RAC-shuiwu",
+    "Oracle by ODBC 11G single-shuiwu",
+    "Oracle by ODBC",
+    "Oracle by Zabbix Agent 2"
+   ],
+   "prototype": false,
+   "key_example": "oracle.uptime",
+   "description": "Oracle instance uptime in seconds.",
+   "container": false
+  },
+  {
+   "key": "oracle.user.info",
+   "names": [
+    "Oracle: User's expire password"
+   ],
+   "unit": "days",
+   "value_type": "float",
+   "delay": "1m",
+   "templates": [
+    "TEMP_PBC_DB_ORACLE_BASE_Agent2",
+    "Oracle by Zabbix Agent 2"
+   ],
+   "prototype": false,
+   "key_example": "oracle.user.info[\"{$ORACLE.CONNSTRING}\",\"{$ORACLE.USER}\",\"{$ORACLE.PASSWORD}\",\"{$ORACLE.SERVICE}\"]",
+   "description": "The number of days before zabbix account password expired.",
+   "container": false
+  },
+  {
+   "key": "oracle.user_expire_password",
+   "names": [
+    "Oracle: User '{$ORACLE.USER}' expire password"
+   ],
+   "unit": "days",
+   "value_type": "float",
+   "delay": "0",
+   "templates": [
+    "Oracle by ODBC 11G RAC-shuiwu",
+    "Oracle by ODBC 11G single-shuiwu",
+    "Oracle by ODBC"
+   ],
+   "prototype": false,
+   "key_example": "oracle.user_expire_password",
+   "description": "The number of days before zabbix account password expired.",
+   "container": false
+  },
+  {
+   "key": "oracle.user_rollbacks_rate",
+   "names": [
+    "Oracle: User rollbacks per second"
+   ],
+   "unit": "Rps",
+   "value_type": "float",
+   "delay": "0",
+   "templates": [
+    "TEMP_PBC_DB_ORACLE_BASE_Agent2",
+    "Oracle by ODBC 11G RAC-shuiwu",
+    "Oracle by ODBC 11G single-shuiwu",
+    "Oracle by ODBC",
+    "Oracle by Zabbix Agent 2"
+   ],
+   "prototype": false,
+   "key_example": "oracle.user_rollbacks_rate",
+   "description": "The number of times that users manually issue the ROLLBACK statement or an error occurred during a user's transactions.",
+   "container": false
+  },
+  {
+   "key": "oracle.version",
+   "names": [
+    "Oracle: Version"
+   ],
+   "unit": "",
+   "value_type": "char",
+   "delay": "0",
+   "templates": [
+    "TEMP_PBC_DB_ORACLE_BASE_Agent2",
+    "Oracle by ODBC 11G RAC-shuiwu",
+    "Oracle by ODBC 11G single-shuiwu",
+    "Oracle by ODBC",
+    "Oracle by Zabbix Agent 2"
+   ],
+   "prototype": false,
+   "key_example": "oracle.version",
+   "description": "Oracle Server version.",
+   "container": false
+  },
+  {
+   "key": "proc.num",
+   "names": [
+    "Oracle: Number of LISTENER processes"
+   ],
+   "unit": "",
+   "value_type": "uint",
+   "delay": "30s",
+   "templates": [
+    "Oracle by ODBC"
+   ],
+   "prototype": false,
+   "key_example": "proc.num[,,,\"tnslsnr LISTENER\"]",
+   "description": "Number of LISTENER processes running",
+   "container": false
+  }
+ ],
+ "triggers": [
+  {
+   "expr_resolved": "(oracle.instance_hostname.last(#1)<>oracle.instance_hostname.last(#2))=1 and length(oracle.instance_hostname.last())>0",
+   "expr_normalized": "(oracle.instance_hostname.last(#1)<>oracle.instance_hostname.last(#2))=1 and length(oracle.instance_hostname.last())>0",
+   "expr_macro": "(oracle.instance_hostname.last(#1)<>oracle.instance_hostname.last(#2))=1 and length(oracle.instance_hostname.last())>0",
+   "priority": "信息",
+   "descriptions": [
+    "Oracle: Instance hostname has changed (new hostname received: {ITEM.VALUE})"
+   ],
+   "templates": [
+    "Oracle by ODBC",
+    "Oracle by Zabbix Agent 2"
+   ],
+   "status": [
+    "启用"
+   ],
+   "prototype": false,
+   "dependencies": []
+  },
+  {
+   "expr_resolved": "(oracle.instance_name.last(#1)<>oracle.instance_name.last(#2))=1 and length(oracle.instance_name.last())>0",
+   "expr_normalized": "(oracle.instance_name.last(#1)<>oracle.instance_name.last(#2))=1 and length(oracle.instance_name.last())>0",
+   "expr_macro": "(oracle.instance_name.last(#1)<>oracle.instance_name.last(#2))=1 and length(oracle.instance_name.last())>0",
+   "priority": "信息",
+   "descriptions": [
+    "Oracle: Instance name has changed (new name received: {ITEM.VALUE})"
+   ],
+   "templates": [
+    "Oracle by ODBC",
+    "Oracle by Zabbix Agent 2"
+   ],
+   "status": [
+    "启用"
+   ],
+   "prototype": false,
+   "dependencies": []
+  },
+  {
+   "expr_resolved": "(oracle.version.last(#1)<>oracle.version.last(#2))=1 and length(oracle.version.last())>0",
+   "expr_normalized": "(oracle.version.last(#1)<>oracle.version.last(#2))=1 and length(oracle.version.last())>0",
+   "expr_macro": "(oracle.version.last(#1)<>oracle.version.last(#2))=1 and length(oracle.version.last())>0",
+   "priority": "信息",
+   "descriptions": [
+    "Oracle: Version has changed (new version value received: {ITEM.VALUE})"
+   ],
+   "templates": [
+    "Oracle by ODBC",
+    "Oracle by Zabbix Agent 2"
+   ],
+   "status": [
+    "启用"
+   ],
+   "prototype": false,
+   "dependencies": []
+  },
+  {
+   "expr_resolved": "(oracle.db_open_mode.last(#1)<>oracle.db_open_mode.last(#2))=1",
+   "expr_normalized": "oracle.db_open_mode.last(#1)<>oracle.db_open_mode.last(#2)",
+   "expr_macro": "(oracle.db_open_mode.last(#1)<>oracle.db_open_mode.last(#2))=1",
+   "priority": "信息",
+   "descriptions": [
+    "[DB_ORACLE] Database '{#MACRO}': Open status has changed (new value received: {ITEM.VALUE})",
+    "Oracle Database '{#MACRO}': Open status has changed (new value received: {ITEM.VALUE})"
+   ],
+   "templates": [
+    "TEMP_PBC_DB_ORACLE_BASE_Agent2",
+    "Oracle by ODBC 11G RAC-shuiwu",
+    "Oracle by ODBC",
+    "Oracle by Zabbix Agent 2"
+   ],
+   "status": [
+    "启用"
+   ],
+   "prototype": true,
+   "dependencies": [
+    "[DB_ORACLE] Database '{#MACRO}': Open status in mount mode",
+    "Oracle Database '{#MACRO}': Open status in mount mode"
+   ]
+  },
+  {
+   "expr_resolved": "oracle.db_role.last(#1)<>oracle.db_role.last(#2)",
+   "expr_normalized": "oracle.db_role.last(#1)<>oracle.db_role.last(#2)",
+   "expr_macro": "oracle.db_role.last(#1)<>oracle.db_role.last(#2)",
+   "priority": "信息",
+   "descriptions": [
+    "Oracle Database '{#MACRO}': Role has changed (new value received: {ITEM.VALUE})"
+   ],
+   "templates": [
+    "Oracle by ODBC 11G RAC-shuiwu",
+    "Oracle by ODBC",
+    "Oracle by Zabbix Agent 2"
+   ],
+   "status": [
+    "启用"
+   ],
+   "prototype": true,
+   "dependencies": []
+  },
+  {
+   "expr_resolved": "oracle.instance_hostname.last(#1)<>oracle.instance_hostname.last(#2) and length(oracle.instance_hostname.last())>0",
+   "expr_normalized": "oracle.instance_hostname.last(#1)<>oracle.instance_hostname.last(#2) and length(oracle.instance_hostname.last())>0",
+   "expr_macro": "oracle.instance_hostname.last(#1)<>oracle.instance_hostname.last(#2) and length(oracle.instance_hostname.last())>0",
+   "priority": "信息",
+   "descriptions": [
+    "Oracle: Instance hostname has changed (new hostname received: {ITEM.VALUE})"
+   ],
+   "templates": [
+    "Oracle by ODBC 11G RAC-shuiwu",
+    "Oracle by ODBC 11G single-shuiwu"
+   ],
+   "status": [
+    "停用"
+   ],
+   "prototype": false,
+   "dependencies": []
+  },
+  {
+   "expr_resolved": "oracle.instance_name.last(#1)<>oracle.instance_name.last(#2) and length(oracle.instance_name.last())>0",
+   "expr_normalized": "oracle.instance_name.last(#1)<>oracle.instance_name.last(#2) and length(oracle.instance_name.last())>0",
+   "expr_macro": "oracle.instance_name.last(#1)<>oracle.instance_name.last(#2) and length(oracle.instance_name.last())>0",
+   "priority": "信息",
+   "descriptions": [
+    "Oracle: Instance name has changed (new name received: {ITEM.VALUE})"
+   ],
+   "templates": [
+    "Oracle by ODBC 11G RAC-shuiwu",
+    "Oracle by ODBC 11G single-shuiwu"
+   ],
+   "status": [
+    "停用"
+   ],
+   "prototype": false,
+   "dependencies": []
+  },
+  {
+   "expr_resolved": "oracle.pdb_open_mode.last(#1)<>oracle.pdb_open_mode.last(#2)",
+   "expr_normalized": "oracle.pdb_open_mode.last(#1)<>oracle.pdb_open_mode.last(#2)",
+   "expr_macro": "oracle.pdb_open_mode.last(#1)<>oracle.pdb_open_mode.last(#2)",
+   "priority": "信息",
+   "descriptions": [
+    "Oracle Database '{#MACRO}': Open status has changed (new value received: {ITEM.VALUE})"
+   ],
+   "templates": [
+    "Oracle by ODBC 11G RAC-shuiwu",
+    "Oracle by ODBC 11G single-shuiwu",
+    "Oracle by ODBC",
+    "Oracle by Zabbix Agent 2"
+   ],
+   "status": [
+    "启用"
+   ],
+   "prototype": true,
+   "dependencies": []
+  },
+  {
+   "expr_resolved": "oracle.tbs_status.last(#1)<>oracle.tbs_status.last(#2)",
+   "expr_normalized": "oracle.tbs_status.last(#1)<>oracle.tbs_status.last(#2)",
+   "expr_macro": "oracle.tbs_status.last(#1)<>oracle.tbs_status.last(#2)",
+   "priority": "信息",
+   "descriptions": [
+    "Oracle TBS '{#MACRO}': Tablespace status has changed (new value received: {ITEM.VALUE})"
+   ],
+   "templates": [
+    "Oracle by ODBC 11G RAC-shuiwu",
+    "Oracle by ODBC",
+    "Oracle by Zabbix Agent 2"
+   ],
+   "status": [
+    "启用"
+   ],
+   "prototype": true,
+   "dependencies": [
+    "Oracle TBS '{#MACRO}': Tablespase is OFFLINE"
+   ]
+  },
+  {
+   "expr_resolved": "oracle.uptime.last()<10m",
+   "expr_normalized": "oracle.uptime.last()<10m",
+   "expr_macro": "oracle.uptime.last()<10m",
+   "priority": "信息",
+   "descriptions": [
+    "[DB_ORACLE] 数据库已重启，运行时间 < 10分钟",
+    "Oracle: has been restarted (uptime < 10m)"
+   ],
+   "templates": [
+    "TEMP_PBC_DB_ORACLE_BASE_Agent2",
+    "Oracle by ODBC",
+    "Oracle by Zabbix Agent 2"
+   ],
+   "status": [
+    "启用"
+   ],
+   "prototype": false,
+   "dependencies": []
+  },
+  {
+   "expr_resolved": "oracle.uptime.nodata(30m)=1",
+   "expr_normalized": "oracle.uptime.nodata(30m)=1",
+   "expr_macro": "oracle.uptime.nodata(30m)=1",
+   "priority": "信息",
+   "descriptions": [
+    "Oracle: Failed to fetch info data (or no data for 30m)"
+   ],
+   "templates": [
+    "Oracle by Zabbix Agent 2"
+   ],
+   "status": [
+    "启用"
+   ],
+   "prototype": false,
+   "dependencies": []
+  },
+  {
+   "expr_resolved": "oracle.version.last(#1)<>oracle.version.last(#2) and length(oracle.version.last())>0",
+   "expr_normalized": "oracle.version.last(#1)<>oracle.version.last(#2) and length(oracle.version.last())>0",
+   "expr_macro": "oracle.version.last(#1)<>oracle.version.last(#2) and length(oracle.version.last())>0",
+   "priority": "信息",
+   "descriptions": [
+    "Oracle: Version has changed (new version value received: {ITEM.VALUE})"
+   ],
+   "templates": [
+    "Oracle by ODBC 11G RAC-shuiwu",
+    "Oracle by ODBC 11G single-shuiwu"
+   ],
+   "status": [
+    "启用"
+   ],
+   "prototype": false,
+   "dependencies": []
+  },
+  {
+   "expr_resolved": "logrt.nodata(5m)=0",
+   "expr_normalized": "logrt.nodata(5m)=0",
+   "expr_macro": "logrt.nodata(5m)=0",
+   "priority": "警告",
+   "descriptions": [
+    "[DB_ORACLE] Oracle数据库检测到CRS-2412，集群时间同步服务检测到本地时间跟集群时间不一致"
+   ],
+   "templates": [
+    "TEMP_PBC_DB_ORACLE_LOG"
+   ],
+   "status": [
+    "启用"
+   ],
+   "prototype": false,
+   "dependencies": []
+  },
+  {
+   "expr_resolved": "logrt.nodata(5m)=0",
+   "expr_normalized": "logrt.nodata(5m)=0",
+   "expr_macro": "logrt.nodata(5m)=0",
+   "priority": "警告",
+   "descriptions": [
+    "[DB_ORACLE] Oracle数据库检测到CRS-7503，进程“crsd”观察到节点“之间的通信问题"
+   ],
+   "templates": [
+    "TEMP_PBC_DB_ORACLE_LOG"
+   ],
+   "status": [
+    "启用"
+   ],
+   "prototype": false,
+   "dependencies": []
+  },
+  {
+   "expr_resolved": "logrt.nodata(5m)=0",
+   "expr_normalized": "logrt.nodata(5m)=0",
+   "expr_macro": "logrt.nodata(5m)=0",
+   "priority": "警告",
+   "descriptions": [
+    "[DB_ORACLE] Oracle数据库检测到RMAN-03002，执行命令失败"
+   ],
+   "templates": [
+    "TEMP_PBC_DB_ORACLE_LOG"
+   ],
+   "status": [
+    "启用"
+   ],
+   "prototype": false,
+   "dependencies": []
+  },
+  {
+   "expr_resolved": "logrt.nodata(5m)=0",
+   "expr_normalized": "logrt.nodata(5m)=0",
+   "expr_macro": "logrt.nodata(5m)=0",
+   "priority": "警告",
+   "descriptions": [
+    "[DB_ORACLE] Oracle数据库检测到RMAN-03009，执行命令失败"
+   ],
+   "templates": [
+    "TEMP_PBC_DB_ORACLE_LOG"
+   ],
+   "status": [
+    "启用"
+   ],
+   "prototype": false,
+   "dependencies": []
+  },
+  {
+   "expr_resolved": "oracle.asm_used_pct.min(5m)>90",
+   "expr_normalized": "oracle.asm_used_pct.min(5m)>90",
+   "expr_macro": "oracle.asm_used_pct.min(5m)>{$ORACLE.ASM.USED.PCT.MAX.WARN}",
+   "priority": "警告",
+   "descriptions": [
+    "[DB_ORACLE] ASM '{#MACRO}': 磁盘组使用率超过{$ORACLE.ASM.USED.PCT.MAX.WARN}%",
+    "ASM '{#MACRO}': Disk group usage is too high (over {$ORACLE.ASM.USED.PCT.MAX.WARN}% for 5m)"
+   ],
+   "templates": [
+    "TEMP_PBC_DB_ORACLE_BASE_Agent2",
+    "Oracle by ODBC 11G RAC-shuiwu",
+    "Oracle by ODBC",
+    "Oracle by Zabbix Agent 2"
+   ],
+   "status": [
+    "启用"
+   ],
+   "prototype": true,
+   "dependencies": [
+    "[DB_ORACLE] ASM '{#MACRO}': 磁盘组使用率超过{$ORACLE.ASM.USED.PCT.MAX.HIGH}%",
+    "ASM '{#MACRO}': Disk group usage is too high (over {$ORACLE.ASM.USED.PCT.MAX.HIGH}% for 5m)"
+   ]
+  },
+  {
+   "expr_resolved": "oracle.datafiles.stats.min(5m) * 100 / oracle.db_files_limit.last() > 80",
+   "expr_normalized": "oracle.datafiles.stats.min(5m) * 100 / oracle.db_files_limit.last() > 80",
+   "expr_macro": "oracle.datafiles.stats.min(5m) * 100 / oracle.db_files_limit.last() > {$ORACLE.DB.FILE.MAX.WARN}",
+   "priority": "警告",
+   "descriptions": [
+    "Oracle: Too many database files (over {$ORACLE.DB.FILE.MAX.WARN}% for 5 min)"
+   ],
+   "templates": [
+    "Oracle by Zabbix Agent 2"
+   ],
+   "status": [
+    "启用"
+   ],
+   "prototype": false,
+   "dependencies": []
+  },
+  {
+   "expr_resolved": "oracle.db_files_count.min(5m) * 100 / oracle.db_files_limit.last() > 80",
+   "expr_normalized": "oracle.db_files_count.min(5m) * 100 / oracle.db_files_limit.last() > 80",
+   "expr_macro": "oracle.db_files_count.min(5m) * 100 / oracle.db_files_limit.last() > {$ORACLE.DB.FILE.MAX.WARN}",
+   "priority": "警告",
+   "descriptions": [
+    "Oracle: Too many database files (over {$ORACLE.DB.FILE.MAX.WARN}% for 5 min)"
+   ],
+   "templates": [
+    "Oracle by ODBC 11G RAC-shuiwu",
+    "Oracle by ODBC 11G single-shuiwu",
+    "Oracle by ODBC"
+   ],
+   "status": [
+    "启用"
+   ],
+   "prototype": false,
+   "dependencies": []
+  },
+  {
+   "expr_resolved": "oracle.db_force_logging.last() = 0 and oracle.db_log_mode.last() = 1",
+   "expr_normalized": "oracle.db_force_logging.last() = 0 and oracle.db_log_mode.last() = 1",
+   "expr_macro": "oracle.db_force_logging.last() = 0 and oracle.db_log_mode.last() = 1",
+   "priority": "警告",
+   "descriptions": [
+    "Oracle Database '{#MACRO}': Force logging is deactivated for DB with active Archivelog"
+   ],
+   "templates": [
+    "Oracle by ODBC 11G RAC-shuiwu",
+    "Oracle by ODBC",
+    "Oracle by Zabbix Agent 2"
+   ],
+   "status": [
+    "启用"
+   ],
+   "prototype": true,
+   "dependencies": []
+  },
+  {
+   "expr_resolved": "oracle.db_open_mode.last()=1",
+   "expr_normalized": "oracle.db_open_mode.last()=1",
+   "expr_macro": "oracle.db_open_mode.last()=1",
+   "priority": "警告",
+   "descriptions": [
+    "[DB_ORACLE] Database '{#MACRO}': Open status in mount mode",
+    "Oracle Database '{#MACRO}': Open status in mount mode"
+   ],
+   "templates": [
+    "TEMP_PBC_DB_ORACLE_BASE_Agent2",
+    "Oracle by ODBC 11G RAC-shuiwu",
+    "Oracle by ODBC",
+    "Oracle by Zabbix Agent 2"
+   ],
+   "status": [
+    "启用"
+   ],
+   "prototype": true,
+   "dependencies": []
+  },
+  {
+   "expr_resolved": "oracle.pdb_open_mode.last()=1",
+   "expr_normalized": "oracle.pdb_open_mode.last()=1",
+   "expr_macro": "oracle.pdb_open_mode.last()=1",
+   "priority": "警告",
+   "descriptions": [
+    "Oracle Database '{#MACRO}': Open status in mount mode"
+   ],
+   "templates": [
+    "Oracle by ODBC 11G RAC-shuiwu",
+    "Oracle by ODBC 11G single-shuiwu",
+    "Oracle by ODBC",
+    "Oracle by Zabbix Agent 2"
+   ],
+   "status": [
+    "启用"
+   ],
+   "prototype": true,
+   "dependencies": []
+  },
+  {
+   "expr_resolved": "oracle.proc.stats.min(5m) * 100 / oracle.processes_limit.last() > 80",
+   "expr_normalized": "oracle.proc.stats.min(5m) * 100 / oracle.processes_limit.last() > 80",
+   "expr_macro": "oracle.proc.stats.min(5m) * 100 / oracle.processes_limit.last() > {$ORACLE.PROCESSES.MAX.WARN}",
+   "priority": "警告",
+   "descriptions": [
+    "Oracle: Too many active processes (over {$ORACLE.PROCESSES.MAX.WARN}% for 5 min)"
+   ],
+   "templates": [
+    "Oracle by Zabbix Agent 2"
+   ],
+   "status": [
+    "启用"
+   ],
+   "prototype": false,
+   "dependencies": []
+  },
+  {
+   "expr_resolved": "oracle.processes_count.min(5m) * 100 / oracle.processes_limit.last() > 80",
+   "expr_normalized": "oracle.processes_count.min(5m) * 100 / oracle.processes_limit.last() > 80",
+   "expr_macro": "oracle.processes_count.min(5m) * 100 / oracle.processes_limit.last() > {$ORACLE.PROCESSES.MAX.WARN}",
+   "priority": "警告",
+   "descriptions": [
+    "Oracle: Too many active processes (over {$ORACLE.PROCESSES.MAX.WARN}% for 5 min)"
+   ],
+   "templates": [
+    "Oracle by ODBC 11G RAC-shuiwu",
+    "Oracle by ODBC 11G single-shuiwu",
+    "Oracle by ODBC"
+   ],
+   "status": [
+    "启用"
+   ],
+   "prototype": false,
+   "dependencies": []
+  },
+  {
+   "expr_resolved": "oracle.redo_logs_available.max(5m) < 3",
+   "expr_normalized": "oracle.redo_logs_available.max(5m) < 3",
+   "expr_macro": "oracle.redo_logs_available.max(5m) < {$ORACLE.REDO.MIN.WARN}",
+   "priority": "警告",
+   "descriptions": [
+    "Oracle: Number of REDO logs available for switching is too low (less {$ORACLE.REDO.MIN.WARN} for 5 min)"
+   ],
+   "templates": [
+    "Oracle by ODBC 11G RAC-shuiwu",
+    "Oracle by ODBC 11G single-shuiwu",
+    "Oracle by ODBC"
+   ],
+   "status": [
+    "启用"
+   ],
+   "prototype": false,
+   "dependencies": []
+  },
+  {
+   "expr_resolved": "oracle.redolog.info.max(5m) < 3",
+   "expr_normalized": "oracle.redolog.info.max(5m) < 3",
+   "expr_macro": "oracle.redolog.info.max(5m) < {$ORACLE.REDO.MIN.WARN}",
+   "priority": "警告",
+   "descriptions": [
+    "[DB_ORACLE] 最近5分钟可用于切换的REDO日志低于 {$ORACLE.REDO.MIN.WARN}",
+    "Oracle: Number of REDO logs available for switching is too low (less {$ORACLE.REDO.MIN.WARN} for 5 min)"
+   ],
+   "templates": [
+    "TEMP_PBC_DB_ORACLE_BASE_Agent2",
+    "Oracle by Zabbix Agent 2"
+   ],
+   "status": [
+    "启用"
+   ],
+   "prototype": false,
+   "dependencies": []
+  },
+  {
+   "expr_resolved": "oracle.session.active1.last()>200",
+   "expr_normalized": "oracle.session.active1.last()>200",
+   "expr_macro": "oracle.session.active1.last()>{$ORACLE.ACTIVE.CONNECT.WARN}",
+   "priority": "警告",
+   "descriptions": [
+    "Oracle: 节点1活动连接数过高 (大于 {$ORACLE.ACTIVE.CONNECT.WARN})"
+   ],
+   "templates": [
+    "Oracle by ODBC 11G RAC-shuiwu",
+    "Oracle by ODBC 11G single-shuiwu"
+   ],
+   "status": [
+    "启用"
+   ],
+   "prototype": false,
+   "dependencies": []
+  },
+  {
+   "expr_resolved": "oracle.session.active2.last()>200",
+   "expr_normalized": "oracle.session.active2.last()>200",
+   "expr_macro": "oracle.session.active2.last()>{$ORACLE.ACTIVE.CONNECT.WARN}",
+   "priority": "警告",
+   "descriptions": [
+    "Oracle: 节点2活动连接数过高 (大于 {$ORACLE.ACTIVE.CONNECT.WARN})"
+   ],
+   "templates": [
+    "Oracle by ODBC 11G RAC-shuiwu",
+    "Oracle by ODBC 11G single-shuiwu"
+   ],
+   "status": [
+    "启用"
+   ],
+   "prototype": false,
+   "dependencies": []
+  },
+  {
+   "expr_resolved": "oracle.session.inactive1.last()>=3000",
+   "expr_normalized": "oracle.session.inactive1.last()>=3000",
+   "expr_macro": "oracle.session.inactive1.last()>=3000",
+   "priority": "警告",
+   "descriptions": [
+    "Oracle: 节点1不活动连接数过高 (大于 {$ORACLE.INACTIVE.CONNECT.WARN})"
+   ],
+   "templates": [
+    "Oracle by ODBC 11G RAC-shuiwu",
+    "Oracle by ODBC 11G single-shuiwu"
+   ],
+   "status": [
+    "启用"
+   ],
+   "prototype": false,
+   "dependencies": []
+  },
+  {
+   "expr_resolved": "oracle.session.inactive2.last()>=3000",
+   "expr_normalized": "oracle.session.inactive2.last()>=3000",
+   "expr_macro": "oracle.session.inactive2.last()>=3000",
+   "priority": "警告",
+   "descriptions": [
+    "Oracle: 节点2不活动连接数过高 (大于 {$ORACLE.INACTIVE.CONNECT.WARN})"
+   ],
+   "templates": [
+    "Oracle by ODBC 11G RAC-shuiwu",
+    "Oracle by ODBC 11G single-shuiwu"
+   ],
+   "status": [
+    "启用"
+   ],
+   "prototype": false,
+   "dependencies": []
+  },
+  {
+   "expr_resolved": "oracle.session_concurrency_rate.min(5m) > 80",
+   "expr_normalized": "oracle.session_concurrency_rate.min(5m) > 80",
+   "expr_macro": "oracle.session_concurrency_rate.min(5m) > {$ORACLE.CONCURRENCY.MAX.WARN}",
+   "priority": "警告",
+   "descriptions": [
+    "Oracle: Too high database concurrency (over {$ORACLE.CONCURRENCY.MAX.WARN}% for 5 min)",
+    "Oracle: Too hight database concurrency (over {$ORACLE.CONCURRENCY.MAX.WARN}% for 5 min)"
+   ],
+   "templates": [
+    "Oracle by ODBC 11G RAC-shuiwu",
+    "Oracle by ODBC 11G single-shuiwu",
+    "Oracle by ODBC",
+    "Oracle by Zabbix Agent 2"
+   ],
+   "status": [
+    "启用"
+   ],
+   "prototype": false,
+   "dependencies": []
+  },
+  {
+   "expr_resolved": "oracle.session_count.min(5m) * 100 / oracle.session_limit.last() > 80",
+   "expr_normalized": "oracle.session_count.min(5m) * 100 / oracle.session_limit.last() > 80",
+   "expr_macro": "oracle.session_count.min(5m) * 100 / oracle.session_limit.last() > {$ORACLE.SESSIONS.MAX.WARN}",
+   "priority": "警告",
+   "descriptions": [
+    "Oracle: Too many active sessions (over {$ORACLE.SESSIONS.MAX.WARN}% for 5 min)"
+   ],
+   "templates": [
+    "Oracle by ODBC 11G RAC-shuiwu",
+    "Oracle by ODBC 11G single-shuiwu",
+    "Oracle by ODBC",
+    "Oracle by Zabbix Agent 2"
+   ],
+   "status": [
+    "启用"
+   ],
+   "prototype": false,
+   "dependencies": []
+  },
+  {
+   "expr_resolved": "oracle.session_lock_rate.min(5m) > 20",
+   "expr_normalized": "oracle.session_lock_rate.min(5m) > 20",
+   "expr_macro": "oracle.session_lock_rate.min(5m) > {$ORACLE.SESSIONS.LOCK.MAX.WARN}",
+   "priority": "警告",
+   "descriptions": [
+    "[DB_ORACLE] 最近5分钟锁定的会话数超过正在运行的{$ORACLE.SESSIONS.LOCK.MAX.WARN}%",
+    "Oracle: Too many locked sessions (over {$ORACLE.SESSIONS.LOCK.MAX.WARN}% for 5 min)"
+   ],
+   "templates": [
+    "TEMP_PBC_DB_ORACLE_BASE_Agent2",
+    "Oracle by ODBC 11G RAC-shuiwu",
+    "Oracle by ODBC 11G single-shuiwu",
+    "Oracle by ODBC",
+    "Oracle by Zabbix Agent 2"
+   ],
+   "status": [
+    "启用"
+   ],
+   "prototype": false,
+   "dependencies": []
+  },
+  {
+   "expr_resolved": "oracle.session_long_time_locked.min(5m) > 3",
+   "expr_normalized": "oracle.session_long_time_locked.min(5m) > 3",
+   "expr_macro": "oracle.session_long_time_locked.min(5m) > {$ORACLE.SESSION.LONG.LOCK.MAX.WARN}",
+   "priority": "警告",
+   "descriptions": [
+    "Oracle: Too many sessions locked over {$ORACLE.SESSION.LOCK.MAX.TIME}s (over {$ORACLE.SESSION.LONG.LOCK.MAX.WARN} for 5 min)"
+   ],
+   "templates": [
+    "Oracle by ODBC 11G RAC-shuiwu",
+    "Oracle by ODBC 11G single-shuiwu",
+    "Oracle by ODBC",
+    "Oracle by Zabbix Agent 2"
+   ],
+   "status": [
+    "启用"
+   ],
+   "prototype": false,
+   "dependencies": []
+  },
+  {
+   "expr_resolved": "oracle.shared_pool_free.max(5m)<5",
+   "expr_normalized": "oracle.shared_pool_free.max(5m)<5",
+   "expr_macro": "oracle.shared_pool_free.max(5m)<{$ORACLE.SHARED.FREE.MIN.WARN}",
+   "priority": "警告",
+   "descriptions": [
+    "Oracle: Shared pool free is too low (less {$ORACLE.SHARED.FREE.MIN.WARN}% for 5m)"
+   ],
+   "templates": [
+    "Oracle by ODBC 11G RAC-shuiwu",
+    "Oracle by ODBC 11G single-shuiwu",
+    "Oracle by ODBC",
+    "Oracle by Zabbix Agent 2"
+   ],
+   "status": [
+    "启用"
+   ],
+   "prototype": false,
+   "dependencies": []
+  },
+  {
+   "expr_resolved": "oracle.tbs_status.last()=2",
+   "expr_normalized": "oracle.tbs_status.last()=2",
+   "expr_macro": "oracle.tbs_status.last()=2",
+   "priority": "警告",
+   "descriptions": [
+    "[DB_ORACLE] TBS '{#MACRO}': 表空间离线",
+    "Oracle TBS '{#MACRO}': Tablespase is OFFLINE"
+   ],
+   "templates": [
+    "TEMP_PBC_DB_ORACLE_BASE_Agent2",
+    "Oracle by ODBC 11G RAC-shuiwu",
+    "Oracle by ODBC",
+    "Oracle by Zabbix Agent 2"
+   ],
+   "status": [
+    "启用"
+   ],
+   "prototype": true,
+   "dependencies": []
+  },
+  {
+   "expr_resolved": "oracle.tbs_used_file_pct.min(5m)>90",
+   "expr_normalized": "oracle.tbs_used_file_pct.min(5m)>90",
+   "expr_macro": "oracle.tbs_used_file_pct.min(5m)>{$ORACLE.TBS.USED.PCT.MAX.WARN}",
+   "priority": "警告",
+   "descriptions": [
+    "[DB_ORACLE] TBS '{#MACRO}': 表空间使用率过高，超过 {$ORACLE.TBS.USED.PCT.MAX.WARN}%",
+    "Oracle TBS '{#MACRO}': Tablespace usage is too high (over {$ORACLE.TBS.USED.PCT.MAX.WARN}% for 5m)."
+   ],
+   "templates": [
+    "TEMP_PBC_DB_ORACLE_BASE_Agent2",
+    "Oracle by ODBC",
+    "Oracle by Zabbix Agent 2"
+   ],
+   "status": [
+    "启用"
+   ],
+   "prototype": true,
+   "dependencies": [
+    "[DB_ORACLE] TBS '{#MACRO}': 表空间使用率过高，超过 {$ORACLE.TBS.USED.PCT.MAX.HIGH}%",
+    "Oracle TBS '{#MACRO}': Tablespace usage is too high (over {$ORACLE.TBS.USED.PCT.MAX.HIGH}% for 5m)."
+   ]
+  },
+  {
+   "expr_resolved": "oracle.tbs_used_pct.last()>90 and oracle.tbs_allow_free_bytes.last(#1)<=3.22123e+10",
+   "expr_normalized": "oracle.tbs_used_pct.last()>90 and oracle.tbs_allow_free_bytes.last(#1)<=3.22123e+10",
+   "expr_macro": "oracle.tbs_used_pct.last()>{$ORACLE.TBS.USED.PCT.MAX.WARN} and oracle.tbs_allow_free_bytes.last(#1)<={$EXTENT_WARN_FREE_BYTES}",
+   "priority": "警告",
+   "descriptions": [
+    "Oracle TBS '{#MACRO}': Tablespace utilization is too high (over {$ORACLE.TBS.USED.PCT.MAX.WARN}% for 5m)."
+   ],
+   "templates": [
+    "Oracle by ODBC 11G RAC-shuiwu"
+   ],
+   "status": [
+    "启用"
+   ],
+   "prototype": true,
+   "dependencies": [
+    "Oracle TBS '{#MACRO}': Tablespace utilization is too high (over {$ORACLE.TBS.UTIL.PCT.MAX.HIGH}% for 5m)."
+   ]
+  },
+  {
+   "expr_resolved": "oracle.tbs_used_pct.min(5m)>90",
+   "expr_normalized": "oracle.tbs_used_pct.min(5m)>90",
+   "expr_macro": "oracle.tbs_used_pct.min(5m)>{$ORACLE.TBS.USED.PCT.MAX.WARN}",
+   "priority": "警告",
+   "descriptions": [
+    "[DB_ORACLE] TBS '{#MACRO}': 表空间使用率过高，超过 {$ORACLE.TBS.USED.PCT.MAX.WARN}%",
+    "Oracle TBS '{#MACRO}': Tablespace utilization is too high (over {$ORACLE.TBS.USED.PCT.MAX.WARN}% for 5m)."
+   ],
+   "templates": [
+    "TEMP_PBC_DB_ORACLE_BASE_Agent2",
+    "Oracle by ODBC",
+    "Oracle by Zabbix Agent 2"
+   ],
+   "status": [
+    "启用"
+   ],
+   "prototype": true,
+   "dependencies": [
+    "[DB_ORACLE] TBS '{#MACRO}': 表空间使用率过高，超过{$ORACLE.TBS.UTIL.PCT.MAX.HIGH}%",
+    "Oracle TBS '{#MACRO}': Tablespace utilization is too high (over {$ORACLE.TBS.UTIL.PCT.MAX.HIGH}% for 5m)."
+   ]
+  },
+  {
+   "expr_resolved": "oracle.total_pga_used.min(5m) * 100 / oracle.pga_target.last() > 90",
+   "expr_normalized": "oracle.total_pga_used.min(5m) * 100 / oracle.pga_target.last() > 90",
+   "expr_macro": "oracle.total_pga_used.min(5m) * 100 / oracle.pga_target.last() > {$ORACLE.PGA.USE.MAX.WARN}",
+   "priority": "警告",
+   "descriptions": [
+    "Oracle: Total PGA inuse is too high (over {$ORACLE.PGA.USE.MAX.WARN}% for 5 min)"
+   ],
+   "templates": [
+    "Oracle by ODBC 11G RAC-shuiwu",
+    "Oracle by ODBC 11G single-shuiwu",
+    "Oracle by ODBC",
+    "Oracle by Zabbix Agent 2"
+   ],
+   "status": [
+    "启用"
+   ],
+   "prototype": false,
+   "dependencies": []
+  },
+  {
+   "expr_resolved": "oracle.uptime.last()<10m",
+   "expr_normalized": "oracle.uptime.last()<10m",
+   "expr_macro": "oracle.uptime.last()<10m",
+   "priority": "警告",
+   "descriptions": [
+    "Oracle: has been restarted (uptime < 10m)"
+   ],
+   "templates": [
+    "Oracle by ODBC 11G RAC-shuiwu",
+    "Oracle by ODBC 11G single-shuiwu"
+   ],
+   "status": [
+    "启用"
+   ],
+   "prototype": false,
+   "dependencies": []
+  },
+  {
+   "expr_resolved": "oracle.uptime.nodata(5m)=1",
+   "expr_normalized": "oracle.uptime.nodata(5m)=1",
+   "expr_macro": "oracle.uptime.nodata(5m)=1",
+   "priority": "警告",
+   "descriptions": [
+    "Oracle: Failed to fetch info data (or no data for 5m)"
+   ],
+   "templates": [
+    "Oracle by ODBC"
+   ],
+   "status": [
+    "启用"
+   ],
+   "prototype": false,
+   "dependencies": [
+    "Oracle: Port {$ORACLE.PORT} is unavailable"
+   ]
+  },
+  {
+   "expr_resolved": "oracle.user.info.last()  < {$ORACLE.EXPIRE.PASSWORD.MIN.WARN}",
+   "expr_normalized": "oracle.user.info.last()  < {$ORACLE.EXPIRE.PASSWORD.MIN.WARN}",
+   "expr_macro": "oracle.user.info.last()  < {$ORACLE.EXPIRE.PASSWORD.MIN.WARN}",
+   "priority": "警告",
+   "descriptions": [
+    "Oracle: Zabbix account will expire soon (under {$ORACLE.EXPIRE.PASSWORD.MIN.WARN} days)"
+   ],
+   "templates": [
+    "Oracle by Zabbix Agent 2"
+   ],
+   "status": [
+    "启用"
+   ],
+   "prototype": false,
+   "dependencies": []
+  },
+  {
+   "expr_resolved": "oracle.user_expire_password.last()  < {$ORACLE.EXPIRE.PASSWORD.MIN.WARN}",
+   "expr_normalized": "oracle.user_expire_password.last()  < {$ORACLE.EXPIRE.PASSWORD.MIN.WARN}",
+   "expr_macro": "oracle.user_expire_password.last()  < {$ORACLE.EXPIRE.PASSWORD.MIN.WARN}",
+   "priority": "警告",
+   "descriptions": [
+    "Oracle: Zabbix account will expire soon (under {$ORACLE.EXPIRE.PASSWORD.MIN.WARN} days)"
+   ],
+   "templates": [
+    "Oracle by ODBC 11G RAC-shuiwu",
+    "Oracle by ODBC 11G single-shuiwu",
+    "Oracle by ODBC"
+   ],
+   "status": [
+    "启用"
+   ],
+   "prototype": false,
+   "dependencies": []
+  },
+  {
+   "expr_resolved": "logrt.nodata(5m)=0",
+   "expr_normalized": "logrt.nodata(5m)=0",
+   "expr_macro": "logrt.nodata(5m)=0",
+   "priority": "一般严重",
+   "descriptions": [
+    "[DB_ORACLE] Oracle数据库检测到CRS-1612，心跳包丢失超50%，即将脑裂"
+   ],
+   "templates": [
+    "TEMP_PBC_DB_ORACLE_LOG"
+   ],
+   "status": [
+    "启用"
+   ],
+   "prototype": false,
+   "dependencies": []
+  },
+  {
+   "expr_resolved": "logrt.nodata(5m)=0",
+   "expr_normalized": "logrt.nodata(5m)=0",
+   "expr_macro": "logrt.nodata(5m)=0",
+   "priority": "一般严重",
+   "descriptions": [
+    "[DB_ORACLE] Oracle数据库检测到CRS-5011，检测资源失败"
+   ],
+   "templates": [
+    "TEMP_PBC_DB_ORACLE_LOG"
+   ],
+   "status": [
+    "启用"
+   ],
+   "prototype": false,
+   "dependencies": []
+  },
+  {
+   "expr_resolved": "logrt.nodata(5m)=0",
+   "expr_normalized": "logrt.nodata(5m)=0",
+   "expr_macro": "logrt.nodata(5m)=0",
+   "priority": "一般严重",
+   "descriptions": [
+    "[DB_ORACLE] Oracle数据库检测到CRS-5504，节点down事件，需要注意"
+   ],
+   "templates": [
+    "TEMP_PBC_DB_ORACLE_LOG"
+   ],
+   "status": [
+    "启用"
+   ],
+   "prototype": false,
+   "dependencies": []
+  },
+  {
+   "expr_resolved": "oracle.archivelog_log_status.last()<2",
+   "expr_normalized": "oracle.archivelog_log_status.last()<2",
+   "expr_macro": "oracle.archivelog_log_status.last()<2",
+   "priority": "一般严重",
+   "descriptions": [
+    "[DB_ORACLE] Archivelog '{#MACRO}': 日志归档无效"
+   ],
+   "templates": [
+    "TEMP_PBC_DB_ORACLE_BASE_Agent2"
+   ],
+   "status": [
+    "启用"
+   ],
+   "prototype": true,
+   "dependencies": []
+  },
+  {
+   "expr_resolved": "oracle.asm_used_pct.min(5m)>95",
+   "expr_normalized": "oracle.asm_used_pct.min(5m)>95",
+   "expr_macro": "oracle.asm_used_pct.min(5m)>{$ORACLE.ASM.USED.PCT.MAX.HIGH}",
+   "priority": "一般严重",
+   "descriptions": [
+    "[DB_ORACLE] ASM '{#MACRO}': 磁盘组使用率超过{$ORACLE.ASM.USED.PCT.MAX.HIGH}%"
+   ],
+   "templates": [
+    "TEMP_PBC_DB_ORACLE_BASE_Agent2"
+   ],
+   "status": [
+    "启用"
+   ],
+   "prototype": true,
+   "dependencies": []
+  },
+  {
+   "expr_resolved": "oracle.tbs_used_file_pct.min(5m)>95",
+   "expr_normalized": "oracle.tbs_used_file_pct.min(5m)>95",
+   "expr_macro": "oracle.tbs_used_file_pct.min(5m)>{$ORACLE.TBS.USED.PCT.MAX.HIGH}",
+   "priority": "一般严重",
+   "descriptions": [
+    "[DB_ORACLE] TBS '{#MACRO}': 表空间使用率过高，超过 {$ORACLE.TBS.USED.PCT.MAX.HIGH}%"
+   ],
+   "templates": [
+    "TEMP_PBC_DB_ORACLE_BASE_Agent2"
+   ],
+   "status": [
+    "启用"
+   ],
+   "prototype": true,
+   "dependencies": []
+  },
+  {
+   "expr_resolved": "oracle.tbs_used_pct.min(5m)>90",
+   "expr_normalized": "oracle.tbs_used_pct.min(5m)>90",
+   "expr_macro": "oracle.tbs_used_pct.min(5m)>{$ORACLE.TBS.UTIL.PCT.MAX.HIGH}",
+   "priority": "一般严重",
+   "descriptions": [
+    "[DB_ORACLE] TBS '{#MACRO}': 表空间使用率过高，超过{$ORACLE.TBS.UTIL.PCT.MAX.HIGH}%"
+   ],
+   "templates": [
+    "TEMP_PBC_DB_ORACLE_BASE_Agent2"
+   ],
+   "status": [
+    "启用"
+   ],
+   "prototype": true,
+   "dependencies": []
+  },
+  {
+   "expr_resolved": "logrt.nodata(5m)=0",
+   "expr_normalized": "logrt.nodata(5m)=0",
+   "expr_macro": "logrt.nodata(5m)=0",
+   "priority": "严重",
+   "descriptions": [
+    "[DB_ORACLE] Oracle数据库检测到CRS-1607，节点被驱逐，脑裂"
+   ],
+   "templates": [
+    "TEMP_PBC_DB_ORACLE_LOG"
+   ],
+   "status": [
+    "启用"
+   ],
+   "prototype": false,
+   "dependencies": []
+  },
+  {
+   "expr_resolved": "logrt.nodata(5m)=0",
+   "expr_normalized": "logrt.nodata(5m)=0",
+   "expr_macro": "logrt.nodata(5m)=0",
+   "priority": "严重",
+   "descriptions": [
+    "[DB_ORACLE] Oracle数据库检测到CRS-1608，本节点被驱逐，脑裂"
+   ],
+   "templates": [
+    "TEMP_PBC_DB_ORACLE_LOG"
+   ],
+   "status": [
+    "启用"
+   ],
+   "prototype": false,
+   "dependencies": []
+  },
+  {
+   "expr_resolved": "logrt.nodata(5m)=0",
+   "expr_normalized": "logrt.nodata(5m)=0",
+   "expr_macro": "logrt.nodata(5m)=0",
+   "priority": "严重",
+   "descriptions": [
+    "[DB_ORACLE] Oracle数据库检测到ORA-27072，空间不足"
+   ],
+   "templates": [
+    "TEMP_PBC_DB_ORACLE_LOG"
+   ],
+   "status": [
+    "启用"
+   ],
+   "prototype": false,
+   "dependencies": []
+  },
+  {
+   "expr_resolved": "oracle.archivelog_log_status.last()<2",
+   "expr_normalized": "oracle.archivelog_log_status.last()<2",
+   "expr_macro": "oracle.archivelog_log_status.last()<2",
+   "priority": "严重",
+   "descriptions": [
+    "Archivelog '{#MACRO}': Log Archive is not valid"
+   ],
+   "templates": [
+    "Oracle by ODBC 11G RAC-shuiwu",
+    "Oracle by ODBC",
+    "Oracle by Zabbix Agent 2"
+   ],
+   "status": [
+    "启用"
+   ],
+   "prototype": true,
+   "dependencies": []
+  },
+  {
+   "expr_resolved": "oracle.asm_used_pct.min(5m)>95",
+   "expr_normalized": "oracle.asm_used_pct.min(5m)>95",
+   "expr_macro": "oracle.asm_used_pct.min(5m)>{$ORACLE.ASM.USED.PCT.MAX.HIGH}",
+   "priority": "严重",
+   "descriptions": [
+    "ASM '{#MACRO}': Disk group usage is too high (over {$ORACLE.ASM.USED.PCT.MAX.HIGH}% for 5m)"
+   ],
+   "templates": [
+    "Oracle by ODBC 11G RAC-shuiwu",
+    "Oracle by ODBC",
+    "Oracle by Zabbix Agent 2"
+   ],
+   "status": [
+    "启用"
+   ],
+   "prototype": true,
+   "dependencies": []
+  },
+  {
+   "expr_resolved": "oracle.ping.last()=0",
+   "expr_normalized": "oracle.ping.last()=0",
+   "expr_macro": "oracle.ping.last()=0",
+   "priority": "严重",
+   "descriptions": [
+    "[DB_ORACLE] 数据库无法访问 !"
+   ],
+   "templates": [
+    "TEMP_PBC_DB_ORACLE_BASE_Agent2"
+   ],
+   "status": [
+    "启用"
+   ],
+   "prototype": false,
+   "dependencies": []
+  },
+  {
+   "expr_resolved": "oracle.tbs_used_file_pct.min(5m)>95",
+   "expr_normalized": "oracle.tbs_used_file_pct.min(5m)>95",
+   "expr_macro": "oracle.tbs_used_file_pct.min(5m)>{$ORACLE.TBS.USED.PCT.MAX.HIGH}",
+   "priority": "严重",
+   "descriptions": [
+    "Oracle TBS '{#MACRO}': Tablespace usage is too high (over {$ORACLE.TBS.USED.PCT.MAX.HIGH}% for 5m)."
+   ],
+   "templates": [
+    "Oracle by ODBC",
+    "Oracle by Zabbix Agent 2"
+   ],
+   "status": [
+    "启用"
+   ],
+   "prototype": true,
+   "dependencies": []
+  },
+  {
+   "expr_resolved": "oracle.tbs_used_pct.last()>=90 and oracle.tbs_allow_free_bytes.last(#1)<={$EXTENT_WARN_FULL_FREE_BYTES}",
+   "expr_normalized": "oracle.tbs_used_pct.last()>=90 and oracle.tbs_allow_free_bytes.last(#1)<={$EXTENT_WARN_FULL_FREE_BYTES}",
+   "expr_macro": "oracle.tbs_used_pct.last()>={$ORACLE.TBS.UTIL.PCT.MAX.HIGH} and oracle.tbs_allow_free_bytes.last(#1)<={$EXTENT_WARN_FULL_FREE_BYTES}",
+   "priority": "严重",
+   "descriptions": [
+    "Oracle TBS '{#MACRO}': Tablespace utilization is too high (over {$ORACLE.TBS.UTIL.PCT.MAX.HIGH}% for 5m)."
+   ],
+   "templates": [
+    "Oracle by ODBC 11G RAC-shuiwu"
+   ],
+   "status": [
+    "启用"
+   ],
+   "prototype": true,
+   "dependencies": []
+  },
+  {
+   "expr_resolved": "oracle.tbs_used_pct.min(5m)>90",
+   "expr_normalized": "oracle.tbs_used_pct.min(5m)>90",
+   "expr_macro": "oracle.tbs_used_pct.min(5m)>{$ORACLE.TBS.UTIL.PCT.MAX.HIGH}",
+   "priority": "严重",
+   "descriptions": [
+    "Oracle TBS '{#MACRO}': Tablespace utilization is too high (over {$ORACLE.TBS.UTIL.PCT.MAX.HIGH}% for 5m)."
+   ],
+   "templates": [
+    "Oracle by ODBC",
+    "Oracle by Zabbix Agent 2"
+   ],
+   "status": [
+    "启用"
+   ],
+   "prototype": true,
+   "dependencies": []
+  },
+  {
+   "expr_resolved": "net.tcp.service.max(#3)=0  and proc.num.max(#3)>0",
+   "expr_normalized": "net.tcp.service.max(#3)=0  and proc.num.max(#3)>0",
+   "expr_macro": "net.tcp.service.max(#3)=0  and proc.num.max(#3)>0",
+   "priority": "灾难",
+   "descriptions": [
+    "Oracle: Port {$ORACLE.PORT} is unavailable"
+   ],
+   "templates": [
+    "Oracle by ODBC"
+   ],
+   "status": [
+    "启用"
+   ],
+   "prototype": false,
+   "dependencies": []
+  },
+  {
+   "expr_resolved": "oracle.ping.last()=0",
+   "expr_normalized": "oracle.ping.last()=0",
+   "expr_macro": "oracle.ping.last()=0",
+   "priority": "灾难",
+   "descriptions": [
+    "Oracle: Connection to database is unavailable"
+   ],
+   "templates": [
+    "Oracle by Zabbix Agent 2"
+   ],
+   "status": [
+    "启用"
+   ],
+   "prototype": false,
+   "dependencies": []
+  },
+  {
+   "expr_resolved": "oracle.uptime.nodata(5m)=1",
+   "expr_normalized": "oracle.uptime.nodata(5m)=1",
+   "expr_macro": "oracle.uptime.nodata(5m)=1",
+   "priority": "灾难",
+   "descriptions": [
+    "Oracle: Failed to fetch info data (or no data for 5m)",
+    "Oracle: Failed to fetch info data (or no data for >5m)"
+   ],
+   "templates": [
+    "Oracle by ODBC 11G RAC-shuiwu",
+    "Oracle by ODBC 11G single-shuiwu"
+   ],
+   "status": [
+    "启用"
+   ],
+   "prototype": false,
+   "dependencies": []
+  },
+  {
+   "expr_resolved": "proc.num.max(#3)=0",
+   "expr_normalized": "proc.num.max(#3)=0",
+   "expr_macro": "proc.num.max(#3)=0",
+   "priority": "灾难",
+   "descriptions": [
+    "Oracle: LISTENER process is not running"
+   ],
+   "templates": [
+    "Oracle by ODBC"
+   ],
+   "status": [
+    "启用"
+   ],
+   "prototype": false,
+   "dependencies": []
+  }
+ ]
+}

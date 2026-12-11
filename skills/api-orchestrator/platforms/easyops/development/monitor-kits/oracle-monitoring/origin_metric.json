@@ -1,0 +1,4227 @@
+[
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "oracle_collect_success",
+    "labels": [
+      "oracleInstanceId",
+      "instanceName",
+      "hostIp",
+      "port"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "oracleInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "instanceName",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      },
+      {
+        "name": "port",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "oracle_ping",
+    "labels": [
+      "oracleInstanceId",
+      "instanceName",
+      "hostIp",
+      "port"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "oracleInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "instanceName",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      },
+      {
+        "name": "port",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "oracle_port_status",
+    "labels": [
+      "oracleInstanceId",
+      "instanceName",
+      "hostIp",
+      "port"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "oracleInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "instanceName",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      },
+      {
+        "name": "port",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "oracle_process_port_total",
+    "labels": [
+      "oracleInstanceId",
+      "instanceName",
+      "hostIp",
+      "port"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "oracleInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "instanceName",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      },
+      {
+        "name": "port",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "oracle_process_port_reachable",
+    "labels": [
+      "oracleInstanceId",
+      "instanceName",
+      "hostIp",
+      "port"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "oracleInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "instanceName",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      },
+      {
+        "name": "port",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "oracle_last_error_code",
+    "labels": [
+      "oracleInstanceId",
+      "instanceName",
+      "hostIp",
+      "port"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "oracleInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "instanceName",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      },
+      {
+        "name": "port",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "oracle_db_instance_count",
+    "labels": [
+      "oracleInstanceId",
+      "instanceName",
+      "hostIp",
+      "port"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "oracleInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "instanceName",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      },
+      {
+        "name": "port",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "oracle_metric_error_count",
+    "labels": [
+      "oracleInstanceId",
+      "instanceName",
+      "hostIp",
+      "port"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "oracleInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "instanceName",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      },
+      {
+        "name": "port",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "oracle_listener_process_count",
+    "labels": [
+      "oracleInstanceId",
+      "instanceName",
+      "hostIp",
+      "port"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "oracleInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "instanceName",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      },
+      {
+        "name": "port",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "oracle_listener_status",
+    "labels": [
+      "oracleInstanceId",
+      "instanceName",
+      "hostIp",
+      "port"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "oracleInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "instanceName",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      },
+      {
+        "name": "port",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "oracle_listener_uptime_seconds",
+    "labels": [
+      "oracleInstanceId",
+      "instanceName",
+      "hostIp",
+      "port"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "oracleInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "instanceName",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      },
+      {
+        "name": "port",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "oracle_listener_service_count",
+    "labels": [
+      "oracleInstanceId",
+      "instanceName",
+      "hostIp",
+      "port"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "oracleInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "instanceName",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      },
+      {
+        "name": "port",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "oracle_listener_instance_total",
+    "labels": [
+      "oracleInstanceId",
+      "instanceName",
+      "hostIp",
+      "port"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "oracleInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "instanceName",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      },
+      {
+        "name": "port",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "oracle_listener_instance_ready",
+    "labels": [
+      "oracleInstanceId",
+      "instanceName",
+      "hostIp",
+      "port"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "oracleInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "instanceName",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      },
+      {
+        "name": "port",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "oracle_listener_instance_not_ready",
+    "labels": [
+      "oracleInstanceId",
+      "instanceName",
+      "hostIp",
+      "port"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "oracleInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "instanceName",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      },
+      {
+        "name": "port",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "oracle_listener_instance_status",
+    "labels": [
+      "oracleInstanceId",
+      "instanceName",
+      "hostIp",
+      "port",
+      "serviceName",
+      "dbInstance"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "oracleInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "instanceName",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      },
+      {
+        "name": "port",
+        "readOnly": false
+      },
+      {
+        "name": "serviceName",
+        "readOnly": false
+      },
+      {
+        "name": "dbInstance",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "oracle_instance_status",
+    "labels": [
+      "oracleInstanceId",
+      "instanceName",
+      "hostIp",
+      "port",
+      "dbInstance"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "oracleInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "instanceName",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      },
+      {
+        "name": "port",
+        "readOnly": false
+      },
+      {
+        "name": "dbInstance",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "oracle_archiver_state",
+    "labels": [
+      "oracleInstanceId",
+      "instanceName",
+      "hostIp",
+      "port",
+      "dbInstance"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "oracleInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "instanceName",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      },
+      {
+        "name": "port",
+        "readOnly": false
+      },
+      {
+        "name": "dbInstance",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "oracle_instance_role",
+    "labels": [
+      "oracleInstanceId",
+      "instanceName",
+      "hostIp",
+      "port",
+      "dbInstance"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "oracleInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "instanceName",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      },
+      {
+        "name": "port",
+        "readOnly": false
+      },
+      {
+        "name": "dbInstance",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "oracle_uptime",
+    "labels": [
+      "oracleInstanceId",
+      "instanceName",
+      "hostIp",
+      "port",
+      "dbInstance"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "oracleInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "instanceName",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      },
+      {
+        "name": "port",
+        "readOnly": false
+      },
+      {
+        "name": "dbInstance",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "oracle_process_count",
+    "labels": [
+      "oracleInstanceId",
+      "instanceName",
+      "hostIp",
+      "port",
+      "dbInstance"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "oracleInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "instanceName",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      },
+      {
+        "name": "port",
+        "readOnly": false
+      },
+      {
+        "name": "dbInstance",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "oracle_datafiles_count",
+    "labels": [
+      "oracleInstanceId",
+      "instanceName",
+      "hostIp",
+      "port",
+      "dbInstance"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "oracleInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "instanceName",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      },
+      {
+        "name": "port",
+        "readOnly": false
+      },
+      {
+        "name": "dbInstance",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "oracle_redo_logs_available",
+    "labels": [
+      "oracleInstanceId",
+      "instanceName",
+      "hostIp",
+      "port",
+      "dbInstance"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "oracleInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "instanceName",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      },
+      {
+        "name": "port",
+        "readOnly": false
+      },
+      {
+        "name": "dbInstance",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "oracle_instance_name_sig",
+    "labels": [
+      "oracleInstanceId",
+      "instanceName",
+      "hostIp",
+      "port",
+      "dbInstance"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "oracleInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "instanceName",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      },
+      {
+        "name": "port",
+        "readOnly": false
+      },
+      {
+        "name": "dbInstance",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "oracle_instance_host_sig",
+    "labels": [
+      "oracleInstanceId",
+      "instanceName",
+      "hostIp",
+      "port",
+      "dbInstance"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "oracleInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "instanceName",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      },
+      {
+        "name": "port",
+        "readOnly": false
+      },
+      {
+        "name": "dbInstance",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "oracle_version_sig",
+    "labels": [
+      "oracleInstanceId",
+      "instanceName",
+      "hostIp",
+      "port",
+      "dbInstance"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "oracleInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "instanceName",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      },
+      {
+        "name": "port",
+        "readOnly": false
+      },
+      {
+        "name": "dbInstance",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "oracle_session_limit",
+    "labels": [
+      "oracleInstanceId",
+      "instanceName",
+      "hostIp",
+      "port",
+      "dbInstance"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "oracleInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "instanceName",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      },
+      {
+        "name": "port",
+        "readOnly": false
+      },
+      {
+        "name": "dbInstance",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "oracle_processes_limit",
+    "labels": [
+      "oracleInstanceId",
+      "instanceName",
+      "hostIp",
+      "port",
+      "dbInstance"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "oracleInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "instanceName",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      },
+      {
+        "name": "port",
+        "readOnly": false
+      },
+      {
+        "name": "dbInstance",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "oracle_db_files_limit",
+    "labels": [
+      "oracleInstanceId",
+      "instanceName",
+      "hostIp",
+      "port",
+      "dbInstance"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "oracleInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "instanceName",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      },
+      {
+        "name": "port",
+        "readOnly": false
+      },
+      {
+        "name": "dbInstance",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "oracle_sessions_usage_pct",
+    "labels": [
+      "oracleInstanceId",
+      "instanceName",
+      "hostIp",
+      "port",
+      "dbInstance"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "oracleInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "instanceName",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      },
+      {
+        "name": "port",
+        "readOnly": false
+      },
+      {
+        "name": "dbInstance",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "oracle_processes_usage_pct",
+    "labels": [
+      "oracleInstanceId",
+      "instanceName",
+      "hostIp",
+      "port",
+      "dbInstance"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "oracleInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "instanceName",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      },
+      {
+        "name": "port",
+        "readOnly": false
+      },
+      {
+        "name": "dbInstance",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "oracle_datafiles_usage_pct",
+    "labels": [
+      "oracleInstanceId",
+      "instanceName",
+      "hostIp",
+      "port",
+      "dbInstance"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "oracleInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "instanceName",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      },
+      {
+        "name": "port",
+        "readOnly": false
+      },
+      {
+        "name": "dbInstance",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "oracle_pga_usage_pct",
+    "labels": [
+      "oracleInstanceId",
+      "instanceName",
+      "hostIp",
+      "port",
+      "dbInstance"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "oracleInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "instanceName",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      },
+      {
+        "name": "port",
+        "readOnly": false
+      },
+      {
+        "name": "dbInstance",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "oracle_session_active_user",
+    "labels": [
+      "oracleInstanceId",
+      "instanceName",
+      "hostIp",
+      "port",
+      "dbInstance"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "oracleInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "instanceName",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      },
+      {
+        "name": "port",
+        "readOnly": false
+      },
+      {
+        "name": "dbInstance",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "oracle_session_inactive_user",
+    "labels": [
+      "oracleInstanceId",
+      "instanceName",
+      "hostIp",
+      "port",
+      "dbInstance"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "oracleInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "instanceName",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      },
+      {
+        "name": "port",
+        "readOnly": false
+      },
+      {
+        "name": "dbInstance",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "oracle_session_active_background",
+    "labels": [
+      "oracleInstanceId",
+      "instanceName",
+      "hostIp",
+      "port",
+      "dbInstance"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "oracleInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "instanceName",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      },
+      {
+        "name": "port",
+        "readOnly": false
+      },
+      {
+        "name": "dbInstance",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "oracle_session_count",
+    "labels": [
+      "oracleInstanceId",
+      "instanceName",
+      "hostIp",
+      "port",
+      "dbInstance"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "oracleInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "instanceName",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      },
+      {
+        "name": "port",
+        "readOnly": false
+      },
+      {
+        "name": "dbInstance",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "oracle_session_lock_rate",
+    "labels": [
+      "oracleInstanceId",
+      "instanceName",
+      "hostIp",
+      "port",
+      "dbInstance"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "oracleInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "instanceName",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      },
+      {
+        "name": "port",
+        "readOnly": false
+      },
+      {
+        "name": "dbInstance",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "oracle_session_concurrency_rate",
+    "labels": [
+      "oracleInstanceId",
+      "instanceName",
+      "hostIp",
+      "port",
+      "dbInstance"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "oracleInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "instanceName",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      },
+      {
+        "name": "port",
+        "readOnly": false
+      },
+      {
+        "name": "dbInstance",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "oracle_session_long_time_locked",
+    "labels": [
+      "oracleInstanceId",
+      "instanceName",
+      "hostIp",
+      "port",
+      "dbInstance"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "oracleInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "instanceName",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      },
+      {
+        "name": "port",
+        "readOnly": false
+      },
+      {
+        "name": "dbInstance",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "oracle_blocked_session_count",
+    "labels": [
+      "oracleInstanceId",
+      "instanceName",
+      "hostIp",
+      "port",
+      "dbInstance"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "oracleInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "instanceName",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      },
+      {
+        "name": "port",
+        "readOnly": false
+      },
+      {
+        "name": "dbInstance",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "oracle_node_session_active",
+    "labels": [
+      "oracleInstanceId",
+      "instanceName",
+      "hostIp",
+      "port",
+      "dbInstance",
+      "racNode"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "oracleInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "instanceName",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      },
+      {
+        "name": "port",
+        "readOnly": false
+      },
+      {
+        "name": "dbInstance",
+        "readOnly": false
+      },
+      {
+        "name": "racNode",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "oracle_node_session_inactive",
+    "labels": [
+      "oracleInstanceId",
+      "instanceName",
+      "hostIp",
+      "port",
+      "dbInstance",
+      "racNode"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "oracleInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "instanceName",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      },
+      {
+        "name": "port",
+        "readOnly": false
+      },
+      {
+        "name": "dbInstance",
+        "readOnly": false
+      },
+      {
+        "name": "racNode",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "oracle_active_parallel_sessions",
+    "labels": [
+      "oracleInstanceId",
+      "instanceName",
+      "hostIp",
+      "port",
+      "dbInstance"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "oracleInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "instanceName",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      },
+      {
+        "name": "port",
+        "readOnly": false
+      },
+      {
+        "name": "dbInstance",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "oracle_active_serial_sessions",
+    "labels": [
+      "oracleInstanceId",
+      "instanceName",
+      "hostIp",
+      "port",
+      "dbInstance"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "oracleInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "instanceName",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      },
+      {
+        "name": "port",
+        "readOnly": false
+      },
+      {
+        "name": "dbInstance",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "oracle_active_sessions",
+    "labels": [
+      "oracleInstanceId",
+      "instanceName",
+      "hostIp",
+      "port",
+      "dbInstance"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "oracleInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "instanceName",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      },
+      {
+        "name": "port",
+        "readOnly": false
+      },
+      {
+        "name": "dbInstance",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "oracle_buffer_cache_hit_ratio",
+    "labels": [
+      "oracleInstanceId",
+      "instanceName",
+      "hostIp",
+      "port",
+      "dbInstance"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "oracleInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "instanceName",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      },
+      {
+        "name": "port",
+        "readOnly": false
+      },
+      {
+        "name": "dbInstance",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "oracle_cursor_cache_hit_ratio",
+    "labels": [
+      "oracleInstanceId",
+      "instanceName",
+      "hostIp",
+      "port",
+      "dbInstance"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "oracleInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "instanceName",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      },
+      {
+        "name": "port",
+        "readOnly": false
+      },
+      {
+        "name": "dbInstance",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "oracle_database_cpu_time_ratio",
+    "labels": [
+      "oracleInstanceId",
+      "instanceName",
+      "hostIp",
+      "port",
+      "dbInstance"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "oracleInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "instanceName",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      },
+      {
+        "name": "port",
+        "readOnly": false
+      },
+      {
+        "name": "dbInstance",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "oracle_database_wait_time_ratio",
+    "labels": [
+      "oracleInstanceId",
+      "instanceName",
+      "hostIp",
+      "port",
+      "dbInstance"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "oracleInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "instanceName",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      },
+      {
+        "name": "port",
+        "readOnly": false
+      },
+      {
+        "name": "dbInstance",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "oracle_disk_sorts",
+    "labels": [
+      "oracleInstanceId",
+      "instanceName",
+      "hostIp",
+      "port",
+      "dbInstance"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "oracleInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "instanceName",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      },
+      {
+        "name": "port",
+        "readOnly": false
+      },
+      {
+        "name": "dbInstance",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "oracle_enqueue_timeouts_rate",
+    "labels": [
+      "oracleInstanceId",
+      "instanceName",
+      "hostIp",
+      "port",
+      "dbInstance"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "oracleInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "instanceName",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      },
+      {
+        "name": "port",
+        "readOnly": false
+      },
+      {
+        "name": "dbInstance",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "oracle_gc_cr_block_received_rate",
+    "labels": [
+      "oracleInstanceId",
+      "instanceName",
+      "hostIp",
+      "port",
+      "dbInstance"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "oracleInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "instanceName",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      },
+      {
+        "name": "port",
+        "readOnly": false
+      },
+      {
+        "name": "dbInstance",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "oracle_cache_blocks_corrupt",
+    "labels": [
+      "oracleInstanceId",
+      "instanceName",
+      "hostIp",
+      "port",
+      "dbInstance"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "oracleInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "instanceName",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      },
+      {
+        "name": "port",
+        "readOnly": false
+      },
+      {
+        "name": "dbInstance",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "oracle_cache_blocks_lost",
+    "labels": [
+      "oracleInstanceId",
+      "instanceName",
+      "hostIp",
+      "port",
+      "dbInstance"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "oracleInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "instanceName",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      },
+      {
+        "name": "port",
+        "readOnly": false
+      },
+      {
+        "name": "dbInstance",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "oracle_library_cache_hit_ratio",
+    "labels": [
+      "oracleInstanceId",
+      "instanceName",
+      "hostIp",
+      "port",
+      "dbInstance"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "oracleInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "instanceName",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      },
+      {
+        "name": "port",
+        "readOnly": false
+      },
+      {
+        "name": "dbInstance",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "oracle_logons_rate",
+    "labels": [
+      "oracleInstanceId",
+      "instanceName",
+      "hostIp",
+      "port",
+      "dbInstance"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "oracleInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "instanceName",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      },
+      {
+        "name": "port",
+        "readOnly": false
+      },
+      {
+        "name": "dbInstance",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "oracle_long_table_scans_rate",
+    "labels": [
+      "oracleInstanceId",
+      "instanceName",
+      "hostIp",
+      "port",
+      "dbInstance"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "oracleInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "instanceName",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      },
+      {
+        "name": "port",
+        "readOnly": false
+      },
+      {
+        "name": "dbInstance",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "oracle_memory_sorts_ratio",
+    "labels": [
+      "oracleInstanceId",
+      "instanceName",
+      "hostIp",
+      "port",
+      "dbInstance"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "oracleInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "instanceName",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      },
+      {
+        "name": "port",
+        "readOnly": false
+      },
+      {
+        "name": "dbInstance",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "oracle_physical_read_bytes_rate",
+    "labels": [
+      "oracleInstanceId",
+      "instanceName",
+      "hostIp",
+      "port",
+      "dbInstance"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "oracleInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "instanceName",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      },
+      {
+        "name": "port",
+        "readOnly": false
+      },
+      {
+        "name": "dbInstance",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "oracle_physical_reads_rate",
+    "labels": [
+      "oracleInstanceId",
+      "instanceName",
+      "hostIp",
+      "port",
+      "dbInstance"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "oracleInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "instanceName",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      },
+      {
+        "name": "port",
+        "readOnly": false
+      },
+      {
+        "name": "dbInstance",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "oracle_physical_write_bytes_rate",
+    "labels": [
+      "oracleInstanceId",
+      "instanceName",
+      "hostIp",
+      "port",
+      "dbInstance"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "oracleInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "instanceName",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      },
+      {
+        "name": "port",
+        "readOnly": false
+      },
+      {
+        "name": "dbInstance",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "oracle_physical_writes_rate",
+    "labels": [
+      "oracleInstanceId",
+      "instanceName",
+      "hostIp",
+      "port",
+      "dbInstance"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "oracleInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "instanceName",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      },
+      {
+        "name": "port",
+        "readOnly": false
+      },
+      {
+        "name": "dbInstance",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "oracle_rows_per_sort",
+    "labels": [
+      "oracleInstanceId",
+      "instanceName",
+      "hostIp",
+      "port",
+      "dbInstance"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "oracleInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "instanceName",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      },
+      {
+        "name": "port",
+        "readOnly": false
+      },
+      {
+        "name": "dbInstance",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "oracle_service_response_time",
+    "labels": [
+      "oracleInstanceId",
+      "instanceName",
+      "hostIp",
+      "port",
+      "dbInstance"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "oracleInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "instanceName",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      },
+      {
+        "name": "port",
+        "readOnly": false
+      },
+      {
+        "name": "dbInstance",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "oracle_shared_pool_free",
+    "labels": [
+      "oracleInstanceId",
+      "instanceName",
+      "hostIp",
+      "port",
+      "dbInstance"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "oracleInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "instanceName",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      },
+      {
+        "name": "port",
+        "readOnly": false
+      },
+      {
+        "name": "dbInstance",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "oracle_temp_space_used",
+    "labels": [
+      "oracleInstanceId",
+      "instanceName",
+      "hostIp",
+      "port",
+      "dbInstance"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "oracleInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "instanceName",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      },
+      {
+        "name": "port",
+        "readOnly": false
+      },
+      {
+        "name": "dbInstance",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "oracle_sorts_per_user_call",
+    "labels": [
+      "oracleInstanceId",
+      "instanceName",
+      "hostIp",
+      "port",
+      "dbInstance"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "oracleInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "instanceName",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      },
+      {
+        "name": "port",
+        "readOnly": false
+      },
+      {
+        "name": "dbInstance",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "oracle_user_rollbacks_rate",
+    "labels": [
+      "oracleInstanceId",
+      "instanceName",
+      "hostIp",
+      "port",
+      "dbInstance"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "oracleInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "instanceName",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      },
+      {
+        "name": "port",
+        "readOnly": false
+      },
+      {
+        "name": "dbInstance",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "oracle_total_pga_allocated",
+    "labels": [
+      "oracleInstanceId",
+      "instanceName",
+      "hostIp",
+      "port",
+      "dbInstance"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "oracleInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "instanceName",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      },
+      {
+        "name": "port",
+        "readOnly": false
+      },
+      {
+        "name": "dbInstance",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "oracle_total_pga_used",
+    "labels": [
+      "oracleInstanceId",
+      "instanceName",
+      "hostIp",
+      "port",
+      "dbInstance"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "oracleInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "instanceName",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      },
+      {
+        "name": "port",
+        "readOnly": false
+      },
+      {
+        "name": "dbInstance",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "oracle_total_pga_freeable",
+    "labels": [
+      "oracleInstanceId",
+      "instanceName",
+      "hostIp",
+      "port",
+      "dbInstance"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "oracleInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "instanceName",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      },
+      {
+        "name": "port",
+        "readOnly": false
+      },
+      {
+        "name": "dbInstance",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "oracle_pga_target",
+    "labels": [
+      "oracleInstanceId",
+      "instanceName",
+      "hostIp",
+      "port",
+      "dbInstance"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "oracleInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "instanceName",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      },
+      {
+        "name": "port",
+        "readOnly": false
+      },
+      {
+        "name": "dbInstance",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "oracle_pga_global_bound",
+    "labels": [
+      "oracleInstanceId",
+      "instanceName",
+      "hostIp",
+      "port",
+      "dbInstance"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "oracleInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "instanceName",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      },
+      {
+        "name": "port",
+        "readOnly": false
+      },
+      {
+        "name": "dbInstance",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "oracle_sga_buffer_cache",
+    "labels": [
+      "oracleInstanceId",
+      "instanceName",
+      "hostIp",
+      "port",
+      "dbInstance"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "oracleInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "instanceName",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      },
+      {
+        "name": "port",
+        "readOnly": false
+      },
+      {
+        "name": "dbInstance",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "oracle_sga_fixed",
+    "labels": [
+      "oracleInstanceId",
+      "instanceName",
+      "hostIp",
+      "port",
+      "dbInstance"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "oracleInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "instanceName",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      },
+      {
+        "name": "port",
+        "readOnly": false
+      },
+      {
+        "name": "dbInstance",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "oracle_sga_java_pool",
+    "labels": [
+      "oracleInstanceId",
+      "instanceName",
+      "hostIp",
+      "port",
+      "dbInstance"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "oracleInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "instanceName",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      },
+      {
+        "name": "port",
+        "readOnly": false
+      },
+      {
+        "name": "dbInstance",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "oracle_sga_large_pool",
+    "labels": [
+      "oracleInstanceId",
+      "instanceName",
+      "hostIp",
+      "port",
+      "dbInstance"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "oracleInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "instanceName",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      },
+      {
+        "name": "port",
+        "readOnly": false
+      },
+      {
+        "name": "dbInstance",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "oracle_sga_log_buffer",
+    "labels": [
+      "oracleInstanceId",
+      "instanceName",
+      "hostIp",
+      "port",
+      "dbInstance"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "oracleInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "instanceName",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      },
+      {
+        "name": "port",
+        "readOnly": false
+      },
+      {
+        "name": "dbInstance",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "oracle_sga_shared_pool",
+    "labels": [
+      "oracleInstanceId",
+      "instanceName",
+      "hostIp",
+      "port",
+      "dbInstance"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "oracleInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "instanceName",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      },
+      {
+        "name": "port",
+        "readOnly": false
+      },
+      {
+        "name": "dbInstance",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "oracle_fra_space_limit",
+    "labels": [
+      "oracleInstanceId",
+      "instanceName",
+      "hostIp",
+      "port",
+      "dbInstance"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "oracleInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "instanceName",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      },
+      {
+        "name": "port",
+        "readOnly": false
+      },
+      {
+        "name": "dbInstance",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "oracle_fra_space_used",
+    "labels": [
+      "oracleInstanceId",
+      "instanceName",
+      "hostIp",
+      "port",
+      "dbInstance"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "oracleInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "instanceName",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      },
+      {
+        "name": "port",
+        "readOnly": false
+      },
+      {
+        "name": "dbInstance",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "oracle_fra_space_reclaimable",
+    "labels": [
+      "oracleInstanceId",
+      "instanceName",
+      "hostIp",
+      "port",
+      "dbInstance"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "oracleInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "instanceName",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      },
+      {
+        "name": "port",
+        "readOnly": false
+      },
+      {
+        "name": "dbInstance",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "oracle_fra_number_of_files",
+    "labels": [
+      "oracleInstanceId",
+      "instanceName",
+      "hostIp",
+      "port",
+      "dbInstance"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "oracleInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "instanceName",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      },
+      {
+        "name": "port",
+        "readOnly": false
+      },
+      {
+        "name": "dbInstance",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "oracle_fra_usable_pct",
+    "labels": [
+      "oracleInstanceId",
+      "instanceName",
+      "hostIp",
+      "port",
+      "dbInstance"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "oracleInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "instanceName",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      },
+      {
+        "name": "port",
+        "readOnly": false
+      },
+      {
+        "name": "dbInstance",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "oracle_fra_restore_point",
+    "labels": [
+      "oracleInstanceId",
+      "instanceName",
+      "hostIp",
+      "port",
+      "dbInstance"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "oracleInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "instanceName",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      },
+      {
+        "name": "port",
+        "readOnly": false
+      },
+      {
+        "name": "dbInstance",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "oracle_db_open_mode",
+    "labels": [
+      "oracleInstanceId",
+      "instanceName",
+      "hostIp",
+      "port",
+      "dbInstance",
+      "dbName"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "oracleInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "instanceName",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      },
+      {
+        "name": "port",
+        "readOnly": false
+      },
+      {
+        "name": "dbInstance",
+        "readOnly": false
+      },
+      {
+        "name": "dbName",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "oracle_db_role",
+    "labels": [
+      "oracleInstanceId",
+      "instanceName",
+      "hostIp",
+      "port",
+      "dbInstance",
+      "dbName"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "oracleInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "instanceName",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      },
+      {
+        "name": "port",
+        "readOnly": false
+      },
+      {
+        "name": "dbInstance",
+        "readOnly": false
+      },
+      {
+        "name": "dbName",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "oracle_db_force_logging",
+    "labels": [
+      "oracleInstanceId",
+      "instanceName",
+      "hostIp",
+      "port",
+      "dbInstance",
+      "dbName"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "oracleInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "instanceName",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      },
+      {
+        "name": "port",
+        "readOnly": false
+      },
+      {
+        "name": "dbInstance",
+        "readOnly": false
+      },
+      {
+        "name": "dbName",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "oracle_db_log_mode",
+    "labels": [
+      "oracleInstanceId",
+      "instanceName",
+      "hostIp",
+      "port",
+      "dbInstance",
+      "dbName"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "oracleInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "instanceName",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      },
+      {
+        "name": "port",
+        "readOnly": false
+      },
+      {
+        "name": "dbInstance",
+        "readOnly": false
+      },
+      {
+        "name": "dbName",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "oracle_force_logging_off_in_archivelog",
+    "labels": [
+      "oracleInstanceId",
+      "instanceName",
+      "hostIp",
+      "port",
+      "dbInstance",
+      "dbName"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "oracleInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "instanceName",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      },
+      {
+        "name": "port",
+        "readOnly": false
+      },
+      {
+        "name": "dbInstance",
+        "readOnly": false
+      },
+      {
+        "name": "dbName",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "oracle_pdb_open_mode",
+    "labels": [
+      "oracleInstanceId",
+      "instanceName",
+      "hostIp",
+      "port",
+      "dbInstance",
+      "pdbName"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "oracleInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "instanceName",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      },
+      {
+        "name": "port",
+        "readOnly": false
+      },
+      {
+        "name": "dbInstance",
+        "readOnly": false
+      },
+      {
+        "name": "pdbName",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "oracle_archivelog_log_status",
+    "labels": [
+      "oracleInstanceId",
+      "instanceName",
+      "hostIp",
+      "port",
+      "dbInstance",
+      "destName"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "oracleInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "instanceName",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      },
+      {
+        "name": "port",
+        "readOnly": false
+      },
+      {
+        "name": "dbInstance",
+        "readOnly": false
+      },
+      {
+        "name": "destName",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "oracle_archivelog_log_sequence",
+    "labels": [
+      "oracleInstanceId",
+      "instanceName",
+      "hostIp",
+      "port",
+      "dbInstance",
+      "destName"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "oracleInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "instanceName",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      },
+      {
+        "name": "port",
+        "readOnly": false
+      },
+      {
+        "name": "dbInstance",
+        "readOnly": false
+      },
+      {
+        "name": "destName",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "oracle_archivelog_error_flag",
+    "labels": [
+      "oracleInstanceId",
+      "instanceName",
+      "hostIp",
+      "port",
+      "dbInstance",
+      "destName"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "oracleInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "instanceName",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      },
+      {
+        "name": "port",
+        "readOnly": false
+      },
+      {
+        "name": "dbInstance",
+        "readOnly": false
+      },
+      {
+        "name": "destName",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "oracle_tbs_alloc_bytes",
+    "labels": [
+      "oracleInstanceId",
+      "instanceName",
+      "hostIp",
+      "port",
+      "dbInstance",
+      "tablespace"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "oracleInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "instanceName",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      },
+      {
+        "name": "port",
+        "readOnly": false
+      },
+      {
+        "name": "dbInstance",
+        "readOnly": false
+      },
+      {
+        "name": "tablespace",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "oracle_tbs_max_bytes",
+    "labels": [
+      "oracleInstanceId",
+      "instanceName",
+      "hostIp",
+      "port",
+      "dbInstance",
+      "tablespace"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "oracleInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "instanceName",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      },
+      {
+        "name": "port",
+        "readOnly": false
+      },
+      {
+        "name": "dbInstance",
+        "readOnly": false
+      },
+      {
+        "name": "tablespace",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "oracle_tbs_free_bytes",
+    "labels": [
+      "oracleInstanceId",
+      "instanceName",
+      "hostIp",
+      "port",
+      "dbInstance",
+      "tablespace"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "oracleInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "instanceName",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      },
+      {
+        "name": "port",
+        "readOnly": false
+      },
+      {
+        "name": "dbInstance",
+        "readOnly": false
+      },
+      {
+        "name": "tablespace",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "oracle_tbs_used_bytes",
+    "labels": [
+      "oracleInstanceId",
+      "instanceName",
+      "hostIp",
+      "port",
+      "dbInstance",
+      "tablespace"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "oracleInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "instanceName",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      },
+      {
+        "name": "port",
+        "readOnly": false
+      },
+      {
+        "name": "dbInstance",
+        "readOnly": false
+      },
+      {
+        "name": "tablespace",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "oracle_tbs_used_file_pct",
+    "labels": [
+      "oracleInstanceId",
+      "instanceName",
+      "hostIp",
+      "port",
+      "dbInstance",
+      "tablespace"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "oracleInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "instanceName",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      },
+      {
+        "name": "port",
+        "readOnly": false
+      },
+      {
+        "name": "dbInstance",
+        "readOnly": false
+      },
+      {
+        "name": "tablespace",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "oracle_tbs_used_pct",
+    "labels": [
+      "oracleInstanceId",
+      "instanceName",
+      "hostIp",
+      "port",
+      "dbInstance",
+      "tablespace"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "oracleInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "instanceName",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      },
+      {
+        "name": "port",
+        "readOnly": false
+      },
+      {
+        "name": "dbInstance",
+        "readOnly": false
+      },
+      {
+        "name": "tablespace",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "oracle_tbs_status",
+    "labels": [
+      "oracleInstanceId",
+      "instanceName",
+      "hostIp",
+      "port",
+      "dbInstance",
+      "tablespace"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "oracleInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "instanceName",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      },
+      {
+        "name": "port",
+        "readOnly": false
+      },
+      {
+        "name": "dbInstance",
+        "readOnly": false
+      },
+      {
+        "name": "tablespace",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "oracle_tbs_allow_free_bytes",
+    "labels": [
+      "oracleInstanceId",
+      "instanceName",
+      "hostIp",
+      "port",
+      "dbInstance",
+      "tablespace"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "oracleInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "instanceName",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      },
+      {
+        "name": "port",
+        "readOnly": false
+      },
+      {
+        "name": "dbInstance",
+        "readOnly": false
+      },
+      {
+        "name": "tablespace",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "oracle_tbs_extent_alarm_level",
+    "labels": [
+      "oracleInstanceId",
+      "instanceName",
+      "hostIp",
+      "port",
+      "dbInstance",
+      "tablespace"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "oracleInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "instanceName",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      },
+      {
+        "name": "port",
+        "readOnly": false
+      },
+      {
+        "name": "dbInstance",
+        "readOnly": false
+      },
+      {
+        "name": "tablespace",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "oracle_tbs_file_count",
+    "labels": [
+      "oracleInstanceId",
+      "instanceName",
+      "hostIp",
+      "port",
+      "dbInstance",
+      "tablespace"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "oracleInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "instanceName",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      },
+      {
+        "name": "port",
+        "readOnly": false
+      },
+      {
+        "name": "dbInstance",
+        "readOnly": false
+      },
+      {
+        "name": "tablespace",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "oracle_asm_total_size",
+    "labels": [
+      "oracleInstanceId",
+      "instanceName",
+      "hostIp",
+      "port",
+      "dbInstance",
+      "diskGroup"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "oracleInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "instanceName",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      },
+      {
+        "name": "port",
+        "readOnly": false
+      },
+      {
+        "name": "dbInstance",
+        "readOnly": false
+      },
+      {
+        "name": "diskGroup",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "oracle_asm_free_size",
+    "labels": [
+      "oracleInstanceId",
+      "instanceName",
+      "hostIp",
+      "port",
+      "dbInstance",
+      "diskGroup"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "oracleInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "instanceName",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      },
+      {
+        "name": "port",
+        "readOnly": false
+      },
+      {
+        "name": "dbInstance",
+        "readOnly": false
+      },
+      {
+        "name": "diskGroup",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "oracle_asm_used_pct",
+    "labels": [
+      "oracleInstanceId",
+      "instanceName",
+      "hostIp",
+      "port",
+      "dbInstance",
+      "diskGroup"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "oracleInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "instanceName",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      },
+      {
+        "name": "port",
+        "readOnly": false
+      },
+      {
+        "name": "dbInstance",
+        "readOnly": false
+      },
+      {
+        "name": "diskGroup",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "oracle_asm_offline_disk_count",
+    "labels": [
+      "oracleInstanceId",
+      "instanceName",
+      "hostIp",
+      "port",
+      "dbInstance",
+      "diskGroup"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "oracleInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "instanceName",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      },
+      {
+        "name": "port",
+        "readOnly": false
+      },
+      {
+        "name": "dbInstance",
+        "readOnly": false
+      },
+      {
+        "name": "diskGroup",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "oracle_user_expire_password",
+    "labels": [
+      "oracleInstanceId",
+      "instanceName",
+      "hostIp",
+      "port",
+      "dbInstance"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "oracleInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "instanceName",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      },
+      {
+        "name": "port",
+        "readOnly": false
+      },
+      {
+        "name": "dbInstance",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "oracle_log_crs_1607",
+    "labels": [
+      "oracleInstanceId",
+      "hostIp"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "oracleInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "oracle_log_crs_1608",
+    "labels": [
+      "oracleInstanceId",
+      "hostIp"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "oracleInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "oracle_log_crs_1612",
+    "labels": [
+      "oracleInstanceId",
+      "hostIp"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "oracleInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "oracle_log_crs_2412",
+    "labels": [
+      "oracleInstanceId",
+      "hostIp"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "oracleInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "oracle_log_crs_5011",
+    "labels": [
+      "oracleInstanceId",
+      "hostIp"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "oracleInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "oracle_log_crs_5504",
+    "labels": [
+      "oracleInstanceId",
+      "hostIp"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "oracleInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "oracle_log_crs_7503",
+    "labels": [
+      "oracleInstanceId",
+      "hostIp"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "oracleInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "oracle_log_ora_27072",
+    "labels": [
+      "oracleInstanceId",
+      "hostIp"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "oracleInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "oracle_log_rman_03002",
+    "labels": [
+      "oracleInstanceId",
+      "hostIp"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "oracleInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "oracle_log_rman_03009",
+    "labels": [
+      "oracleInstanceId",
+      "hostIp"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "oracleInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      }
+    ]
+  }
+]

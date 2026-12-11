@@ -1,0 +1,5768 @@
+[
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "本轮数据库采集是否成功；1成功，0失败（预检失败或主查询未执行）",
+    "dims": [
+      {
+        "dimDisplayName": "oracleInstanceId",
+        "dimName": "oracleInstanceId",
+        "isArray": false,
+        "originDimName": "oracleInstanceId"
+      },
+      {
+        "dimDisplayName": "instanceName",
+        "dimName": "instanceName",
+        "isArray": false,
+        "originDimName": "instanceName"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      },
+      {
+        "dimDisplayName": "port",
+        "dimName": "port",
+        "isArray": false,
+        "originDimName": "port"
+      }
+    ],
+    "displayName": "Oracle-采集成功",
+    "expression": "",
+    "metricSet": [
+      "采集状态"
+    ],
+    "name": "oracle_collect_success",
+    "objectId": "ORACLE@ONEMODEL",
+    "originalMetrics": [
+      "oracle_collect_success"
+    ],
+    "type": "normal",
+    "unit": ""
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "sqlplus认证预检结果；1可连接，0不可连接（对应Zabbix oracle.ping）",
+    "dims": [
+      {
+        "dimDisplayName": "oracleInstanceId",
+        "dimName": "oracleInstanceId",
+        "isArray": false,
+        "originDimName": "oracleInstanceId"
+      },
+      {
+        "dimDisplayName": "instanceName",
+        "dimName": "instanceName",
+        "isArray": false,
+        "originDimName": "instanceName"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      },
+      {
+        "dimDisplayName": "port",
+        "dimName": "port",
+        "isArray": false,
+        "originDimName": "port"
+      }
+    ],
+    "displayName": "Oracle-数据库连接状态",
+    "expression": "",
+    "metricSet": [
+      "采集状态"
+    ],
+    "name": "oracle_ping",
+    "objectId": "ORACLE@ONEMODEL",
+    "originalMetrics": [
+      "oracle_ping"
+    ],
+    "type": "normal",
+    "unit": ""
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "进程主端口TCP可达；1可达，0不可达（对应Zabbix net.tcp.service）",
+    "dims": [
+      {
+        "dimDisplayName": "oracleInstanceId",
+        "dimName": "oracleInstanceId",
+        "isArray": false,
+        "originDimName": "oracleInstanceId"
+      },
+      {
+        "dimDisplayName": "instanceName",
+        "dimName": "instanceName",
+        "isArray": false,
+        "originDimName": "instanceName"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      },
+      {
+        "dimDisplayName": "port",
+        "dimName": "port",
+        "isArray": false,
+        "originDimName": "port"
+      }
+    ],
+    "displayName": "Oracle-监听端口状态",
+    "expression": "",
+    "metricSet": [
+      "采集状态"
+    ],
+    "name": "oracle_port_status",
+    "objectId": "ORACLE@ONEMODEL",
+    "originalMetrics": [
+      "oracle_port_status"
+    ],
+    "type": "normal",
+    "unit": ""
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "进程processList.ports中的端口数量",
+    "dims": [
+      {
+        "dimDisplayName": "oracleInstanceId",
+        "dimName": "oracleInstanceId",
+        "isArray": false,
+        "originDimName": "oracleInstanceId"
+      },
+      {
+        "dimDisplayName": "instanceName",
+        "dimName": "instanceName",
+        "isArray": false,
+        "originDimName": "instanceName"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      },
+      {
+        "dimDisplayName": "port",
+        "dimName": "port",
+        "isArray": false,
+        "originDimName": "port"
+      }
+    ],
+    "displayName": "Oracle-进程端口总数",
+    "expression": "",
+    "metricSet": [
+      "采集状态"
+    ],
+    "name": "oracle_process_port_total",
+    "objectId": "ORACLE@ONEMODEL",
+    "originalMetrics": [
+      "oracle_process_port_total"
+    ],
+    "type": "normal",
+    "unit": "个"
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "进程端口中TCP可达的数量",
+    "dims": [
+      {
+        "dimDisplayName": "oracleInstanceId",
+        "dimName": "oracleInstanceId",
+        "isArray": false,
+        "originDimName": "oracleInstanceId"
+      },
+      {
+        "dimDisplayName": "instanceName",
+        "dimName": "instanceName",
+        "isArray": false,
+        "originDimName": "instanceName"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      },
+      {
+        "dimDisplayName": "port",
+        "dimName": "port",
+        "isArray": false,
+        "originDimName": "port"
+      }
+    ],
+    "displayName": "Oracle-进程端口可达数",
+    "expression": "",
+    "metricSet": [
+      "采集状态"
+    ],
+    "name": "oracle_process_port_reachable",
+    "objectId": "ORACLE@ONEMODEL",
+    "originalMetrics": [
+      "oracle_process_port_reachable"
+    ],
+    "type": "normal",
+    "unit": "个"
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "最近一次连接失败的ORA错误码数值；0正常，-1配置缺失（未填监控账号或无法确定连接目标）",
+    "dims": [
+      {
+        "dimDisplayName": "oracleInstanceId",
+        "dimName": "oracleInstanceId",
+        "isArray": false,
+        "originDimName": "oracleInstanceId"
+      },
+      {
+        "dimDisplayName": "instanceName",
+        "dimName": "instanceName",
+        "isArray": false,
+        "originDimName": "instanceName"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      },
+      {
+        "dimDisplayName": "port",
+        "dimName": "port",
+        "isArray": false,
+        "originDimName": "port"
+      }
+    ],
+    "displayName": "Oracle-最近错误码",
+    "expression": "",
+    "metricSet": [
+      "采集状态"
+    ],
+    "name": "oracle_last_error_code",
+    "objectId": "ORACLE@ONEMODEL",
+    "originalMetrics": [
+      "oracle_last_error_code"
+    ],
+    "type": "normal",
+    "unit": ""
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "本进程目标本轮采集到的数据库实例数量",
+    "dims": [
+      {
+        "dimDisplayName": "oracleInstanceId",
+        "dimName": "oracleInstanceId",
+        "isArray": false,
+        "originDimName": "oracleInstanceId"
+      },
+      {
+        "dimDisplayName": "instanceName",
+        "dimName": "instanceName",
+        "isArray": false,
+        "originDimName": "instanceName"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      },
+      {
+        "dimDisplayName": "port",
+        "dimName": "port",
+        "isArray": false,
+        "originDimName": "port"
+      }
+    ],
+    "displayName": "Oracle-数据库实例数",
+    "expression": "",
+    "metricSet": [
+      "采集状态"
+    ],
+    "name": "oracle_db_instance_count",
+    "objectId": "ORACLE@ONEMODEL",
+    "originalMetrics": [
+      "oracle_db_instance_count"
+    ],
+    "type": "normal",
+    "unit": "个"
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "本轮SQL查询失败的段数（多为视图权限缺失）；0正常",
+    "dims": [
+      {
+        "dimDisplayName": "oracleInstanceId",
+        "dimName": "oracleInstanceId",
+        "isArray": false,
+        "originDimName": "oracleInstanceId"
+      },
+      {
+        "dimDisplayName": "instanceName",
+        "dimName": "instanceName",
+        "isArray": false,
+        "originDimName": "instanceName"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      },
+      {
+        "dimDisplayName": "port",
+        "dimName": "port",
+        "isArray": false,
+        "originDimName": "port"
+      }
+    ],
+    "displayName": "Oracle-查询失败段数",
+    "expression": "",
+    "metricSet": [
+      "采集状态"
+    ],
+    "name": "oracle_metric_error_count",
+    "objectId": "ORACLE@ONEMODEL",
+    "originalMetrics": [
+      "oracle_metric_error_count"
+    ],
+    "type": "normal",
+    "unit": "段"
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "本机匹配tnslsnr <监听名>的进程数（仅本地执行节点；远程或无法读取为-1）",
+    "dims": [
+      {
+        "dimDisplayName": "oracleInstanceId",
+        "dimName": "oracleInstanceId",
+        "isArray": false,
+        "originDimName": "oracleInstanceId"
+      },
+      {
+        "dimDisplayName": "instanceName",
+        "dimName": "instanceName",
+        "isArray": false,
+        "originDimName": "instanceName"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      },
+      {
+        "dimDisplayName": "port",
+        "dimName": "port",
+        "isArray": false,
+        "originDimName": "port"
+      }
+    ],
+    "displayName": "Oracle-监听进程数",
+    "expression": "",
+    "metricSet": [
+      "监听器"
+    ],
+    "name": "oracle_listener_process_count",
+    "objectId": "ORACLE@ONEMODEL",
+    "originalMetrics": [
+      "oracle_listener_process_count"
+    ],
+    "type": "normal",
+    "unit": "个"
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "lsnrctl status结果；1运行，0未运行，-1不可获取",
+    "dims": [
+      {
+        "dimDisplayName": "oracleInstanceId",
+        "dimName": "oracleInstanceId",
+        "isArray": false,
+        "originDimName": "oracleInstanceId"
+      },
+      {
+        "dimDisplayName": "instanceName",
+        "dimName": "instanceName",
+        "isArray": false,
+        "originDimName": "instanceName"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      },
+      {
+        "dimDisplayName": "port",
+        "dimName": "port",
+        "isArray": false,
+        "originDimName": "port"
+      }
+    ],
+    "displayName": "Oracle-监听器状态",
+    "expression": "",
+    "metricSet": [
+      "监听器"
+    ],
+    "name": "oracle_listener_status",
+    "objectId": "ORACLE@ONEMODEL",
+    "originalMetrics": [
+      "oracle_listener_status"
+    ],
+    "type": "normal",
+    "unit": ""
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "lsnrctl status中的监听器运行时长",
+    "dims": [
+      {
+        "dimDisplayName": "oracleInstanceId",
+        "dimName": "oracleInstanceId",
+        "isArray": false,
+        "originDimName": "oracleInstanceId"
+      },
+      {
+        "dimDisplayName": "instanceName",
+        "dimName": "instanceName",
+        "isArray": false,
+        "originDimName": "instanceName"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      },
+      {
+        "dimDisplayName": "port",
+        "dimName": "port",
+        "isArray": false,
+        "originDimName": "port"
+      }
+    ],
+    "displayName": "Oracle-监听器运行时长",
+    "expression": "",
+    "metricSet": [
+      "监听器"
+    ],
+    "name": "oracle_listener_uptime_seconds",
+    "objectId": "ORACLE@ONEMODEL",
+    "originalMetrics": [
+      "oracle_listener_uptime_seconds"
+    ],
+    "type": "normal",
+    "unit": "s"
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "监听器已注册服务数",
+    "dims": [
+      {
+        "dimDisplayName": "oracleInstanceId",
+        "dimName": "oracleInstanceId",
+        "isArray": false,
+        "originDimName": "oracleInstanceId"
+      },
+      {
+        "dimDisplayName": "instanceName",
+        "dimName": "instanceName",
+        "isArray": false,
+        "originDimName": "instanceName"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      },
+      {
+        "dimDisplayName": "port",
+        "dimName": "port",
+        "isArray": false,
+        "originDimName": "port"
+      }
+    ],
+    "displayName": "Oracle-注册服务数",
+    "expression": "",
+    "metricSet": [
+      "监听器"
+    ],
+    "name": "oracle_listener_service_count",
+    "objectId": "ORACLE@ONEMODEL",
+    "originalMetrics": [
+      "oracle_listener_service_count"
+    ],
+    "type": "normal",
+    "unit": "个"
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "监听器已注册实例数",
+    "dims": [
+      {
+        "dimDisplayName": "oracleInstanceId",
+        "dimName": "oracleInstanceId",
+        "isArray": false,
+        "originDimName": "oracleInstanceId"
+      },
+      {
+        "dimDisplayName": "instanceName",
+        "dimName": "instanceName",
+        "isArray": false,
+        "originDimName": "instanceName"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      },
+      {
+        "dimDisplayName": "port",
+        "dimName": "port",
+        "isArray": false,
+        "originDimName": "port"
+      }
+    ],
+    "displayName": "Oracle-注册实例数",
+    "expression": "",
+    "metricSet": [
+      "监听器"
+    ],
+    "name": "oracle_listener_instance_total",
+    "objectId": "ORACLE@ONEMODEL",
+    "originalMetrics": [
+      "oracle_listener_instance_total"
+    ],
+    "type": "normal",
+    "unit": "个"
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "监听器注册状态为READY的实例数",
+    "dims": [
+      {
+        "dimDisplayName": "oracleInstanceId",
+        "dimName": "oracleInstanceId",
+        "isArray": false,
+        "originDimName": "oracleInstanceId"
+      },
+      {
+        "dimDisplayName": "instanceName",
+        "dimName": "instanceName",
+        "isArray": false,
+        "originDimName": "instanceName"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      },
+      {
+        "dimDisplayName": "port",
+        "dimName": "port",
+        "isArray": false,
+        "originDimName": "port"
+      }
+    ],
+    "displayName": "Oracle-就绪实例数",
+    "expression": "",
+    "metricSet": [
+      "监听器"
+    ],
+    "name": "oracle_listener_instance_ready",
+    "objectId": "ORACLE@ONEMODEL",
+    "originalMetrics": [
+      "oracle_listener_instance_ready"
+    ],
+    "type": "normal",
+    "unit": "个"
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "监听器注册状态非READY的实例数",
+    "dims": [
+      {
+        "dimDisplayName": "oracleInstanceId",
+        "dimName": "oracleInstanceId",
+        "isArray": false,
+        "originDimName": "oracleInstanceId"
+      },
+      {
+        "dimDisplayName": "instanceName",
+        "dimName": "instanceName",
+        "isArray": false,
+        "originDimName": "instanceName"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      },
+      {
+        "dimDisplayName": "port",
+        "dimName": "port",
+        "isArray": false,
+        "originDimName": "port"
+      }
+    ],
+    "displayName": "Oracle-非就绪实例数",
+    "expression": "",
+    "metricSet": [
+      "监听器"
+    ],
+    "name": "oracle_listener_instance_not_ready",
+    "objectId": "ORACLE@ONEMODEL",
+    "originalMetrics": [
+      "oracle_listener_instance_not_ready"
+    ],
+    "type": "normal",
+    "unit": "个"
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "监听器上的实例注册状态；1 READY，0其他",
+    "dims": [
+      {
+        "dimDisplayName": "oracleInstanceId",
+        "dimName": "oracleInstanceId",
+        "isArray": false,
+        "originDimName": "oracleInstanceId"
+      },
+      {
+        "dimDisplayName": "instanceName",
+        "dimName": "instanceName",
+        "isArray": false,
+        "originDimName": "instanceName"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      },
+      {
+        "dimDisplayName": "port",
+        "dimName": "port",
+        "isArray": false,
+        "originDimName": "port"
+      },
+      {
+        "dimDisplayName": "serviceName",
+        "dimName": "serviceName",
+        "isArray": false,
+        "originDimName": "serviceName"
+      },
+      {
+        "dimDisplayName": "dbInstance",
+        "dimName": "dbInstance",
+        "isArray": false,
+        "originDimName": "dbInstance"
+      }
+    ],
+    "displayName": "Oracle-注册实例状态",
+    "expression": "",
+    "metricSet": [
+      "监听器"
+    ],
+    "name": "oracle_listener_instance_status",
+    "objectId": "ORACLE@ONEMODEL",
+    "originalMetrics": [
+      "oracle_listener_instance_status"
+    ],
+    "type": "normal",
+    "unit": ""
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "实例状态；1 STARTED，2 MOUNTED，3 OPEN，4 OPEN MIGRATE，0未知",
+    "dims": [
+      {
+        "dimDisplayName": "oracleInstanceId",
+        "dimName": "oracleInstanceId",
+        "isArray": false,
+        "originDimName": "oracleInstanceId"
+      },
+      {
+        "dimDisplayName": "instanceName",
+        "dimName": "instanceName",
+        "isArray": false,
+        "originDimName": "instanceName"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      },
+      {
+        "dimDisplayName": "port",
+        "dimName": "port",
+        "isArray": false,
+        "originDimName": "port"
+      },
+      {
+        "dimDisplayName": "dbInstance",
+        "dimName": "dbInstance",
+        "isArray": false,
+        "originDimName": "dbInstance"
+      }
+    ],
+    "displayName": "Oracle-实例状态",
+    "expression": "",
+    "metricSet": [
+      "实例信息"
+    ],
+    "name": "oracle_instance_status",
+    "objectId": "ORACLE@ONEMODEL",
+    "originalMetrics": [
+      "oracle_instance_status"
+    ],
+    "type": "normal",
+    "unit": ""
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "归档进程状态；1 STOPPED，2 STARTED，3 FAILED，0未知",
+    "dims": [
+      {
+        "dimDisplayName": "oracleInstanceId",
+        "dimName": "oracleInstanceId",
+        "isArray": false,
+        "originDimName": "oracleInstanceId"
+      },
+      {
+        "dimDisplayName": "instanceName",
+        "dimName": "instanceName",
+        "isArray": false,
+        "originDimName": "instanceName"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      },
+      {
+        "dimDisplayName": "port",
+        "dimName": "port",
+        "isArray": false,
+        "originDimName": "port"
+      },
+      {
+        "dimDisplayName": "dbInstance",
+        "dimName": "dbInstance",
+        "isArray": false,
+        "originDimName": "dbInstance"
+      }
+    ],
+    "displayName": "Oracle-归档进程状态",
+    "expression": "",
+    "metricSet": [
+      "实例信息"
+    ],
+    "name": "oracle_archiver_state",
+    "objectId": "ORACLE@ONEMODEL",
+    "originalMetrics": [
+      "oracle_archiver_state"
+    ],
+    "type": "normal",
+    "unit": ""
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "1 PRIMARY_INSTANCE，2 SECONDARY_INSTANCE，0未知",
+    "dims": [
+      {
+        "dimDisplayName": "oracleInstanceId",
+        "dimName": "oracleInstanceId",
+        "isArray": false,
+        "originDimName": "oracleInstanceId"
+      },
+      {
+        "dimDisplayName": "instanceName",
+        "dimName": "instanceName",
+        "isArray": false,
+        "originDimName": "instanceName"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      },
+      {
+        "dimDisplayName": "port",
+        "dimName": "port",
+        "isArray": false,
+        "originDimName": "port"
+      },
+      {
+        "dimDisplayName": "dbInstance",
+        "dimName": "dbInstance",
+        "isArray": false,
+        "originDimName": "dbInstance"
+      }
+    ],
+    "displayName": "Oracle-实例角色",
+    "expression": "",
+    "metricSet": [
+      "实例信息"
+    ],
+    "name": "oracle_instance_role",
+    "objectId": "ORACLE@ONEMODEL",
+    "originalMetrics": [
+      "oracle_instance_role"
+    ],
+    "type": "normal",
+    "unit": ""
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "实例启动至今的秒数",
+    "dims": [
+      {
+        "dimDisplayName": "oracleInstanceId",
+        "dimName": "oracleInstanceId",
+        "isArray": false,
+        "originDimName": "oracleInstanceId"
+      },
+      {
+        "dimDisplayName": "instanceName",
+        "dimName": "instanceName",
+        "isArray": false,
+        "originDimName": "instanceName"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      },
+      {
+        "dimDisplayName": "port",
+        "dimName": "port",
+        "isArray": false,
+        "originDimName": "port"
+      },
+      {
+        "dimDisplayName": "dbInstance",
+        "dimName": "dbInstance",
+        "isArray": false,
+        "originDimName": "dbInstance"
+      }
+    ],
+    "displayName": "Oracle-实例运行时长",
+    "expression": "",
+    "metricSet": [
+      "实例信息"
+    ],
+    "name": "oracle_uptime",
+    "objectId": "ORACLE@ONEMODEL",
+    "originalMetrics": [
+      "oracle_uptime"
+    ],
+    "type": "normal",
+    "unit": "s"
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "v$process进程数",
+    "dims": [
+      {
+        "dimDisplayName": "oracleInstanceId",
+        "dimName": "oracleInstanceId",
+        "isArray": false,
+        "originDimName": "oracleInstanceId"
+      },
+      {
+        "dimDisplayName": "instanceName",
+        "dimName": "instanceName",
+        "isArray": false,
+        "originDimName": "instanceName"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      },
+      {
+        "dimDisplayName": "port",
+        "dimName": "port",
+        "isArray": false,
+        "originDimName": "port"
+      },
+      {
+        "dimDisplayName": "dbInstance",
+        "dimName": "dbInstance",
+        "isArray": false,
+        "originDimName": "dbInstance"
+      }
+    ],
+    "displayName": "Oracle-进程数",
+    "expression": "",
+    "metricSet": [
+      "实例信息"
+    ],
+    "name": "oracle_process_count",
+    "objectId": "ORACLE@ONEMODEL",
+    "originalMetrics": [
+      "oracle_process_count"
+    ],
+    "type": "normal",
+    "unit": "个"
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "v$datafile数据文件数",
+    "dims": [
+      {
+        "dimDisplayName": "oracleInstanceId",
+        "dimName": "oracleInstanceId",
+        "isArray": false,
+        "originDimName": "oracleInstanceId"
+      },
+      {
+        "dimDisplayName": "instanceName",
+        "dimName": "instanceName",
+        "isArray": false,
+        "originDimName": "instanceName"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      },
+      {
+        "dimDisplayName": "port",
+        "dimName": "port",
+        "isArray": false,
+        "originDimName": "port"
+      },
+      {
+        "dimDisplayName": "dbInstance",
+        "dimName": "dbInstance",
+        "isArray": false,
+        "originDimName": "dbInstance"
+      }
+    ],
+    "displayName": "Oracle-数据文件数",
+    "expression": "",
+    "metricSet": [
+      "实例信息"
+    ],
+    "name": "oracle_datafiles_count",
+    "objectId": "ORACLE@ONEMODEL",
+    "originalMetrics": [
+      "oracle_datafiles_count"
+    ],
+    "type": "normal",
+    "unit": "个"
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "状态为INACTIVE/UNUSED、可切换的REDO日志数",
+    "dims": [
+      {
+        "dimDisplayName": "oracleInstanceId",
+        "dimName": "oracleInstanceId",
+        "isArray": false,
+        "originDimName": "oracleInstanceId"
+      },
+      {
+        "dimDisplayName": "instanceName",
+        "dimName": "instanceName",
+        "isArray": false,
+        "originDimName": "instanceName"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      },
+      {
+        "dimDisplayName": "port",
+        "dimName": "port",
+        "isArray": false,
+        "originDimName": "port"
+      },
+      {
+        "dimDisplayName": "dbInstance",
+        "dimName": "dbInstance",
+        "isArray": false,
+        "originDimName": "dbInstance"
+      }
+    ],
+    "displayName": "Oracle-可切换REDO日志数",
+    "expression": "",
+    "metricSet": [
+      "实例信息"
+    ],
+    "name": "oracle_redo_logs_available",
+    "objectId": "ORACLE@ONEMODEL",
+    "originalMetrics": [
+      "oracle_redo_logs_available"
+    ],
+    "type": "normal",
+    "unit": "个"
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "v$instance.instance_name的数值签名；实例名变化时值变化",
+    "dims": [
+      {
+        "dimDisplayName": "oracleInstanceId",
+        "dimName": "oracleInstanceId",
+        "isArray": false,
+        "originDimName": "oracleInstanceId"
+      },
+      {
+        "dimDisplayName": "instanceName",
+        "dimName": "instanceName",
+        "isArray": false,
+        "originDimName": "instanceName"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      },
+      {
+        "dimDisplayName": "port",
+        "dimName": "port",
+        "isArray": false,
+        "originDimName": "port"
+      },
+      {
+        "dimDisplayName": "dbInstance",
+        "dimName": "dbInstance",
+        "isArray": false,
+        "originDimName": "dbInstance"
+      }
+    ],
+    "displayName": "Oracle-实例名签名",
+    "expression": "",
+    "metricSet": [
+      "实例信息"
+    ],
+    "name": "oracle_instance_name_sig",
+    "objectId": "ORACLE@ONEMODEL",
+    "originalMetrics": [
+      "oracle_instance_name_sig"
+    ],
+    "type": "normal",
+    "unit": ""
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "v$instance.host_name的数值签名；主机名变化时值变化",
+    "dims": [
+      {
+        "dimDisplayName": "oracleInstanceId",
+        "dimName": "oracleInstanceId",
+        "isArray": false,
+        "originDimName": "oracleInstanceId"
+      },
+      {
+        "dimDisplayName": "instanceName",
+        "dimName": "instanceName",
+        "isArray": false,
+        "originDimName": "instanceName"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      },
+      {
+        "dimDisplayName": "port",
+        "dimName": "port",
+        "isArray": false,
+        "originDimName": "port"
+      },
+      {
+        "dimDisplayName": "dbInstance",
+        "dimName": "dbInstance",
+        "isArray": false,
+        "originDimName": "dbInstance"
+      }
+    ],
+    "displayName": "Oracle-实例主机名签名",
+    "expression": "",
+    "metricSet": [
+      "实例信息"
+    ],
+    "name": "oracle_instance_host_sig",
+    "objectId": "ORACLE@ONEMODEL",
+    "originalMetrics": [
+      "oracle_instance_host_sig"
+    ],
+    "type": "normal",
+    "unit": ""
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "数据库版本字符串的数值签名；版本变化时值变化",
+    "dims": [
+      {
+        "dimDisplayName": "oracleInstanceId",
+        "dimName": "oracleInstanceId",
+        "isArray": false,
+        "originDimName": "oracleInstanceId"
+      },
+      {
+        "dimDisplayName": "instanceName",
+        "dimName": "instanceName",
+        "isArray": false,
+        "originDimName": "instanceName"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      },
+      {
+        "dimDisplayName": "port",
+        "dimName": "port",
+        "isArray": false,
+        "originDimName": "port"
+      },
+      {
+        "dimDisplayName": "dbInstance",
+        "dimName": "dbInstance",
+        "isArray": false,
+        "originDimName": "dbInstance"
+      }
+    ],
+    "displayName": "Oracle-版本签名",
+    "expression": "",
+    "metricSet": [
+      "实例信息"
+    ],
+    "name": "oracle_version_sig",
+    "objectId": "ORACLE@ONEMODEL",
+    "originalMetrics": [
+      "oracle_version_sig"
+    ],
+    "type": "normal",
+    "unit": ""
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "sessions初始化参数",
+    "dims": [
+      {
+        "dimDisplayName": "oracleInstanceId",
+        "dimName": "oracleInstanceId",
+        "isArray": false,
+        "originDimName": "oracleInstanceId"
+      },
+      {
+        "dimDisplayName": "instanceName",
+        "dimName": "instanceName",
+        "isArray": false,
+        "originDimName": "instanceName"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      },
+      {
+        "dimDisplayName": "port",
+        "dimName": "port",
+        "isArray": false,
+        "originDimName": "port"
+      },
+      {
+        "dimDisplayName": "dbInstance",
+        "dimName": "dbInstance",
+        "isArray": false,
+        "originDimName": "dbInstance"
+      }
+    ],
+    "displayName": "Oracle-会话上限",
+    "expression": "",
+    "metricSet": [
+      "系统参数"
+    ],
+    "name": "oracle_session_limit",
+    "objectId": "ORACLE@ONEMODEL",
+    "originalMetrics": [
+      "oracle_session_limit"
+    ],
+    "type": "normal",
+    "unit": "个"
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "processes初始化参数",
+    "dims": [
+      {
+        "dimDisplayName": "oracleInstanceId",
+        "dimName": "oracleInstanceId",
+        "isArray": false,
+        "originDimName": "oracleInstanceId"
+      },
+      {
+        "dimDisplayName": "instanceName",
+        "dimName": "instanceName",
+        "isArray": false,
+        "originDimName": "instanceName"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      },
+      {
+        "dimDisplayName": "port",
+        "dimName": "port",
+        "isArray": false,
+        "originDimName": "port"
+      },
+      {
+        "dimDisplayName": "dbInstance",
+        "dimName": "dbInstance",
+        "isArray": false,
+        "originDimName": "dbInstance"
+      }
+    ],
+    "displayName": "Oracle-进程上限",
+    "expression": "",
+    "metricSet": [
+      "系统参数"
+    ],
+    "name": "oracle_processes_limit",
+    "objectId": "ORACLE@ONEMODEL",
+    "originalMetrics": [
+      "oracle_processes_limit"
+    ],
+    "type": "normal",
+    "unit": "个"
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "db_files初始化参数",
+    "dims": [
+      {
+        "dimDisplayName": "oracleInstanceId",
+        "dimName": "oracleInstanceId",
+        "isArray": false,
+        "originDimName": "oracleInstanceId"
+      },
+      {
+        "dimDisplayName": "instanceName",
+        "dimName": "instanceName",
+        "isArray": false,
+        "originDimName": "instanceName"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      },
+      {
+        "dimDisplayName": "port",
+        "dimName": "port",
+        "isArray": false,
+        "originDimName": "port"
+      },
+      {
+        "dimDisplayName": "dbInstance",
+        "dimName": "dbInstance",
+        "isArray": false,
+        "originDimName": "dbInstance"
+      }
+    ],
+    "displayName": "Oracle-数据文件上限",
+    "expression": "",
+    "metricSet": [
+      "系统参数"
+    ],
+    "name": "oracle_db_files_limit",
+    "objectId": "ORACLE@ONEMODEL",
+    "originalMetrics": [
+      "oracle_db_files_limit"
+    ],
+    "type": "normal",
+    "unit": "个"
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "会话总数/会话上限*100",
+    "dims": [
+      {
+        "dimDisplayName": "oracleInstanceId",
+        "dimName": "oracleInstanceId",
+        "isArray": false,
+        "originDimName": "oracleInstanceId"
+      },
+      {
+        "dimDisplayName": "instanceName",
+        "dimName": "instanceName",
+        "isArray": false,
+        "originDimName": "instanceName"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      },
+      {
+        "dimDisplayName": "port",
+        "dimName": "port",
+        "isArray": false,
+        "originDimName": "port"
+      },
+      {
+        "dimDisplayName": "dbInstance",
+        "dimName": "dbInstance",
+        "isArray": false,
+        "originDimName": "dbInstance"
+      }
+    ],
+    "displayName": "Oracle-会话使用率",
+    "expression": "",
+    "metricSet": [
+      "资源使用率"
+    ],
+    "name": "oracle_sessions_usage_pct",
+    "objectId": "ORACLE@ONEMODEL",
+    "originalMetrics": [
+      "oracle_sessions_usage_pct"
+    ],
+    "type": "normal",
+    "unit": "%"
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "进程数/进程上限*100",
+    "dims": [
+      {
+        "dimDisplayName": "oracleInstanceId",
+        "dimName": "oracleInstanceId",
+        "isArray": false,
+        "originDimName": "oracleInstanceId"
+      },
+      {
+        "dimDisplayName": "instanceName",
+        "dimName": "instanceName",
+        "isArray": false,
+        "originDimName": "instanceName"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      },
+      {
+        "dimDisplayName": "port",
+        "dimName": "port",
+        "isArray": false,
+        "originDimName": "port"
+      },
+      {
+        "dimDisplayName": "dbInstance",
+        "dimName": "dbInstance",
+        "isArray": false,
+        "originDimName": "dbInstance"
+      }
+    ],
+    "displayName": "Oracle-进程使用率",
+    "expression": "",
+    "metricSet": [
+      "资源使用率"
+    ],
+    "name": "oracle_processes_usage_pct",
+    "objectId": "ORACLE@ONEMODEL",
+    "originalMetrics": [
+      "oracle_processes_usage_pct"
+    ],
+    "type": "normal",
+    "unit": "%"
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "数据文件数/数据文件上限*100",
+    "dims": [
+      {
+        "dimDisplayName": "oracleInstanceId",
+        "dimName": "oracleInstanceId",
+        "isArray": false,
+        "originDimName": "oracleInstanceId"
+      },
+      {
+        "dimDisplayName": "instanceName",
+        "dimName": "instanceName",
+        "isArray": false,
+        "originDimName": "instanceName"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      },
+      {
+        "dimDisplayName": "port",
+        "dimName": "port",
+        "isArray": false,
+        "originDimName": "port"
+      },
+      {
+        "dimDisplayName": "dbInstance",
+        "dimName": "dbInstance",
+        "isArray": false,
+        "originDimName": "dbInstance"
+      }
+    ],
+    "displayName": "Oracle-数据文件使用率",
+    "expression": "",
+    "metricSet": [
+      "资源使用率"
+    ],
+    "name": "oracle_datafiles_usage_pct",
+    "objectId": "ORACLE@ONEMODEL",
+    "originalMetrics": [
+      "oracle_datafiles_usage_pct"
+    ],
+    "type": "normal",
+    "unit": "%"
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "PGA已用/PGA目标*100",
+    "dims": [
+      {
+        "dimDisplayName": "oracleInstanceId",
+        "dimName": "oracleInstanceId",
+        "isArray": false,
+        "originDimName": "oracleInstanceId"
+      },
+      {
+        "dimDisplayName": "instanceName",
+        "dimName": "instanceName",
+        "isArray": false,
+        "originDimName": "instanceName"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      },
+      {
+        "dimDisplayName": "port",
+        "dimName": "port",
+        "isArray": false,
+        "originDimName": "port"
+      },
+      {
+        "dimDisplayName": "dbInstance",
+        "dimName": "dbInstance",
+        "isArray": false,
+        "originDimName": "dbInstance"
+      }
+    ],
+    "displayName": "Oracle-PGA使用率",
+    "expression": "",
+    "metricSet": [
+      "资源使用率"
+    ],
+    "name": "oracle_pga_usage_pct",
+    "objectId": "ORACLE@ONEMODEL",
+    "originalMetrics": [
+      "oracle_pga_usage_pct"
+    ],
+    "type": "normal",
+    "unit": "%"
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "status=ACTIVE且type=USER的会话数",
+    "dims": [
+      {
+        "dimDisplayName": "oracleInstanceId",
+        "dimName": "oracleInstanceId",
+        "isArray": false,
+        "originDimName": "oracleInstanceId"
+      },
+      {
+        "dimDisplayName": "instanceName",
+        "dimName": "instanceName",
+        "isArray": false,
+        "originDimName": "instanceName"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      },
+      {
+        "dimDisplayName": "port",
+        "dimName": "port",
+        "isArray": false,
+        "originDimName": "port"
+      },
+      {
+        "dimDisplayName": "dbInstance",
+        "dimName": "dbInstance",
+        "isArray": false,
+        "originDimName": "dbInstance"
+      }
+    ],
+    "displayName": "Oracle-活动用户会话数",
+    "expression": "",
+    "metricSet": [
+      "会话"
+    ],
+    "name": "oracle_session_active_user",
+    "objectId": "ORACLE@ONEMODEL",
+    "originalMetrics": [
+      "oracle_session_active_user"
+    ],
+    "type": "normal",
+    "unit": "个"
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "status=INACTIVE且type=USER的会话数",
+    "dims": [
+      {
+        "dimDisplayName": "oracleInstanceId",
+        "dimName": "oracleInstanceId",
+        "isArray": false,
+        "originDimName": "oracleInstanceId"
+      },
+      {
+        "dimDisplayName": "instanceName",
+        "dimName": "instanceName",
+        "isArray": false,
+        "originDimName": "instanceName"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      },
+      {
+        "dimDisplayName": "port",
+        "dimName": "port",
+        "isArray": false,
+        "originDimName": "port"
+      },
+      {
+        "dimDisplayName": "dbInstance",
+        "dimName": "dbInstance",
+        "isArray": false,
+        "originDimName": "dbInstance"
+      }
+    ],
+    "displayName": "Oracle-非活动用户会话数",
+    "expression": "",
+    "metricSet": [
+      "会话"
+    ],
+    "name": "oracle_session_inactive_user",
+    "objectId": "ORACLE@ONEMODEL",
+    "originalMetrics": [
+      "oracle_session_inactive_user"
+    ],
+    "type": "normal",
+    "unit": "个"
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "status=ACTIVE且type非USER的后台会话数",
+    "dims": [
+      {
+        "dimDisplayName": "oracleInstanceId",
+        "dimName": "oracleInstanceId",
+        "isArray": false,
+        "originDimName": "oracleInstanceId"
+      },
+      {
+        "dimDisplayName": "instanceName",
+        "dimName": "instanceName",
+        "isArray": false,
+        "originDimName": "instanceName"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      },
+      {
+        "dimDisplayName": "port",
+        "dimName": "port",
+        "isArray": false,
+        "originDimName": "port"
+      },
+      {
+        "dimDisplayName": "dbInstance",
+        "dimName": "dbInstance",
+        "isArray": false,
+        "originDimName": "dbInstance"
+      }
+    ],
+    "displayName": "Oracle-活动后台会话数",
+    "expression": "",
+    "metricSet": [
+      "会话"
+    ],
+    "name": "oracle_session_active_background",
+    "objectId": "ORACLE@ONEMODEL",
+    "originalMetrics": [
+      "oracle_session_active_background"
+    ],
+    "type": "normal",
+    "unit": "个"
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "v$session会话总数（含后台）",
+    "dims": [
+      {
+        "dimDisplayName": "oracleInstanceId",
+        "dimName": "oracleInstanceId",
+        "isArray": false,
+        "originDimName": "oracleInstanceId"
+      },
+      {
+        "dimDisplayName": "instanceName",
+        "dimName": "instanceName",
+        "isArray": false,
+        "originDimName": "instanceName"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      },
+      {
+        "dimDisplayName": "port",
+        "dimName": "port",
+        "isArray": false,
+        "originDimName": "port"
+      },
+      {
+        "dimDisplayName": "dbInstance",
+        "dimName": "dbInstance",
+        "isArray": false,
+        "originDimName": "dbInstance"
+      }
+    ],
+    "displayName": "Oracle-会话总数",
+    "expression": "",
+    "metricSet": [
+      "会话"
+    ],
+    "name": "oracle_session_count",
+    "objectId": "ORACLE@ONEMODEL",
+    "originalMetrics": [
+      "oracle_session_count"
+    ],
+    "type": "normal",
+    "unit": "个"
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "被阻塞会话数/会话总数*100",
+    "dims": [
+      {
+        "dimDisplayName": "oracleInstanceId",
+        "dimName": "oracleInstanceId",
+        "isArray": false,
+        "originDimName": "oracleInstanceId"
+      },
+      {
+        "dimDisplayName": "instanceName",
+        "dimName": "instanceName",
+        "isArray": false,
+        "originDimName": "instanceName"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      },
+      {
+        "dimDisplayName": "port",
+        "dimName": "port",
+        "isArray": false,
+        "originDimName": "port"
+      },
+      {
+        "dimDisplayName": "dbInstance",
+        "dimName": "dbInstance",
+        "isArray": false,
+        "originDimName": "dbInstance"
+      }
+    ],
+    "displayName": "Oracle-锁定会话率",
+    "expression": "",
+    "metricSet": [
+      "会话"
+    ],
+    "name": "oracle_session_lock_rate",
+    "objectId": "ORACLE@ONEMODEL",
+    "originalMetrics": [
+      "oracle_session_lock_rate"
+    ],
+    "type": "normal",
+    "unit": "%"
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "近15分钟ASH中Concurrency等待按CPU核数归一化的比率；需诊断包视图权限",
+    "dims": [
+      {
+        "dimDisplayName": "oracleInstanceId",
+        "dimName": "oracleInstanceId",
+        "isArray": false,
+        "originDimName": "oracleInstanceId"
+      },
+      {
+        "dimDisplayName": "instanceName",
+        "dimName": "instanceName",
+        "isArray": false,
+        "originDimName": "instanceName"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      },
+      {
+        "dimDisplayName": "port",
+        "dimName": "port",
+        "isArray": false,
+        "originDimName": "port"
+      },
+      {
+        "dimDisplayName": "dbInstance",
+        "dimName": "dbInstance",
+        "isArray": false,
+        "originDimName": "dbInstance"
+      }
+    ],
+    "displayName": "Oracle-并发等待率",
+    "expression": "",
+    "metricSet": [
+      "会话"
+    ],
+    "name": "oracle_session_concurrency_rate",
+    "objectId": "ORACLE@ONEMODEL",
+    "originalMetrics": [
+      "oracle_session_concurrency_rate"
+    ],
+    "type": "normal",
+    "unit": "%"
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "被阻塞且已等待超过lockMaxTime秒的会话数",
+    "dims": [
+      {
+        "dimDisplayName": "oracleInstanceId",
+        "dimName": "oracleInstanceId",
+        "isArray": false,
+        "originDimName": "oracleInstanceId"
+      },
+      {
+        "dimDisplayName": "instanceName",
+        "dimName": "instanceName",
+        "isArray": false,
+        "originDimName": "instanceName"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      },
+      {
+        "dimDisplayName": "port",
+        "dimName": "port",
+        "isArray": false,
+        "originDimName": "port"
+      },
+      {
+        "dimDisplayName": "dbInstance",
+        "dimName": "dbInstance",
+        "isArray": false,
+        "originDimName": "dbInstance"
+      }
+    ],
+    "displayName": "Oracle-长时间锁定会话数",
+    "expression": "",
+    "metricSet": [
+      "会话"
+    ],
+    "name": "oracle_session_long_time_locked",
+    "objectId": "ORACLE@ONEMODEL",
+    "originalMetrics": [
+      "oracle_session_long_time_locked"
+    ],
+    "type": "normal",
+    "unit": "个"
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "blocking_session非空的会话总数",
+    "dims": [
+      {
+        "dimDisplayName": "oracleInstanceId",
+        "dimName": "oracleInstanceId",
+        "isArray": false,
+        "originDimName": "oracleInstanceId"
+      },
+      {
+        "dimDisplayName": "instanceName",
+        "dimName": "instanceName",
+        "isArray": false,
+        "originDimName": "instanceName"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      },
+      {
+        "dimDisplayName": "port",
+        "dimName": "port",
+        "isArray": false,
+        "originDimName": "port"
+      },
+      {
+        "dimDisplayName": "dbInstance",
+        "dimName": "dbInstance",
+        "isArray": false,
+        "originDimName": "dbInstance"
+      }
+    ],
+    "displayName": "Oracle-被阻塞会话数",
+    "expression": "",
+    "metricSet": [
+      "会话"
+    ],
+    "name": "oracle_blocked_session_count",
+    "objectId": "ORACLE@ONEMODEL",
+    "originalMetrics": [
+      "oracle_blocked_session_count"
+    ],
+    "type": "normal",
+    "unit": "个"
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "gv$session按实例统计的ACTIVE会话数（RAC节点，racNode为实例号）",
+    "dims": [
+      {
+        "dimDisplayName": "oracleInstanceId",
+        "dimName": "oracleInstanceId",
+        "isArray": false,
+        "originDimName": "oracleInstanceId"
+      },
+      {
+        "dimDisplayName": "instanceName",
+        "dimName": "instanceName",
+        "isArray": false,
+        "originDimName": "instanceName"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      },
+      {
+        "dimDisplayName": "port",
+        "dimName": "port",
+        "isArray": false,
+        "originDimName": "port"
+      },
+      {
+        "dimDisplayName": "dbInstance",
+        "dimName": "dbInstance",
+        "isArray": false,
+        "originDimName": "dbInstance"
+      },
+      {
+        "dimDisplayName": "racNode",
+        "dimName": "racNode",
+        "isArray": false,
+        "originDimName": "racNode"
+      }
+    ],
+    "displayName": "Oracle-节点活动会话数",
+    "expression": "",
+    "metricSet": [
+      "会话"
+    ],
+    "name": "oracle_node_session_active",
+    "objectId": "ORACLE@ONEMODEL",
+    "originalMetrics": [
+      "oracle_node_session_active"
+    ],
+    "type": "normal",
+    "unit": "个"
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "gv$session按实例统计的INACTIVE会话数（RAC节点，racNode为实例号）",
+    "dims": [
+      {
+        "dimDisplayName": "oracleInstanceId",
+        "dimName": "oracleInstanceId",
+        "isArray": false,
+        "originDimName": "oracleInstanceId"
+      },
+      {
+        "dimDisplayName": "instanceName",
+        "dimName": "instanceName",
+        "isArray": false,
+        "originDimName": "instanceName"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      },
+      {
+        "dimDisplayName": "port",
+        "dimName": "port",
+        "isArray": false,
+        "originDimName": "port"
+      },
+      {
+        "dimDisplayName": "dbInstance",
+        "dimName": "dbInstance",
+        "isArray": false,
+        "originDimName": "dbInstance"
+      },
+      {
+        "dimDisplayName": "racNode",
+        "dimName": "racNode",
+        "isArray": false,
+        "originDimName": "racNode"
+      }
+    ],
+    "displayName": "Oracle-节点非活动会话数",
+    "expression": "",
+    "metricSet": [
+      "会话"
+    ],
+    "name": "oracle_node_session_inactive",
+    "objectId": "ORACLE@ONEMODEL",
+    "originalMetrics": [
+      "oracle_node_session_inactive"
+    ],
+    "type": "normal",
+    "unit": "个"
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "V$SYSMETRIC Active Parallel Sessions",
+    "dims": [
+      {
+        "dimDisplayName": "oracleInstanceId",
+        "dimName": "oracleInstanceId",
+        "isArray": false,
+        "originDimName": "oracleInstanceId"
+      },
+      {
+        "dimDisplayName": "instanceName",
+        "dimName": "instanceName",
+        "isArray": false,
+        "originDimName": "instanceName"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      },
+      {
+        "dimDisplayName": "port",
+        "dimName": "port",
+        "isArray": false,
+        "originDimName": "port"
+      },
+      {
+        "dimDisplayName": "dbInstance",
+        "dimName": "dbInstance",
+        "isArray": false,
+        "originDimName": "dbInstance"
+      }
+    ],
+    "displayName": "Oracle-活动并行会话数",
+    "expression": "",
+    "metricSet": [
+      "系统指标"
+    ],
+    "name": "oracle_active_parallel_sessions",
+    "objectId": "ORACLE@ONEMODEL",
+    "originalMetrics": [
+      "oracle_active_parallel_sessions"
+    ],
+    "type": "normal",
+    "unit": ""
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "V$SYSMETRIC Active Serial Sessions",
+    "dims": [
+      {
+        "dimDisplayName": "oracleInstanceId",
+        "dimName": "oracleInstanceId",
+        "isArray": false,
+        "originDimName": "oracleInstanceId"
+      },
+      {
+        "dimDisplayName": "instanceName",
+        "dimName": "instanceName",
+        "isArray": false,
+        "originDimName": "instanceName"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      },
+      {
+        "dimDisplayName": "port",
+        "dimName": "port",
+        "isArray": false,
+        "originDimName": "port"
+      },
+      {
+        "dimDisplayName": "dbInstance",
+        "dimName": "dbInstance",
+        "isArray": false,
+        "originDimName": "dbInstance"
+      }
+    ],
+    "displayName": "Oracle-活动串行会话数",
+    "expression": "",
+    "metricSet": [
+      "系统指标"
+    ],
+    "name": "oracle_active_serial_sessions",
+    "objectId": "ORACLE@ONEMODEL",
+    "originalMetrics": [
+      "oracle_active_serial_sessions"
+    ],
+    "type": "normal",
+    "unit": ""
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "V$SYSMETRIC Average Active Sessions",
+    "dims": [
+      {
+        "dimDisplayName": "oracleInstanceId",
+        "dimName": "oracleInstanceId",
+        "isArray": false,
+        "originDimName": "oracleInstanceId"
+      },
+      {
+        "dimDisplayName": "instanceName",
+        "dimName": "instanceName",
+        "isArray": false,
+        "originDimName": "instanceName"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      },
+      {
+        "dimDisplayName": "port",
+        "dimName": "port",
+        "isArray": false,
+        "originDimName": "port"
+      },
+      {
+        "dimDisplayName": "dbInstance",
+        "dimName": "dbInstance",
+        "isArray": false,
+        "originDimName": "dbInstance"
+      }
+    ],
+    "displayName": "Oracle-平均活动会话数",
+    "expression": "",
+    "metricSet": [
+      "系统指标"
+    ],
+    "name": "oracle_active_sessions",
+    "objectId": "ORACLE@ONEMODEL",
+    "originalMetrics": [
+      "oracle_active_sessions"
+    ],
+    "type": "normal",
+    "unit": ""
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "(逻辑读-物理读)/逻辑读",
+    "dims": [
+      {
+        "dimDisplayName": "oracleInstanceId",
+        "dimName": "oracleInstanceId",
+        "isArray": false,
+        "originDimName": "oracleInstanceId"
+      },
+      {
+        "dimDisplayName": "instanceName",
+        "dimName": "instanceName",
+        "isArray": false,
+        "originDimName": "instanceName"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      },
+      {
+        "dimDisplayName": "port",
+        "dimName": "port",
+        "isArray": false,
+        "originDimName": "port"
+      },
+      {
+        "dimDisplayName": "dbInstance",
+        "dimName": "dbInstance",
+        "isArray": false,
+        "originDimName": "dbInstance"
+      }
+    ],
+    "displayName": "Oracle-缓冲区缓存命中率",
+    "expression": "",
+    "metricSet": [
+      "系统指标"
+    ],
+    "name": "oracle_buffer_cache_hit_ratio",
+    "objectId": "ORACLE@ONEMODEL",
+    "originalMetrics": [
+      "oracle_buffer_cache_hit_ratio"
+    ],
+    "type": "normal",
+    "unit": "%"
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "游标缓存命中/软解析",
+    "dims": [
+      {
+        "dimDisplayName": "oracleInstanceId",
+        "dimName": "oracleInstanceId",
+        "isArray": false,
+        "originDimName": "oracleInstanceId"
+      },
+      {
+        "dimDisplayName": "instanceName",
+        "dimName": "instanceName",
+        "isArray": false,
+        "originDimName": "instanceName"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      },
+      {
+        "dimDisplayName": "port",
+        "dimName": "port",
+        "isArray": false,
+        "originDimName": "port"
+      },
+      {
+        "dimDisplayName": "dbInstance",
+        "dimName": "dbInstance",
+        "isArray": false,
+        "originDimName": "dbInstance"
+      }
+    ],
+    "displayName": "Oracle-游标缓存命中率",
+    "expression": "",
+    "metricSet": [
+      "系统指标"
+    ],
+    "name": "oracle_cursor_cache_hit_ratio",
+    "objectId": "ORACLE@ONEMODEL",
+    "originalMetrics": [
+      "oracle_cursor_cache_hit_ratio"
+    ],
+    "type": "normal",
+    "unit": "%"
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "数据库CPU时间/DB Time",
+    "dims": [
+      {
+        "dimDisplayName": "oracleInstanceId",
+        "dimName": "oracleInstanceId",
+        "isArray": false,
+        "originDimName": "oracleInstanceId"
+      },
+      {
+        "dimDisplayName": "instanceName",
+        "dimName": "instanceName",
+        "isArray": false,
+        "originDimName": "instanceName"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      },
+      {
+        "dimDisplayName": "port",
+        "dimName": "port",
+        "isArray": false,
+        "originDimName": "port"
+      },
+      {
+        "dimDisplayName": "dbInstance",
+        "dimName": "dbInstance",
+        "isArray": false,
+        "originDimName": "dbInstance"
+      }
+    ],
+    "displayName": "Oracle-数据库CPU时间比",
+    "expression": "",
+    "metricSet": [
+      "系统指标"
+    ],
+    "name": "oracle_database_cpu_time_ratio",
+    "objectId": "ORACLE@ONEMODEL",
+    "originalMetrics": [
+      "oracle_database_cpu_time_ratio"
+    ],
+    "type": "normal",
+    "unit": "%"
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "等待时间/DB Time",
+    "dims": [
+      {
+        "dimDisplayName": "oracleInstanceId",
+        "dimName": "oracleInstanceId",
+        "isArray": false,
+        "originDimName": "oracleInstanceId"
+      },
+      {
+        "dimDisplayName": "instanceName",
+        "dimName": "instanceName",
+        "isArray": false,
+        "originDimName": "instanceName"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      },
+      {
+        "dimDisplayName": "port",
+        "dimName": "port",
+        "isArray": false,
+        "originDimName": "port"
+      },
+      {
+        "dimDisplayName": "dbInstance",
+        "dimName": "dbInstance",
+        "isArray": false,
+        "originDimName": "dbInstance"
+      }
+    ],
+    "displayName": "Oracle-数据库等待时间比",
+    "expression": "",
+    "metricSet": [
+      "系统指标"
+    ],
+    "name": "oracle_database_wait_time_ratio",
+    "objectId": "ORACLE@ONEMODEL",
+    "originalMetrics": [
+      "oracle_database_wait_time_ratio"
+    ],
+    "type": "normal",
+    "unit": "%"
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "每秒落盘排序次数",
+    "dims": [
+      {
+        "dimDisplayName": "oracleInstanceId",
+        "dimName": "oracleInstanceId",
+        "isArray": false,
+        "originDimName": "oracleInstanceId"
+      },
+      {
+        "dimDisplayName": "instanceName",
+        "dimName": "instanceName",
+        "isArray": false,
+        "originDimName": "instanceName"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      },
+      {
+        "dimDisplayName": "port",
+        "dimName": "port",
+        "isArray": false,
+        "originDimName": "port"
+      },
+      {
+        "dimDisplayName": "dbInstance",
+        "dimName": "dbInstance",
+        "isArray": false,
+        "originDimName": "dbInstance"
+      }
+    ],
+    "displayName": "Oracle-每秒磁盘排序",
+    "expression": "",
+    "metricSet": [
+      "系统指标"
+    ],
+    "name": "oracle_disk_sorts",
+    "objectId": "ORACLE@ONEMODEL",
+    "originalMetrics": [
+      "oracle_disk_sorts"
+    ],
+    "type": "normal",
+    "unit": "Rps"
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "每秒enqueue超时次数",
+    "dims": [
+      {
+        "dimDisplayName": "oracleInstanceId",
+        "dimName": "oracleInstanceId",
+        "isArray": false,
+        "originDimName": "oracleInstanceId"
+      },
+      {
+        "dimDisplayName": "instanceName",
+        "dimName": "instanceName",
+        "isArray": false,
+        "originDimName": "instanceName"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      },
+      {
+        "dimDisplayName": "port",
+        "dimName": "port",
+        "isArray": false,
+        "originDimName": "port"
+      },
+      {
+        "dimDisplayName": "dbInstance",
+        "dimName": "dbInstance",
+        "isArray": false,
+        "originDimName": "dbInstance"
+      }
+    ],
+    "displayName": "Oracle-每秒队列超时",
+    "expression": "",
+    "metricSet": [
+      "系统指标"
+    ],
+    "name": "oracle_enqueue_timeouts_rate",
+    "objectId": "ORACLE@ONEMODEL",
+    "originalMetrics": [
+      "oracle_enqueue_timeouts_rate"
+    ],
+    "type": "normal",
+    "unit": "Rps"
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "每秒GC CR block接收数",
+    "dims": [
+      {
+        "dimDisplayName": "oracleInstanceId",
+        "dimName": "oracleInstanceId",
+        "isArray": false,
+        "originDimName": "oracleInstanceId"
+      },
+      {
+        "dimDisplayName": "instanceName",
+        "dimName": "instanceName",
+        "isArray": false,
+        "originDimName": "instanceName"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      },
+      {
+        "dimDisplayName": "port",
+        "dimName": "port",
+        "isArray": false,
+        "originDimName": "port"
+      },
+      {
+        "dimDisplayName": "dbInstance",
+        "dimName": "dbInstance",
+        "isArray": false,
+        "originDimName": "dbInstance"
+      }
+    ],
+    "displayName": "Oracle-每秒全局缓存块接收",
+    "expression": "",
+    "metricSet": [
+      "系统指标"
+    ],
+    "name": "oracle_gc_cr_block_received_rate",
+    "objectId": "ORACLE@ONEMODEL",
+    "originalMetrics": [
+      "oracle_gc_cr_block_received_rate"
+    ],
+    "type": "normal",
+    "unit": "Rps"
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "互联过程中发生损坏或校验失败的块数",
+    "dims": [
+      {
+        "dimDisplayName": "oracleInstanceId",
+        "dimName": "oracleInstanceId",
+        "isArray": false,
+        "originDimName": "oracleInstanceId"
+      },
+      {
+        "dimDisplayName": "instanceName",
+        "dimName": "instanceName",
+        "isArray": false,
+        "originDimName": "instanceName"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      },
+      {
+        "dimDisplayName": "port",
+        "dimName": "port",
+        "isArray": false,
+        "originDimName": "port"
+      },
+      {
+        "dimDisplayName": "dbInstance",
+        "dimName": "dbInstance",
+        "isArray": false,
+        "originDimName": "dbInstance"
+      }
+    ],
+    "displayName": "Oracle-全局缓存损坏块数",
+    "expression": "",
+    "metricSet": [
+      "系统指标"
+    ],
+    "name": "oracle_cache_blocks_corrupt",
+    "objectId": "ORACLE@ONEMODEL",
+    "originalMetrics": [
+      "oracle_cache_blocks_corrupt"
+    ],
+    "type": "normal",
+    "unit": "个"
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "全局缓存丢失块数",
+    "dims": [
+      {
+        "dimDisplayName": "oracleInstanceId",
+        "dimName": "oracleInstanceId",
+        "isArray": false,
+        "originDimName": "oracleInstanceId"
+      },
+      {
+        "dimDisplayName": "instanceName",
+        "dimName": "instanceName",
+        "isArray": false,
+        "originDimName": "instanceName"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      },
+      {
+        "dimDisplayName": "port",
+        "dimName": "port",
+        "isArray": false,
+        "originDimName": "port"
+      },
+      {
+        "dimDisplayName": "dbInstance",
+        "dimName": "dbInstance",
+        "isArray": false,
+        "originDimName": "dbInstance"
+      }
+    ],
+    "displayName": "Oracle-全局缓存丢失块数",
+    "expression": "",
+    "metricSet": [
+      "系统指标"
+    ],
+    "name": "oracle_cache_blocks_lost",
+    "objectId": "ORACLE@ONEMODEL",
+    "originalMetrics": [
+      "oracle_cache_blocks_lost"
+    ],
+    "type": "normal",
+    "unit": "个"
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "Hits/Pins",
+    "dims": [
+      {
+        "dimDisplayName": "oracleInstanceId",
+        "dimName": "oracleInstanceId",
+        "isArray": false,
+        "originDimName": "oracleInstanceId"
+      },
+      {
+        "dimDisplayName": "instanceName",
+        "dimName": "instanceName",
+        "isArray": false,
+        "originDimName": "instanceName"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      },
+      {
+        "dimDisplayName": "port",
+        "dimName": "port",
+        "isArray": false,
+        "originDimName": "port"
+      },
+      {
+        "dimDisplayName": "dbInstance",
+        "dimName": "dbInstance",
+        "isArray": false,
+        "originDimName": "dbInstance"
+      }
+    ],
+    "displayName": "Oracle-库缓存命中率",
+    "expression": "",
+    "metricSet": [
+      "系统指标"
+    ],
+    "name": "oracle_library_cache_hit_ratio",
+    "objectId": "ORACLE@ONEMODEL",
+    "originalMetrics": [
+      "oracle_library_cache_hit_ratio"
+    ],
+    "type": "normal",
+    "unit": "%"
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "每秒登录尝试次数",
+    "dims": [
+      {
+        "dimDisplayName": "oracleInstanceId",
+        "dimName": "oracleInstanceId",
+        "isArray": false,
+        "originDimName": "oracleInstanceId"
+      },
+      {
+        "dimDisplayName": "instanceName",
+        "dimName": "instanceName",
+        "isArray": false,
+        "originDimName": "instanceName"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      },
+      {
+        "dimDisplayName": "port",
+        "dimName": "port",
+        "isArray": false,
+        "originDimName": "port"
+      },
+      {
+        "dimDisplayName": "dbInstance",
+        "dimName": "dbInstance",
+        "isArray": false,
+        "originDimName": "dbInstance"
+      }
+    ],
+    "displayName": "Oracle-每秒登录次数",
+    "expression": "",
+    "metricSet": [
+      "系统指标"
+    ],
+    "name": "oracle_logons_rate",
+    "objectId": "ORACLE@ONEMODEL",
+    "originalMetrics": [
+      "oracle_logons_rate"
+    ],
+    "type": "normal",
+    "unit": "Rps"
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "每秒长表扫描次数",
+    "dims": [
+      {
+        "dimDisplayName": "oracleInstanceId",
+        "dimName": "oracleInstanceId",
+        "isArray": false,
+        "originDimName": "oracleInstanceId"
+      },
+      {
+        "dimDisplayName": "instanceName",
+        "dimName": "instanceName",
+        "isArray": false,
+        "originDimName": "instanceName"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      },
+      {
+        "dimDisplayName": "port",
+        "dimName": "port",
+        "isArray": false,
+        "originDimName": "port"
+      },
+      {
+        "dimDisplayName": "dbInstance",
+        "dimName": "dbInstance",
+        "isArray": false,
+        "originDimName": "dbInstance"
+      }
+    ],
+    "displayName": "Oracle-每秒长表扫描",
+    "expression": "",
+    "metricSet": [
+      "系统指标"
+    ],
+    "name": "oracle_long_table_scans_rate",
+    "objectId": "ORACLE@ONEMODEL",
+    "originalMetrics": [
+      "oracle_long_table_scans_rate"
+    ],
+    "type": "normal",
+    "unit": "Rps"
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "内存排序占全部排序的比例",
+    "dims": [
+      {
+        "dimDisplayName": "oracleInstanceId",
+        "dimName": "oracleInstanceId",
+        "isArray": false,
+        "originDimName": "oracleInstanceId"
+      },
+      {
+        "dimDisplayName": "instanceName",
+        "dimName": "instanceName",
+        "isArray": false,
+        "originDimName": "instanceName"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      },
+      {
+        "dimDisplayName": "port",
+        "dimName": "port",
+        "isArray": false,
+        "originDimName": "port"
+      },
+      {
+        "dimDisplayName": "dbInstance",
+        "dimName": "dbInstance",
+        "isArray": false,
+        "originDimName": "dbInstance"
+      }
+    ],
+    "displayName": "Oracle-内存排序比",
+    "expression": "",
+    "metricSet": [
+      "系统指标"
+    ],
+    "name": "oracle_memory_sorts_ratio",
+    "objectId": "ORACLE@ONEMODEL",
+    "originalMetrics": [
+      "oracle_memory_sorts_ratio"
+    ],
+    "type": "normal",
+    "unit": "%"
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "每秒物理读字节数",
+    "dims": [
+      {
+        "dimDisplayName": "oracleInstanceId",
+        "dimName": "oracleInstanceId",
+        "isArray": false,
+        "originDimName": "oracleInstanceId"
+      },
+      {
+        "dimDisplayName": "instanceName",
+        "dimName": "instanceName",
+        "isArray": false,
+        "originDimName": "instanceName"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      },
+      {
+        "dimDisplayName": "port",
+        "dimName": "port",
+        "isArray": false,
+        "originDimName": "port"
+      },
+      {
+        "dimDisplayName": "dbInstance",
+        "dimName": "dbInstance",
+        "isArray": false,
+        "originDimName": "dbInstance"
+      }
+    ],
+    "displayName": "Oracle-每秒物理读字节",
+    "expression": "",
+    "metricSet": [
+      "系统指标"
+    ],
+    "name": "oracle_physical_read_bytes_rate",
+    "objectId": "ORACLE@ONEMODEL",
+    "originalMetrics": [
+      "oracle_physical_read_bytes_rate"
+    ],
+    "type": "normal",
+    "unit": "Bps"
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "每秒物理读次数",
+    "dims": [
+      {
+        "dimDisplayName": "oracleInstanceId",
+        "dimName": "oracleInstanceId",
+        "isArray": false,
+        "originDimName": "oracleInstanceId"
+      },
+      {
+        "dimDisplayName": "instanceName",
+        "dimName": "instanceName",
+        "isArray": false,
+        "originDimName": "instanceName"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      },
+      {
+        "dimDisplayName": "port",
+        "dimName": "port",
+        "isArray": false,
+        "originDimName": "port"
+      },
+      {
+        "dimDisplayName": "dbInstance",
+        "dimName": "dbInstance",
+        "isArray": false,
+        "originDimName": "dbInstance"
+      }
+    ],
+    "displayName": "Oracle-每秒物理读次数",
+    "expression": "",
+    "metricSet": [
+      "系统指标"
+    ],
+    "name": "oracle_physical_reads_rate",
+    "objectId": "ORACLE@ONEMODEL",
+    "originalMetrics": [
+      "oracle_physical_reads_rate"
+    ],
+    "type": "normal",
+    "unit": "Rps"
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "每秒物理写字节数",
+    "dims": [
+      {
+        "dimDisplayName": "oracleInstanceId",
+        "dimName": "oracleInstanceId",
+        "isArray": false,
+        "originDimName": "oracleInstanceId"
+      },
+      {
+        "dimDisplayName": "instanceName",
+        "dimName": "instanceName",
+        "isArray": false,
+        "originDimName": "instanceName"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      },
+      {
+        "dimDisplayName": "port",
+        "dimName": "port",
+        "isArray": false,
+        "originDimName": "port"
+      },
+      {
+        "dimDisplayName": "dbInstance",
+        "dimName": "dbInstance",
+        "isArray": false,
+        "originDimName": "dbInstance"
+      }
+    ],
+    "displayName": "Oracle-每秒物理写字节",
+    "expression": "",
+    "metricSet": [
+      "系统指标"
+    ],
+    "name": "oracle_physical_write_bytes_rate",
+    "objectId": "ORACLE@ONEMODEL",
+    "originalMetrics": [
+      "oracle_physical_write_bytes_rate"
+    ],
+    "type": "normal",
+    "unit": "Bps"
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "每秒物理写次数",
+    "dims": [
+      {
+        "dimDisplayName": "oracleInstanceId",
+        "dimName": "oracleInstanceId",
+        "isArray": false,
+        "originDimName": "oracleInstanceId"
+      },
+      {
+        "dimDisplayName": "instanceName",
+        "dimName": "instanceName",
+        "isArray": false,
+        "originDimName": "instanceName"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      },
+      {
+        "dimDisplayName": "port",
+        "dimName": "port",
+        "isArray": false,
+        "originDimName": "port"
+      },
+      {
+        "dimDisplayName": "dbInstance",
+        "dimName": "dbInstance",
+        "isArray": false,
+        "originDimName": "dbInstance"
+      }
+    ],
+    "displayName": "Oracle-每秒物理写次数",
+    "expression": "",
+    "metricSet": [
+      "系统指标"
+    ],
+    "name": "oracle_physical_writes_rate",
+    "objectId": "ORACLE@ONEMODEL",
+    "originalMetrics": [
+      "oracle_physical_writes_rate"
+    ],
+    "type": "normal",
+    "unit": "Rps"
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "全部排序的平均每次排序行数",
+    "dims": [
+      {
+        "dimDisplayName": "oracleInstanceId",
+        "dimName": "oracleInstanceId",
+        "isArray": false,
+        "originDimName": "oracleInstanceId"
+      },
+      {
+        "dimDisplayName": "instanceName",
+        "dimName": "instanceName",
+        "isArray": false,
+        "originDimName": "instanceName"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      },
+      {
+        "dimDisplayName": "port",
+        "dimName": "port",
+        "isArray": false,
+        "originDimName": "port"
+      },
+      {
+        "dimDisplayName": "dbInstance",
+        "dimName": "dbInstance",
+        "isArray": false,
+        "originDimName": "dbInstance"
+      }
+    ],
+    "displayName": "Oracle-每次排序行数",
+    "expression": "",
+    "metricSet": [
+      "系统指标"
+    ],
+    "name": "oracle_rows_per_sort",
+    "objectId": "ORACLE@ONEMODEL",
+    "originalMetrics": [
+      "oracle_rows_per_sort"
+    ],
+    "type": "normal",
+    "unit": ""
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "SQL服务响应时间",
+    "dims": [
+      {
+        "dimDisplayName": "oracleInstanceId",
+        "dimName": "oracleInstanceId",
+        "isArray": false,
+        "originDimName": "oracleInstanceId"
+      },
+      {
+        "dimDisplayName": "instanceName",
+        "dimName": "instanceName",
+        "isArray": false,
+        "originDimName": "instanceName"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      },
+      {
+        "dimDisplayName": "port",
+        "dimName": "port",
+        "isArray": false,
+        "originDimName": "port"
+      },
+      {
+        "dimDisplayName": "dbInstance",
+        "dimName": "dbInstance",
+        "isArray": false,
+        "originDimName": "dbInstance"
+      }
+    ],
+    "displayName": "Oracle-SQL服务响应时间",
+    "expression": "",
+    "metricSet": [
+      "系统指标"
+    ],
+    "name": "oracle_service_response_time",
+    "objectId": "ORACLE@ONEMODEL",
+    "originalMetrics": [
+      "oracle_service_response_time"
+    ],
+    "type": "normal",
+    "unit": "s"
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "共享池空闲内存占比（口径同Zabbix：排除library cache等）",
+    "dims": [
+      {
+        "dimDisplayName": "oracleInstanceId",
+        "dimName": "oracleInstanceId",
+        "isArray": false,
+        "originDimName": "oracleInstanceId"
+      },
+      {
+        "dimDisplayName": "instanceName",
+        "dimName": "instanceName",
+        "isArray": false,
+        "originDimName": "instanceName"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      },
+      {
+        "dimDisplayName": "port",
+        "dimName": "port",
+        "isArray": false,
+        "originDimName": "port"
+      },
+      {
+        "dimDisplayName": "dbInstance",
+        "dimName": "dbInstance",
+        "isArray": false,
+        "originDimName": "dbInstance"
+      }
+    ],
+    "displayName": "Oracle-共享池空闲率",
+    "expression": "",
+    "metricSet": [
+      "系统指标"
+    ],
+    "name": "oracle_shared_pool_free",
+    "objectId": "ORACLE@ONEMODEL",
+    "originalMetrics": [
+      "oracle_shared_pool_free"
+    ],
+    "type": "normal",
+    "unit": "%"
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "临时空间使用量",
+    "dims": [
+      {
+        "dimDisplayName": "oracleInstanceId",
+        "dimName": "oracleInstanceId",
+        "isArray": false,
+        "originDimName": "oracleInstanceId"
+      },
+      {
+        "dimDisplayName": "instanceName",
+        "dimName": "instanceName",
+        "isArray": false,
+        "originDimName": "instanceName"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      },
+      {
+        "dimDisplayName": "port",
+        "dimName": "port",
+        "isArray": false,
+        "originDimName": "port"
+      },
+      {
+        "dimDisplayName": "dbInstance",
+        "dimName": "dbInstance",
+        "isArray": false,
+        "originDimName": "dbInstance"
+      }
+    ],
+    "displayName": "Oracle-临时空间使用量",
+    "expression": "",
+    "metricSet": [
+      "系统指标"
+    ],
+    "name": "oracle_temp_space_used",
+    "objectId": "ORACLE@ONEMODEL",
+    "originalMetrics": [
+      "oracle_temp_space_used"
+    ],
+    "type": "normal",
+    "unit": "B"
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "每次用户调用的排序次数",
+    "dims": [
+      {
+        "dimDisplayName": "oracleInstanceId",
+        "dimName": "oracleInstanceId",
+        "isArray": false,
+        "originDimName": "oracleInstanceId"
+      },
+      {
+        "dimDisplayName": "instanceName",
+        "dimName": "instanceName",
+        "isArray": false,
+        "originDimName": "instanceName"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      },
+      {
+        "dimDisplayName": "port",
+        "dimName": "port",
+        "isArray": false,
+        "originDimName": "port"
+      },
+      {
+        "dimDisplayName": "dbInstance",
+        "dimName": "dbInstance",
+        "isArray": false,
+        "originDimName": "dbInstance"
+      }
+    ],
+    "displayName": "Oracle-每用户调用排序数",
+    "expression": "",
+    "metricSet": [
+      "系统指标"
+    ],
+    "name": "oracle_sorts_per_user_call",
+    "objectId": "ORACLE@ONEMODEL",
+    "originalMetrics": [
+      "oracle_sorts_per_user_call"
+    ],
+    "type": "normal",
+    "unit": ""
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "每秒用户回滚次数",
+    "dims": [
+      {
+        "dimDisplayName": "oracleInstanceId",
+        "dimName": "oracleInstanceId",
+        "isArray": false,
+        "originDimName": "oracleInstanceId"
+      },
+      {
+        "dimDisplayName": "instanceName",
+        "dimName": "instanceName",
+        "isArray": false,
+        "originDimName": "instanceName"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      },
+      {
+        "dimDisplayName": "port",
+        "dimName": "port",
+        "isArray": false,
+        "originDimName": "port"
+      },
+      {
+        "dimDisplayName": "dbInstance",
+        "dimName": "dbInstance",
+        "isArray": false,
+        "originDimName": "dbInstance"
+      }
+    ],
+    "displayName": "Oracle-每秒用户回滚",
+    "expression": "",
+    "metricSet": [
+      "系统指标"
+    ],
+    "name": "oracle_user_rollbacks_rate",
+    "objectId": "ORACLE@ONEMODEL",
+    "originalMetrics": [
+      "oracle_user_rollbacks_rate"
+    ],
+    "type": "normal",
+    "unit": "Rps"
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "total PGA allocated",
+    "dims": [
+      {
+        "dimDisplayName": "oracleInstanceId",
+        "dimName": "oracleInstanceId",
+        "isArray": false,
+        "originDimName": "oracleInstanceId"
+      },
+      {
+        "dimDisplayName": "instanceName",
+        "dimName": "instanceName",
+        "isArray": false,
+        "originDimName": "instanceName"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      },
+      {
+        "dimDisplayName": "port",
+        "dimName": "port",
+        "isArray": false,
+        "originDimName": "port"
+      },
+      {
+        "dimDisplayName": "dbInstance",
+        "dimName": "dbInstance",
+        "isArray": false,
+        "originDimName": "dbInstance"
+      }
+    ],
+    "displayName": "Oracle-PGA已分配",
+    "expression": "",
+    "metricSet": [
+      "PGA"
+    ],
+    "name": "oracle_total_pga_allocated",
+    "objectId": "ORACLE@ONEMODEL",
+    "originalMetrics": [
+      "oracle_total_pga_allocated"
+    ],
+    "type": "normal",
+    "unit": "B"
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "total PGA inuse",
+    "dims": [
+      {
+        "dimDisplayName": "oracleInstanceId",
+        "dimName": "oracleInstanceId",
+        "isArray": false,
+        "originDimName": "oracleInstanceId"
+      },
+      {
+        "dimDisplayName": "instanceName",
+        "dimName": "instanceName",
+        "isArray": false,
+        "originDimName": "instanceName"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      },
+      {
+        "dimDisplayName": "port",
+        "dimName": "port",
+        "isArray": false,
+        "originDimName": "port"
+      },
+      {
+        "dimDisplayName": "dbInstance",
+        "dimName": "dbInstance",
+        "isArray": false,
+        "originDimName": "dbInstance"
+      }
+    ],
+    "displayName": "Oracle-PGA已使用",
+    "expression": "",
+    "metricSet": [
+      "PGA"
+    ],
+    "name": "oracle_total_pga_used",
+    "objectId": "ORACLE@ONEMODEL",
+    "originalMetrics": [
+      "oracle_total_pga_used"
+    ],
+    "type": "normal",
+    "unit": "B"
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "total freeable PGA memory",
+    "dims": [
+      {
+        "dimDisplayName": "oracleInstanceId",
+        "dimName": "oracleInstanceId",
+        "isArray": false,
+        "originDimName": "oracleInstanceId"
+      },
+      {
+        "dimDisplayName": "instanceName",
+        "dimName": "instanceName",
+        "isArray": false,
+        "originDimName": "instanceName"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      },
+      {
+        "dimDisplayName": "port",
+        "dimName": "port",
+        "isArray": false,
+        "originDimName": "port"
+      },
+      {
+        "dimDisplayName": "dbInstance",
+        "dimName": "dbInstance",
+        "isArray": false,
+        "originDimName": "dbInstance"
+      }
+    ],
+    "displayName": "Oracle-PGA可释放",
+    "expression": "",
+    "metricSet": [
+      "PGA"
+    ],
+    "name": "oracle_total_pga_freeable",
+    "objectId": "ORACLE@ONEMODEL",
+    "originalMetrics": [
+      "oracle_total_pga_freeable"
+    ],
+    "type": "normal",
+    "unit": "B"
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "aggregate PGA target parameter",
+    "dims": [
+      {
+        "dimDisplayName": "oracleInstanceId",
+        "dimName": "oracleInstanceId",
+        "isArray": false,
+        "originDimName": "oracleInstanceId"
+      },
+      {
+        "dimDisplayName": "instanceName",
+        "dimName": "instanceName",
+        "isArray": false,
+        "originDimName": "instanceName"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      },
+      {
+        "dimDisplayName": "port",
+        "dimName": "port",
+        "isArray": false,
+        "originDimName": "port"
+      },
+      {
+        "dimDisplayName": "dbInstance",
+        "dimName": "dbInstance",
+        "isArray": false,
+        "originDimName": "dbInstance"
+      }
+    ],
+    "displayName": "Oracle-PGA目标",
+    "expression": "",
+    "metricSet": [
+      "PGA"
+    ],
+    "name": "oracle_pga_target",
+    "objectId": "ORACLE@ONEMODEL",
+    "originalMetrics": [
+      "oracle_pga_target"
+    ],
+    "type": "normal",
+    "unit": "B"
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "global memory bound",
+    "dims": [
+      {
+        "dimDisplayName": "oracleInstanceId",
+        "dimName": "oracleInstanceId",
+        "isArray": false,
+        "originDimName": "oracleInstanceId"
+      },
+      {
+        "dimDisplayName": "instanceName",
+        "dimName": "instanceName",
+        "isArray": false,
+        "originDimName": "instanceName"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      },
+      {
+        "dimDisplayName": "port",
+        "dimName": "port",
+        "isArray": false,
+        "originDimName": "port"
+      },
+      {
+        "dimDisplayName": "dbInstance",
+        "dimName": "dbInstance",
+        "isArray": false,
+        "originDimName": "dbInstance"
+      }
+    ],
+    "displayName": "Oracle-PGA全局内存上限",
+    "expression": "",
+    "metricSet": [
+      "PGA"
+    ],
+    "name": "oracle_pga_global_bound",
+    "objectId": "ORACLE@ONEMODEL",
+    "originalMetrics": [
+      "oracle_pga_global_bound"
+    ],
+    "type": "normal",
+    "unit": "B"
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "buffer cache",
+    "dims": [
+      {
+        "dimDisplayName": "oracleInstanceId",
+        "dimName": "oracleInstanceId",
+        "isArray": false,
+        "originDimName": "oracleInstanceId"
+      },
+      {
+        "dimDisplayName": "instanceName",
+        "dimName": "instanceName",
+        "isArray": false,
+        "originDimName": "instanceName"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      },
+      {
+        "dimDisplayName": "port",
+        "dimName": "port",
+        "isArray": false,
+        "originDimName": "port"
+      },
+      {
+        "dimDisplayName": "dbInstance",
+        "dimName": "dbInstance",
+        "isArray": false,
+        "originDimName": "dbInstance"
+      }
+    ],
+    "displayName": "Oracle-SGA缓冲区缓存",
+    "expression": "",
+    "metricSet": [
+      "SGA"
+    ],
+    "name": "oracle_sga_buffer_cache",
+    "objectId": "ORACLE@ONEMODEL",
+    "originalMetrics": [
+      "oracle_sga_buffer_cache"
+    ],
+    "type": "normal",
+    "unit": "B"
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "fixed SGA",
+    "dims": [
+      {
+        "dimDisplayName": "oracleInstanceId",
+        "dimName": "oracleInstanceId",
+        "isArray": false,
+        "originDimName": "oracleInstanceId"
+      },
+      {
+        "dimDisplayName": "instanceName",
+        "dimName": "instanceName",
+        "isArray": false,
+        "originDimName": "instanceName"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      },
+      {
+        "dimDisplayName": "port",
+        "dimName": "port",
+        "isArray": false,
+        "originDimName": "port"
+      },
+      {
+        "dimDisplayName": "dbInstance",
+        "dimName": "dbInstance",
+        "isArray": false,
+        "originDimName": "dbInstance"
+      }
+    ],
+    "displayName": "Oracle-SGA固定区",
+    "expression": "",
+    "metricSet": [
+      "SGA"
+    ],
+    "name": "oracle_sga_fixed",
+    "objectId": "ORACLE@ONEMODEL",
+    "originalMetrics": [
+      "oracle_sga_fixed"
+    ],
+    "type": "normal",
+    "unit": "B"
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "java pool",
+    "dims": [
+      {
+        "dimDisplayName": "oracleInstanceId",
+        "dimName": "oracleInstanceId",
+        "isArray": false,
+        "originDimName": "oracleInstanceId"
+      },
+      {
+        "dimDisplayName": "instanceName",
+        "dimName": "instanceName",
+        "isArray": false,
+        "originDimName": "instanceName"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      },
+      {
+        "dimDisplayName": "port",
+        "dimName": "port",
+        "isArray": false,
+        "originDimName": "port"
+      },
+      {
+        "dimDisplayName": "dbInstance",
+        "dimName": "dbInstance",
+        "isArray": false,
+        "originDimName": "dbInstance"
+      }
+    ],
+    "displayName": "Oracle-SGA Java池",
+    "expression": "",
+    "metricSet": [
+      "SGA"
+    ],
+    "name": "oracle_sga_java_pool",
+    "objectId": "ORACLE@ONEMODEL",
+    "originalMetrics": [
+      "oracle_sga_java_pool"
+    ],
+    "type": "normal",
+    "unit": "B"
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "large pool",
+    "dims": [
+      {
+        "dimDisplayName": "oracleInstanceId",
+        "dimName": "oracleInstanceId",
+        "isArray": false,
+        "originDimName": "oracleInstanceId"
+      },
+      {
+        "dimDisplayName": "instanceName",
+        "dimName": "instanceName",
+        "isArray": false,
+        "originDimName": "instanceName"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      },
+      {
+        "dimDisplayName": "port",
+        "dimName": "port",
+        "isArray": false,
+        "originDimName": "port"
+      },
+      {
+        "dimDisplayName": "dbInstance",
+        "dimName": "dbInstance",
+        "isArray": false,
+        "originDimName": "dbInstance"
+      }
+    ],
+    "displayName": "Oracle-SGA大池",
+    "expression": "",
+    "metricSet": [
+      "SGA"
+    ],
+    "name": "oracle_sga_large_pool",
+    "objectId": "ORACLE@ONEMODEL",
+    "originalMetrics": [
+      "oracle_sga_large_pool"
+    ],
+    "type": "normal",
+    "unit": "B"
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "log buffer",
+    "dims": [
+      {
+        "dimDisplayName": "oracleInstanceId",
+        "dimName": "oracleInstanceId",
+        "isArray": false,
+        "originDimName": "oracleInstanceId"
+      },
+      {
+        "dimDisplayName": "instanceName",
+        "dimName": "instanceName",
+        "isArray": false,
+        "originDimName": "instanceName"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      },
+      {
+        "dimDisplayName": "port",
+        "dimName": "port",
+        "isArray": false,
+        "originDimName": "port"
+      },
+      {
+        "dimDisplayName": "dbInstance",
+        "dimName": "dbInstance",
+        "isArray": false,
+        "originDimName": "dbInstance"
+      }
+    ],
+    "displayName": "Oracle-SGA日志缓冲",
+    "expression": "",
+    "metricSet": [
+      "SGA"
+    ],
+    "name": "oracle_sga_log_buffer",
+    "objectId": "ORACLE@ONEMODEL",
+    "originalMetrics": [
+      "oracle_sga_log_buffer"
+    ],
+    "type": "normal",
+    "unit": "B"
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "shared pool（口径同Zabbix：不含library cache、dictionary cache、free memory、sql area）",
+    "dims": [
+      {
+        "dimDisplayName": "oracleInstanceId",
+        "dimName": "oracleInstanceId",
+        "isArray": false,
+        "originDimName": "oracleInstanceId"
+      },
+      {
+        "dimDisplayName": "instanceName",
+        "dimName": "instanceName",
+        "isArray": false,
+        "originDimName": "instanceName"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      },
+      {
+        "dimDisplayName": "port",
+        "dimName": "port",
+        "isArray": false,
+        "originDimName": "port"
+      },
+      {
+        "dimDisplayName": "dbInstance",
+        "dimName": "dbInstance",
+        "isArray": false,
+        "originDimName": "dbInstance"
+      }
+    ],
+    "displayName": "Oracle-SGA共享池",
+    "expression": "",
+    "metricSet": [
+      "SGA"
+    ],
+    "name": "oracle_sga_shared_pool",
+    "objectId": "ORACLE@ONEMODEL",
+    "originalMetrics": [
+      "oracle_sga_shared_pool"
+    ],
+    "type": "normal",
+    "unit": "B"
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "v$recovery_file_dest.space_limit",
+    "dims": [
+      {
+        "dimDisplayName": "oracleInstanceId",
+        "dimName": "oracleInstanceId",
+        "isArray": false,
+        "originDimName": "oracleInstanceId"
+      },
+      {
+        "dimDisplayName": "instanceName",
+        "dimName": "instanceName",
+        "isArray": false,
+        "originDimName": "instanceName"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      },
+      {
+        "dimDisplayName": "port",
+        "dimName": "port",
+        "isArray": false,
+        "originDimName": "port"
+      },
+      {
+        "dimDisplayName": "dbInstance",
+        "dimName": "dbInstance",
+        "isArray": false,
+        "originDimName": "dbInstance"
+      }
+    ],
+    "displayName": "Oracle-快速恢复区空间上限",
+    "expression": "",
+    "metricSet": [
+      "快速恢复区"
+    ],
+    "name": "oracle_fra_space_limit",
+    "objectId": "ORACLE@ONEMODEL",
+    "originalMetrics": [
+      "oracle_fra_space_limit"
+    ],
+    "type": "normal",
+    "unit": "B"
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "v$recovery_file_dest.space_used",
+    "dims": [
+      {
+        "dimDisplayName": "oracleInstanceId",
+        "dimName": "oracleInstanceId",
+        "isArray": false,
+        "originDimName": "oracleInstanceId"
+      },
+      {
+        "dimDisplayName": "instanceName",
+        "dimName": "instanceName",
+        "isArray": false,
+        "originDimName": "instanceName"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      },
+      {
+        "dimDisplayName": "port",
+        "dimName": "port",
+        "isArray": false,
+        "originDimName": "port"
+      },
+      {
+        "dimDisplayName": "dbInstance",
+        "dimName": "dbInstance",
+        "isArray": false,
+        "originDimName": "dbInstance"
+      }
+    ],
+    "displayName": "Oracle-快速恢复区已用空间",
+    "expression": "",
+    "metricSet": [
+      "快速恢复区"
+    ],
+    "name": "oracle_fra_space_used",
+    "objectId": "ORACLE@ONEMODEL",
+    "originalMetrics": [
+      "oracle_fra_space_used"
+    ],
+    "type": "normal",
+    "unit": "B"
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "v$recovery_file_dest.space_reclaimable",
+    "dims": [
+      {
+        "dimDisplayName": "oracleInstanceId",
+        "dimName": "oracleInstanceId",
+        "isArray": false,
+        "originDimName": "oracleInstanceId"
+      },
+      {
+        "dimDisplayName": "instanceName",
+        "dimName": "instanceName",
+        "isArray": false,
+        "originDimName": "instanceName"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      },
+      {
+        "dimDisplayName": "port",
+        "dimName": "port",
+        "isArray": false,
+        "originDimName": "port"
+      },
+      {
+        "dimDisplayName": "dbInstance",
+        "dimName": "dbInstance",
+        "isArray": false,
+        "originDimName": "dbInstance"
+      }
+    ],
+    "displayName": "Oracle-快速恢复区可回收空间",
+    "expression": "",
+    "metricSet": [
+      "快速恢复区"
+    ],
+    "name": "oracle_fra_space_reclaimable",
+    "objectId": "ORACLE@ONEMODEL",
+    "originalMetrics": [
+      "oracle_fra_space_reclaimable"
+    ],
+    "type": "normal",
+    "unit": "B"
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "v$recovery_file_dest.number_of_files",
+    "dims": [
+      {
+        "dimDisplayName": "oracleInstanceId",
+        "dimName": "oracleInstanceId",
+        "isArray": false,
+        "originDimName": "oracleInstanceId"
+      },
+      {
+        "dimDisplayName": "instanceName",
+        "dimName": "instanceName",
+        "isArray": false,
+        "originDimName": "instanceName"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      },
+      {
+        "dimDisplayName": "port",
+        "dimName": "port",
+        "isArray": false,
+        "originDimName": "port"
+      },
+      {
+        "dimDisplayName": "dbInstance",
+        "dimName": "dbInstance",
+        "isArray": false,
+        "originDimName": "dbInstance"
+      }
+    ],
+    "displayName": "Oracle-快速恢复区文件数",
+    "expression": "",
+    "metricSet": [
+      "快速恢复区"
+    ],
+    "name": "oracle_fra_number_of_files",
+    "objectId": "ORACLE@ONEMODEL",
+    "originalMetrics": [
+      "oracle_fra_number_of_files"
+    ],
+    "type": "normal",
+    "unit": "个"
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "100-(已用-可回收)/上限*100",
+    "dims": [
+      {
+        "dimDisplayName": "oracleInstanceId",
+        "dimName": "oracleInstanceId",
+        "isArray": false,
+        "originDimName": "oracleInstanceId"
+      },
+      {
+        "dimDisplayName": "instanceName",
+        "dimName": "instanceName",
+        "isArray": false,
+        "originDimName": "instanceName"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      },
+      {
+        "dimDisplayName": "port",
+        "dimName": "port",
+        "isArray": false,
+        "originDimName": "port"
+      },
+      {
+        "dimDisplayName": "dbInstance",
+        "dimName": "dbInstance",
+        "isArray": false,
+        "originDimName": "dbInstance"
+      }
+    ],
+    "displayName": "Oracle-快速恢复区可用率",
+    "expression": "",
+    "metricSet": [
+      "快速恢复区"
+    ],
+    "name": "oracle_fra_usable_pct",
+    "objectId": "ORACLE@ONEMODEL",
+    "originalMetrics": [
+      "oracle_fra_usable_pct"
+    ],
+    "type": "normal",
+    "unit": "%"
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "v$restore_point数量",
+    "dims": [
+      {
+        "dimDisplayName": "oracleInstanceId",
+        "dimName": "oracleInstanceId",
+        "isArray": false,
+        "originDimName": "oracleInstanceId"
+      },
+      {
+        "dimDisplayName": "instanceName",
+        "dimName": "instanceName",
+        "isArray": false,
+        "originDimName": "instanceName"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      },
+      {
+        "dimDisplayName": "port",
+        "dimName": "port",
+        "isArray": false,
+        "originDimName": "port"
+      },
+      {
+        "dimDisplayName": "dbInstance",
+        "dimName": "dbInstance",
+        "isArray": false,
+        "originDimName": "dbInstance"
+      }
+    ],
+    "displayName": "Oracle-恢复点数",
+    "expression": "",
+    "metricSet": [
+      "快速恢复区"
+    ],
+    "name": "oracle_fra_restore_point",
+    "objectId": "ORACLE@ONEMODEL",
+    "originalMetrics": [
+      "oracle_fra_restore_point"
+    ],
+    "type": "normal",
+    "unit": "个"
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "1 MOUNTED，2 READ WRITE，3 READ ONLY，4 READ ONLY WITH APPLY，5 MIGRATE，0未知",
+    "dims": [
+      {
+        "dimDisplayName": "oracleInstanceId",
+        "dimName": "oracleInstanceId",
+        "isArray": false,
+        "originDimName": "oracleInstanceId"
+      },
+      {
+        "dimDisplayName": "instanceName",
+        "dimName": "instanceName",
+        "isArray": false,
+        "originDimName": "instanceName"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      },
+      {
+        "dimDisplayName": "port",
+        "dimName": "port",
+        "isArray": false,
+        "originDimName": "port"
+      },
+      {
+        "dimDisplayName": "dbInstance",
+        "dimName": "dbInstance",
+        "isArray": false,
+        "originDimName": "dbInstance"
+      },
+      {
+        "dimDisplayName": "dbName",
+        "dimName": "dbName",
+        "isArray": false,
+        "originDimName": "dbName"
+      }
+    ],
+    "displayName": "Oracle-数据库打开状态",
+    "expression": "",
+    "metricSet": [
+      "数据库"
+    ],
+    "name": "oracle_db_open_mode",
+    "objectId": "ORACLE@ONEMODEL",
+    "originalMetrics": [
+      "oracle_db_open_mode"
+    ],
+    "type": "normal",
+    "unit": ""
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "1 SNAPSHOT STANDBY，2 LOGICAL STANDBY，3 PHYSICAL STANDBY，4 PRIMARY，5 FAR SYNC，0未知",
+    "dims": [
+      {
+        "dimDisplayName": "oracleInstanceId",
+        "dimName": "oracleInstanceId",
+        "isArray": false,
+        "originDimName": "oracleInstanceId"
+      },
+      {
+        "dimDisplayName": "instanceName",
+        "dimName": "instanceName",
+        "isArray": false,
+        "originDimName": "instanceName"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      },
+      {
+        "dimDisplayName": "port",
+        "dimName": "port",
+        "isArray": false,
+        "originDimName": "port"
+      },
+      {
+        "dimDisplayName": "dbInstance",
+        "dimName": "dbInstance",
+        "isArray": false,
+        "originDimName": "dbInstance"
+      },
+      {
+        "dimDisplayName": "dbName",
+        "dimName": "dbName",
+        "isArray": false,
+        "originDimName": "dbName"
+      }
+    ],
+    "displayName": "Oracle-数据库角色",
+    "expression": "",
+    "metricSet": [
+      "数据库"
+    ],
+    "name": "oracle_db_role",
+    "objectId": "ORACLE@ONEMODEL",
+    "originalMetrics": [
+      "oracle_db_role"
+    ],
+    "type": "normal",
+    "unit": ""
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "数据库是否开启强制日志；1是，0否",
+    "dims": [
+      {
+        "dimDisplayName": "oracleInstanceId",
+        "dimName": "oracleInstanceId",
+        "isArray": false,
+        "originDimName": "oracleInstanceId"
+      },
+      {
+        "dimDisplayName": "instanceName",
+        "dimName": "instanceName",
+        "isArray": false,
+        "originDimName": "instanceName"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      },
+      {
+        "dimDisplayName": "port",
+        "dimName": "port",
+        "isArray": false,
+        "originDimName": "port"
+      },
+      {
+        "dimDisplayName": "dbInstance",
+        "dimName": "dbInstance",
+        "isArray": false,
+        "originDimName": "dbInstance"
+      },
+      {
+        "dimDisplayName": "dbName",
+        "dimName": "dbName",
+        "isArray": false,
+        "originDimName": "dbName"
+      }
+    ],
+    "displayName": "Oracle-强制日志",
+    "expression": "",
+    "metricSet": [
+      "数据库"
+    ],
+    "name": "oracle_db_force_logging",
+    "objectId": "ORACLE@ONEMODEL",
+    "originalMetrics": [
+      "oracle_db_force_logging"
+    ],
+    "type": "normal",
+    "unit": ""
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "0 NOARCHIVELOG，1 ARCHIVELOG，2 MANUAL，0未知",
+    "dims": [
+      {
+        "dimDisplayName": "oracleInstanceId",
+        "dimName": "oracleInstanceId",
+        "isArray": false,
+        "originDimName": "oracleInstanceId"
+      },
+      {
+        "dimDisplayName": "instanceName",
+        "dimName": "instanceName",
+        "isArray": false,
+        "originDimName": "instanceName"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      },
+      {
+        "dimDisplayName": "port",
+        "dimName": "port",
+        "isArray": false,
+        "originDimName": "port"
+      },
+      {
+        "dimDisplayName": "dbInstance",
+        "dimName": "dbInstance",
+        "isArray": false,
+        "originDimName": "dbInstance"
+      },
+      {
+        "dimDisplayName": "dbName",
+        "dimName": "dbName",
+        "isArray": false,
+        "originDimName": "dbName"
+      }
+    ],
+    "displayName": "Oracle-日志模式",
+    "expression": "",
+    "metricSet": [
+      "数据库"
+    ],
+    "name": "oracle_db_log_mode",
+    "objectId": "ORACLE@ONEMODEL",
+    "originalMetrics": [
+      "oracle_db_log_mode"
+    ],
+    "type": "normal",
+    "unit": ""
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "归档模式下未开启强制日志；1是，0否（对应Zabbix复合触发器 force_logging=0 and log_mode=1）",
+    "dims": [
+      {
+        "dimDisplayName": "oracleInstanceId",
+        "dimName": "oracleInstanceId",
+        "isArray": false,
+        "originDimName": "oracleInstanceId"
+      },
+      {
+        "dimDisplayName": "instanceName",
+        "dimName": "instanceName",
+        "isArray": false,
+        "originDimName": "instanceName"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      },
+      {
+        "dimDisplayName": "port",
+        "dimName": "port",
+        "isArray": false,
+        "originDimName": "port"
+      },
+      {
+        "dimDisplayName": "dbInstance",
+        "dimName": "dbInstance",
+        "isArray": false,
+        "originDimName": "dbInstance"
+      },
+      {
+        "dimDisplayName": "dbName",
+        "dimName": "dbName",
+        "isArray": false,
+        "originDimName": "dbName"
+      }
+    ],
+    "displayName": "Oracle-归档库未开强制日志",
+    "expression": "",
+    "metricSet": [
+      "数据库"
+    ],
+    "name": "oracle_force_logging_off_in_archivelog",
+    "objectId": "ORACLE@ONEMODEL",
+    "originalMetrics": [
+      "oracle_force_logging_off_in_archivelog"
+    ],
+    "type": "normal",
+    "unit": ""
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "可插拔数据库打开状态；编码同数据库打开状态",
+    "dims": [
+      {
+        "dimDisplayName": "oracleInstanceId",
+        "dimName": "oracleInstanceId",
+        "isArray": false,
+        "originDimName": "oracleInstanceId"
+      },
+      {
+        "dimDisplayName": "instanceName",
+        "dimName": "instanceName",
+        "isArray": false,
+        "originDimName": "instanceName"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      },
+      {
+        "dimDisplayName": "port",
+        "dimName": "port",
+        "isArray": false,
+        "originDimName": "port"
+      },
+      {
+        "dimDisplayName": "dbInstance",
+        "dimName": "dbInstance",
+        "isArray": false,
+        "originDimName": "dbInstance"
+      },
+      {
+        "dimDisplayName": "pdbName",
+        "dimName": "pdbName",
+        "isArray": false,
+        "originDimName": "pdbName"
+      }
+    ],
+    "displayName": "Oracle-PDB打开状态",
+    "expression": "",
+    "metricSet": [
+      "PDB"
+    ],
+    "name": "oracle_pdb_open_mode",
+    "objectId": "ORACLE@ONEMODEL",
+    "originalMetrics": [
+      "oracle_pdb_open_mode"
+    ],
+    "type": "normal",
+    "unit": ""
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "归档目的地状态；3 VALID，2 DEFERRED，1 ERROR，0未知",
+    "dims": [
+      {
+        "dimDisplayName": "oracleInstanceId",
+        "dimName": "oracleInstanceId",
+        "isArray": false,
+        "originDimName": "oracleInstanceId"
+      },
+      {
+        "dimDisplayName": "instanceName",
+        "dimName": "instanceName",
+        "isArray": false,
+        "originDimName": "instanceName"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      },
+      {
+        "dimDisplayName": "port",
+        "dimName": "port",
+        "isArray": false,
+        "originDimName": "port"
+      },
+      {
+        "dimDisplayName": "dbInstance",
+        "dimName": "dbInstance",
+        "isArray": false,
+        "originDimName": "dbInstance"
+      },
+      {
+        "dimDisplayName": "destName",
+        "dimName": "destName",
+        "isArray": false,
+        "originDimName": "destName"
+      }
+    ],
+    "displayName": "Oracle-归档目的状态",
+    "expression": "",
+    "metricSet": [
+      "归档"
+    ],
+    "name": "oracle_archivelog_log_status",
+    "objectId": "ORACLE@ONEMODEL",
+    "originalMetrics": [
+      "oracle_archivelog_log_status"
+    ],
+    "type": "normal",
+    "unit": ""
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "目的地最近一次归档的REDO日志序列号",
+    "dims": [
+      {
+        "dimDisplayName": "oracleInstanceId",
+        "dimName": "oracleInstanceId",
+        "isArray": false,
+        "originDimName": "oracleInstanceId"
+      },
+      {
+        "dimDisplayName": "instanceName",
+        "dimName": "instanceName",
+        "isArray": false,
+        "originDimName": "instanceName"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      },
+      {
+        "dimDisplayName": "port",
+        "dimName": "port",
+        "isArray": false,
+        "originDimName": "port"
+      },
+      {
+        "dimDisplayName": "dbInstance",
+        "dimName": "dbInstance",
+        "isArray": false,
+        "originDimName": "dbInstance"
+      },
+      {
+        "dimDisplayName": "destName",
+        "dimName": "destName",
+        "isArray": false,
+        "originDimName": "destName"
+      }
+    ],
+    "displayName": "Oracle-归档日志序列号",
+    "expression": "",
+    "metricSet": [
+      "归档"
+    ],
+    "name": "oracle_archivelog_log_sequence",
+    "objectId": "ORACLE@ONEMODEL",
+    "originalMetrics": [
+      "oracle_archivelog_log_sequence"
+    ],
+    "type": "normal",
+    "unit": ""
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "归档目的地存在错误文本；1是，0否（Zabbix为文本指标Error）",
+    "dims": [
+      {
+        "dimDisplayName": "oracleInstanceId",
+        "dimName": "oracleInstanceId",
+        "isArray": false,
+        "originDimName": "oracleInstanceId"
+      },
+      {
+        "dimDisplayName": "instanceName",
+        "dimName": "instanceName",
+        "isArray": false,
+        "originDimName": "instanceName"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      },
+      {
+        "dimDisplayName": "port",
+        "dimName": "port",
+        "isArray": false,
+        "originDimName": "port"
+      },
+      {
+        "dimDisplayName": "dbInstance",
+        "dimName": "dbInstance",
+        "isArray": false,
+        "originDimName": "dbInstance"
+      },
+      {
+        "dimDisplayName": "destName",
+        "dimName": "destName",
+        "isArray": false,
+        "originDimName": "destName"
+      }
+    ],
+    "displayName": "Oracle-归档错误标志",
+    "expression": "",
+    "metricSet": [
+      "归档"
+    ],
+    "name": "oracle_archivelog_error_flag",
+    "objectId": "ORACLE@ONEMODEL",
+    "originalMetrics": [
+      "oracle_archivelog_error_flag"
+    ],
+    "type": "normal",
+    "unit": ""
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "数据文件当前大小合计",
+    "dims": [
+      {
+        "dimDisplayName": "oracleInstanceId",
+        "dimName": "oracleInstanceId",
+        "isArray": false,
+        "originDimName": "oracleInstanceId"
+      },
+      {
+        "dimDisplayName": "instanceName",
+        "dimName": "instanceName",
+        "isArray": false,
+        "originDimName": "instanceName"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      },
+      {
+        "dimDisplayName": "port",
+        "dimName": "port",
+        "isArray": false,
+        "originDimName": "port"
+      },
+      {
+        "dimDisplayName": "dbInstance",
+        "dimName": "dbInstance",
+        "isArray": false,
+        "originDimName": "dbInstance"
+      },
+      {
+        "dimDisplayName": "tablespace",
+        "dimName": "tablespace",
+        "isArray": false,
+        "originDimName": "tablespace"
+      }
+    ],
+    "displayName": "Oracle-表空间已分配字节",
+    "expression": "",
+    "metricSet": [
+      "表空间"
+    ],
+    "name": "oracle_tbs_alloc_bytes",
+    "objectId": "ORACLE@ONEMODEL",
+    "originalMetrics": [
+      "oracle_tbs_alloc_bytes"
+    ],
+    "type": "normal",
+    "unit": "B"
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "数据文件可扩展上限合计",
+    "dims": [
+      {
+        "dimDisplayName": "oracleInstanceId",
+        "dimName": "oracleInstanceId",
+        "isArray": false,
+        "originDimName": "oracleInstanceId"
+      },
+      {
+        "dimDisplayName": "instanceName",
+        "dimName": "instanceName",
+        "isArray": false,
+        "originDimName": "instanceName"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      },
+      {
+        "dimDisplayName": "port",
+        "dimName": "port",
+        "isArray": false,
+        "originDimName": "port"
+      },
+      {
+        "dimDisplayName": "dbInstance",
+        "dimName": "dbInstance",
+        "isArray": false,
+        "originDimName": "dbInstance"
+      },
+      {
+        "dimDisplayName": "tablespace",
+        "dimName": "tablespace",
+        "isArray": false,
+        "originDimName": "tablespace"
+      }
+    ],
+    "displayName": "Oracle-表空间最大字节",
+    "expression": "",
+    "metricSet": [
+      "表空间"
+    ],
+    "name": "oracle_tbs_max_bytes",
+    "objectId": "ORACLE@ONEMODEL",
+    "originalMetrics": [
+      "oracle_tbs_max_bytes"
+    ],
+    "type": "normal",
+    "unit": "B"
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "已分配空间中的空闲字节",
+    "dims": [
+      {
+        "dimDisplayName": "oracleInstanceId",
+        "dimName": "oracleInstanceId",
+        "isArray": false,
+        "originDimName": "oracleInstanceId"
+      },
+      {
+        "dimDisplayName": "instanceName",
+        "dimName": "instanceName",
+        "isArray": false,
+        "originDimName": "instanceName"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      },
+      {
+        "dimDisplayName": "port",
+        "dimName": "port",
+        "isArray": false,
+        "originDimName": "port"
+      },
+      {
+        "dimDisplayName": "dbInstance",
+        "dimName": "dbInstance",
+        "isArray": false,
+        "originDimName": "dbInstance"
+      },
+      {
+        "dimDisplayName": "tablespace",
+        "dimName": "tablespace",
+        "isArray": false,
+        "originDimName": "tablespace"
+      }
+    ],
+    "displayName": "Oracle-表空间空闲字节",
+    "expression": "",
+    "metricSet": [
+      "表空间"
+    ],
+    "name": "oracle_tbs_free_bytes",
+    "objectId": "ORACLE@ONEMODEL",
+    "originalMetrics": [
+      "oracle_tbs_free_bytes"
+    ],
+    "type": "normal",
+    "unit": "B"
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "已分配减空闲",
+    "dims": [
+      {
+        "dimDisplayName": "oracleInstanceId",
+        "dimName": "oracleInstanceId",
+        "isArray": false,
+        "originDimName": "oracleInstanceId"
+      },
+      {
+        "dimDisplayName": "instanceName",
+        "dimName": "instanceName",
+        "isArray": false,
+        "originDimName": "instanceName"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      },
+      {
+        "dimDisplayName": "port",
+        "dimName": "port",
+        "isArray": false,
+        "originDimName": "port"
+      },
+      {
+        "dimDisplayName": "dbInstance",
+        "dimName": "dbInstance",
+        "isArray": false,
+        "originDimName": "dbInstance"
+      },
+      {
+        "dimDisplayName": "tablespace",
+        "dimName": "tablespace",
+        "isArray": false,
+        "originDimName": "tablespace"
+      }
+    ],
+    "displayName": "Oracle-表空间已用字节",
+    "expression": "",
+    "metricSet": [
+      "表空间"
+    ],
+    "name": "oracle_tbs_used_bytes",
+    "objectId": "ORACLE@ONEMODEL",
+    "originalMetrics": [
+      "oracle_tbs_used_bytes"
+    ],
+    "type": "normal",
+    "unit": "B"
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "已用字节/已分配字节*100",
+    "dims": [
+      {
+        "dimDisplayName": "oracleInstanceId",
+        "dimName": "oracleInstanceId",
+        "isArray": false,
+        "originDimName": "oracleInstanceId"
+      },
+      {
+        "dimDisplayName": "instanceName",
+        "dimName": "instanceName",
+        "isArray": false,
+        "originDimName": "instanceName"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      },
+      {
+        "dimDisplayName": "port",
+        "dimName": "port",
+        "isArray": false,
+        "originDimName": "port"
+      },
+      {
+        "dimDisplayName": "dbInstance",
+        "dimName": "dbInstance",
+        "isArray": false,
+        "originDimName": "dbInstance"
+      },
+      {
+        "dimDisplayName": "tablespace",
+        "dimName": "tablespace",
+        "isArray": false,
+        "originDimName": "tablespace"
+      }
+    ],
+    "displayName": "Oracle-表空间使用率(按文件)",
+    "expression": "",
+    "metricSet": [
+      "表空间"
+    ],
+    "name": "oracle_tbs_used_file_pct",
+    "objectId": "ORACLE@ONEMODEL",
+    "originalMetrics": [
+      "oracle_tbs_used_file_pct"
+    ],
+    "type": "normal",
+    "unit": "%"
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "已分配字节/最大字节*100",
+    "dims": [
+      {
+        "dimDisplayName": "oracleInstanceId",
+        "dimName": "oracleInstanceId",
+        "isArray": false,
+        "originDimName": "oracleInstanceId"
+      },
+      {
+        "dimDisplayName": "instanceName",
+        "dimName": "instanceName",
+        "isArray": false,
+        "originDimName": "instanceName"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      },
+      {
+        "dimDisplayName": "port",
+        "dimName": "port",
+        "isArray": false,
+        "originDimName": "port"
+      },
+      {
+        "dimDisplayName": "dbInstance",
+        "dimName": "dbInstance",
+        "isArray": false,
+        "originDimName": "dbInstance"
+      },
+      {
+        "dimDisplayName": "tablespace",
+        "dimName": "tablespace",
+        "isArray": false,
+        "originDimName": "tablespace"
+      }
+    ],
+    "displayName": "Oracle-表空间分配占比",
+    "expression": "",
+    "metricSet": [
+      "表空间"
+    ],
+    "name": "oracle_tbs_used_pct",
+    "objectId": "ORACLE@ONEMODEL",
+    "originalMetrics": [
+      "oracle_tbs_used_pct"
+    ],
+    "type": "normal",
+    "unit": "%"
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "1 ONLINE，2 OFFLINE，3 READ ONLY，0未知",
+    "dims": [
+      {
+        "dimDisplayName": "oracleInstanceId",
+        "dimName": "oracleInstanceId",
+        "isArray": false,
+        "originDimName": "oracleInstanceId"
+      },
+      {
+        "dimDisplayName": "instanceName",
+        "dimName": "instanceName",
+        "isArray": false,
+        "originDimName": "instanceName"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      },
+      {
+        "dimDisplayName": "port",
+        "dimName": "port",
+        "isArray": false,
+        "originDimName": "port"
+      },
+      {
+        "dimDisplayName": "dbInstance",
+        "dimName": "dbInstance",
+        "isArray": false,
+        "originDimName": "dbInstance"
+      },
+      {
+        "dimDisplayName": "tablespace",
+        "dimName": "tablespace",
+        "isArray": false,
+        "originDimName": "tablespace"
+      }
+    ],
+    "displayName": "Oracle-表空间状态",
+    "expression": "",
+    "metricSet": [
+      "表空间"
+    ],
+    "name": "oracle_tbs_status",
+    "objectId": "ORACLE@ONEMODEL",
+    "originalMetrics": [
+      "oracle_tbs_status"
+    ],
+    "type": "normal",
+    "unit": ""
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "最大字节-已用字节（税务模板EXTENT_FREE_BYTES口径）",
+    "dims": [
+      {
+        "dimDisplayName": "oracleInstanceId",
+        "dimName": "oracleInstanceId",
+        "isArray": false,
+        "originDimName": "oracleInstanceId"
+      },
+      {
+        "dimDisplayName": "instanceName",
+        "dimName": "instanceName",
+        "isArray": false,
+        "originDimName": "instanceName"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      },
+      {
+        "dimDisplayName": "port",
+        "dimName": "port",
+        "isArray": false,
+        "originDimName": "port"
+      },
+      {
+        "dimDisplayName": "dbInstance",
+        "dimName": "dbInstance",
+        "isArray": false,
+        "originDimName": "dbInstance"
+      },
+      {
+        "dimDisplayName": "tablespace",
+        "dimName": "tablespace",
+        "isArray": false,
+        "originDimName": "tablespace"
+      }
+    ],
+    "displayName": "Oracle-表空间可扩展剩余字节",
+    "expression": "",
+    "metricSet": [
+      "表空间"
+    ],
+    "name": "oracle_tbs_allow_free_bytes",
+    "objectId": "ORACLE@ONEMODEL",
+    "originalMetrics": [
+      "oracle_tbs_allow_free_bytes"
+    ],
+    "type": "normal",
+    "unit": "B"
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "已分配占比>90%且可扩展剩余<=30GB为1；>=90%且<=10GB为2；否则0",
+    "dims": [
+      {
+        "dimDisplayName": "oracleInstanceId",
+        "dimName": "oracleInstanceId",
+        "isArray": false,
+        "originDimName": "oracleInstanceId"
+      },
+      {
+        "dimDisplayName": "instanceName",
+        "dimName": "instanceName",
+        "isArray": false,
+        "originDimName": "instanceName"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      },
+      {
+        "dimDisplayName": "port",
+        "dimName": "port",
+        "isArray": false,
+        "originDimName": "port"
+      },
+      {
+        "dimDisplayName": "dbInstance",
+        "dimName": "dbInstance",
+        "isArray": false,
+        "originDimName": "dbInstance"
+      },
+      {
+        "dimDisplayName": "tablespace",
+        "dimName": "tablespace",
+        "isArray": false,
+        "originDimName": "tablespace"
+      }
+    ],
+    "displayName": "Oracle-表空间剩余空间告警级别",
+    "expression": "",
+    "metricSet": [
+      "表空间"
+    ],
+    "name": "oracle_tbs_extent_alarm_level",
+    "objectId": "ORACLE@ONEMODEL",
+    "originalMetrics": [
+      "oracle_tbs_extent_alarm_level"
+    ],
+    "type": "normal",
+    "unit": ""
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "表空间数据文件/临时文件数量",
+    "dims": [
+      {
+        "dimDisplayName": "oracleInstanceId",
+        "dimName": "oracleInstanceId",
+        "isArray": false,
+        "originDimName": "oracleInstanceId"
+      },
+      {
+        "dimDisplayName": "instanceName",
+        "dimName": "instanceName",
+        "isArray": false,
+        "originDimName": "instanceName"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      },
+      {
+        "dimDisplayName": "port",
+        "dimName": "port",
+        "isArray": false,
+        "originDimName": "port"
+      },
+      {
+        "dimDisplayName": "dbInstance",
+        "dimName": "dbInstance",
+        "isArray": false,
+        "originDimName": "dbInstance"
+      },
+      {
+        "dimDisplayName": "tablespace",
+        "dimName": "tablespace",
+        "isArray": false,
+        "originDimName": "tablespace"
+      }
+    ],
+    "displayName": "Oracle-表空间文件数",
+    "expression": "",
+    "metricSet": [
+      "表空间"
+    ],
+    "name": "oracle_tbs_file_count",
+    "objectId": "ORACLE@ONEMODEL",
+    "originalMetrics": [
+      "oracle_tbs_file_count"
+    ],
+    "type": "normal",
+    "unit": "个"
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "total_mb按冗余度折算后的可用容量",
+    "dims": [
+      {
+        "dimDisplayName": "oracleInstanceId",
+        "dimName": "oracleInstanceId",
+        "isArray": false,
+        "originDimName": "oracleInstanceId"
+      },
+      {
+        "dimDisplayName": "instanceName",
+        "dimName": "instanceName",
+        "isArray": false,
+        "originDimName": "instanceName"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      },
+      {
+        "dimDisplayName": "port",
+        "dimName": "port",
+        "isArray": false,
+        "originDimName": "port"
+      },
+      {
+        "dimDisplayName": "dbInstance",
+        "dimName": "dbInstance",
+        "isArray": false,
+        "originDimName": "dbInstance"
+      },
+      {
+        "dimDisplayName": "diskGroup",
+        "dimName": "diskGroup",
+        "isArray": false,
+        "originDimName": "diskGroup"
+      }
+    ],
+    "displayName": "Oracle-ASM磁盘组总大小",
+    "expression": "",
+    "metricSet": [
+      "ASM磁盘组"
+    ],
+    "name": "oracle_asm_total_size",
+    "objectId": "ORACLE@ONEMODEL",
+    "originalMetrics": [
+      "oracle_asm_total_size"
+    ],
+    "type": "normal",
+    "unit": "B"
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "usable_file_mb",
+    "dims": [
+      {
+        "dimDisplayName": "oracleInstanceId",
+        "dimName": "oracleInstanceId",
+        "isArray": false,
+        "originDimName": "oracleInstanceId"
+      },
+      {
+        "dimDisplayName": "instanceName",
+        "dimName": "instanceName",
+        "isArray": false,
+        "originDimName": "instanceName"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      },
+      {
+        "dimDisplayName": "port",
+        "dimName": "port",
+        "isArray": false,
+        "originDimName": "port"
+      },
+      {
+        "dimDisplayName": "dbInstance",
+        "dimName": "dbInstance",
+        "isArray": false,
+        "originDimName": "dbInstance"
+      },
+      {
+        "dimDisplayName": "diskGroup",
+        "dimName": "diskGroup",
+        "isArray": false,
+        "originDimName": "diskGroup"
+      }
+    ],
+    "displayName": "Oracle-ASM磁盘组空闲大小",
+    "expression": "",
+    "metricSet": [
+      "ASM磁盘组"
+    ],
+    "name": "oracle_asm_free_size",
+    "objectId": "ORACLE@ONEMODEL",
+    "originalMetrics": [
+      "oracle_asm_free_size"
+    ],
+    "type": "normal",
+    "unit": "B"
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "100-usable_file_mb/(total_mb/冗余度)*100",
+    "dims": [
+      {
+        "dimDisplayName": "oracleInstanceId",
+        "dimName": "oracleInstanceId",
+        "isArray": false,
+        "originDimName": "oracleInstanceId"
+      },
+      {
+        "dimDisplayName": "instanceName",
+        "dimName": "instanceName",
+        "isArray": false,
+        "originDimName": "instanceName"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      },
+      {
+        "dimDisplayName": "port",
+        "dimName": "port",
+        "isArray": false,
+        "originDimName": "port"
+      },
+      {
+        "dimDisplayName": "dbInstance",
+        "dimName": "dbInstance",
+        "isArray": false,
+        "originDimName": "dbInstance"
+      },
+      {
+        "dimDisplayName": "diskGroup",
+        "dimName": "diskGroup",
+        "isArray": false,
+        "originDimName": "diskGroup"
+      }
+    ],
+    "displayName": "Oracle-ASM磁盘组使用率",
+    "expression": "",
+    "metricSet": [
+      "ASM磁盘组"
+    ],
+    "name": "oracle_asm_used_pct",
+    "objectId": "ORACLE@ONEMODEL",
+    "originalMetrics": [
+      "oracle_asm_used_pct"
+    ],
+    "type": "normal",
+    "unit": "%"
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "v$asm_diskgroup.offline_disks",
+    "dims": [
+      {
+        "dimDisplayName": "oracleInstanceId",
+        "dimName": "oracleInstanceId",
+        "isArray": false,
+        "originDimName": "oracleInstanceId"
+      },
+      {
+        "dimDisplayName": "instanceName",
+        "dimName": "instanceName",
+        "isArray": false,
+        "originDimName": "instanceName"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      },
+      {
+        "dimDisplayName": "port",
+        "dimName": "port",
+        "isArray": false,
+        "originDimName": "port"
+      },
+      {
+        "dimDisplayName": "dbInstance",
+        "dimName": "dbInstance",
+        "isArray": false,
+        "originDimName": "dbInstance"
+      },
+      {
+        "dimDisplayName": "diskGroup",
+        "dimName": "diskGroup",
+        "isArray": false,
+        "originDimName": "diskGroup"
+      }
+    ],
+    "displayName": "Oracle-ASM磁盘组离线盘数",
+    "expression": "",
+    "metricSet": [
+      "ASM磁盘组"
+    ],
+    "name": "oracle_asm_offline_disk_count",
+    "objectId": "ORACLE@ONEMODEL",
+    "originalMetrics": [
+      "oracle_asm_offline_disk_count"
+    ],
+    "type": "normal",
+    "unit": "个"
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "当前监控账号密码距过期的天数；不过期为999（对应Zabbix user.info/user_expire_password）",
+    "dims": [
+      {
+        "dimDisplayName": "oracleInstanceId",
+        "dimName": "oracleInstanceId",
+        "isArray": false,
+        "originDimName": "oracleInstanceId"
+      },
+      {
+        "dimDisplayName": "instanceName",
+        "dimName": "instanceName",
+        "isArray": false,
+        "originDimName": "instanceName"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      },
+      {
+        "dimDisplayName": "port",
+        "dimName": "port",
+        "isArray": false,
+        "originDimName": "port"
+      },
+      {
+        "dimDisplayName": "dbInstance",
+        "dimName": "dbInstance",
+        "isArray": false,
+        "originDimName": "dbInstance"
+      }
+    ],
+    "displayName": "Oracle-监控账号密码剩余有效天数",
+    "expression": "",
+    "metricSet": [
+      "监控账号"
+    ],
+    "name": "oracle_user_expire_password",
+    "objectId": "ORACLE@ONEMODEL",
+    "originalMetrics": [
+      "oracle_user_expire_password"
+    ],
+    "type": "normal",
+    "unit": "天"
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "近logWindowMinutes分钟内CRS alert.log出现CRS-1607（节点被驱逐/脑裂）的条目数",
+    "dims": [
+      {
+        "dimDisplayName": "oracleInstanceId",
+        "dimName": "oracleInstanceId",
+        "isArray": false,
+        "originDimName": "oracleInstanceId"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      }
+    ],
+    "displayName": "Oracle-日志CRS-1607命中数",
+    "expression": "",
+    "metricSet": [
+      "日志关键字"
+    ],
+    "name": "oracle_log_crs_1607",
+    "objectId": "ORACLE@ONEMODEL",
+    "originalMetrics": [
+      "oracle_log_crs_1607"
+    ],
+    "type": "normal",
+    "unit": "条"
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "近logWindowMinutes分钟内CRS alert.log出现CRS-1608（本节点被驱逐/脑裂）的条目数",
+    "dims": [
+      {
+        "dimDisplayName": "oracleInstanceId",
+        "dimName": "oracleInstanceId",
+        "isArray": false,
+        "originDimName": "oracleInstanceId"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      }
+    ],
+    "displayName": "Oracle-日志CRS-1608命中数",
+    "expression": "",
+    "metricSet": [
+      "日志关键字"
+    ],
+    "name": "oracle_log_crs_1608",
+    "objectId": "ORACLE@ONEMODEL",
+    "originalMetrics": [
+      "oracle_log_crs_1608"
+    ],
+    "type": "normal",
+    "unit": "条"
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "近logWindowMinutes分钟内CRS alert.log出现CRS-1612（心跳丢失超50%/即将脑裂）的条目数",
+    "dims": [
+      {
+        "dimDisplayName": "oracleInstanceId",
+        "dimName": "oracleInstanceId",
+        "isArray": false,
+        "originDimName": "oracleInstanceId"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      }
+    ],
+    "displayName": "Oracle-日志CRS-1612命中数",
+    "expression": "",
+    "metricSet": [
+      "日志关键字"
+    ],
+    "name": "oracle_log_crs_1612",
+    "objectId": "ORACLE@ONEMODEL",
+    "originalMetrics": [
+      "oracle_log_crs_1612"
+    ],
+    "type": "normal",
+    "unit": "条"
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "近logWindowMinutes分钟内CRS alert.log出现CRS-2412（节点时间与集群时间不一致）的条目数",
+    "dims": [
+      {
+        "dimDisplayName": "oracleInstanceId",
+        "dimName": "oracleInstanceId",
+        "isArray": false,
+        "originDimName": "oracleInstanceId"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      }
+    ],
+    "displayName": "Oracle-日志CRS-2412命中数",
+    "expression": "",
+    "metricSet": [
+      "日志关键字"
+    ],
+    "name": "oracle_log_crs_2412",
+    "objectId": "ORACLE@ONEMODEL",
+    "originalMetrics": [
+      "oracle_log_crs_2412"
+    ],
+    "type": "normal",
+    "unit": "条"
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "近logWindowMinutes分钟内CRS alert.log出现CRS-5011（资源检测失败）的条目数",
+    "dims": [
+      {
+        "dimDisplayName": "oracleInstanceId",
+        "dimName": "oracleInstanceId",
+        "isArray": false,
+        "originDimName": "oracleInstanceId"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      }
+    ],
+    "displayName": "Oracle-日志CRS-5011命中数",
+    "expression": "",
+    "metricSet": [
+      "日志关键字"
+    ],
+    "name": "oracle_log_crs_5011",
+    "objectId": "ORACLE@ONEMODEL",
+    "originalMetrics": [
+      "oracle_log_crs_5011"
+    ],
+    "type": "normal",
+    "unit": "条"
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "近logWindowMinutes分钟内CRS alert.log出现CRS-5504（节点DOWN）的条目数",
+    "dims": [
+      {
+        "dimDisplayName": "oracleInstanceId",
+        "dimName": "oracleInstanceId",
+        "isArray": false,
+        "originDimName": "oracleInstanceId"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      }
+    ],
+    "displayName": "Oracle-日志CRS-5504命中数",
+    "expression": "",
+    "metricSet": [
+      "日志关键字"
+    ],
+    "name": "oracle_log_crs_5504",
+    "objectId": "ORACLE@ONEMODEL",
+    "originalMetrics": [
+      "oracle_log_crs_5504"
+    ],
+    "type": "normal",
+    "unit": "条"
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "近logWindowMinutes分钟内CRS alert.log出现CRS-7503（crsd检测到节点间通信问题）的条目数",
+    "dims": [
+      {
+        "dimDisplayName": "oracleInstanceId",
+        "dimName": "oracleInstanceId",
+        "isArray": false,
+        "originDimName": "oracleInstanceId"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      }
+    ],
+    "displayName": "Oracle-日志CRS-7503命中数",
+    "expression": "",
+    "metricSet": [
+      "日志关键字"
+    ],
+    "name": "oracle_log_crs_7503",
+    "objectId": "ORACLE@ONEMODEL",
+    "originalMetrics": [
+      "oracle_log_crs_7503"
+    ],
+    "type": "normal",
+    "unit": "条"
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "近logWindowMinutes分钟内数据库alert日志出现ORA-27072（文件I/O错误/空间不足）的条目数",
+    "dims": [
+      {
+        "dimDisplayName": "oracleInstanceId",
+        "dimName": "oracleInstanceId",
+        "isArray": false,
+        "originDimName": "oracleInstanceId"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      }
+    ],
+    "displayName": "Oracle-日志ORA-27072命中数",
+    "expression": "",
+    "metricSet": [
+      "日志关键字"
+    ],
+    "name": "oracle_log_ora_27072",
+    "objectId": "ORACLE@ONEMODEL",
+    "originalMetrics": [
+      "oracle_log_ora_27072"
+    ],
+    "type": "normal",
+    "unit": "条"
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "近logWindowMinutes分钟内RMAN日志出现RMAN-03002（命令执行失败）的条目数",
+    "dims": [
+      {
+        "dimDisplayName": "oracleInstanceId",
+        "dimName": "oracleInstanceId",
+        "isArray": false,
+        "originDimName": "oracleInstanceId"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      }
+    ],
+    "displayName": "Oracle-日志RMAN-03002命中数",
+    "expression": "",
+    "metricSet": [
+      "日志关键字"
+    ],
+    "name": "oracle_log_rman_03002",
+    "objectId": "ORACLE@ONEMODEL",
+    "originalMetrics": [
+      "oracle_log_rman_03002"
+    ],
+    "type": "normal",
+    "unit": "条"
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "近logWindowMinutes分钟内RMAN日志出现RMAN-03009（命令执行失败）的条目数",
+    "dims": [
+      {
+        "dimDisplayName": "oracleInstanceId",
+        "dimName": "oracleInstanceId",
+        "isArray": false,
+        "originDimName": "oracleInstanceId"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      }
+    ],
+    "displayName": "Oracle-日志RMAN-03009命中数",
+    "expression": "",
+    "metricSet": [
+      "日志关键字"
+    ],
+    "name": "oracle_log_rman_03009",
+    "objectId": "ORACLE@ONEMODEL",
+    "originalMetrics": [
+      "oracle_log_rman_03009"
+    ],
+    "type": "normal",
+    "unit": "条"
+  }
+]

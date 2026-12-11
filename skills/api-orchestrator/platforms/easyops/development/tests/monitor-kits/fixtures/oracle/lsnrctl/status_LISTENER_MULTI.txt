@@ -1,0 +1,18 @@
+LSNRCTL for Linux: Version 19.0.0.0.0 - Production on 11-DEC-2026 10:00:00
+
+Connecting to (DESCRIPTION=(ADDRESS=(PROTOCOL=IPC)(KEY=LISTENER_MULTI)))
+STATUS of the LISTENER
+------------------------
+Alias                     LISTENER_MULTI
+Version                   TNSLSNR for Linux: Version 19.0.0.0.0 - Production
+Start Date                10-DEC-2026 08:00:00
+Uptime                    0 days 2 hr. 0 min. 0 sec
+Listener Log File         /u01/app/oracle/diag/tnslsnr/db9/listener/alert/log.xml
+Listening Endpoints Summary...
+  (DESCRIPTION=(ADDRESS=(PROTOCOL=tcp)(HOST=10.0.0.9)(PORT=1521)))
+Services Summary...
+Service "assp" has 1 instance(s).
+  Instance "assp1", status READY, has 1 handler(s) for this service...
+Service "orcl" has 1 instance(s).
+  Instance "orcl2", status READY, has 1 handler(s) for this service...
+The command completed successfully

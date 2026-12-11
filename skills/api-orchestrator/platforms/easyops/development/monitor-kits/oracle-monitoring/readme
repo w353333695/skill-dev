@@ -1,0 +1,90 @@
+Oracle监控套件
+
+版本：0.1.0；**仅支持 Linux 执行节点**（Oracle 官方也支持 Windows，本版按需求范围只做 Linux，且没有 Windows 环境可验证；Windows 版需另做进程枚举、用户切换与路径适配）；数据库兼容基线 Oracle 19.0（19c）及以上（更低版本未验证）。关联现网内置模型：`ORACLE@ONEMODEL`（Oracle实例），不修改模型，与内置「Oracle监控套件」（exporter 型）互不影响。
+
+## 适用范围
+
+通过 sqlplus 连接 Oracle（执行节点可以是数据库主机，也可以是只装了 Oracle 19c 客户端的远程主机），采集监听器、实例、会话、系统指标、PGA/SGA、快速恢复区、数据库/PDB、归档、表空间、ASM 磁盘组、监控账号和告警日志关键字，共 120 个原始指标、17 个指标集。指标与告警阈值逐条对齐 Zabbix 的 6 个 Oracle 模板，详见配套《Oracle监控_Zabbix指标阈值比对表》。
+
+## 多实例发现：实例名、执行用户、端口取自进程
+
+监控任务按 CMDB 实例读取 `$.instanceId`、`$.ip`、`$.processList`（以及可选的 `$.sid`、`$.ports`、`$.installPath`）。平台把 `$.processList` 按进程展开，脚本对每个进程各执行一次：
+
+| 进程（processList 条目） | 实例名（instanceName 维度） | sqlplus 执行用户 | 端口 | 采集内容 |
+|---|---|---|---|---|
+| `tnslsnr LISTENER`（本地监听器） | LISTENER | 进程 `user`（如 grid） | 进程 `ports`（含 1521 优先，否则最小端口） | 监听器指标 + 其注册的数据库实例（每个实例一组数据库指标，dbInstance 维度） |
+| `tnslsnr ASMNET1LSNR_ASM` | ASMNET1LSNR_ASM | 同上 | 同上 | 仅监听器指标 |
+| `tnslsnr LISTENER_SCAN1` | LISTENER_SCAN1 | 同上 | 同上 | 仅监听器指标；填写 serviceName 后才采集数据库 |
+| `ora_pmon_<SID>`、`oracle<SID>` | SID | 同上 | 进程端口，空则实例 `ports`，再空则 1521 | 该实例 |
+| 其他进程 | — | — | — | 跳过，输出 `[]` |
+
+取不到时依次回退：实例名 → 参数 `instanceName` → 实例 `sid` 属性 → 监听器注册实例（lsnrctl）→ 本机 `ora_pmon_<SID>`；端口 → 参数 `port` → 进程 `ports` → 实例 `ports` → 1521；执行用户 → 参数 `runUser`。同一 CMDB 实例下同一数据库实例的多个进程在一轮内只真实采集一次（其余进程组复用结果），监听器名/SID 不同的进程各自采集。
+
+## 前置条件
+
+1. 执行节点：Linux + EasyOps Agent，Python 2.7（不支持 Windows 执行节点）；能找到 `sqlplus`（按 ORACLE_HOME 参数、进程命令路径、installPath、环境变量、PATH、常见客户端目录探测）。数据库兼容基线 Oracle 19.0，sqlplus 建议使用 19c 客户端；远端监控在执行节点安装 Oracle 19c Instant Client 即可，不依赖 tnsnames.ora。
+2. 本地监控（执行节点就是数据库主机）建议 Agent 以 root 运行：脚本用 `su - <进程用户>` 切换到 grid/oracle 执行 sqlplus、lsnrctl 并读取告警日志。Agent 非 root 或用户不存在时改用 Agent 当前用户执行，监听进程数与日志关键字指标需要相应读权限。
+3. 监控账号：专用只读账号。最简授权 `GRANT SELECT_CATALOG_ROLE TO <监控账号>`（覆盖全部 v$/gv$ 动态性能视图），再对以下字典视图授权：
+
+```sql
+CREATE USER zabbix_mon IDENTIFIED BY "<口令>";
+GRANT CREATE SESSION, SELECT_CATALOG_ROLE TO zabbix_mon;
+GRANT SELECT ON sys.dba_users TO zabbix_mon;
+GRANT SELECT ON sys.dba_data_files, sys.dba_tablespaces, sys.dba_free_space, sys.dba_temp_files TO zabbix_mon;
+-- 可选（无权限时对应指标不输出，其余指标不受影响）
+GRANT SELECT ON sys.v_$asm_diskgroup TO zabbix_mon;                            -- ASM 磁盘组，通常需在 ASM 实例授权
+GRANT SELECT ON sys.v_$active_session_history, sys.v_$osstat TO zabbix_mon;    -- 并发等待率，属诊断包
+```
+
+4. 采集周期建议 60 秒：告警模板的阈值类条件按「连续 5 点」窗口，对应 Zabbix 的 5 分钟窗口；周期改成 5 分钟则窗口变为 25 分钟。
+
+## 参数
+
+| 参数 | 默认值 | 说明 |
+|---|---|---|
+| username / password | 空 | 数据库监控账号；password 为加密手填，推荐配合密钥实例使用。密码经 stdin 传给 sqlplus，不进命令行、日志和文件 |
+| secretName | 空 | 密钥管理中密钥实例名，键名须为 password、值为 base64(明文密码) |
+| serviceName | 空 | 按服务名连接（如 assp）；也可填完整连接描述符或 `//host:port/service`。为空时按 SID 连接 |
+| instanceName | 空 | 强制以该实例名（SID）连接并作为 instanceName 维度；为空取进程名 |
+| port | 空 | 强制端口；为空依次取进程 ports、实例 ports、1521 |
+| runUser | 空 | 强制 sqlplus 执行用户；为空取进程运行用户 |
+| oracleHome | 空 | 指定 ORACLE_HOME 定位 sqlplus/lsnrctl |
+| collectDatabase | true | 设为 false 只做端口/监听/进程检查，不连接数据库 |
+| lockMaxTime | 600 | 长锁判定秒数（对应 Zabbix 宏 {$ORACLE.SESSION.LOCK.MAX.TIME}） |
+| tablespaceFilter / tablespaceExclude | `.*` / 空 | 表空间过滤与排除正则 |
+| dbNameExclude | `PDB\$SEED` | PDB 排除正则 |
+| logPaths | 空 | 每行一个日志 glob；为空时自动探测 ORACLE_BASE 下的 CRS/数据库/ASM 告警日志和 `/home/*/rman_*.log`。仅本地执行节点有效 |
+| logWindowMinutes | 10 | 统计近 N 分钟内的日志关键字命中数 |
+| preflightTimeout / commandTimeout | 5 / 30 | sqlplus 认证预检、主查询与 lsnrctl 的超时（秒） |
+| authBackoffSeconds | 600 | 认证失败（ORA-01017/28000/28001）后在该时间内不再重试登录，避免触发 Oracle 账号锁定；0 关闭 |
+| dedupeWindowSeconds | 10 | 同实例多进程去重窗口（秒）；0 关闭 |
+| localMode | auto | auto/on/off：执行节点是否数据库主机；决定是否读取进程、执行 lsnrctl、扫描日志 |
+| logLevel | ERROR | DEBUG 输出逐步骤诊断，见下文 |
+
+认证失败不会连续重试：密码错误时每 600 秒最多尝试一次登录，修正密码后最多 600 秒自动恢复（或把 authBackoffSeconds 临时设为 0）。
+
+## 指标
+
+17 个指标集：采集状态、监听器、实例信息、系统参数、资源使用率、会话、系统指标、PGA、SGA、快速恢复区、数据库、PDB、归档、表空间、ASM磁盘组、监控账号、日志关键字。基础维度 `oracleInstanceId/instanceName/hostIp/port`；数据库指标追加 `dbInstance`，表空间/磁盘组/PDB/归档目的地等再追加各自维度；日志关键字为主机级维度 `oracleInstanceId/hostIp`。
+
+- 监听进程数、监听器注册信息、日志关键字命中数只在执行节点是数据库主机时输出；远端监控以 TCP 端口探测代表监听器状态，监听进程数输出 -1（不触发告警）。
+- ASM 磁盘组、并发等待率依赖可选视图权限，无权限时不输出，`Oracle-查询失败段数` 大于 0 并可在 DEBUG 日志看到对应授权语句。
+- 字符类 Zabbix 监控项（实例名、主机名、版本）以数值签名输出，值变化即触发 diff 告警。
+
+告警模板《Oracle监控_告警规则模板_0.1.0.xlsx》在「管理端 → 事件中心 → 告警规则 → Excel 导入」使用；阈值逐条对齐 Zabbix（表空间 90/95、分配占比 90、ASM 90/95、会话/进程/数据文件使用率 80%、PGA 90%、并发 80%、锁会话 20%、长锁 >3、共享池空闲 <5%、可切换 REDO <3、运行时长 <10 分钟、密码到期 <7 天、税务节点连接数 200/3000 与表空间剩余 30GB/10GB、10 类日志关键字），模板说明中标注「补充」的条件为 Zabbix 之外的策略，上线前请按业务调整。
+
+## 排障
+
+把任务参数 `logLevel` 改为 `DEBUG` 并立即采集，前端任务输出会显示完整诊断（前端把 stdout 全文当错误正文展示）：
+
+- `[VERDICT]`：结论置顶——本轮成功还是失败、哪个进程目标、哪个数据库实例、什么错误码，先看这一段；
+- `[DEBUG]` 行：每一步的输入与决策依据——参数快照、进程解析、实例名/用户/端口来源、工具探测候选、每条命令的 argv/返回码/耗时、SQL 段解析行数；
+- `[OUTPUT]` 块：命令的 stdin（SQL 全文，口令为 `<redacted>`）、sqlplus/lsnrctl 原始输出、最终指标；
+- `[SUMMARY]`：本轮输出了哪些指标、未输出的指标及原因；
+- `[DIAGNOSIS]`：按严重度排序，逐条列出「症状 / 原因 / 处理」，处理建议直接写明改哪个任务参数、执行什么授权语句、在哪台主机执行什么命令，例如认证失败、端口不通、SID 不存在、缺少视图权限（附授权语句）、找不到 sqlplus、无权 su。把这段输出整段发给开发人员即可定位。
+
+排障完成后把 `logLevel` 恢复为 `ERROR`：DEBUG 输出不是纯 JSON，会影响指标入库。日志不含密码。
+
+## 验证边界
+
+本版本完成离线验证（sqlplus/lsnrctl 样本回放、Python 2 语法静态检查、包结构校验、Zabbix 指标与触发器覆盖回归），尚未在真实 Oracle 19c 实例上执行采集；上线后请先建一个实例的任务并用 DEBUG 输出确认。

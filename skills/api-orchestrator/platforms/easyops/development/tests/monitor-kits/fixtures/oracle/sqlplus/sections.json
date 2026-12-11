@@ -1,0 +1,120 @@
+{
+ "instance": [
+  "assp1\u001fdb1\u001f19.0.0.0.0\u001f3665493\u001fOPEN\u001fSTARTED\u001fPRIMARY_INSTANCE\u001f1\u001f1"
+ ],
+ "sysmetric": [
+  "Active Parallel Sessions\u001f0",
+  "Active Serial Sessions\u001f1",
+  "Average Active Sessions\u001f0.025",
+  "Buffer Cache Hit Ratio\u001f100",
+  "Cursor Cache Hit Ratio\u001f147.11",
+  "Database CPU Time Ratio\u001f76.453",
+  "Database Wait Time Ratio\u001f23.547",
+  "Disk Sort Per Sec\u001f0",
+  "Enqueue Timeouts Per Sec\u001f0.017",
+  "GC CR Block Received Per Second\u001f0.858",
+  "Global Cache Blocks Corrupted\u001f0",
+  "Global Cache Blocks Lost\u001f0",
+  "Library Cache Hit Ratio\u001f86.853",
+  "Logons Per Sec\u001f0.219",
+  "Long Table Scans Per Sec\u001f0",
+  "Memory Sorts Ratio\u001f100",
+  "Physical Read Bytes Per Sec\u001f66682.274",
+  "Physical Reads Per Sec\u001f8.14",
+  "Physical Write Bytes Per Sec\u001f1102.186",
+  "Physical Writes Per Sec\u001f0.135",
+  "Rows Per Sort\u001f1.982",
+  "SQL Service Response Time\u001f0.00021",
+  "Shared Pool Free %\u001f34.126",
+  "Temp Space Used\u001f5242880",
+  "Total Sorts Per User Call\u001f0.138",
+  "User Rollbacks Per Sec\u001f0",
+  "Host CPU Utilization (%)\u001f3.512",
+  "Session Count\u001f252",
+  "User Transaction Per Sec\u001f1.2",
+  "Redo Generated Per Sec\u001f12345.6",
+  "DB Block Changes Per Sec\u001f50"
+ ],
+ "sysparam": [
+  "sessions\u001f15488",
+  "processes\u001f10240",
+  "db_files\u001f200"
+ ],
+ "sessions": [
+  "total\u001f252",
+  "active_user\u001f1",
+  "inactive_user\u001f20",
+  "active_background\u001f231",
+  "locked\u001f0",
+  "long_locked\u001f0"
+ ],
+ "nodesessions": [
+  "1\u001fACTIVE\u001f232",
+  "1\u001fINACTIVE\u001f20",
+  "2\u001fACTIVE\u001f245",
+  "2\u001fINACTIVE\u001f35"
+ ],
+ "concurrency": [
+  "concurrency_rate\u001f0"
+ ],
+ "pga": [
+  "total PGA allocated\u001f3562655574",
+  "total PGA inuse\u001f3011518464",
+  "total freeable PGA memory\u001f396558336",
+  "aggregate PGA target parameter\u001f40348155904",
+  "global memory bound\u001f1073741824"
+ ],
+ "sga": [
+  "java_pool\u001f0",
+  "large_pool\u001f1342177280",
+  "shared_pool\u001f15384032944",
+  "log_buffer\u001f238284800",
+  "fixed_sga\u001f30147816",
+  "buffer_cache\u001f95294586880"
+ ],
+ "fra": [
+  "4398046511104\u001f27262976\u001f0\u001f1\u001f99.99938011169434"
+ ],
+ "restorepoint": [
+  "restore_point\u001f0"
+ ],
+ "proccount": [
+  "process\u001f512"
+ ],
+ "datafilecount": [
+  "datafile\u001f13"
+ ],
+ "redo": [
+  "redo_available\u001f22"
+ ],
+ "database": [
+  "assp\u001fREAD WRITE\u001fPRIMARY\u001fYES\u001fARCHIVELOG"
+ ],
+ "pdb": [
+  "PDB$SEED\u001fREAD ONLY",
+  "ASSP_PDB\u001fREAD WRITE"
+ ],
+ "archive": [
+  "LOG_ARCHIVE_DEST_1\u001fVALID\u001f12345\u001f-",
+  "LOG_ARCHIVE_DEST_2\u001fERROR\u001f12340\u001fORA-12541: TNS:no listener"
+ ],
+ "tablespace": [
+  "SYSTEM\u001f1073741824\u001f32212254720\u001f304087040\u001f1\u001f1",
+  "SYSAUX\u001f1610612736\u001f32212254720\u001f218103808\u001f1\u001f1",
+  "UNDOTBS1\u001f8589934592\u001f34359738368\u001f7516192768\u001f1\u001f2",
+  "TEMP\u001f32212254720\u001f32212254720\u001f30408704000\u001f1\u001f1",
+  "USERS\u001f524288000\u001f34359738368\u001f494927872\u001f1\u001f1",
+  "ASSP2021\u001f107374182400\u001f107374182400\u001f10737418240\u001f1\u001f8",
+  "ASSP2022\u001f214748364800\u001f214748364800\u001f5368709120\u001f1\u001f16",
+  "ASSP2023\u001f109951162777600\u001f219902325555200\u001f5368709120\u001f1\u001f4",
+  "ASSP2024\u001f214748364800\u001f214748364800\u001f21474836480\u001f1\u001f4",
+  "OFFLINE_TS\u001f104857600\u001f104857600\u001f104857600\u001f2\u001f1"
+ ],
+ "asm": [
+  "DATA\u001f107374182400\u001f53687091200\u001f50\u001f0",
+  "FRA\u001f53687091200\u001f268435456\u001f99.5\u001f1"
+ ],
+ "userexpire": [
+  "expire_days\u001f999"
+ ]
+}

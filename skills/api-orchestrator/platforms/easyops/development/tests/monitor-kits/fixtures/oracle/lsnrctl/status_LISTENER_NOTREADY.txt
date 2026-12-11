@@ -1,0 +1,11 @@
+STATUS of the LISTENER
+------------------------
+Alias                     LISTENER_NOTREADY
+Uptime                    0 days 0 hr. 5 min. 0 sec
+Listener Log File         /u01/app/grid/diag/tnslsnr/db1/listener/alert/log.xml
+Listening Endpoints Summary...
+  (DESCRIPTION=(ADDRESS=(PROTOCOL=tcp)(HOST=9.132.63.142)(PORT=1521)))
+Services Summary...
+Service "assp" has 1 instance(s).
+  Instance "assp1", status BLOCKED, has 1 handler(s) for this service...
+The command completed successfully

@@ -1,0 +1,84 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""sqlplus 桩（仅测试用）：读取 stdin 脚本，校验 CONNECT，按 PROMPT @@BEGIN <段> 回放样本段。
+
+环境变量：
+  STUB_USERNAME / STUB_PASSWORD  期望的账号口令（默认 zabbix_mon / s3cret!）
+  STUB_ORA                       CONNECT 直接失败并输出该 ORA 错误码（如 12541）
+  STUB_FAIL_SECTION              逗号分隔的段名，这些段输出 ORA-00942
+  STUB_SLEEP                     输出前睡眠秒数（超时测试）
+  STUB_SILENT                    非空时不输出任何内容直接退出
+  STUB_COUNTER                   若设置，每次被调用向该文件追加一行（统计登录尝试次数）
+"""
+import os
+import re
+import sys
+import time
+
+HERE = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+
+def main():
+    data = sys.stdin.read()
+    match = re.search(r'^CONNECT ([^/\s]+)/"([^"]*)"@(.*)$', data, re.M)
+    if match is None:
+        sys.stderr.write("SP2-0157: unable to CONNECT to ORACLE after 1 attempt, exiting SQL*Plus\n")
+        return 1
+    user, password, endpoint = match.group(1), match.group(2), match.group(3)
+    counter = os.environ.get("STUB_COUNTER")
+    if counter:
+        handle = open(counter, "a")
+        try:
+            handle.write("connect\n")
+        finally:
+            handle.close()
+    expected_user = os.environ.get("STUB_USERNAME", "zabbix_mon")
+    expected_password = os.environ.get("STUB_PASSWORD", "s3cret!")
+    forced = os.environ.get("STUB_ORA", "")
+    if forced:
+        print("")
+        print("ERROR:")
+        print("ORA-%05d: stub forced connect error" % int(forced))
+        print("")
+        sys.stderr.write("SP2-0157: unable to CONNECT to ORACLE after 1 attempt, exiting SQL*Plus\n")
+        return 1
+    if user != expected_user or password != expected_password:
+        print("")
+        print("ERROR:")
+        print("ORA-01017: invalid username/password; logon denied")
+        print("")
+        sys.stderr.write("SP2-0157: unable to CONNECT to ORACLE after 1 attempt, exiting SQL*Plus\n")
+        return 1
+    if os.environ.get("STUB_SLEEP"):
+        time.sleep(float(os.environ["STUB_SLEEP"]))
+    if os.environ.get("STUB_SILENT"):
+        return 0
+    handle = open(os.path.join(HERE, "sqlplus", "sections.json"), "r")
+    try:
+        sections = __import__("json").load(handle)
+    finally:
+        handle.close()
+    failing = [part for part in os.environ.get("STUB_FAIL_SECTION", "").split(",") if part]
+    if "PF_OK" in data:
+        instance = "assp1" if "SID=assp1)" in endpoint else "assp2" if "SID=assp2)" in endpoint else "assp1"
+        print("PF_OK\x1fassp\x1f" + instance + "\x1fassp")
+        return 0
+    current = None
+    for line in data.splitlines():
+        if line.startswith("PROMPT @@BEGIN "):
+            current = line[len("PROMPT @@BEGIN "):].strip()
+            print("@@BEGIN " + current)
+            if current in failing:
+                print("*")
+                print("ERROR at line 2:")
+                print("ORA-00942: table or view does not exist")
+            else:
+                for row in sections.get(current, []):
+                    print(row)
+        elif line.startswith("PROMPT @@END "):
+            print("@@END " + line[len("PROMPT @@END "):].strip())
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

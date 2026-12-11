@@ -1,0 +1,33 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""lsnrctl 桩（仅测试用）：lsnrctl status <监听名> 回放样本；无样本的监听名回放 TNS-12541。"""
+import os
+import sys
+
+HERE = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+
+def main():
+    args = sys.argv[1:]
+    if len(args) >= 2 and args[0] == "status":
+        path = os.path.join(HERE, "lsnrctl", "status_%s.txt" % args[1])
+        if os.path.isfile(path):
+            handle = open(path)
+            try:
+                sys.stdout.write(handle.read())
+            finally:
+                handle.close()
+            return 0
+        handle = open(os.path.join(HERE, "lsnrctl", "down.txt"))
+        try:
+            sys.stdout.write(handle.read() % args[1])
+        finally:
+            handle.close()
+        return 0
+    sys.stderr.write("LSNRCTL for Linux: Version 19.0.0.0.0 - Production\n")
+    sys.stderr.write("TNS-01106: Listener using listener name %s has already been started\n" % (args[-1] if args else "LISTENER"))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

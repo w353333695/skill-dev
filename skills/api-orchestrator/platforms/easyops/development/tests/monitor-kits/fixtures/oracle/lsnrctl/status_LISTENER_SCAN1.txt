@@ -1,0 +1,20 @@
+LSNRCTL for Linux: Version 19.0.0.0.0 - Production on 11-DEC-2026 10:00:00
+
+Copyright (c) 1991, 2019, Oracle.  All rights reserved.
+
+Connecting to (DESCRIPTION=(ADDRESS=(PROTOCOL=IPC)(KEY=LISTENER_SCAN1)))
+STATUS of the LISTENER
+------------------------
+Alias                     LISTENER_SCAN1
+Version                   TNSLSNR for Linux: Version 19.0.0.0.0 - Production
+Start Date                10-DEC-2026 08:00:00
+Uptime                    1 days 1 hr. 59 min. 59 sec
+Listener Log File         /u01/app/grid/diag/tnslsnr/db1/listener_scan1/alert/log.xml
+Listening Endpoints Summary...
+  (DESCRIPTION=(ADDRESS=(PROTOCOL=ipc)(KEY=LISTENER_SCAN1)))
+  (DESCRIPTION=(ADDRESS=(PROTOCOL=tcp)(HOST=9.132.63.240)(PORT=1521)))
+Services Summary...
+Service "assp" has 2 instance(s).
+  Instance "assp1", status READY, has 2 handler(s) for this service...
+  Instance "assp2", status READY, has 2 handler(s) for this service...
+The command completed successfully
