@@ -148,14 +148,16 @@ python3 scripts/validate_monitor_kit.py monitor-kits/oracle-monitoring
 | 0.1.0 激活 | `code=0`，`totalStatus=success`，6 类资源全部 success | `kit.activate --endpoint frontend --insecure`，`notRequireJob=true, needUpdateJob=false` |
 | 升级到 0.1.1 | `code=0`，`instanceId` 不变，`packageVersion=0.1.1` | `PUT /api/v1/plugin/import_update/66254bebd119d`；口令参数 `isFromSecret/isEncrypt` 与 `secretName` 保留 |
 | 0.1.1 激活 | `code=0`，`totalStatus=success`，metricSet 120，其余资源类 count=0（collectorJob count=1 仅为资源类别计数） | 同上 |
-| 远端导出核验 | `src/oracle_monitor.py`、`.orig`、`resource_discovery_define.json` 与交付源码逐字节一致 | `GET /api/v1/plugin/export/66254bebd119d`；脚本 sha256 `1a26aafa…7380` |
+| 升级到 0.1.2 | `code=0`，`instanceId` 不变，`packageVersion=0.1.2`，28 个参数（`hostIp` 可见、`instanceIp` 隐藏），口令参数标志保留 | `PUT /api/v1/plugin/import_update/66254bebd119d`（升级前复核：12 个任务均不引用本套件） |
+| 0.1.2 激活 | `code=0`，`totalStatus=success`，6 类资源全部 success，metricSet 120 | 同上。注：第一次激活因执行目录不在部署根（鉴权配置按 `$PWD/.api-orchestrator` 解析）在 `auth_load` 阶段失败、未发出请求，回到 `/workspace` 重跑成功 |
+| 远端导出核验 | `src/oracle_monitor.py`、`.orig`、`resource_discovery_define.json` 与交付源码逐字节一致 | `GET /api/v1/plugin/export/66254bebd119d`；0.1.2 脚本 sha256 `092a31d3…fa2` |
 | CMDB 回读 | `status=enabled`、`relateObjectId=ORACLE@ONEMODEL`、`pluginResConfig` 1 条、`relateMetricSets` 17 条（17 个指标集名全部一致）、`aliasMetrics` 120 条 | `_COLLECTOR_EASYOPS_PLUGIN` |
 | 别名指标落库 | 120 条，objectId 均为 `ORACLE@ONEMODEL`，120 条带 dims；各指标集条数与定义一致（系统指标 26、会话 10、实例信息 10、表空间 10、日志关键字 10、监听器 8、采集状态 8……） | `_COLLECTOR_ALIAS_METRIC` displayName like `Oracle-%` |
-| 运行任务 | 激活前后 `_COLLECTOR_JOB` 均为 12 条，没有一条引用本套件——未创建任务，符合约定 | `_COLLECTOR_JOB` 全量比对 |
+| 运行任务 | 每次升级/激活前后 `_COLLECTOR_JOB` 均为 12 条，没有一条引用本套件——未创建任务，符合约定 | `_COLLECTOR_JOB` 全量比对 |
 
 平台行为记录：激活会把别名指标的内部 `name` 从 `<套件ID>-<指标名>` 改写成纯指标名，`GET /api/v1/plugin/metrics/list/{instanceId}` 在激活前返回 120 行、激活后返回 0 行；`plugin.detail` 的 `metricSets/aliasMetrics/alertRules` 列表也不回传。落库核对必须直接查 `_COLLECTOR_ALIAS_METRIC` 与套件实例的 `aliasMetrics/relateMetricSets` 关系，不能据这两个接口判丢失。
 
 未验收项：
 - 真实 Oracle 19c 实例采集。两条参考实例在 `.24` 没有对应 HOST 记录和执行 Agent，未建采集任务、未连过任何真实数据库。
-- 告警模板《Oracle监控_告警规则模板_0.1.1.xlsx》的前端 Excel 导入。事件中心的导入入口只有前端页面，本次只做了离线结构校验（克隆自已验证可导入的底版，条件窗口不超过 3）。
+- 告警模板《Oracle监控_告警规则模板_0.1.2.xlsx》的前端 Excel 导入。事件中心的导入入口只有前端页面，本次只做了离线结构校验（克隆自已验证可导入的底版，条件窗口不超过 3）。
 - Agent 实际使用的 CPython 2.7：本次用 PyPy 2.7.18 代替执行，未在 CPython 2.7 上实跑。
