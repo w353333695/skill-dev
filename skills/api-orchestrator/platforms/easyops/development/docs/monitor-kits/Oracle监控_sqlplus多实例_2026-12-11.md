@@ -178,7 +178,9 @@ python3 scripts/validate_monitor_kit.py monitor-kits/oracle-monitoring
 | 0.1.2 激活 | `code=0`，`totalStatus=success`，6 类资源全部 success，metricSet 120 | 同上。注：第一次激活因执行目录不在部署根（鉴权配置按 `$PWD/.api-orchestrator` 解析）在 `auth_load` 阶段失败、未发出请求，回到 `/workspace` 重跑成功 |
 | 升级到 0.1.3 | `code=0`，`instanceId` 不变，`packageVersion=0.1.3`，28 个参数，口令参数标志保留 | `PUT /api/v1/plugin/import_update/66254bebd119d`（升级前复核：12 个任务均不引用本套件） |
 | 0.1.3 激活 | `code=0`，`totalStatus=success`，6 类资源全部 success，metricSet 120 | 同上，在 `/workspace` 下执行 |
-| 远端导出核验 | `src/oracle_monitor.py`、`.orig`、`resource_discovery_define.json` 与交付源码逐字节一致 | `GET /api/v1/plugin/export/66254bebd119d`；0.1.3 脚本 sha256 `c910af29…b159` |
+| 升级到 0.1.4 | `code=0`，`instanceId` 不变，`packageVersion=0.1.4`，28 个参数，口令参数标志保留 | `PUT /api/v1/plugin/import_update/66254bebd119d`（升级前复核：12 个任务均不引用本套件） |
+| 0.1.4 激活 | `code=0`，`totalStatus=success`，6 类资源全部 success，metricSet 120 | 同上 |
+| 远端导出核验 | `src/oracle_monitor.py`、`.orig`、`resource_discovery_define.json` 与交付源码逐字节一致 | `GET /api/v1/plugin/export/66254bebd119d`；0.1.4 脚本 sha256 `4f2f093c…949e` |
 | CMDB 回读 | `status=enabled`、`relateObjectId=ORACLE@ONEMODEL`、`pluginResConfig` 1 条、`relateMetricSets` 17 条（17 个指标集名全部一致）、`aliasMetrics` 120 条 | `_COLLECTOR_EASYOPS_PLUGIN` |
 | 别名指标落库 | 120 条，objectId 均为 `ORACLE@ONEMODEL`，120 条带 dims；各指标集条数与定义一致（系统指标 26、会话 10、实例信息 10、表空间 10、日志关键字 10、监听器 8、采集状态 8……） | `_COLLECTOR_ALIAS_METRIC` displayName like `Oracle-%` |
 | 运行任务 | 每次升级/激活前后 `_COLLECTOR_JOB` 均为 12 条，没有一条引用本套件——未创建任务，符合约定 | `_COLLECTOR_JOB` 全量比对 |

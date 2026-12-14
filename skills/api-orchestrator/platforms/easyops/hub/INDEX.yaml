@@ -59,15 +59,16 @@ items:
   - id: oracle-monitor-kit
     name: Oracle监控
     category: monitor-kits
-    files: [监控套件_Oracle监控_0.1.3.zip, Oracle监控_告警规则模板_0.1.3.xlsx, Oracle监控_Zabbix指标阈值比对表_0.1.3.xlsx]
-    version: "0.1.3"
+    files: [监控套件_Oracle监控_0.1.4.zip, Oracle监控_告警规则模板_0.1.4.xlsx, Oracle监控_Zabbix指标阈值比对表_0.1.4.xlsx]
+    version: "0.1.4"
     history:
       - {ver: "0.1.0", date: "2026-12-11", change: "初版：sqlplus 连接 Oracle（本地或远端），按 CMDB 实例 processList 逐进程取实例名、sqlplus 执行用户和端口；120 指标/17 指标集，告警 55 条逐条对齐 Zabbix 导出的 6 个 Oracle 模板（108 个监控项 key、64 条触发器事实全覆盖，另有 22 个补充指标）；兼容基线 Oracle 19.0；仅支持 Linux 执行节点；logLevel=DEBUG 输出 VERDICT/DIAGNOSIS 逐步骤诊断"}
       - {ver: "0.1.1", date: "2026-12-11", change: "结果缓存目录不可用时回退系统临时目录；回放扩展到真实 Python 2.7.18（修复 py2 下中文二次转义、带中文参数值抛异常）；DEBUG 增加每步 TRACE 叙事行；阈值类告警窗口由 5 点改为已验证的 3 点"}
       - {ver: "0.1.2", date: "2026-12-11", change: "连接地址参数「数据库地址(监听IP)」可见可改：监听不在主机 IP 上（VIP、SCAN IP）时手动修改；新增隐藏参数 instanceIp 取实例 ip 只用于本机判断"}
       - {ver: "0.1.3", date: "2026-12-14", change: "本机执行时按 lsnrctl 报出的监听地址探测和连接：监听器绑在 VIP/SCAN/私网地址上时不再误报端口不可达，任务里手动指定的地址仍优先；DEBUG 输出第一行提醒「平台不会入库，排查完改回 ERROR」"}
+      - {ver: "0.1.4", date: "2026-12-14", change: "数据库指标不再依赖进程列表里有没有本地监听器：ASM / SCAN 监听器那一轮回退到本机承担数据库实例的监听器，轮间按实例去重（失败结果也复用）；debug 只显示一轮时也能看到数据库采集过程"}
     scenario: Oracle 数据库监控——sqlplus 本地/远程连接，监听器与数据库实例多目标自动发现，实例/会话/PGA/SGA/快速恢复区/表空间/ASM/归档/日志关键字
-    notes: "绑定现网内置 ORACLE@ONEMODEL（不修改模型），与内置「Oracle监控套件」(exporter 型) 并存，别名统一带 Oracle- 前缀；实例名/sqlplus 执行用户/端口取自实例 processList 的进程（参考实例为 19c RAC 节点的 grid 用户 tnslsnr 监听进程）；仅支持 Linux 执行节点（用户确认首版范围，无 Windows 环境可验证）；数据库兼容基线 Oracle 19.0，更低版本未验证；需专用只读监控账号（CREATE SESSION + SELECT_CATALOG_ROLE + dba_users/dba_data_files/dba_tablespaces/dba_free_space/dba_temp_files 的 SELECT）；本地监控建议 Agent 以 root 运行以便 su - 到进程用户，远端监控执行节点需 Oracle 19c 客户端 sqlplus；认证失败后 600 秒内不重试登录以免锁定账号；监听进程数/监听注册信息/日志关键字仅本地执行节点输出。阈值类告警窗口取 3 点（阈值同 Zabbix，触发更早）。离线回放 69 项在 Python 3 与真实 Python 2.7.18 下通过；0.1.2 的 ASM 监听器进程组已在客户真机 CPython 2.7.18 上跑通 lsnrctl 与日志发现；已导入 192.168.110.24/org1888 并激活：instanceId=66254bebd119d，packageVersion=0.1.3，status=enabled，17 个指标集、120 个别名指标（带维度）落库，远端导出脚本与交付源码逐字节一致；未创建采集任务；真实 Oracle 19c 实例采集与告警模板前端 Excel 导入尚未验证。"
+    notes: "绑定现网内置 ORACLE@ONEMODEL（不修改模型），与内置「Oracle监控套件」(exporter 型) 并存，别名统一带 Oracle- 前缀；实例名/sqlplus 执行用户/端口取自实例 processList 的进程（参考实例为 19c RAC 节点的 grid 用户 tnslsnr 监听进程）；仅支持 Linux 执行节点（用户确认首版范围，无 Windows 环境可验证）；数据库兼容基线 Oracle 19.0，更低版本未验证；需专用只读监控账号（CREATE SESSION + SELECT_CATALOG_ROLE + dba_users/dba_data_files/dba_tablespaces/dba_free_space/dba_temp_files 的 SELECT）；本地监控建议 Agent 以 root 运行以便 su - 到进程用户，远端监控执行节点需 Oracle 19c 客户端 sqlplus；认证失败后 600 秒内不重试登录以免锁定账号；监听进程数/监听注册信息/日志关键字仅本地执行节点输出。阈值类告警窗口取 3 点（阈值同 Zabbix，触发更早）。离线回放 77 项在 Python 3 与真实 Python 2.7.18 下通过；0.1.2 的 ASM 监听器进程组已在客户真机 CPython 2.7.18 上跑通 lsnrctl 与日志发现；已导入 192.168.110.24/org1888 并激活：instanceId=66254bebd119d，packageVersion=0.1.4，status=enabled，17 个指标集、120 个别名指标（带维度）落库，远端导出脚本与交付源码逐字节一致；未创建采集任务；真实 Oracle 19c 实例采集与告警模板前端 Excel 导入尚未验证。"
     added: "2026-12-11"
   - id: ibmmq-monitor-kit
     name: IBM MQ监控
