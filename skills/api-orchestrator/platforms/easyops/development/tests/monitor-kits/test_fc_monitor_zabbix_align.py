@@ -597,10 +597,26 @@ class FCMonitorZabbixAlignTests(unittest.TestCase):
         rule = json.loads((KIT / "alertRule/光纤交换机监控.json").read_text(encoding="utf-8"))
         conditions = rule["alertConditionStrategy"][0]["multiConditions"]
         base = json.loads(openpyxl.load_workbook(KIT / "build-support/告警规则模板底版_1.0.17.xlsx").active["R3"].value)
-        # 已有 6 条原样保留，位置不变
-        self.assertEqual(conditions[:4], base[:4])
+        # 已有条件原样保留，位置不变：CPU、内存、设备运行状态，以及后面的 SFP 两条
+        self.assertEqual(conditions[:3], base[:3])
         self.assertEqual(conditions[6:8], base[5:7])
         self.assertNotEqual(conditions[4], base[4])
+        self.assertNotEqual(conditions[3], base[3])
+        # 1.0.19（用户确认）：FC 端口运行状态由「unequal 1 严重」改成「值变化即报（严重）」
+        # ——套件采全部 FC 端口，按状态判断会让没连线的端口持续告警
+        port_status = conditions[3]
+        self.assertEqual((base[3]["metricName"], base[3]["type"], [(c["level"], c["threshold"]) for c in base[3]["comparators"]]),
+                         ("m_port_oper_status", "unequal", [("critical", 1)]))
+        self.assertEqual((port_status["metricName"], port_status["type"], port_status["alertCount"],
+                          port_status["detectWindow"], port_status["recoverCount"], port_status["alertDims"]),
+                         ("m_port_oper_status", "diff", 1, 1, 0, []))
+        self.assertEqual([(c["level"], c["params"], c["threshold"], c["displayThreshold"], c["displayUnit"], c["tolerance"])
+                          for c in port_status["comparators"]],
+                         [("critical", [{"key": "offset", "value": 0}, {"key": "window", "value": 8}],
+                           [None, None], [None, None], "", 0)])
+        self.assertTrue(all("type" not in c for c in port_status["comparators"]))
+        self.assertNotIn("threshold", port_status)
+        self.assertFalse([c for c in conditions if c["metricName"] == "m_port_oper_status" and c["type"] == "unequal"])
         # 传感器状态：原「≠2 严重」换成 Zabbix 口径「=2 严重」「≠4 提示」
         self.assertEqual((conditions[4]["metricName"], conditions[4]["type"], [(c["level"], c["threshold"]) for c in conditions[4]["comparators"]]),
                          ("m_sensor_status", "equal", [("critical", 2)]))
@@ -667,7 +683,7 @@ class FCMonitorZabbixAlignTests(unittest.TestCase):
 
     def test_package_new_params_declared_and_source_is_py2_safe(self):
         plugin = yaml.safe_load((KIT / "plugin.yaml").read_text(encoding="utf-8"))
-        self.assertEqual(plugin["version"], "1.0.18")
+        self.assertEqual(plugin["version"], "1.0.19")
         params = dict((item["name"], item) for item in plugin["paramDefine"])
         for name, default in [("pingCount", "3"), ("pingTimeout", "2"), ("sampleInterval", "10")]:
             self.assertIn(name, plugin["params"])

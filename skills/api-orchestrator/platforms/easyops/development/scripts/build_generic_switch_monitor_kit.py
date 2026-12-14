@@ -100,7 +100,7 @@ NOTIFY_NAME_FORMAT = "{objectName}交换机通知策略"
 STRATEGY_DESCRIPTION = (
     "交换机 SNMP 通用告警；阈值对齐现网 Zabbix（华为/Brocade 口径）：CPU/内存 90%、温度 65/75℃、"
     "运行时长<600 秒、端口带宽利用率 90%、端口错误率 2 个/秒、半双工、光功率<-15 dBm；"
-    "风扇/电源状态、端口速率为 diff。级别仅 warning/critical。"
+    "风扇/电源状态、端口 link 状态、端口速率为 diff（任意变化即报，不自动恢复）。级别仅 warning/critical。"
 )
 RULE_DESCRIPTION = "交换机 CPU、内存、温度、风扇、电源、运行时长、端口状态、带宽利用率、错误率、双工和光功率默认告警。"
 TARGET_DESCRIPTION = "%s 模型全部实例；端口类告警作用于任务采集到的接口。" % OBJECT_ID
@@ -184,8 +184,11 @@ def alert_conditions():
         # Huawei / Brocade: last(system.uptime)<10m 且 max(15m)<497 天（防计数器回绕）
         threshold_rule("snmp_netware_uptime", "smaller_than", 600, (("warning", 600),)),
         # ---- 端口级 ----
-        # Interfaces SNMP: last(ifOperStatus)=2（Link down），仅对管理状态为 up 的接口生效
-        threshold_rule("snmp_netware_device_ifoperstatus", "equal", 2, (("warning", 2),), 1, 1, 1),
+        # 端口 link 状态：按值变化告警（用户 2026-12-14 决定，与路由器套件同口径）。
+        # Zabbix 的 Link down 只对发现时处于 up 的接口、由 up 变 down 时报；本套件采全部接口，
+        # 1.2.0 用「等于 2」会让每个没连线的空端口持续告警（现网 76 台交换机 5527 条），
+        # 改成 diff 后只有状态跳变才报，一直 down 的端口不再告警。
+        diff_rule("snmp_netware_device_ifoperstatus"),
         # Huawei / Brocade: avg(bits,15m) > {$IF.UTIL.MAX}=90% × 速率（H3C 现网为 99%，取严）
         threshold_rule("snmp_netware_device_if_in_utilization", "bigger_than", 90, (("warning", 90),)),
         threshold_rule("snmp_netware_device_if_out_utilization", "bigger_than", 90, (("warning", 90),)),

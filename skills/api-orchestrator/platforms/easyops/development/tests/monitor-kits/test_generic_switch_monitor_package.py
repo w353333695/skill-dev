@@ -2,11 +2,12 @@
 # -*- coding: utf-8 -*-
 """通用交换机监控套件（metricbeat 型）离线测试——不连网络、不连设备。
 
-覆盖 1.2.0「对齐 Zabbix」的改动：
+覆盖 1.2.0「对齐 Zabbix」的改动，以及 1.2.1 把端口 link 状态告警改成 diff：
 - 已有定义不动：24 个旧指标、13 个旧处理器、模板旧行、关联模型文件、仪表盘、readme 旧内容；
 - 新增 10 个指标的 origin / alias / 指标集定义，以及模板里的 OID；
 - processors 覆盖丢包速率与光功率换算；
 - 17 条告警条件的阈值、级别、窗口和格式；告警模板 xlsx 的条件列表与构建脚本的定义一致；
+- 端口 link 状态告警是 diff（任意变化即报、不自动恢复），不再是「等于 2」；
 - 套件 ZIP 和开发目录都不带告警文件（xlsx 是唯一的告警交付格式）；
 - ZIP 结构（单根目录、目录先于文件、权限、时间戳、可重复）与校验器；
 - 可选：调用 go test 渲染各品牌模板，再用 PyYAML 复核渲染结果（找不到 go 时跳过）。
@@ -43,7 +44,7 @@ BASE_XLSX = DEVELOPMENT / "monitor-kits/host-deploy-instance-monitoring/主机�
 BUILD_TMP = REPO_ROOT / "tmp/generic-switch-monitoring-build"
 NAME = "通用交换机监控"
 OBJECT_ID = "SWITCH@ONEMODEL"
-VERSION = "1.2.0"
+VERSION = "1.2.1"
 
 IF_LABEL = "snmp.netware.device_ifname"
 
@@ -153,7 +154,8 @@ EXPECTED_ALERTS = [
     ("snmp_netware_fan_status", "diff", [None, None], 1, 0, 1, [("warning", [None, None])]),
     ("snmp_netware_power_status", "diff", [None, None], 1, 0, 1, [("warning", [None, None])]),
     ("snmp_netware_uptime", "smaller_than", 600, 3, 1, 3, [("warning", 600)]),
-    ("snmp_netware_device_ifoperstatus", "equal", 2, 1, 1, 1, [("warning", 2)]),
+    # 1.2.1：端口 link 状态由「等于 2」改成 diff——一直 down 的空端口不再持续告警，只有状态跳变才报
+    ("snmp_netware_device_ifoperstatus", "diff", [None, None], 1, 0, 1, [("warning", [None, None])]),
     ("snmp_netware_device_if_in_utilization", "bigger_than", 90, 3, 1, 3, [("warning", 90)]),
     ("snmp_netware_device_if_out_utilization", "bigger_than", 90, 3, 1, 3, [("warning", 90)]),
     ("snmp_netware_device_ifinerrors_per", "bigger_than", 2, 3, 1, 3, [("warning", 2)]),
@@ -315,7 +317,7 @@ class AlertRuleTests(unittest.TestCase):
             else:
                 self.assertNotIn("alertDims", item, item["metricName"])
                 if item["type"] == "equal":
-                    # 状态判定类（Link Down、半双工）：单点即报，恢复正常自动恢复
+                    # 状态判定类（半双工）：单点即报，恢复正常自动恢复
                     self.assertEqual((item["alertCount"], item["recoverCount"], item["detectWindow"]), (1, 1, 1), item["metricName"])
                 else:
                     # 阈值类：连续 3 点命中，回落 1 点自动恢复
@@ -325,6 +327,22 @@ class AlertRuleTests(unittest.TestCase):
                     self.assertEqual(one["displayThreshold"], one["threshold"], item["metricName"])
                     self.assertEqual(one["tolerance"], 0, item["metricName"])
                 self.assertEqual(item["threshold"], min(one["threshold"] for one in item["comparators"]), item["metricName"])
+
+    def test_port_link_status_alerts_on_change_not_on_state(self):
+        """1.2.1（用户 2026-12-14 决定）：端口 link 状态告警必须是 diff，不能回到「等于 2」。
+
+        「等于 2」会让一直处于 down 的空端口持续告警；diff 只在状态跳变时报，且不自动恢复。
+        """
+        item = [one for one in self.conditions if one["metricName"] == "snmp_netware_device_ifoperstatus"]
+        self.assertEqual(len(item), 1)
+        item = item[0]
+        self.assertEqual((item["type"], item["alertCount"], item["detectWindow"], item["recoverCount"]), ("diff", 1, 1, 0))
+        self.assertEqual(item["threshold"], [None, None])
+        self.assertEqual([(one["level"], one["params"]) for one in item["comparators"]],
+                         [("warning", [{"key": "offset", "value": 0}, {"key": "window", "value": 8}])])
+        self.assertNotIn("type", item["comparators"][0])
+        self.assertFalse([one for one in self.conditions if one["type"] == "equal" and one["threshold"] == 2
+                          and "operstatus" in one["metricName"]])
 
     def test_every_alert_metric_is_a_defined_alias(self):
         names = {row["name"] for row in read_json("alias_metric.json")}

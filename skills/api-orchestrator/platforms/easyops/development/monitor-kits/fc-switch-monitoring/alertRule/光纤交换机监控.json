@@ -115,22 +115,38 @@
           "type": "unequal"
         },
         {
-          "alertCount": 3,
-          "alertDims": null,
+          "alertCount": 1,
+          "alertDims": [],
           "comparators": [
             {
+              "displayThreshold": [
+                null,
+                null
+              ],
+              "displayUnit": "",
               "level": "critical",
-              "threshold": 1,
-              "displayThreshold": 1,
-              "tolerance": 0,
-              "type": "unequal"
+              "params": [
+                {
+                  "key": "offset",
+                  "value": 0
+                },
+                {
+                  "key": "window",
+                  "value": 8
+                }
+              ],
+              "threshold": [
+                null,
+                null
+              ],
+              "tolerance": 0
             }
           ],
-          "detectWindow": 3,
+          "detectWindow": 1,
           "metricName": "m_port_oper_status",
           "mode": "static",
           "recoverCount": 0,
-          "type": "unequal"
+          "type": "diff"
         },
         {
           "alertCount": 1,

@@ -72,4 +72,7 @@ router_example: |
     m_port_duplex_status             equal 2                warning    1/1 恢复 1
     m_port_rx/tx_power               smaller_than -15        warning
   取舍与同名别名避让（m_uptime 而非 snmp_netware_uptime 等）见 development/docs/monitor-kits/网络设备监控对齐Zabbix_2026-12-11.md。
-  同一批还落位了 光纤交换机监控_告警规则模板_1.0.18.xlsx（21 条）和 通用交换机监控_告警规则模板_1.2.0.xlsx（17 条，metricbeat 型套件首次带告警模板，metricName 用下划线别名）。
+  同一批还落位了 光纤交换机监控_告警规则模板_1.0.19.xlsx（21 条）和 通用交换机监控_告警规则模板_1.2.1.xlsx（17 条，metricbeat 型套件首次带告警模板，metricName 用下划线别名）。
+  端口状态告警三个模板一律 diff（2026-12-14 用户定稿）：snmp_netware_device_ifoperstatus、m_port_oper_status（交换机 warning；光纤交换机 FC 端口 critical）、m_if_oper_status。
+    按状态判断（equal 2 / unequal 1）会让没连线的端口从启用告警起一直告警；diff 只在状态跳变时报，不自动恢复。
+    现网教训与「只监控标记端口」为何不可行见 development/docs/monitor-kits/网络设备监控_端口状态告警改diff与现网告警分析_2026-12-14.md。

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""生成「光纤交换机监控」套件 1.0.18 的告警规则、告警规则模板 xlsx 与成品 ZIP。
+"""生成「光纤交换机监控」套件 1.0.19 的告警规则、告警规则模板 xlsx 与成品 ZIP。
 
 告警条件只在本脚本里定义一次（单一事实源），同时写两处：
   1. 套件目录内的 alertRule/光纤交换机监控.json；
@@ -8,8 +8,10 @@
 
 条件的来源分三类：
   - 已有条件：从套件目录里现有的 alertRule JSON 原样载入，不重新手写，顺序不变；
-  - 替换：「m_sensor_status unequal 2」这一条按用户确认换成 Zabbix 口径两条
-    （状态=2 严重、≠4 提示），放在原位置；
+  - 替换（都放在原位置，按用户确认）：
+      · 「m_sensor_status unequal 2」换成 Zabbix 口径两条（状态=2 严重、≠4 提示）；
+      · 「m_port_oper_status unequal 1」（1.0.19 起）换成 diff——套件采全部 FC 端口，
+        用「不等于 1」会让没连线的端口持续告警，改成状态变化才报；
   - 新增：对齐 Zabbix「TEMP_PBC_FC_Brocade FC SNMP」模板的条件，追加在最后。
 重复运行是幂等的：新增与替换的条件每次由本脚本重新生成，已有的原样保留。
 
@@ -140,6 +142,15 @@ def replacement_conditions():
     ]
 
 
+def fc_port_status_condition():
+    """替换原「m_port_oper_status unequal 1 → critical」的 diff 条件（用户 2026-12-14 确认）。
+
+    套件采集设备的全部 FC 端口；「不等于 1」会让没连线的端口从启用告警起一直告警。
+    改成值变化才报（任意跳变，不自动恢复），级别沿用原来的 critical。
+    """
+    return diff("m_port_oper_status", levels=("critical",))
+
+
 def new_conditions():
     """对齐 Zabbix 新增的条件，顺序即写入顺序。"""
     return [
@@ -168,24 +179,31 @@ def new_conditions():
 
 
 def alert_conditions(existing=None):
-    """得到完整的条件列表：已有的原样保留，传感器状态原位替换，新增的追加在最后。"""
+    """得到完整的条件列表：已有的原样保留，两处替换放在原位置，新增的追加在最后。"""
     if existing is None:
         existing = json.loads(ALERT_JSON.read_text(encoding="utf-8"))["alertConditionStrategy"][0]["multiConditions"]
     result = []
-    replaced = False
+    replaced = set()
     for condition in existing:
         metric = condition.get("metricName")
         if metric == "m_sensor_status":
-            if not replaced:
+            if "m_sensor_status" not in replaced:
                 result.extend(replacement_conditions())
-                replaced = True
+                replaced.add("m_sensor_status")
+            continue
+        if metric == "m_port_oper_status":
+            # 已经是 diff 的也重新生成，保证形态与本脚本一致
+            result.append(fc_port_status_condition())
+            replaced.add("m_port_oper_status")
             continue
         if metric in MANAGED_METRICS:
             continue
         result.append(condition)
-    if not replaced:
+    if "m_sensor_status" not in replaced:
         # 1.0.17 的条件里一定有 m_sensor_status；没有说明文件被改过，不能静默追加
         raise SystemExit("alertRule 里找不到待替换的 m_sensor_status 条件，请核对 %s" % ALERT_JSON)
+    if "m_port_oper_status" not in replaced:
+        raise SystemExit("alertRule 里找不到待替换的 m_port_oper_status 条件，请核对 %s" % ALERT_JSON)
     result.extend(new_conditions())
     return result
 
@@ -193,7 +211,8 @@ def alert_conditions(existing=None):
 STRATEGY_DESCRIPTION = (
     "光纤交换机通用告警规则；阈值对齐Zabbix现网：Ping连续3次不可达Critical、丢包率>20%、平均时延>800ms，"
     "SNMP不可达，设备重启（运行时长<600秒），传感器状态=2 Critical、≠4 Warning，传感器温度>65/75℃及<5℃，"
-    "IF-MIB光纤通道接口运行状态变化（状态跳变即报，对应Zabbix链路Down）、带宽利用率>90%、错误率>2个/秒、速率变化。"
+    "FC端口运行状态与IF-MIB光纤通道接口运行状态均为状态变化即报（对应Zabbix链路Down）、带宽利用率>90%、"
+    "错误率>2个/秒、速率变化。"
     "传感器状态取Brocade swSensorStatus真实值（4=正常、2=故障），1.0.18起修正列号。"
 )
 

@@ -44,7 +44,7 @@ except NameError:
 
 PY2 = sys.version_info[0] < 3
 LOGGER = logging.getLogger("fc_snmp_monitor")
-VERSION = "1.0.18"
+VERSION = "1.0.19"
 LOG_LEVELS = {"DEBUG": 10, "INFO": 20, "WARN": 30, "WARNING": 30, "ERROR": 40}
 
 

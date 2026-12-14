@@ -140,13 +140,14 @@ items:
   - id: generic-switch-monitor-kit
     name: 通用交换机监控
     category: monitor-kits
-    files: [监控套件_通用交换机监控_1.2.0.zip, 通用交换机监控_告警规则模板_1.2.0.xlsx]
-    version: "1.2.0"
+    files: [监控套件_通用交换机监控_1.2.1.zip, 通用交换机监控_告警规则模板_1.2.1.xlsx]
+    version: "1.2.1"
     history:
       - {ver: "1.1.9", date: "2026-11-09", change: "从环境1.1.8导出升级；地址保持$.ip；空/null端口在Go模板降级161；保持指标、品牌分支、处理器和仪表盘"}
       - {ver: "1.2.0", date: 2026-12-11, change: "对齐 Zabbix：新增接口入/出丢包及每秒速率、接口双工状态、STP拓扑变化、H3C/华为光模块收发光功率共10个指标（原始指标24→34）；首次提供告警规则模板（17条，华为/Brocade口径：CPU/内存90%、温度65/75℃、运行时长<600秒、端口带宽利用率90%、错误率2个/秒、半双工、光功率<-15dBm、风扇/电源状态与端口速率diff）；包内不带告警JSON；配置环境升级回读1.2.0"}
+      - {ver: "1.2.1", date: 2026-12-14, change: "端口link状态告警由「等于2（Link Down）」改为diff（任意变化即报、不自动恢复），与路由器监控套件同口径——套件采全部接口，按状态判断会让没连线的空端口从启用告警起持续告警（现网导出的未响应告警里76台交换机共5527条）；只改告警模板，采集配置、指标、处理器、仪表盘、参数未变；readme更正interface_names的作用范围（模板里只挂在端口link状态指标上）"}
     scenario: 通用交换机 SNMP metricbeat 指标采集；动态端口空值兼容；接口丢包/双工/光功率与告警规则模板
-    notes: "环境192.168.110.24/org1888，instanceId=65dc3d5759319；已升级并回读为1.2.0/enabled，重新导出后配置模板、处理器、仪表盘、指标定义与上传包一致（指标24→34）。未激活刷新监控资源，未新建或修改采集任务，未对真实设备发SNMP；本机没有metricbeat，未实跑采集，calculate覆盖自身在带端口维度的序列上未验证。告警模板为配套xlsx（事件中心Excel导入），端口类告警作用于interface_names采到的接口，Link Down需排除空端口。温度取Brocade口径65/75而非华为模板50/60（现网H3C楼层交换机温度95分位即60℃）。不代表CSV来源11.66.19.194真机采集已恢复。详见development/docs/monitor-kits/网络设备监控对齐Zabbix_2026-12-11.md"
+    notes: "环境192.168.110.24/org1888，instanceId=65dc3d5759319，配置环境当前为1.2.0/enabled（2026-12-11导入并回读，重新导出后配置模板、处理器、仪表盘、指标定义与上传包一致，指标24→34）；1.2.1未导入。未激活刷新监控资源，未新建或修改采集任务，未对真实设备发SNMP；本机没有metricbeat，未实跑采集，calculate覆盖自身在带端口维度的序列上未验证。告警模板为配套xlsx（事件中心Excel导入），1.2.1起端口link状态告警为diff，已导入的1.2.0规则不会自动更新，需重新导入模板。任务参数interface_names在采集模板里只挂在端口link状态指标上，带宽利用率、错误率、双工、光功率不受它限制。温度取Brocade口径65/75而非华为模板50/60（现网H3C楼层交换机温度95分位即60℃）。已知待处理（2026-12-14现网告警导出）：温度值65535（无传感器占位值）在非H3C品牌分支没有过滤会告警；光功率、双工指标对down的端口也采集会告警（-25~-37dBm为模块无光时的底数读数）。不代表CSV来源11.66.19.194真机采集已恢复。详见development/docs/monitor-kits/网络设备监控对齐Zabbix_2026-12-11.md"
     added: "2026-11-09"
 
   - id: easyops-development-script-bundle
@@ -361,15 +362,16 @@ items:
   - id: fc-switch-monitor-kit
     name: 光纤交换机监控套件
     category: monitor-kits
-    files: [监控套件_光纤交换机监控_1.0.18.zip, 光纤交换机监控_告警规则模板_1.0.18.xlsx]
-    version: "1.0.18"
+    files: [监控套件_光纤交换机监控_1.0.19.zip, 光纤交换机监控_告警规则模板_1.0.19.xlsx]
+    version: "1.0.19"
     history:
       - {ver: "1.0.16", date: "2026-08-29", change: 初版入库}
       - {ver: "1.0.15", date: "2026-11-04", change: "将配套告警规则模板同步打包到 alertRule/*.json"}
       - {ver: "1.0.17", date: "2026-11-09", change: "修复null端口、认证、子进程超时和NA转换；规范单根目录；24项离线回归通过，导入配置环境并回读"}
       - {ver: "1.0.18", date: 2026-12-11, change: "对齐 Zabbix：新增Ping、SNMP可达性、传感器温度与风扇转速、IF-MIB光纤通道接口流量/带宽利用率/错误率共18个指标（33→51）和13条告警；修正Brocade swSensorTable三列列号（类型/状态/值=2/3/4），传感器状态告警由「≠2严重」改为「=2严重、≠4提示」并加传感器温度过高/过低告警；修复py2下SNMP前置检查失败时的UnicodeDecodeError；DEBUG按VERDICT/DIAGNOSIS/TRACE/OUTPUT/SUMMARY协议输出；43项离线回归通过（含真实Python 2.7回放），配置环境升级回读1.0.18"}
+      - {ver: "1.0.19", date: 2026-12-14, change: "FC端口运行状态告警由「不等于1严重」改为diff（任意变化即报、不自动恢复），与IF-MIB接口运行状态、路由器监控套件同口径——套件采全部FC端口，按状态判断会让没连线的端口持续告警；包内alertRule JSON与xlsx同步更新；采集逻辑、指标、参数未变"}
     scenario: 光纤交换机(Brocade/华为OEM) SNMP 指标监控套件+告警规则模板
-    notes: "配置环境192.168.110.24套件65fd29bf3b835，available，已升级回读1.0.18，重新导出后脚本、告警、指标定义与上传包一致（指标33→51，新增pingCount/pingTimeout/sampleInterval三个参数）。未激活、未建任务、未真机采集；仅支持Linux执行节点（依赖snmpget/snmpwalk/ping）；速率类指标靠一次采集内两次采样，每轮多等sampleInterval秒（默认10）。1.0.18行为变化：SNMP前置检查失败时仍输出纯JSON数据点（m_snmp_available=0）；传感器名称维度取值由Sensor_<索引>变为Temp_/Fan_/PS_<索引>；传感器状态=2时严重与提示两条会同时触发。修复前的历史见development/docs/monitor-kits/光纤交换机监控修复验收_2026-11-09.md，本次见网络设备监控对齐Zabbix_2026-12-11.md"
+    notes: "配置环境192.168.110.24套件65fd29bf3b835，available，当前为1.0.18（2026-12-11导入并回读，重新导出后脚本、告警、指标定义与上传包一致，指标33→51，新增pingCount/pingTimeout/sampleInterval三个参数）；1.0.19未导入，已导入的1.0.18告警规则不会自动更新，需重新导入模板。未激活、未建任务、未真机采集；仅支持Linux执行节点（依赖snmpget/snmpwalk/ping）；速率类指标靠一次采集内两次采样，每轮多等sampleInterval秒（默认10）。1.0.18行为变化：SNMP前置检查失败时仍输出纯JSON数据点（m_snmp_available=0）；传感器名称维度取值由Sensor_<索引>变为Temp_/Fan_/PS_<索引>；传感器状态=2时严重与提示两条会同时触发。修复前的历史见development/docs/monitor-kits/光纤交换机监控修复验收_2026-11-09.md，本次见网络设备监控对齐Zabbix_2026-12-11.md"
     added: "2026-08-29"
   - id: sangfor-ad-monitor-kit
     name: 深信服AD负载均衡器监控套件
