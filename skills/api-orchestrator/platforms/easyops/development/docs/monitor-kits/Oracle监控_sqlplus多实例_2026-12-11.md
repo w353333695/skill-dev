@@ -2,7 +2,7 @@
 
 ## 结论
 
-- 新增套件「Oracle监控」0.1.4（0.1.1 补缓存目录回退；0.1.2 把连接地址参数放开可改；0.1.3 探测与连接改用监听器实际监听地址并加 DEBUG 不入库提醒；0.1.4 数据库指标不再依赖进程列表里有没有本地监听器，均升版重新导入）：`simple-script / metric_sampler / agentType=easyops`，关联现网内置受保护模型 `ORACLE@ONEMODEL`（不修改模型）。通过 sqlplus 连接 Oracle（本地或远端），120 个原始指标、17 个指标集、55 条告警条件。
+- 新增套件「Oracle监控」0.1.5（0.1.1 补缓存目录回退；0.1.2 把连接地址参数放开可改；0.1.3 探测与连接改用监听器实际监听地址并加 DEBUG 不入库提醒；0.1.4 数据库指标不再依赖进程列表里有没有本地监听器；0.1.5 修正 SQL 语句缺结束符，均升版重新导入）：`simple-script / metric_sampler / agentType=easyops`，关联现网内置受保护模型 `ORACLE@ONEMODEL`（不修改模型）。通过 sqlplus 连接 Oracle（本地或远端），120 个原始指标、17 个指标集、55 条告警条件。
 - 多实例发现依据 CMDB 实例的 `processList`：平台按进程展开为多个 paramGroup，脚本对每个进程各跑一次，**实例名取自进程 cmdline、sqlplus 执行用户取自进程 `user`、端口取自进程 `ports`**。
 - 指标与告警逐条对齐 Zabbix 5.4 导出的 6 个 Oracle 模板：108 个监控项 key（95 叶子 + 13 容器）、64 条触发器事实全部映射，另有 22 个补充指标和 12 条补充告警条件。
 - 兼容基线 **Oracle 19.0（19c）**，由用户确认；更低版本未验证。
@@ -81,11 +81,41 @@ SQL 引用的数据字典对象全部在 19c 内，回归测试 `Oracle19cCompat
 
 现网佐证：导出里两台 19.0.0.0.0 EE 主机上，对应这些查询的叶子监控项全部有值（`oracle.instance_name`=assp1/assp2、`oracle.user.info`=999、表空间/FRA/PGA/SGA/会话等）；`oracle.asm_*` 在这两台主机上一条都没发现到，说明监控账号在该客户环境没有 ASM 磁盘组视图权限——套件里 ASM 段无权限时只丢该段。
 
-监控账号授权（最简）：`CREATE SESSION` + `SELECT_CATALOG_ROLE`，再对 `dba_users`、`dba_data_files`、`dba_tablespaces`、`dba_free_space`、`dba_temp_files` 授 `SELECT`。`v$active_session_history` 属诊断包，`v$asm_diskgroup` 通常需在 ASM 实例授权，两者为可选。
+监控账号授权（最简）：`CREATE SESSION` + `SELECT_CATALOG_ROLE`，再对 `dba_users`、`dba_data_files`、`dba_tablespaces`、`dba_free_space`、`dba_temp_files` 授 `SELECT`。`v$active_session_history` 属诊断包，为可选；`v$asm_diskgroup` 在数据库实例上授权，另要求数据库实例能连上本机 ASM 实例，为可选；临时表空间用 `v$temp_space_header` 或 `gv$sort_segment` 任一。
 
-语法保险：20 段 SQL（19 段主查询 + 预检）用 Oracle 方言解析器（sqlglot 30.40，开发期一次性检查，装在仓库 `tmp/` 下，不进套件依赖）逐段解析通过，引用对象与白名单一致；只证明语法成立，不证明对象权限与列语义。
+语法保险：21 段主查询和 `ALTER SESSION` 共 22 条语句用 Oracle 方言解析器（sqlglot 30.40，开发期一次性检查，装在仓库 `tmp/` 下，不进套件依赖）逐条解析通过，引用对象与白名单一致；只证明语句文本合法，不证明它会被执行，也不证明对象权限与列语义——0.1.4 及以前正是没有结束符而从未被执行。
 
-未验证项：真实 19c 实例上的 SQL 执行、sqlplus 19c 客户端的实际输出格式、lsnrctl 19c 实际输出。回放样本按 19c 格式手工构造。
+### SQL 语句没有结束符：套件在真库上一条查询都没执行过（0.1.5，真机日志定位）
+
+现象（2026-12-14 15:45 客户环境 db2，0.1.4）：账号改成 `zabbix_mon` 后，`sqlplus -S -L /nolog` 返回码 0、耗时 0.09 秒、stdout 和 stderr 都是 0 字节，诊断报 `SQLPLUS_NO_OUTPUT`。
+
+根因：预检和主查询的 SQL 全部没有语句结束符——预检是 `SELECT … FROM dual` 的下一行直接 `EXIT`；主查询 19 段 `SELECT` 和 `ALTER SESSION` 的下一行直接是 `PROMPT`。SQL*Plus 只在语句以分号（或独占一行的斜杠）结束时才执行；没结束的语句留在缓冲区，遇到下一条 SQL*Plus 命令（PROMPT / EXIT）就被丢弃，不报错、不输出。
+
+| 场景 | 真机表现 | 解释 |
+|---|---|---|
+| 连接失败（11:04，账号 `zabbix`） | 输出里有 `ORA-01017` | CONNECT 失败一定会打印错误码，与后面的语句无关 |
+| 连接成功（15:45，账号 `zabbix_mon`） | 0 字节、返回码 0 | CONNECT 静默成功，后面的 `SELECT` 因无结束符未执行 |
+
+佐证：用户在 db2 手工执行带分号的等价查询返回 `LOGIN_OK assp2 OPEN`——账号密码正确，脚本经 `su - grid` 传给 sqlplus 也正常，执行链路没问题；把 0.1.4 的采集脚本交给修正后的回放桩，复现出同样的「返回码 0、stdout 0 行、SQLPLUS_NO_OUTPUT」。
+
+为什么离线测试没拦住：回放桩只校验 `CONNECT` 行，然后按 `PROMPT @@BEGIN <段>` 无条件回放样本，不看语句会不会被执行；静态检查、sqlglot 语法解析、19c 白名单都只看语句文本。从 0.1.0 起这套 SQL 在真库上就从未执行过，前几轮被端口、账号的问题挡在前面，账号改对后才露出来。
+
+修正：
+
+- 结束符由代码统一追加：`SQL_SECTIONS` 是 `(段名, 语句)` 列表，`sql_section()` 生成 `PROMPT @@BEGIN/@@END` 并在语句末尾补分号；预检查询同样补分号。
+- 回放桩按 SQL*Plus 的执行语义重写：分号或斜杠才执行；空行使语句作废；遇到 SQL*Plus 命令时命令照常执行、未结束的语句丢弃；`UNION ALL` 后以 `SELECT` 开头的续行属于同一条语句；报错时输出「出错语句行 / 星号 / `ERROR at line N:` / ORA-…」。新增用例把脚本的分号去掉喂给桩，断言一个数据行都没有——桩若退回无条件回放，这条用例立即失败。
+- sqlplus 的 stderr 并入 stdout（`su -c` 命令末尾 `2>&1`，直接执行用 `stderr=STDOUT`）：SQL*Plus 的报错可能走 stderr，合并后报错紧跟在出错的语句后面，才能归到具体的段；`su` 自身的报错不合并，识别 su 被拒要用。
+- 解析器识别报错报告的固定成分：出错语句行的回显（与脚本原文比对）、星号、`ERROR at line N:` 不再记成 `unparsed`；段内错误码行优先作为该段的错误信息。
+- 没授权的诊断直接给出可执行的授权语句：`请 DBA 执行：GRANT SELECT ON sys.v_$asm_diskgroup TO zabbix_mon；…`（自动把 `v$x` 写成 `sys.v_$x`、填上任务里的账号名）。
+- 表空间拆成三条独立语句：永久表空间（`dba_data_files` / `dba_tablespaces` / `dba_free_space`）、临时表空间主查询（`v$temp_space_header`）、备用查询（官方 Zabbix by ODBC 写法，`gv$sort_segment`）。原先是一条 `UNION ALL`，任一视图没授权整段都没数据；现在两条临时表空间查询任一条有数据即可，另一条的 ORA-00942 不进诊断。
+- `asm` 段排到最后；主查询超时被终止时，已返回的段照常出指标并提示卡在哪一段（原先超时即整体判失败）。
+- 静态核对：22 条语句 sqlglot Oracle 方言逐条解析通过；18 段未改动的语句与 0.1.4 逐字相同。
+- 回归 86 项（含 1 项可选的 sqlglot 语法解析，未装则跳过），Python 3 与真实 Python 2.7.18 各跑顺序 + 两轮随机顺序通过。
+- 修正过程中的一次自伤：补丁脚本给预检查询加结束符时误插入了一行重复的 `NVL(…)`，预检 SQL 变成语法错误，而桩（不解析 SQL）、语法核对（当时只含主查询）和全部用例都没拦住，是通读完整差异时才发现的。之后补上三道闸：预检原文写死断言（与 0.1.4 逐字相同、只多分号）；sqlglot 解析覆盖全部语句含预检并做成可选用例；桩对语句做括号、引号配平检查。
+
+仍未验证：0.1.5 的 SQL 尚未在真库上执行。各段依赖的视图是否已对 `zabbix_mon` 授权未知，没授权的段会在 DEBUG 诊断里给出授权语句；sqlplus 19c 的实际输出格式（报错是否走 stderr、回显行的样子）按文档行为模拟，尚未与真机输出逐行比对。
+
+未验证项：真实 19c 实例上的 SQL 执行（0.1.5 待真库验证）、sqlplus 19c 客户端的实际输出格式。lsnrctl 19c 的实际输出已由真机日志证实可解析（`su - grid`、监听端点、注册实例）。回放样本按 19c 格式手工构造。
 
 ## 指标与告警对齐
 
@@ -103,7 +133,7 @@ SQL 引用的数据字典对象全部在 19c 内，回归测试 `Oracle19cCompat
   - 监控账号密码到期宏 `{$ORACLE.EXPIRE.PASSWORD.MIN.WARN}` 被导出脱敏，取官方默认 7 天。
   - 无数据触发器（信息/警告/灾难三档）以 `oracle_collect_success equal 0 → critical` 承载。
   - 日志关键字 10 条（`logrt.nodata(5m)=0`）对应 10 个日志指标，窗口 10 分钟覆盖 Zabbix 5 分钟采集 + 5 分钟驻留。
-- 比对表：`Oracle监控_Zabbix指标阈值比对表_0.1.4.xlsx`（监控项比对 / 触发器比对 / 套件指标 / 告警规则 / Zabbix宏默认值 五页），与指标定义、告警模板出自同一份构建数据。
+- 比对表：`Oracle监控_Zabbix指标阈值比对表_0.1.5.xlsx`（监控项比对 / 触发器比对 / 套件指标 / 告警规则 / Zabbix宏默认值 五页），与指标定义、告警模板出自同一份构建数据。
 
 ## DEBUG 诊断协议（2026-12-11 用户立规）
 
@@ -141,7 +171,7 @@ METRICS:
 
 ```bash
 cd skills/api-orchestrator/platforms/easyops/development
-PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests/monitor-kits -p 'test_oracle_monitor*.py'   # 77 项
+PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests/monitor-kits -p 'test_oracle_monitor*.py'   # 86 项
 ORACLE_TEST_PYTHON=<pypy 路径> PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests/monitor-kits -p 'test_oracle_monitor*.py'   # 采集脚本放到 Python 2.7 下跑同一套
 python3 scripts/py2check.py monitor-kits/oracle-monitoring/src/oracle_monitor.orig
 python3 scripts/build_oracle_monitor_kit.py --check                 # Zabbix 覆盖自检
@@ -164,6 +194,7 @@ python3 scripts/validate_monitor_kit.py monitor-kits/oracle-monitoring
 7. 去重缓存与日志扫描都用缓存文件，TTL 必须远小于采集周期（默认 10 秒），否则下一轮会复用上一轮结果。
 8. py2 下 JSON 序列化前对文本做了 `unicode_escape`，反斜杠被二次转义，中文字段值输出成字面量 `\uXXXX`——py3 回放和静态检查都发现不了，用 PyPy 2.7 跑同一套回放才暴露（63 项里 2 项失败）。修复：文本先解码成 unicode 直接交给 `json.dumps(ensure_ascii=True)`；人读的叙事另出 `[TRACE]` 明文行，`[OUTPUT]` 原文按 UTF-8 原样输出。
 9. `get_param` 最初直接返回环境变量字节串：py2 下带中文的参数值（如 `collectDatabase=是`）和含非 ASCII 的 ip 在拼接诊断消息时会 `UnicodeDecodeError`。取参入口统一解码成文本。
+10. SQL 语句没有结束符：0.1.0–0.1.4 在真库上一条查询都没执行过，全部离线测试却通过——回放桩无条件回放样本，等于只测了解析器。教训：① 交给外部解释器（sqlplus、shell、redis-cli…）的脚本，语句的执行条件由代码统一保证并有断言；② 回放桩必须照真实执行语义工作（不满足执行条件的语句不输出），并留一条「故意破坏脚本、断言桩不产出数据」的用例守住桩本身（规则已写入 `README.md`「回放桩必须按真实执行语义工作」）。③ 机械改动之后必须通读完整差异：同一轮里补丁脚本误插入一行就让预检 SQL 变成语法错误，而当时的桩、语法核对和全部用例都放过了它。
 
 ## 导入验收记录（192.168.110.24 / org 1888，2026-12-11）
 
@@ -189,5 +220,5 @@ python3 scripts/validate_monitor_kit.py monitor-kits/oracle-monitoring
 
 未验收项：
 - 真实 Oracle 19c 实例采集。两条参考实例在 `.24` 没有对应 HOST 记录和执行 Agent，未建采集任务、未连过任何真实数据库。
-- 告警模板《Oracle监控_告警规则模板_0.1.4.xlsx》的前端 Excel 导入。事件中心的导入入口只有前端页面，本次只做了离线结构校验（克隆自已验证可导入的底版，条件窗口不超过 3）。
+- 告警模板《Oracle监控_告警规则模板_0.1.5.xlsx》的前端 Excel 导入。事件中心的导入入口只有前端页面，本次只做了离线结构校验（克隆自已验证可导入的底版，条件窗口不超过 3）。
 - Agent 实际使用的 CPython 2.7：离线回放用 PyPy 2.7.18 代替执行；2026-12-14 客户真机日志证实 0.1.2 的 ASM 监听器进程组在 CPython 2.7.18 上跑通（`su - grid`、lsnrctl、日志发现），sqlplus 连接段仍无 CPython 真机证据。

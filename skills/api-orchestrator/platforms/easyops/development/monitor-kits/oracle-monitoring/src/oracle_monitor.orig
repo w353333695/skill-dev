@@ -33,7 +33,7 @@ import time
 import traceback
 import zlib
 
-VERSION = "0.1.4"
+VERSION = "0.1.5"
 PY2 = sys.version_info[0] == 2
 if PY2:
     text_type = unicode  # noqa: F821
@@ -151,9 +151,15 @@ SECTION_VIEWS = {
     "sessions": "v$session", "nodesessions": "gv$session", "concurrency": "v$active_session_history, v$osstat",
     "pga": "v$pgastat", "sga": "v$sgastat", "fra": "v$recovery_file_dest", "restorepoint": "v$restore_point",
     "proccount": "v$process", "datafilecount": "v$datafile", "redo": "v$log", "database": "v$database",
-    "pdb": "v$pdbs", "archive": "v$archive_dest", "tablespace": "dba_data_files, dba_tablespaces, dba_free_space, dba_temp_files, gv$sort_segment",
+    "pdb": "v$pdbs", "archive": "v$archive_dest",
+    "tablespace": "dba_data_files, dba_tablespaces, dba_free_space",
+    "temptbs": "dba_temp_files, dba_tablespaces, v$temp_space_header",
+    "temptbs_alt": "dba_temp_files, dba_tablespaces, gv$sort_segment, v$parameter",
     "asm": "v$asm_diskgroup", "userexpire": "dba_users",
 }
+# 表空间指标的数据来源（永久 + 临时表空间的两条等价查询，同名只算一次）
+TABLESPACE_SECTIONS = ("tablespace", "temptbs", "temptbs_alt")
+TEMP_TABLESPACE_SECTIONS = ("temptbs", "temptbs_alt")
 
 
 class ConfigError(ValueError):
@@ -702,9 +708,10 @@ def shell_quote(value):
     return "'" + safe_text(value).replace("'", "'\\''") + "'"
 
 
-def run_command(args, input_text, timeout, log, name, env=None):
+def run_command(args, input_text, timeout, log, name, env=None, merge_stderr=False):
     """执行命令并记录全过程（argv、stdin 字节数、返回码、耗时、原始 stdout/stderr）。
-    返回 (returncode, stdout, stderr, expired)。py2 的 communicate 无 timeout，用 Timer 杀进程组。"""
+    返回 (returncode, stdout, stderr, expired)，merge_stderr=True 时 stderr 并入 stdout（stderr 返回空串）。
+    py2 的 communicate 无 timeout，用 Timer 杀进程组。"""
     stdin_bytes = None
     if input_text is not None:
         stdin_bytes = safe_text(input_text).encode("utf-8")
@@ -725,7 +732,8 @@ def run_command(args, input_text, timeout, log, name, env=None):
     started = time.time()
     try:
         process = subprocess.Popen(
-            argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT if merge_stderr else subprocess.PIPE,
             env=popen_env, **popen_kwargs)
     except (OSError, ValueError) as exc:
         log.event("ERROR", "command.spawn_failed", name=name, argv=argv, error="%s: %s" % (type(exc).__name__, exc))
@@ -757,7 +765,7 @@ def run_command(args, input_text, timeout, log, name, env=None):
             except (OSError, ValueError):
                 out, err = b"", b""
     stdout_text = safe_text(out)
-    stderr_text = safe_text(err)
+    stderr_text = safe_text(err) if err else u""
     rc = process.returncode
     log.block(name + ".stdout", stdout_text)
     if stderr_text.strip():
@@ -777,9 +785,10 @@ def su_denied(stderr_text, stdout_text, rc):
     return re.search(r"(^|\n)\s*su:|authentication failure|permission denied|must be run from a terminal", stderr_text, re.I) is not None
 
 
-def run_as_user(args, run_user, env_map, input_text, timeout, log, name):
+def run_as_user(args, run_user, env_map, input_text, timeout, log, name, merge_stderr=False):
     """以 run_user 身份执行（su - <user> -c）；用户不存在、Agent 无权 su 时回退当前用户直接执行。
-    返回 (returncode, stdout, stderr, expired, mode)，mode ∈ su/direct。"""
+    返回 (returncode, stdout, stderr, expired, mode)，mode ∈ su/direct。
+    merge_stderr=True 只合并内层命令的 stderr（su 自己的报错仍单独返回，用于识别 su 被拒）。"""
     argv = list(args)
     use_su = bool(run_user) and run_user != current_user() and re.match(r"^[A-Za-z_][A-Za-z0-9._-]{0,31}$", run_user) is not None
     if use_su and not user_exists(run_user):
@@ -791,6 +800,8 @@ def run_as_user(args, run_user, env_map, input_text, timeout, log, name):
         use_su = False
     if use_su:
         command = " ".join(shell_quote(part) for part in ["env"] + ["%s=%s" % (key, value) for key, value in sorted(env_map.items())] + argv)
+        if merge_stderr:
+            command += " 2>&1"
         rc, out, err, expired = run_command(["su", "-", run_user, "-c", command], input_text, timeout, log, name + ".su")
         if not su_denied(err, out, rc):
             return rc, out, err, expired, "su"
@@ -798,7 +809,7 @@ def run_as_user(args, run_user, env_map, input_text, timeout, log, name):
                     u"Agent 进程用户 %s 无权切换到 %s（非 root），或 PAM 策略拒绝" % (current_user(), run_user),
                     u"本地监控请让 Agent 以 root 运行；或改填 runUser 参数为 Agent 可切换的用户；远端监控请在 Agent 用户下安装 Oracle 客户端",
                     "WARN")
-    rc, out, err, expired = run_command(argv, input_text, timeout, log, name, env=env_map)
+    rc, out, err, expired = run_command(argv, input_text, timeout, log, name, env=env_map, merge_stderr=merge_stderr)
     return rc, out, err, expired, "direct"
 
 
@@ -939,142 +950,209 @@ SQLPLUS_SETUP = (
 
 
 def preflight_sql(connect):
-    """认证预检：CONNECT + 一条只读查询。CONNECT 失败时 sqlplus -L 只尝试一次即退出。"""
+    """认证预检：CONNECT + 一条只读查询（必须以分号结束，否则 SQL*Plus 不执行、输出里就没有 PF_OK）。
+    CONNECT 失败时 sqlplus -L 只尝试一次；WHENEVER SQLERROR CONTINUE 让脚本继续到 EXIT。"""
     return (
         SQLPLUS_SETUP + "CONNECT " + connect + "\n"
         "SELECT 'PF_OK' || CHR(31) || NVL(SYS_CONTEXT('USERENV', 'DB_NAME'), '-') || CHR(31) || NVL(SYS_CONTEXT('USERENV', 'INSTANCE_NAME'), '-') || CHR(31) || NVL(SYS_CONTEXT('USERENV', 'SERVICE_NAME'), '-')\n"
-        "FROM dual\n"
+        "FROM dual;\n"
         "EXIT\n"
     )
 
 
+def sql_section(name, statement):
+    """一段 SQL 在 sqlplus 脚本里的文本：PROMPT 标记夹一条语句，语句结束符在这里统一追加。
+
+    SQL*Plus 只在语句以分号（或独占一行的斜杠）结束时才执行；没有结束符的语句留在缓冲区，
+    遇到下一条命令（PROMPT / EXIT / 下一条 SELECT）就被丢弃而且不报错——登录成功也会一个字都不输出。
+    0.1.4 及以前全脚本没有结束符，真库上一条查询都没有执行过（0.1.5 修正）。"""
+    return "PROMPT @@BEGIN %s\n%s\nPROMPT @@END %s\n" % (
+        name, statement.strip().rstrip(";").strip() + ";", name)
+
+
+# 每段一条语句，按执行顺序排列。一段失败（多为 ORA-00942 没授权）只丢这一段，不影响其他段。
+# asm 放最后：数据库实例连不上本机 ASM 时这条语句可能长时间等待，超时被终止时只丢它后面的段。
+# temptbs / temptbs_alt 是临时表空间的两条等价查询，一条有数据即可（见 drop_shadowed_fallback_errors）。
+SQL_SECTIONS = (
+    ("instance",
+     "SELECT NVL(i.instance_name, '-') || CHR(31) || NVL(i.host_name, '-') || CHR(31) || NVL(i.version, '-') || "
+     "CHR(31) || ROUND((SYSDATE - i.startup_time) * 86400) || CHR(31) || NVL(i.status, '-') || CHR(31) || NVL(i.archiver, "
+     "'-') || CHR(31) || NVL(i.instance_role, '-') || CHR(31) || NVL(i.thread#, 0) || CHR(31) || NVL(i.instance_number, "
+     "0)\n"
+     "FROM v$instance i"
+    ),
+    ("sysmetric",
+     "SELECT metric_name || CHR(31) || ROUND(value, 3)\n"
+     "FROM v$sysmetric\n"
+     "WHERE group_id = 2"
+    ),
+    ("sysparam",
+     "SELECT name || CHR(31) || value\n"
+     "FROM v$system_parameter\n"
+     "WHERE name IN ('sessions', 'processes', 'db_files')"
+    ),
+    ("sessions",
+     "SELECT 'total' || CHR(31) || COUNT(*) FROM v$session\n"
+     "UNION ALL\n"
+     "SELECT 'active_user' || CHR(31) || COUNT(*) FROM v$session WHERE status = 'ACTIVE' AND type = 'USER'\n"
+     "UNION ALL\n"
+     "SELECT 'inactive_user' || CHR(31) || COUNT(*) FROM v$session WHERE status = 'INACTIVE' AND type = 'USER'\n"
+     "UNION ALL\n"
+     "SELECT 'active_background' || CHR(31) || COUNT(*) FROM v$session WHERE status = 'ACTIVE' AND type <> "
+     "'USER'\n"
+     "UNION ALL\n"
+     "SELECT 'locked' || CHR(31) || COUNT(*) FROM v$session WHERE blocking_session IS NOT NULL\n"
+     "UNION ALL\n"
+     "SELECT 'long_locked' || CHR(31) || COUNT(*) FROM v$session s\n"
+     "WHERE s.blocking_session IS NOT NULL AND s.blocking_session_status = 'VALID' AND s.seconds_in_wait > "
+     "__LOCK__"
+    ),
+    ("nodesessions",
+     "SELECT inst_id || CHR(31) || NVL(status, '-') || CHR(31) || COUNT(*)\n"
+     "FROM gv$session\n"
+     "GROUP BY inst_id, status"
+    ),
+    ("concurrency",
+     "SELECT 'concurrency_rate' || CHR(31) || NVL(ROUND(SUM(duty_act.cnt * 100 / num_cores.val)), 0)\n"
+     "FROM (SELECT DECODE(session_state, 'ON CPU', 'CPU', wait_class) wait_class, ROUND(COUNT(*) / (60 * 15), "
+     "1) cnt\n"
+     "FROM v$active_session_history\n"
+     "WHERE sample_time >= SYSDATE - 15 / 1440\n"
+     "AND DECODE(session_state, 'ON CPU', 'CPU', wait_class) IN ('Concurrency')\n"
+     "GROUP BY DECODE(session_state, 'ON CPU', 'CPU', wait_class)) duty_act,\n"
+     "(SELECT SUM(value) val FROM v$osstat WHERE stat_name = 'NUM_CPU_CORES') num_cores"
+    ),
+    ("pga",
+     "SELECT name || CHR(31) || value\n"
+     "FROM v$pgastat\n"
+     "WHERE name IN ('total PGA allocated', 'total PGA inuse', 'total freeable PGA memory', 'aggregate PGA target parameter', "
+     "'global memory bound')"
+    ),
+    ("sga",
+     "SELECT 'java_pool' || CHR(31) || SUM(bytes) FROM v$sgastat WHERE pool = 'java pool'\n"
+     "UNION ALL\n"
+     "SELECT 'large_pool' || CHR(31) || SUM(bytes) FROM v$sgastat WHERE pool = 'large pool'\n"
+     "UNION ALL\n"
+     "SELECT 'shared_pool' || CHR(31) || SUM(bytes) FROM v$sgastat\n"
+     "WHERE pool = 'shared pool' AND name NOT IN ('library cache', 'dictionary cache', 'free memory', "
+     "'sql area')\n"
+     "UNION ALL\n"
+     "SELECT 'log_buffer' || CHR(31) || bytes FROM v$sgastat WHERE pool IS NULL AND name = 'log_buffer'\n"
+     "UNION ALL\n"
+     "SELECT 'fixed_sga' || CHR(31) || bytes FROM v$sgastat WHERE pool IS NULL AND name = 'fixed_sga'\n"
+     "UNION ALL\n"
+     "SELECT 'buffer_cache' || CHR(31) || SUM(bytes) FROM v$sgastat\n"
+     "WHERE pool IS NULL AND name IN ('buffer_cache', 'db_block_buffers')"
+    ),
+    ("fra",
+     "SELECT NVL(TO_CHAR(space_limit), '0') || CHR(31) || NVL(TO_CHAR(space_used), '0') || CHR(31) || NVL(TO_CHAR(space_reclaimable), "
+     "'0') || CHR(31) || NVL(TO_CHAR(number_of_files), '0') || CHR(31) || NVL(TO_CHAR(DECODE(space_limit, 0, 0, "
+     "100 - (100 * (space_used - space_reclaimable) / space_limit))), '0')\n"
+     "FROM v$recovery_file_dest"
+    ),
+    ("restorepoint",
+     "SELECT 'restore_point' || CHR(31) || COUNT(*) FROM v$restore_point"
+    ),
+    ("proccount",
+     "SELECT 'process' || CHR(31) || COUNT(*) FROM v$process"
+    ),
+    ("datafilecount",
+     "SELECT 'datafile' || CHR(31) || COUNT(*) FROM v$datafile"
+    ),
+    ("redo",
+     "SELECT 'redo_available' || CHR(31) || COUNT(*) FROM v$log WHERE status IN ('INACTIVE', 'UNUSED')"
+    ),
+    ("database",
+     "SELECT NVL(name, '-') || CHR(31) || NVL(open_mode, '-') || CHR(31) || NVL(database_role, '-') || CHR(31) "
+     "|| NVL(force_logging, '-') || CHR(31) || NVL(log_mode, '-')\n"
+     "FROM v$database"
+    ),
+    ("pdb",
+     "SELECT NVL(name, '-') || CHR(31) || NVL(open_mode, '-') FROM v$pdbs"
+    ),
+    ("archive",
+     "SELECT d.dest_name || CHR(31) || d.status || CHR(31) || NVL(TO_CHAR(d.log_sequence), '-') || CHR(31) || "
+     "NVL(SUBSTR(d.error, 1, 200), '-')\n"
+     "FROM v$archive_dest d, v$database db\n"
+     "WHERE d.status != 'INACTIVE' AND db.log_mode = 'ARCHIVELOG'"
+    ),
+    ("tablespace",
+     "SELECT NVL(t.tablespace_name, '-') || CHR(31) || NVL(TO_CHAR(t.file_bytes), '0') || CHR(31) || NVL(TO_CHAR(t.max_bytes), "
+     "'0') || CHR(31) || NVL(TO_CHAR(t.free_bytes), '0') || CHR(31) || NVL(TO_CHAR(t.status), '0') || CHR(31) "
+     "|| NVL(TO_CHAR(t.file_count), '0')\n"
+     "FROM (SELECT df.tablespace_name AS tablespace_name, NVL(SUM(df.bytes), 0) AS file_bytes, NVL(SUM(df.max_bytes), "
+     "0) AS max_bytes, NVL(SUM(f.free), 0) AS free_bytes, DECODE(df.status, 'ONLINE', 1, 'OFFLINE', 2, 'READ ONLY', "
+     "3, 0) AS status, COUNT(df.file_id) AS file_count\n"
+     "FROM (SELECT ddf.file_id, dt.status, ddf.tablespace_name, TRUNC(ddf.bytes) AS bytes, TRUNC(GREATEST(ddf.bytes, "
+     "ddf.maxbytes)) AS max_bytes\n"
+     "FROM dba_data_files ddf, dba_tablespaces dt\n"
+     "WHERE ddf.tablespace_name = dt.tablespace_name) df,\n"
+     "(SELECT TRUNC(SUM(bytes)) AS free, file_id FROM dba_free_space GROUP BY file_id) f\n"
+     "WHERE df.file_id = f.file_id (+)\n"
+     "GROUP BY df.tablespace_name, df.status) t"
+    ),
+    ("temptbs",
+     "SELECT NVL(t.tablespace_name, '-') || CHR(31) || NVL(TO_CHAR(t.file_bytes), '0') || CHR(31) || NVL(TO_CHAR(t.max_bytes), "
+     "'0') || CHR(31) || NVL(TO_CHAR(t.free_bytes), '0') || CHR(31) || NVL(TO_CHAR(t.status), '0') || CHR(31) "
+     "|| NVL(TO_CHAR(t.file_count), '0')\n"
+     "FROM (SELECT y.name AS tablespace_name, NVL(SUM(y.bytes), 0) AS file_bytes, NVL(SUM(y.max_bytes), 0) AS "
+     "max_bytes, NVL(MAX(NVL(y.free_bytes, 0)), 0) AS free_bytes, DECODE(y.tbs_status, 'ONLINE', 1, 'OFFLINE', "
+     "2, 'READ ONLY', 3, 0) AS status, COUNT(*) AS file_count\n"
+     "FROM (SELECT dtf.tablespace_name AS name, dt.status AS tbs_status, dtf.bytes AS bytes,\n"
+     "(SELECT SUM(h.free_bytes) FROM v$temp_space_header h WHERE h.tablespace_name = dtf.tablespace_name) AS "
+     "free_bytes,\n"
+     "CASE WHEN dtf.maxbytes = 0 THEN dtf.bytes ELSE dtf.maxbytes END AS max_bytes\n"
+     "FROM sys.dba_temp_files dtf, sys.dba_tablespaces dt\n"
+     "WHERE dtf.tablespace_name = dt.tablespace_name) y\n"
+     "GROUP BY y.name, y.tbs_status) t"
+    ),
+    ("temptbs_alt",
+     "SELECT NVL(t.tablespace_name, '-') || CHR(31) || NVL(TO_CHAR(t.file_bytes), '0') || CHR(31) || NVL(TO_CHAR(t.max_bytes), "
+     "'0') || CHR(31) || NVL(TO_CHAR(t.free_bytes), '0') || CHR(31) || NVL(TO_CHAR(t.status), '0') || CHR(31) "
+     "|| NVL(TO_CHAR(t.file_count), '0')\n"
+     "FROM (SELECT y.name AS tablespace_name, NVL(SUM(y.bytes), 0) AS file_bytes, NVL(SUM(y.max_bytes), 0) AS "
+     "max_bytes, NVL(MAX(NVL(y.free_bytes, 0)), 0) AS free_bytes, DECODE(y.tbs_status, 'ONLINE', 1, 'OFFLINE', "
+     "2, 'READ ONLY', 3, 0) AS status, COUNT(*) AS file_count\n"
+     "FROM (SELECT dtf.tablespace_name AS name, dt.status AS tbs_status, dtf.bytes AS bytes,\n"
+     "(SELECT (f.total_blocks - s.tot_used_blocks) * vp.value\n"
+     "FROM (SELECT tablespace_name, SUM(used_blocks) tot_used_blocks FROM gv$sort_segment WHERE tablespace_name "
+     "!= 'DUMMY' GROUP BY tablespace_name) s,\n"
+     "(SELECT tablespace_name, SUM(blocks) total_blocks FROM dba_temp_files WHERE tablespace_name != 'DUMMY' GROUP "
+     "BY tablespace_name) f,\n"
+     "(SELECT value FROM v$parameter WHERE name = 'db_block_size') vp\n"
+     "WHERE f.tablespace_name = s.tablespace_name AND f.tablespace_name = dtf.tablespace_name) AS free_bytes,\n"
+     "CASE WHEN dtf.maxbytes = 0 THEN dtf.bytes ELSE dtf.maxbytes END AS max_bytes\n"
+     "FROM sys.dba_temp_files dtf, sys.dba_tablespaces dt\n"
+     "WHERE dtf.tablespace_name = dt.tablespace_name) y\n"
+     "GROUP BY y.name, y.tbs_status) t"
+    ),
+    ("userexpire",
+     "SELECT 'expire_days' || CHR(31) || ROUND(DECODE(SIGN(NVL(u.expiry_date, SYSDATE + 999) - SYSDATE), -1, 0, "
+     "NVL(u.expiry_date, SYSDATE + 999) - SYSDATE))\n"
+     "FROM dba_users u\n"
+     "WHERE u.username = SYS_CONTEXT('USERENV', 'SESSION_USER')"
+    ),
+    ("asm",
+     "SELECT NVL(name, '-') || CHR(31) || NVL(TO_CHAR(ROUND(total_mb / NVL(DECODE(type, 'NORMAL', 2, 'HIGH', 3, "
+     "'EXTERN', 1), 1) * 1024 * 1024)), '0') || CHR(31) || NVL(TO_CHAR(ROUND(usable_file_mb * 1024 * 1024)), '0') "
+     "|| CHR(31) || NVL(TO_CHAR(ROUND(100 - (usable_file_mb / (total_mb / NVL(DECODE(type, 'NORMAL', 2, 'HIGH', "
+     "3, 'EXTERN', 1), 1))) * 100, 2)), '0') || CHR(31) || NVL(TO_CHAR(offline_disks), '0')\n"
+     "FROM v$asm_diskgroup"
+    ),
+)
+
 SQL_MAIN = (
     SQLPLUS_SETUP +
     "CONNECT __CONNECT__\n"
-    "ALTER SESSION SET NLS_NUMERIC_CHARACTERS = '.,'\n"
-    "PROMPT @@BEGIN instance\n"
-    "SELECT NVL(i.instance_name, '-') || CHR(31) || NVL(i.host_name, '-') || CHR(31) || NVL(i.version, '-') || CHR(31) || ROUND((SYSDATE - i.startup_time) * 86400) || CHR(31) || NVL(i.status, '-') || CHR(31) || NVL(i.archiver, '-') || CHR(31) || NVL(i.instance_role, '-') || CHR(31) || NVL(i.thread#, 0) || CHR(31) || NVL(i.instance_number, 0)\n"
-    "FROM v$instance i\n"
-    "PROMPT @@END instance\n"
-    "PROMPT @@BEGIN sysmetric\n"
-    "SELECT metric_name || CHR(31) || ROUND(value, 3)\n"
-    "FROM v$sysmetric\n"
-    "WHERE group_id = 2\n"
-    "PROMPT @@END sysmetric\n"
-    "PROMPT @@BEGIN sysparam\n"
-    "SELECT name || CHR(31) || value\n"
-    "FROM v$system_parameter\n"
-    "WHERE name IN ('sessions', 'processes', 'db_files')\n"
-    "PROMPT @@END sysparam\n"
-    "PROMPT @@BEGIN sessions\n"
-    "SELECT 'total' || CHR(31) || COUNT(*) FROM v$session\n"
-    "UNION ALL\n"
-    "SELECT 'active_user' || CHR(31) || COUNT(*) FROM v$session WHERE status = 'ACTIVE' AND type = 'USER'\n"
-    "UNION ALL\n"
-    "SELECT 'inactive_user' || CHR(31) || COUNT(*) FROM v$session WHERE status = 'INACTIVE' AND type = 'USER'\n"
-    "UNION ALL\n"
-    "SELECT 'active_background' || CHR(31) || COUNT(*) FROM v$session WHERE status = 'ACTIVE' AND type <> 'USER'\n"
-    "UNION ALL\n"
-    "SELECT 'locked' || CHR(31) || COUNT(*) FROM v$session WHERE blocking_session IS NOT NULL\n"
-    "UNION ALL\n"
-    "SELECT 'long_locked' || CHR(31) || COUNT(*) FROM v$session s\n"
-    "WHERE s.blocking_session IS NOT NULL AND s.blocking_session_status = 'VALID' AND s.seconds_in_wait > __LOCK__\n"
-    "PROMPT @@END sessions\n"
-    "PROMPT @@BEGIN nodesessions\n"
-    "SELECT inst_id || CHR(31) || NVL(status, '-') || CHR(31) || COUNT(*)\n"
-    "FROM gv$session\n"
-    "GROUP BY inst_id, status\n"
-    "PROMPT @@END nodesessions\n"
-    "PROMPT @@BEGIN concurrency\n"
-    "SELECT 'concurrency_rate' || CHR(31) || NVL(ROUND(SUM(duty_act.cnt * 100 / num_cores.val)), 0)\n"
-    "FROM (SELECT DECODE(session_state, 'ON CPU', 'CPU', wait_class) wait_class, ROUND(COUNT(*) / (60 * 15), 1) cnt\n"
-    "FROM v$active_session_history\n"
-    "WHERE sample_time >= SYSDATE - 15 / 1440\n"
-    "AND DECODE(session_state, 'ON CPU', 'CPU', wait_class) IN ('Concurrency')\n"
-    "GROUP BY DECODE(session_state, 'ON CPU', 'CPU', wait_class)) duty_act,\n"
-    "(SELECT SUM(value) val FROM v$osstat WHERE stat_name = 'NUM_CPU_CORES') num_cores\n"
-    "PROMPT @@END concurrency\n"
-    "PROMPT @@BEGIN pga\n"
-    "SELECT name || CHR(31) || value\n"
-    "FROM v$pgastat\n"
-    "WHERE name IN ('total PGA allocated', 'total PGA inuse', 'total freeable PGA memory', 'aggregate PGA target parameter', 'global memory bound')\n"
-    "PROMPT @@END pga\n"
-    "PROMPT @@BEGIN sga\n"
-    "SELECT 'java_pool' || CHR(31) || SUM(bytes) FROM v$sgastat WHERE pool = 'java pool'\n"
-    "UNION ALL\n"
-    "SELECT 'large_pool' || CHR(31) || SUM(bytes) FROM v$sgastat WHERE pool = 'large pool'\n"
-    "UNION ALL\n"
-    "SELECT 'shared_pool' || CHR(31) || SUM(bytes) FROM v$sgastat\n"
-    "WHERE pool = 'shared pool' AND name NOT IN ('library cache', 'dictionary cache', 'free memory', 'sql area')\n"
-    "UNION ALL\n"
-    "SELECT 'log_buffer' || CHR(31) || bytes FROM v$sgastat WHERE pool IS NULL AND name = 'log_buffer'\n"
-    "UNION ALL\n"
-    "SELECT 'fixed_sga' || CHR(31) || bytes FROM v$sgastat WHERE pool IS NULL AND name = 'fixed_sga'\n"
-    "UNION ALL\n"
-    "SELECT 'buffer_cache' || CHR(31) || SUM(bytes) FROM v$sgastat\n"
-    "WHERE pool IS NULL AND name IN ('buffer_cache', 'db_block_buffers')\n"
-    "PROMPT @@END sga\n"
-    "PROMPT @@BEGIN fra\n"
-    "SELECT NVL(TO_CHAR(space_limit), '0') || CHR(31) || NVL(TO_CHAR(space_used), '0') || CHR(31) || NVL(TO_CHAR(space_reclaimable), '0') || CHR(31) || NVL(TO_CHAR(number_of_files), '0') || CHR(31) || NVL(TO_CHAR(DECODE(space_limit, 0, 0, 100 - (100 * (space_used - space_reclaimable) / space_limit))), '0')\n"
-    "FROM v$recovery_file_dest\n"
-    "PROMPT @@END fra\n"
-    "PROMPT @@BEGIN restorepoint\n"
-    "SELECT 'restore_point' || CHR(31) || COUNT(*) FROM v$restore_point\n"
-    "PROMPT @@END restorepoint\n"
-    "PROMPT @@BEGIN proccount\n"
-    "SELECT 'process' || CHR(31) || COUNT(*) FROM v$process\n"
-    "PROMPT @@END proccount\n"
-    "PROMPT @@BEGIN datafilecount\n"
-    "SELECT 'datafile' || CHR(31) || COUNT(*) FROM v$datafile\n"
-    "PROMPT @@END datafilecount\n"
-    "PROMPT @@BEGIN redo\n"
-    "SELECT 'redo_available' || CHR(31) || COUNT(*) FROM v$log WHERE status IN ('INACTIVE', 'UNUSED')\n"
-    "PROMPT @@END redo\n"
-    "PROMPT @@BEGIN database\n"
-    "SELECT NVL(name, '-') || CHR(31) || NVL(open_mode, '-') || CHR(31) || NVL(database_role, '-') || CHR(31) || NVL(force_logging, '-') || CHR(31) || NVL(log_mode, '-')\n"
-    "FROM v$database\n"
-    "PROMPT @@END database\n"
-    "PROMPT @@BEGIN pdb\n"
-    "SELECT NVL(name, '-') || CHR(31) || NVL(open_mode, '-') FROM v$pdbs\n"
-    "PROMPT @@END pdb\n"
-    "PROMPT @@BEGIN archive\n"
-    "SELECT d.dest_name || CHR(31) || d.status || CHR(31) || NVL(TO_CHAR(d.log_sequence), '-') || CHR(31) || NVL(SUBSTR(d.error, 1, 200), '-')\n"
-    "FROM v$archive_dest d, v$database db\n"
-    "WHERE d.status != 'INACTIVE' AND db.log_mode = 'ARCHIVELOG'\n"
-    "PROMPT @@END archive\n"
-    "PROMPT @@BEGIN tablespace\n"
-    "SELECT NVL(t.tablespace_name, '-') || CHR(31) || NVL(TO_CHAR(t.file_bytes), '0') || CHR(31) || NVL(TO_CHAR(t.max_bytes), '0') || CHR(31) || NVL(TO_CHAR(t.free_bytes), '0') || CHR(31) || NVL(TO_CHAR(t.status), '0') || CHR(31) || NVL(TO_CHAR(t.file_count), '0')\n"
-    "FROM (SELECT df.tablespace_name AS tablespace_name, df.type AS type, NVL(SUM(df.bytes), 0) AS file_bytes, NVL(SUM(df.max_bytes), 0) AS max_bytes, NVL(SUM(f.free), 0) AS free_bytes, SUM(df.bytes) - SUM(f.free) AS used_bytes, ROUND(DECODE(SUM(df.max_bytes), 0, 0, (SUM(df.bytes) / SUM(df.max_bytes) * 100)), 2) AS used_pct_max, ROUND(DECODE(SUM(df.bytes), 0, 0, (SUM(df.bytes) - SUM(f.free)) / SUM(df.bytes) * 100), 2) AS used_pct_file, DECODE(df.status, 'ONLINE', 1, 'OFFLINE', 2, 'READ ONLY', 3, 0) AS status, COUNT(df.file_id) AS file_count\n"
-    "FROM (SELECT ddf.file_id, dt.contents AS type, dt.status, ddf.file_name, ddf.tablespace_name, TRUNC(ddf.bytes) AS bytes, TRUNC(GREATEST(ddf.bytes, ddf.maxbytes)) AS max_bytes\n"
-    "FROM dba_data_files ddf, dba_tablespaces dt\n"
-    "WHERE ddf.tablespace_name = dt.tablespace_name) df,\n"
-    "(SELECT TRUNC(SUM(bytes)) AS free, file_id FROM dba_free_space GROUP BY file_id) f\n"
-    "WHERE df.file_id = f.file_id (+)\n"
-    "GROUP BY df.tablespace_name, df.type, df.status\n"
-    "UNION ALL\n"
-    "SELECT y.name, y.type, NVL(SUM(y.bytes), 0), NVL(SUM(y.max_bytes), 0), NVL(MAX(NVL(y.free_bytes, 0)), 0), SUM(y.bytes) - SUM(y.free_bytes), ROUND(DECODE(SUM(y.max_bytes), 0, 0, (SUM(y.bytes) / SUM(y.max_bytes) * 100)), 2), ROUND(DECODE(SUM(y.bytes), 0, 0, (SUM(y.bytes) - SUM(y.free_bytes)) / SUM(y.bytes) * 100), 2), DECODE(y.tbs_status, 'ONLINE', 1, 'OFFLINE', 2, 'READ ONLY', 3, 0), COUNT(*)\n"
-    "FROM (SELECT dtf.tablespace_name AS name, dt.contents AS type, dt.status AS tbs_status, dtf.status AS status, dtf.bytes AS bytes, (SELECT ((f.total_blocks - s.tot_used_blocks) * vp.value)\n"
-    "FROM (SELECT tablespace_name, SUM(used_blocks) tot_used_blocks FROM gv$sort_segment WHERE tablespace_name != 'DUMMY' GROUP BY tablespace_name) s, (SELECT tablespace_name, SUM(blocks) total_blocks FROM dba_temp_files WHERE tablespace_name != 'DUMMY' GROUP BY tablespace_name) f, (SELECT value FROM v$parameter WHERE name = 'db_block_size') vp\n"
-    "WHERE f.tablespace_name = s.tablespace_name AND f.tablespace_name = dtf.tablespace_name) AS free_bytes, CASE WHEN dtf.maxbytes = 0 THEN dtf.bytes ELSE dtf.maxbytes END AS max_bytes\n"
-    "FROM sys.dba_temp_files dtf, sys.dba_tablespaces dt\n"
-    "WHERE dtf.tablespace_name = dt.tablespace_name) y\n"
-    "GROUP BY y.name, y.type, y.tbs_status) t\n"
-    "PROMPT @@END tablespace\n"
-    "PROMPT @@BEGIN asm\n"
-    "SELECT NVL(name, '-') || CHR(31) || NVL(TO_CHAR(ROUND(total_mb / NVL(DECODE(type, 'NORMAL', 2, 'HIGH', 3, 'EXTERN', 1), 1) * 1024 * 1024)), '0') || CHR(31) || NVL(TO_CHAR(ROUND(usable_file_mb * 1024 * 1024)), '0') || CHR(31) || NVL(TO_CHAR(ROUND(100 - (usable_file_mb / (total_mb / NVL(DECODE(type, 'NORMAL', 2, 'HIGH', 3, 'EXTERN', 1), 1))) * 100, 2)), '0') || CHR(31) || NVL(TO_CHAR(offline_disks), '0')\n"
-    "FROM v$asm_diskgroup\n"
-    "PROMPT @@END asm\n"
-    "PROMPT @@BEGIN userexpire\n"
-    "SELECT 'expire_days' || CHR(31) || ROUND(DECODE(SIGN(NVL(u.expiry_date, SYSDATE + 999) - SYSDATE), -1, 0, NVL(u.expiry_date, SYSDATE + 999) - SYSDATE))\n"
-    "FROM dba_users u\n"
-    "WHERE u.username = SYS_CONTEXT('USERENV', 'SESSION_USER')\n"
-    "PROMPT @@END userexpire\n"
+    "ALTER SESSION SET NLS_NUMERIC_CHARACTERS = '.,';\n" +
+    "".join([sql_section(name, statement) for name, statement in SQL_SECTIONS]) +
     "EXIT\n"
 )
 
 def sqlplus_run(real_script, safe_script, target, cfg, log, name, timeout):
     """跑一次 sqlplus 会话：sqlplus -S -L /nolog，CONNECT 与 SQL 全部经 stdin 传入（口令不进命令行）。
     real_script 为真实脚本，safe_script 为口令脱敏版本，仅用于日志。
+    stderr 并入 stdout（2>&1）：SQL*Plus 的报错可能走 stderr，合并后报错紧跟在出错的语句后面，才能归到具体的段。
     返回 dict(rc, out, err, expired, mode, path)；找不到 sqlplus 返回 None。"""
     run_user = effective_user(target, cfg, log)
     path = locate_tool("sqlplus", target, cfg, log, run_user)
@@ -1086,20 +1164,37 @@ def sqlplus_run(real_script, safe_script, target, cfg, log, name, timeout):
         return None
     log.block(name + ".stdin", safe_script)
     rc, out, err, expired, mode = run_as_user(
-        [path, "-S", "-L", "/nolog"], run_user, tool_env(path), real_script, timeout, log, name)
-    return {"rc": rc, "out": out, "err": err, "expired": expired, "mode": mode, "path": path}
+        [path, "-S", "-L", "/nolog"], run_user, tool_env(path), real_script, timeout, log, name, merge_stderr=True)
+    return {"rc": rc, "out": out, "err": err or "", "expired": expired, "mode": mode, "path": path}
 
 
 # ---------------------------------------------------------------------------
 # 输出解析
 # ---------------------------------------------------------------------------
 _ERROR_LINE_RE = re.compile(r"\b(ORA-\d+|SP2-\d+|PLS-\d+|TNS-\d+|PL/SQL):?\s*(.*)")
+# SQL*Plus 报错报告的固定成分：出错语句行的回显（另由 script_lines 识别）、其下的星号、"ERROR at line N:" 等
+_ERROR_CONTEXT_RE = re.compile(r"^\s*(ERROR at line|ERROR:|\*|Warning:|no rows selected)", re.I)
 
 
-def parse_sections(text, log):
+def script_lines(script):
+    """脚本里 SQL 语句的各行（去首尾空白和结束符）。SQL*Plus 报错时会把出错的语句行回显在错误码上方，
+    用它把这些回显行和真正的报错区分开。"""
+    result = set()
+    for line in script.split("\n"):
+        text = line.strip()
+        if not text or text.startswith("PROMPT "):
+            continue
+        result.add(text.rstrip(";").rstrip())
+    return result
+
+
+def parse_sections(text, log, echo_lines=None):
     """按 @@BEGIN/@@END 标记切分 sqlplus 输出，返回 (sections, 段外错误码列表)。
-    数据行必含 CHR(31)；段内不含分隔符的报错行记入该段 errors；数据字段里出现的 ORA 文本（如归档目的地错误）
+    数据行必含 CHR(31)；段内不含分隔符的行里，带 ORA/TNS/SP2 错误码的记入该段 errors。
+    SQL*Plus 的报错报告形如「出错的语句行 / 星号 / ERROR at line N: / ORA-…」，前三行不单独记；
+    一个段既没有错误码行、又出现了别的文本时才记 unparsed。数据字段里出现的 ORA 文本（如归档目的地错误）
     属于数据，不当作执行错误。"""
+    echo_lines = echo_lines or set()
     sections = {}
     current = None
     stray = []
@@ -1108,9 +1203,11 @@ def parse_sections(text, log):
         line = raw_line.rstrip("\r")
         if line.startswith("@@BEGIN "):
             current = line[len("@@BEGIN "):].strip()
-            sections[current] = {"lines": [], "errors": []}
+            sections[current] = {"lines": [], "errors": [], "unparsed": [], "closed": False}
             continue
         if line.startswith("@@END "):
+            if current in sections:
+                sections[current]["closed"] = True     # 没等到 @@END 的段 = sqlplus 被终止时正在执行的那一段
             current = None
             continue
         if not line.strip():
@@ -1124,12 +1221,17 @@ def parse_sections(text, log):
         if US in line:
             sections[current]["lines"].append(line)
             continue
+        if line.strip().rstrip(";").rstrip() in echo_lines:
+            continue
         hit = _ERROR_LINE_RE.search(line)
         if hit is not None:
             sections[current]["errors"].append("%s: %s" % (hit.group(1), hit.group(2).strip()[:200]))
             continue
-        if re.search(r"^\s*(ERROR at line|\*|Warning:|No rows)", line) is None:
-            sections[current]["errors"].append("unparsed: " + line.strip()[:200])
+        if _ERROR_CONTEXT_RE.match(line) is None:
+            sections[current]["unparsed"].append("unparsed: " + line.strip()[:200])
+    for sec in sections.values():
+        if not sec["errors"]:
+            sec["errors"] = sec["unparsed"]
     if stray:
         log.event("DEBUG", "sqlparse.stray_lines", count=len(stray), lines=[ascii_line(item) for item in stray[:40]])
     report = dict((name, {"rows": len(sec["lines"]), "errors": len(sec["errors"])}) for name, sec in sections.items())
@@ -1141,6 +1243,23 @@ def parse_sections(text, log):
         if sections[name]["errors"]:
             log.event("WARN", "sqlparse.section_errors", section=name, errors=sections[name]["errors"])
     return sections, stray_codes
+
+
+def drop_shadowed_fallback_errors(errors, secs, log):
+    """临时表空间有两条等价查询（temptbs / temptbs_alt），只要一条有数据，另一条的报错就不进诊断。"""
+    with_data = [name for name in TEMP_TABLESPACE_SECTIONS if secs.get(name, {}).get("lines")]
+    if not with_data:
+        return errors
+    kept, dropped = [], []
+    for section, message in errors:
+        if section in TEMP_TABLESPACE_SECTIONS:
+            dropped.append("%s: %s" % (section, message))
+        else:
+            kept.append((section, message))
+    if dropped:
+        log.event("DEBUG", "db.temp_fallback", note=u"临时表空间：%s 有数据，另一条查询的报错不计入诊断（%s）" % (
+            u"、".join(with_data), u"；".join(dropped)), used=with_data, dropped=dropped)
+    return kept
 
 
 def fields(line):
@@ -1331,46 +1450,51 @@ def build_db_rows(base_dims, target, dbt, secs, cfg, log):
         stats["tables"]["archive"] = stats["tables"].get("archive", 0) + 1
 
     gib = 1024.0 * 1024 * 1024
-    for line in secs.get("tablespace", {"lines": []})["lines"]:
-        parts = fields(line)
-        if len(parts) < 6:
-            continue
-        name = parts[0]
-        if cfg["tablespaceFilter"] and re.search(cfg["tablespaceFilter"], name) is None:
-            stats["filtered"]["tablespace"] = stats["filtered"].get("tablespace", 0) + 1
-            continue
-        if cfg["tablespaceExclude"] and re.search(cfg["tablespaceExclude"], name) is not None:
-            stats["filtered"]["tablespace"] = stats["filtered"].get("tablespace", 0) + 1
-            continue
-        alloc = to_number(parts[1])
-        max_bytes = to_number(parts[2])
-        free_bytes = to_number(parts[3])
-        status = to_number(parts[4])
-        tbs_vals = {}
-        _put(tbs_vals, "oracle_tbs_alloc_bytes", alloc)
-        _put(tbs_vals, "oracle_tbs_max_bytes", max_bytes)
-        _put(tbs_vals, "oracle_tbs_free_bytes", free_bytes)
-        _put(tbs_vals, "oracle_tbs_status", TBS_STATUS_MAP.get(parts[4]))
-        _put(tbs_vals, "oracle_tbs_file_count", to_number(parts[5]))
-        used = None
-        if alloc is not None and free_bytes is not None:
-            used = alloc - free_bytes
-            _put(tbs_vals, "oracle_tbs_used_bytes", used)
-            _put(tbs_vals, "oracle_tbs_used_file_pct", pct(used, alloc))
-        used_pct = pct(alloc, max_bytes)
-        _put(tbs_vals, "oracle_tbs_used_pct", used_pct)
-        if used_pct is not None and max_bytes is not None and used is not None:
-            allow_free = max_bytes - used
-            _put(tbs_vals, "oracle_tbs_allow_free_bytes", allow_free)
-            if used_pct >= 90 and allow_free <= 10 * gib:
-                level = 2.0
-            elif used_pct > 90 and allow_free <= 30 * gib:
-                level = 1.0
-            else:
-                level = 0.0
-            _put(tbs_vals, "oracle_tbs_extent_alarm_level", level)
-        rows.append({"dims": dict(dims, tablespace=name), "vals": tbs_vals})
-        stats["tables"]["tablespace"] = stats["tables"].get("tablespace", 0) + 1
+    seen = set()
+    for section in TABLESPACE_SECTIONS:
+        for line in secs.get(section, {"lines": []})["lines"]:
+            parts = fields(line)
+            if len(parts) < 6:
+                continue
+            name = parts[0]
+            if name in seen:
+                continue    # 临时表空间的两条查询都成功时，同名的只算一次
+            if cfg["tablespaceFilter"] and re.search(cfg["tablespaceFilter"], name) is None:
+                stats["filtered"]["tablespace"] = stats["filtered"].get("tablespace", 0) + 1
+                continue
+            if cfg["tablespaceExclude"] and re.search(cfg["tablespaceExclude"], name) is not None:
+                stats["filtered"]["tablespace"] = stats["filtered"].get("tablespace", 0) + 1
+                continue
+            alloc = to_number(parts[1])
+            max_bytes = to_number(parts[2])
+            free_bytes = to_number(parts[3])
+            status = to_number(parts[4])
+            tbs_vals = {}
+            _put(tbs_vals, "oracle_tbs_alloc_bytes", alloc)
+            _put(tbs_vals, "oracle_tbs_max_bytes", max_bytes)
+            _put(tbs_vals, "oracle_tbs_free_bytes", free_bytes)
+            _put(tbs_vals, "oracle_tbs_status", TBS_STATUS_MAP.get(parts[4]))
+            _put(tbs_vals, "oracle_tbs_file_count", to_number(parts[5]))
+            used = None
+            if alloc is not None and free_bytes is not None:
+                used = alloc - free_bytes
+                _put(tbs_vals, "oracle_tbs_used_bytes", used)
+                _put(tbs_vals, "oracle_tbs_used_file_pct", pct(used, alloc))
+            used_pct = pct(alloc, max_bytes)
+            _put(tbs_vals, "oracle_tbs_used_pct", used_pct)
+            if used_pct is not None and max_bytes is not None and used is not None:
+                allow_free = max_bytes - used
+                _put(tbs_vals, "oracle_tbs_allow_free_bytes", allow_free)
+                if used_pct >= 90 and allow_free <= 10 * gib:
+                    level = 2.0
+                elif used_pct > 90 and allow_free <= 30 * gib:
+                    level = 1.0
+                else:
+                    level = 0.0
+                _put(tbs_vals, "oracle_tbs_extent_alarm_level", level)
+            seen.add(name)
+            rows.append({"dims": dict(dims, tablespace=name), "vals": tbs_vals})
+            stats["tables"]["tablespace"] = stats["tables"].get("tablespace", 0) + 1
 
     for line in secs.get("asm", {"lines": []})["lines"]:
         parts = fields(line)
@@ -1700,10 +1824,29 @@ ORA_HINTS = {
 }
 AUTH_FAILURE_CODES = ("1017", "28000", "28001")
 
+def qualified_view(view):
+    """数据字典视图的授权写法：v$session -> sys.v_$session。"""
+    if view.startswith("v$"):
+        return "sys.v_$" + view[2:]
+    if view.startswith("gv$"):
+        return "sys.gv_$" + view[3:]
+    return "sys." + view
+
+
+def grant_statements(section, username):
+    """某段依赖的视图对应的授权语句，可直接复制执行。"""
+    return u"；".join(u"GRANT SELECT ON %s TO %s" % (qualified_view(view.strip()), username or u"<监控账号>")
+                      for view in SECTION_VIEWS[section].split(",") if view.strip())
+
+
+# 某段没授权时，在授权语句之外还要补充说明的段
 SECTION_FIX = {
-    "concurrency": u"v$active_session_history 属于诊断包(Diagnostics Pack)视图，且需授权；无授权时并发等待率不输出。如需采集请 DBA 授权：GRANT SELECT ON sys.v_$active_session_history, sys.v_$osstat TO <监控账号>",
-    "asm": u"v$asm_diskgroup 需要监控账号能访问 ASM 磁盘组视图（通常需 SYSASM 授权或在 ASM 实例上授权）；无权限时 ASM 指标不输出，不影响其他指标",
-    "pdb": u"v$pdbs 需授权：GRANT SELECT ON sys.v_$pdbs TO <监控账号>",
+    "concurrency": u"v$active_session_history 属于诊断包(Diagnostics Pack)视图，生产库需先确认有该许可，无许可时不要授权，并发等待率不输出",
+    "nodesessions": u"gv$session 是集群级视图，单实例库上授权后仍可能无数据，节点会话数不输出",
+    "asm": u"这是从数据库实例查 ASM 磁盘组视图，除了授权还要求数据库实例能连上本机 ASM 实例；连不上时 ASM 指标不输出，不影响其他指标",
+    "temptbs": u"临时表空间有两条等价查询，本段的 v$temp_space_header 或备用查询的 gv$sort_segment 授权任意一组即可",
+    "temptbs_alt": u"临时表空间有两条等价查询，本段的 gv$sort_segment 或另一条查询的 v$temp_space_header 授权任意一组即可",
+    "tablespace": u"永久表空间这一段依赖 dba_data_files / dba_tablespaces / dba_free_space 三个视图",
 }
 
 
@@ -1718,7 +1861,7 @@ SYNTHETIC_FIX = {
     -2: u"在执行节点以同一用户手工计时 sqlplus 连接；必要时调大任务参数 preflightTimeout / commandTimeout",
     -3: u"确认执行节点已安装 Oracle 19c 客户端且 Agent 用户可执行 sqlplus（或填写 oracleHome 参数）",
     -5: u"查看 [OUTPUT] 中该命令的 stdout/stderr 原文。常见原因：sqlplus 被站点配置(glogin.sql / login.sql)干扰、"
-        u"客户端版本过旧不支持部分 SET 选项、账号被限制会话。把这段 DEBUG 输出发给开发人员",
+        u"客户端版本过旧不支持部分 SET 选项、账号被限制会话、登录成功但查询语句没有以分号结束（见 stdin 原文）。把这段 DEBUG 输出发给开发人员",
 }
 
 
@@ -2141,11 +2284,11 @@ def _collect_db_once(plan_dims, target, dbt, port, cfg, log, stamps, connect_hos
     if result is None:
         status.update({"oracle_collect_success": 0.0, "oracle_last_error_code": -3.0})
         return rows, status
-    if result["expired"]:
+    secs, stray_errors = parse_sections(result["out"], log, script_lines(real))
+    if result["expired"] and not secs.get("instance", {}).get("lines"):
         diagnose_connect_failure(-2, log, u"sqlplus 主查询超时")
         status.update({"oracle_collect_success": 0.0, "oracle_last_error_code": -2.0})
         return rows, status
-    secs, stray_errors = parse_sections(result["out"], log)
     if not secs:
         log.problem("SQLPLUS_UNPARSEABLE", u"sqlplus 主查询输出中没有 @@BEGIN 标记段，无法解析指标",
                     u"sqlplus 输出异常（返回码 %s，片段：%s）" % (result["rc"], ascii_line((result["out"] + result["err"])[:300])),
@@ -2159,10 +2302,21 @@ def _collect_db_once(plan_dims, target, dbt, port, cfg, log, stamps, connect_hos
                     u"在 [OUTPUT] 中定位该错误的上一行；SP2-0264 等表示 sqlplus 客户端版本过旧，请使用 Oracle 19c 及以上客户端"
                     if not grace else u"尽快更新监控账号密码并同步修改任务参数 password", "INFO" if grace else "WARN")
     db_rows, errors, stats = build_db_rows(plan_dims, target, dbt, secs, cfg, log)
+    errors = drop_shadowed_fallback_errors(errors, secs, log)
+    if result["expired"]:
+        hanging = [name for name, sec in secs.items() if not sec.get("closed")]
+        returned = sum(1 for sec in secs.values() if sec["lines"])
+        log.problem("SQLPLUS_TIMEOUT_PARTIAL",
+                    u"sqlplus 主查询超过 %s 秒被终止：已返回的 %d 段照常出指标，卡在%s，它后面的段本次没有指标" % (
+                        cfg["commandTimeout"], returned, (u" %s 段" % u"、".join(hanging)) if hanging else u"最后"),
+                    u"某条查询长时间不返回（常见于数据库实例连不上 ASM 时查 v$asm_diskgroup，或视图上的锁等待）",
+                    u"卡住的段依赖 %s；可调大任务参数 commandTimeout（上限 120 秒），或让 DBA 在数据库上手工执行这一段的查询看耗时" % (
+                        u"、".join(SECTION_VIEWS.get(name, u"未知视图") for name in hanging) or u"见 [OUTPUT] sqlplus.main.%s 的 stdout" % label),
+                    "WARN")
     for section, message in errors:
         fix = SECTION_FIX.get(section, u"")
-        if not fix and "ORA-00942" in message:
-            fix = u"为监控账号授权只读视图：GRANT SELECT ON %s TO <监控账号>（每个视图名前加 sys. 并把 v$ 写成 v_$）" % ", ".join(SECTION_VIEWS.get(section, u"相关视图"))
+        if SECTION_VIEWS.get(section) and re.search(r"\bORA-(00942|01031)\b", message) is not None:
+            fix = u"请 DBA 执行：%s%s" % (grant_statements(section, cfg["username"]), (u"；" + fix) if fix else u"")
         elif not fix:
             fix = u"在 [OUTPUT] sqlplus.main 段中查看该段上方的 ORA 错误正文；多为视图权限或该环境不存在此视图"
         log.problem("%s_SECTION_ERROR" % section.upper(), u"SQL 段 %s 查询失败，对应指标未输出：%s" % (section, message),
@@ -2491,7 +2645,7 @@ def _missing_reason(key, db_failed=False):
     if key.startswith("oracle_asm_"):
         return u"ASM：v$asm_diskgroup 无数据或无权限"
     if key.startswith("oracle_tbs_"):
-        return u"表空间：dba_data_files 等视图无数据、被过滤或无权限"
+        return u"表空间：dba_data_files / dba_free_space 等视图无数据、被过滤或无权限（临时表空间另需 v$temp_space_header 或 gv$sort_segment）"
     return u"数据库：对应视图无数据或该目标未采集数据库指标"
 
 

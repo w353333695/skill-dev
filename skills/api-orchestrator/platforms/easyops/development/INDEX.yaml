@@ -5,8 +5,9 @@ items:
     name: Oracle监控套件源码与离线回放
     category: monitor-kits
     files: [monitor-kits/oracle-monitoring, scripts/build_oracle_monitor_kit.py, tests/monitor-kits/test_oracle_monitor.py, tests/monitor-kits/fixtures/oracle, docs/monitor-kits/Oracle监控_sqlplus多实例_2026-12-11.md]
-    version: "0.1.4"
+    version: "0.1.5"
     history:
+      - {ver: "0.1.5", date: "2026-12-14", change: "SQL 语句补结束符（0.1.4 及以前在真库上一条查询都没执行过）；回放桩按 SQL*Plus 执行语义重写并加守住桩的用例；sqlplus stderr 并入输出、报错归到具体的段；没授权时给出可直接执行的授权语句；表空间拆成永久/临时主查询/临时备用查询三条；主查询超时保留已返回的段"}
       - {ver: "0.1.4", date: "2026-12-14", change: "数据库指标不再依赖进程列表里有没有本地监听器：ASM / SCAN 监听器那一轮回退到本机承担数据库实例的监听器，轮间按实例去重（失败也复用）"}
       - {ver: "0.1.3", date: "2026-12-14", change: "本机执行时按 lsnrctl 报出的监听地址探测和连接（监听绑在 VIP/SCAN/私网地址时不再误报端口不可达，手动指定的地址仍优先）；DEBUG 输出第一行提醒平台不会入库"}
       - {ver: "0.1.2", date: "2026-12-11", change: "连接地址参数 hostIp 可见可改（监听在 VIP / SCAN IP 上时手动修改）；新增隐藏参数 instanceIp 只用于本机判断"}

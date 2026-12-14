@@ -44,7 +44,7 @@ PY2CHECK = BASE / "scripts/py2check.py"
 PYTHON2 = os.environ.get("ORACLE_TEST_PYTHON") or ""
 DEBUG_NOTICE = (u"[VERDICT] 当前为 DEBUG 诊断模式：输出不是纯 JSON，平台不会入库"
                 u"（前端会报 json unmarshal data failed: invalid character 'C'）；排查完请把任务参数 logLevel 改回 ERROR。")
-VERSION = "0.1.4"
+VERSION = "0.1.5"
 XLSX = KIT / ("Oracle监控_告警规则模板_%s.xlsx" % VERSION)
 COMPARE = KIT / ("Oracle监控_Zabbix指标阈值比对表_%s.xlsx" % VERSION)
 
@@ -222,16 +222,117 @@ class OracleMonitorUnitTest(unittest.TestCase):
         for item in self.log.problems:
             self.assertTrue(item["fix"])
 
+    def test_every_sql_statement_is_terminated(self):
+        """SQL*Plus 只执行以分号（或独占一行的斜杠）结束的语句，没结束符的语句被静默丢弃。
+        0.1.4 及以前全脚本没有结束符：登录成功也一个字都不输出（真机现象 SQLPLUS_NO_OUTPUT）。"""
+        names = [name for name, _statement in self.m.SQL_SECTIONS]
+        self.assertEqual(len(names), len(set(names)), "段名重复")
+        for name, statement in self.m.SQL_SECTIONS:
+            block = self.m.sql_section(name, statement + ";; \n")
+            self.assertEqual(block, "PROMPT @@BEGIN %s\n%s;\nPROMPT @@END %s\n" % (name, statement.strip(), name))
+            self.assertEqual(block.count("\n"), statement.strip().count("\n") + 3)
+        main = self.m.SQL_MAIN
+        self.assertEqual(len(main.split("\n")), len(main.splitlines()) + 1)     # 除 \n 外没有别的行分隔符
+        self.assertEqual(len(re.findall(r"^PROMPT @@BEGIN ", main, re.M)), len(self.m.SQL_SECTIONS))
+        self.assertEqual(len(re.findall(r"^PROMPT @@END ", main, re.M)), len(self.m.SQL_SECTIONS))
+        terminated = [line for line in main.splitlines() if line.endswith(";") and not line.startswith(("SET ", "WHENEVER", "PROMPT"))]
+        # 每条语句的最后一行以分号结束：21 段各 1 行 + ALTER SESSION
+        self.assertEqual(len(terminated), len(self.m.SQL_SECTIONS) + 1)
+        # asm 段排在最后：数据库实例连不上 ASM 时这条语句可能长时间等待
+        self.assertEqual(names[-1], "asm")
+        self.assertIn("temptbs", names) and self.assertIn("temptbs_alt", names)
+
+    def test_preflight_query_text_is_unchanged(self):
+        """预检查询的原文与 0.1.4 逐字相同、只多一个结束符。
+        0.1.5 开发中一次补丁在 SELECT 和 FROM 之间误插入了一行重复的 NVL：桩不解析 SQL、主查询的语法检查又不含预检，
+        全部测试都通过——所以预检原文在这里写死断言。"""
+        lines = self.m.preflight_sql('u/"p"@x').splitlines()
+        self.assertEqual(lines[5], "SELECT 'PF_OK' || CHR(31) || NVL(SYS_CONTEXT('USERENV', 'DB_NAME'), '-') || CHR(31) || "
+                         "NVL(SYS_CONTEXT('USERENV', 'INSTANCE_NAME'), '-') || CHR(31) || NVL(SYS_CONTEXT('USERENV', 'SERVICE_NAME'), '-')")
+        self.assertEqual(lines[6:], ["FROM dual;", "EXIT"])
+
+    def test_every_statement_parses_with_sqlglot(self):
+        """开发期可选：装有 sqlglot（pip install sqlglot，或把 PYTHONPATH 指向临时安装目录）时逐条解析全部语句，含预检查询；
+        没装则跳过。语法解析只证明语句文本合法，不证明它会被执行（见上一个用例）。"""
+        try:
+            import sqlglot
+        except (ImportError, SyntaxError):
+            self.skipTest(u"sqlglot 未安装（仅影响语法解析这一项）")
+        statements = [(name, sql) for name, sql in self.m.SQL_SECTIONS]
+        statements.append(("preflight", " ".join(line.rstrip(";") for line in self.m.preflight_sql('u/"p"@x').splitlines()[5:7])))
+        for name, sql in statements:
+            parsed = sqlglot.parse(sql, read="oracle")
+            self.assertEqual(len(parsed), 1, name)
+            self.assertIsNotNone(parsed[0], name)
+            self.assertNotEqual(type(parsed[0]).__name__, "Command", name)
+        self.assertEqual(len(statements), len(self.m.SQL_SECTIONS) + 1)
+
+    def test_replay_stub_refuses_to_execute_unterminated_sql(self):
+        """桩必须照真实 SQL*Plus 的执行语义：没有结束符的语句不执行、不输出。
+        把采集脚本每行末尾的分号去掉喂给桩，应当一个数据行都没有——否则桩会再次掩盖这类缺陷。"""
+        stub = str(FIXTURES / "home" / "bin" / "sqlplus")
+        script = self.m.SQL_MAIN.replace(
+            "__CONNECT__", 'zabbix_mon/"%s"@(DESCRIPTION=(ADDRESS=(PROTOCOL=TCP)(HOST=127.0.0.1)(PORT=1521))(CONNECT_DATA=(SID=assp1)))' % PASSWORD
+        ).replace("__LOCK__", "600")
+
+        def replay(text):
+            env = dict(os.environ, STUB_PASSWORD=PASSWORD)
+            result = subprocess.run([stub], input=text.encode("utf-8"), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                    env=env, timeout=60)
+            return result.returncode, result.stdout.decode("utf-8"), result.stderr.decode("utf-8")
+
+        rc, out, _err = replay(script)
+        self.assertEqual(rc, 0)
+        self.assertEqual(len(re.findall(r"^@@BEGIN ", out, re.M)), len(self.m.SQL_SECTIONS))
+        sample = json.load(io.open(str(FIXTURES / "sqlplus" / "sections.json"), encoding="utf-8"))
+        self.assertEqual(len([line for line in out.splitlines() if "\x1f" in line]), sum(len(rows) for rows in sample.values()),
+                         "完整脚本应回放样本里的全部数据行")
+        rc, out, _err = replay(script.replace(";\n", "\n"))
+        self.assertEqual(rc, 0)
+        self.assertEqual([line for line in out.splitlines() if "\x1f" in line], [], "没有结束符的语句不应该有任何输出")
+        preflight = self.m.preflight_sql('zabbix_mon/"%s"@(DESCRIPTION=(ADDRESS=(PROTOCOL=TCP)(HOST=127.0.0.1)(PORT=1521))(CONNECT_DATA=(SID=assp1)))' % PASSWORD)
+        self.assertIn("PF_OK\x1f", replay(preflight)[1])
+        self.assertNotIn("PF_OK", replay(preflight.replace("FROM dual;", "FROM dual"))[1])
+
+    def test_parse_sections_tolerates_sqlplus_error_report(self):
+        """真机上语句出错时 SQL*Plus 的报错报告：回显出错语句行 / 星号 / ERROR at line N: / ORA-…。"""
+        parse = self.m.parse_sections
+        script = "SELECT 'x' || CHR(31) || COUNT(*)\nFROM v$none;\n"
+        echo = self.m.script_lines(script)
+        report = "@@BEGIN demo\nFROM v$none\n        *\nERROR at line 2:\nORA-00942: table or view does not exist\n\n@@END demo\n"
+        secs, stray = parse(report, self.log, echo)
+        self.assertEqual(secs["demo"]["errors"], ["ORA-00942: table or view does not exist"])
+        self.assertEqual((secs["demo"]["lines"], stray), ([], []))
+        # 报错之后同一段里继续执行的语句，数据照常保留
+        mixed = "@@BEGIN demo\nFROM v$none\n   *\nERROR at line 2:\nORA-00942: table or view does not exist\nok\x1f1\n@@END demo\n"
+        secs, _stray = parse(mixed, self.log, echo)
+        self.assertEqual((secs["demo"]["lines"], secs["demo"]["errors"]), (["ok\x1f1"], ["ORA-00942: table or view does not exist"]))
+        # 没有错误码行的多余文本仍然要报出来；数据字段里的 ORA 文本是数据
+        secs, _stray = parse("@@BEGIN demo\nsomething odd\nDEST\x1fVALID\x1f12\x1fORA-12541: TNS: no listener\n@@END demo\n", self.log, set())
+        self.assertEqual(secs["demo"]["errors"], ["unparsed: something odd"])
+        self.assertEqual(len(secs["demo"]["lines"]), 1)
+
+    def test_drop_shadowed_fallback_errors(self):
+        drop = self.m.drop_shadowed_fallback_errors
+        errors = [("temptbs", "ORA-00942: a"), ("asm", "ORA-00942: b"), ("temptbs_alt", "ORA-00942: c")]
+        self.assertEqual(drop(errors, {"temptbs": {"lines": ["x"]}, "temptbs_alt": {"lines": []}}, self.log),
+                         [("asm", "ORA-00942: b")])
+        self.assertEqual(drop(errors, {"temptbs": {"lines": []}, "temptbs_alt": {"lines": ["x"]}}, self.log),
+                         [("asm", "ORA-00942: b")])
+        self.assertEqual(drop(errors, {"temptbs": {"lines": []}, "temptbs_alt": {"lines": []}}, self.log), errors)
+        self.assertEqual(drop([], {}, self.log), [])
+
     def test_sql_scripts_start_with_setup_and_connect(self):
         preflight = self.m.preflight_sql('u/"p"@(DESCRIPTION=(ADDRESS=(PROTOCOL=TCP)(HOST=a)(PORT=1))(CONNECT_DATA=(SID=b)))')
         lines = preflight.splitlines()
         self.assertEqual(lines[0], "WHENEVER SQLERROR CONTINUE")
         self.assertEqual(lines[2], "SET DEFINE OFF")
         self.assertTrue(lines[4].startswith("CONNECT u/"))
+        self.assertEqual(lines[-2], "FROM dual;")          # 查询必须以分号结束，否则 SQL*Plus 不执行
         self.assertIn("PF_OK", preflight)
         main_lines = self.m.SQL_MAIN.splitlines()
         self.assertEqual(main_lines[4], "CONNECT __CONNECT__")
-        self.assertEqual(main_lines[5], "ALTER SESSION SET NLS_NUMERIC_CHARACTERS = '.,'")
+        self.assertEqual(main_lines[5], "ALTER SESSION SET NLS_NUMERIC_CHARACTERS = '.,';")
         self.assertEqual(main_lines[-1], "EXIT")
         self.assertNotIn("__LOCK__", self.m.SQL_MAIN.replace("__LOCK__", "600"))
         # SQL*Plus 输入约束：语句中间不能有空行、行首不能是续行符
@@ -375,6 +476,19 @@ class OracleMonitorUnitTest(unittest.TestCase):
         command = argv[4]
         self.assertTrue(command.startswith("'env' 'NLS_LANG=AMERICAN_AMERICA.AL32UTF8' '/h/bin/sqlplus' '-S' '-L' '/nolog'"), command)
         self.assertEqual(run.call_args[0][1], "stdin")
+        self.assertFalse(command.endswith("2>&1"), "非 sqlplus 调用不合并 stderr")
+        with mock.patch.object(m, "current_user", return_value="root"), \
+                mock.patch.object(m, "user_exists", return_value=True), \
+                mock.patch.object(m, "run_command", return_value=(0, "out", "", False)) as run:
+            m.run_as_user(["/h/bin/sqlplus", "-S", "-L", "/nolog"], "grid", {"NLS_LANG": m.DEFAULT_NLS}, "stdin", 5,
+                          self.log, "x", merge_stderr=True)
+        self.assertTrue(run.call_args[0][0][4].endswith("'/nolog' 2>&1"), run.call_args[0][0][4])
+        with mock.patch.object(m, "current_user", return_value="easyops"), \
+                mock.patch.object(m, "user_exists", return_value=False), \
+                mock.patch.object(m, "run_command", return_value=(0, "out", "", False)) as run:
+            m.run_as_user(["/h/bin/sqlplus"], "grid", {}, "stdin", 5, self.log, "x", merge_stderr=True)
+        self.assertEqual(run.call_args[1].get("merge_stderr"), True)      # 直接执行：在 Popen 里合并
+        self.assertEqual(run.call_args[0][0], ["/h/bin/sqlplus"])
 
     def test_su_denied_falls_back_to_agent_user(self):
         m = self.m
@@ -410,6 +524,7 @@ class Oracle19cCompatibilityTest(unittest.TestCase):
         "dba_tablespaces": {"tablespace_name", "contents", "status"},
         "dba_free_space": {"file_id", "bytes"},
         "dba_temp_files": {"tablespace_name", "status", "bytes", "blocks", "maxbytes"},
+        "v$temp_space_header": {"tablespace_name", "free_bytes"},
         "gv$sort_segment": {"tablespace_name", "used_blocks"},
         "v$parameter": {"name", "value"},
         "v$asm_diskgroup": {"name", "total_mb", "usable_file_mb", "type", "offline_disks"},
@@ -443,10 +558,13 @@ class Oracle19cCompatibilityTest(unittest.TestCase):
         self.assertGreater(checked, 30)
 
     def test_tablespace_query_keeps_official_zabbix_shape(self):
-        text = self.section_texts()["tablespace"]
-        for token in ("dba_free_space GROUP BY file_id", "f.file_id (+)", "GREATEST(ddf.bytes, ddf.maxbytes)",
-                      "gv$sort_segment", "dba_temp_files", "name = 'db_block_size'", "CASE WHEN dtf.maxbytes = 0 THEN dtf.bytes ELSE dtf.maxbytes END"):
-            self.assertIn(token, text)
+        texts = self.section_texts()
+        for token in ("dba_free_space GROUP BY file_id", "f.file_id (+)", "GREATEST(ddf.bytes, ddf.maxbytes)"):
+            self.assertIn(token, texts["tablespace"])
+        # 临时表空间的备用查询保持官方 Zabbix by ODBC 模板的写法；主查询改用 v$temp_space_header（Agent 2 模板授权清单里的视图）
+        for token in ("gv$sort_segment", "dba_temp_files", "name = 'db_block_size'", "CASE WHEN dtf.maxbytes = 0 THEN dtf.bytes ELSE dtf.maxbytes END"):
+            self.assertIn(token, texts["temptbs_alt"])
+        self.assertIn("SUM(h.free_bytes) FROM v$temp_space_header", texts["temptbs"])
 
     def test_sqlplus_setup_options_valid_for_19c(self):
         for line in self.m.SQLPLUS_SETUP.splitlines():
@@ -517,6 +635,56 @@ class OracleMonitorReplayTest(TempDirMixin, unittest.TestCase):
                            "oracle_tbs_used_file_pct", "oracle_tbs_used_pct", "oracle_tbs_status",
                            "oracle_tbs_allow_free_bytes", "oracle_tbs_extent_alarm_level", "oracle_tbs_file_count"):
                 self.assertIn(metric, row, "%s 缺 %s" % (name, metric))
+
+    def test_section_error_report_is_attributed_to_its_section(self):
+        """某段没授权：报错行（含回显的出错语句）归到这一段，诊断直接给出授权语句，其他段照常输出。"""
+        records, result = self.listener_run(stub={"FAIL_SECTION": "asm,concurrency", "STDERR_SECTION": "asm"}, log_level="DEBUG")
+        output = result.stdout.decode("utf-8")
+        table = values(records)
+        self.assertEqual(pick(table, "oracle_collect_success"), [1.0])
+        self.assertEqual(pick(table, "oracle_metric_error_count"), [2.0])
+        self.assertEqual(pick(table, "oracle_instance_status"), [3.0])
+        self.assertFalse([key for key in set(metric for metric, _dims in table) if key.startswith("oracle_asm_")])
+        self.assertFalse([key for key in set(metric for metric, _dims in table) if key == "oracle_session_concurrency_rate"])
+        self.assertRegexpMatches(output, r"\[DIAGNOSIS\] \d+\. \[WARN\] ASM_SECTION_ERROR")
+        self.assertIn("ORA-00942: table or view does not exist", output)
+        self.assertIn(u"请 DBA 执行：GRANT SELECT ON sys.v_$asm_diskgroup TO zabbix_mon；", output)
+        self.assertIn(u"GRANT SELECT ON sys.v_$active_session_history TO zabbix_mon；GRANT SELECT ON sys.v_$osstat TO zabbix_mon", output)
+        self.assertNotIn("unparsed", output)
+        self.assertRegexpMatches(output, r"SQL 段解析：共 %d 段，%d 段有数据，2 段报错（(?:concurrency、asm|asm、concurrency)）" % (
+            len(module().SQL_SECTIONS), len(module().SQL_SECTIONS) - 2))
+
+    def test_temp_tablespace_falls_back_to_alternative_query(self):
+        # 主查询（v$temp_space_header）没授权：用备用查询的数据，这条报错不进诊断，TEMP 只算一次
+        records, result = self.listener_run(stub={"FAIL_SECTION": "temptbs"}, log_level="DEBUG")
+        output = result.stdout.decode("utf-8")
+        table = values(records)
+        temp = [value for (metric, dims), value in table.items()
+                if metric == "oracle_tbs_file_count" and dict(dims)["tablespace"] == "TEMP"]
+        self.assertEqual(temp, [1.0])
+        self.assertEqual(pick(table, "oracle_metric_error_count"), [0.0])
+        self.assertNotIn("TEMPTBS", output)
+        self.assertIn("temptbs_alt 有数据，另一条查询的报错不计入诊断", output)
+        self.assertEqual(len([1 for (metric, dims) in table if metric == "oracle_tbs_used_pct"]), 10)
+        # 两条都没授权：两条报错都列出，临时表空间没有指标，永久表空间不受影响
+        records, result = self.listener_run(instanceId="oracle-test-temptbs", stub={"FAIL_SECTION": "temptbs,temptbs_alt"})
+        table = values(records)
+        self.assertEqual(pick(table, "oracle_metric_error_count"), [2.0])
+        self.assertFalse([1 for (metric, dims) in table if metric.startswith("oracle_tbs_") and dict(dims)["tablespace"] == "TEMP"])
+        self.assertEqual(len([1 for (metric, dims) in table if metric == "oracle_tbs_used_pct"]), 9)
+        self.assertEqual(pick(table, "oracle_collect_success"), [1.0])
+
+    def test_main_query_timeout_keeps_sections_already_returned(self):
+        """最后一段卡住：主查询被超时终止，但已返回的段照常出指标，并提示卡在哪一段。"""
+        records, result = self.listener_run(stub={"HANG_SECTION": "asm"}, commandTimeout=5, log_level="DEBUG")
+        output = result.stdout.decode("utf-8")
+        table = values(records)
+        self.assertEqual(pick(table, "oracle_collect_success"), [1.0])
+        self.assertEqual(pick(table, "oracle_instance_status"), [3.0])
+        self.assertFalse([key for key in set(metric for metric, _dims in table) if key.startswith("oracle_asm_")])
+        self.assertRegexpMatches(output, r"\[DIAGNOSIS\] \d+\. \[WARN\] SQLPLUS_TIMEOUT_PARTIAL")
+        self.assertIn(u"已返回的 %d 段照常出指标，卡在 asm 段，它后面的段本次没有指标" % (len(module().SQL_SECTIONS) - 1), output)
+        self.assertIn(u"卡住的段依赖 v$asm_diskgroup", output)
 
     def test_tablespace_filters(self):
         records, _result = self.listener_run(tablespaceFilter="^ASSP", tablespaceExclude="ASSP2021|ASSP2022", dbNameExclude="")

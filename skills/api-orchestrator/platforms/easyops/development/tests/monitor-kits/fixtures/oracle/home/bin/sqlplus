@@ -1,21 +1,152 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""sqlplus 桩（仅测试用）：读取 stdin 脚本，校验 CONNECT，按 PROMPT @@BEGIN <段> 回放样本段。
+"""sqlplus 桩（仅测试用）：按 SQL*Plus 的执行语义读 stdin 脚本，再按段回放样本。
+
+执行语义（照真实 SQL*Plus，缺一条都会让"根本不会被执行的 SQL"在测试里测出数据——0.1.4 及以前的
+全脚本没有语句结束符，就是这样漏过全部测试的）：
+  - SQL 语句以分号结束（或独占一行的斜杠）才执行；
+  - 没结束的语句：中间空行使其作废；遇到 SQL*Plus 命令（PROMPT / EXIT / SET 等）时命令照常执行、语句被丢弃，
+    都不报错、不输出；
+  - 语句中间以 SQL 关键字开头的续行（UNION ALL 后的 SELECT）属于同一条语句；
+  - 语句出错时依次输出：出错的语句行（不含分号）、星号、"ERROR at line N:"、ORA-xxxxx、空行。
 
 环境变量：
   STUB_USERNAME / STUB_PASSWORD  期望的账号口令（默认 zabbix_mon / s3cret!）
   STUB_ORA                       CONNECT 直接失败并输出该 ORA 错误码（如 12541）
-  STUB_FAIL_SECTION              逗号分隔的段名，这些段输出 ORA-00942
-  STUB_SLEEP                     输出前睡眠秒数（超时测试）
+  STUB_FAIL_SECTION              逗号分隔的段名，这些语句执行时报 ORA-00942
+  STUB_STDERR_SECTION            逗号分隔的段名，这些段的报错写到 stderr（真实 sqlplus 的报错可能走 stderr）
+  STUB_HANG_SECTION              该段语句执行后不返回（超时测试；__preflight__ 表示预检查询）
+  STUB_SLEEP                     读到脚本后先睡眠这么多秒（整体超时测试）
   STUB_SILENT                    非空时不输出任何内容直接退出
   STUB_COUNTER                   若设置，每次被调用向该文件追加一行（统计登录尝试次数）
 """
+import json
 import os
 import re
 import sys
 import time
 
 HERE = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+SQL_START = ("SELECT ", "WITH ", "INSERT ", "UPDATE ", "DELETE ", "MERGE ", "ALTER ", "CREATE ", "DROP ", "TRUNCATE ")
+SQLPLUS = ("PROMPT ", "PROMPT", "SET ", "WHENEVER", "EXIT", "CONNECT ", "SHOW ", "SPOOL", "UNDEFINE", "DEFINE ", "COLUMN ",
+           "CLEAR", "HOST", "DISCONNECT", "ACCEPT", "DESC", "LIST", "RUN", "DEL", "INPUT", "CHANGE", "APPEND", "GET ", "@")
+
+
+def balanced(statement):
+    """括号与单引号配平（引号内的内容不计）。真实 SQL*Plus 对结构损坏的语句报 ORA-00933/00920 等并停止执行该语句。"""
+    depth = 0
+    in_quote = False
+    for char in statement:
+        if char == "'":
+            in_quote = not in_quote
+        elif not in_quote:
+            if char == "(":
+                depth += 1
+            elif char == ")":
+                depth -= 1
+                if depth < 0:
+                    return False
+    return depth == 0 and not in_quote
+
+
+def emit(stream, text):
+    stream.write(text + "\n")
+    stream.flush()
+
+
+class Session(object):
+    def __init__(self, env, sections):
+        self.sections = sections
+        self.section = None
+        self.failing = set(part for part in env.get("STUB_FAIL_SECTION", "").split(",") if part)
+        self.to_stderr = set(part for part in env.get("STUB_STDERR_SECTION", "").split(",") if part)
+        self.hang_at = env.get("STUB_HANG_SECTION", "")
+        self.out = sys.stdout
+
+    def hang(self):
+        time.sleep(600)
+
+    def sqlplus(self, line):
+        """执行一条 SQL*Plus 命令；返回 False 表示 EXIT。"""
+        upper = line.upper()
+        if upper.startswith("PROMPT"):
+            text = line[7:] if line[6:7] == " " else ""
+            emit(self.out, text)
+            if text.startswith("@@BEGIN "):
+                self.section = text[len("@@BEGIN "):].strip()
+            elif text.startswith("@@END "):
+                self.section = None
+        elif upper == "EXIT" or upper.startswith("EXIT "):
+            return False
+        return True
+
+    def execute(self, statement):
+        """执行缓冲区里的一条 SQL 语句。"""
+        lines = [item for item in statement.split("\n") if item.strip()]
+        if not balanced(statement):
+            emit(sys.stderr, "STUB: statement has unbalanced parentheses or quotes: " + statement[:160])
+            raise SystemExit(3)
+        if "'PF_OK'" in statement:
+            if self.hang_at == "__preflight__":
+                self.hang()
+            emit(self.out, "PF_OK\x1fassp\x1f" + INSTANCE + "\x1fassp")
+            return
+        name = self.section
+        if name is None:
+            return
+        if self.hang_at == name:
+            self.hang()
+        if name in self.failing:
+            stream = sys.stderr if name in self.to_stderr else self.out
+            last = lines[-1].rstrip().rstrip(";").rstrip()
+            emit(stream, last)
+            emit(stream, " " * max(len(last) - 8, 1) + "*")
+            emit(stream, "ERROR at line %d:" % len(lines))
+            emit(stream, "ORA-00942: table or view does not exist")
+            emit(stream, "")
+            return
+        for row in self.sections.get(name, []):
+            emit(self.out, row)
+
+
+def run(script, session):
+    pending = []
+    for raw in script.split("\n"):
+        line = raw.strip()
+        upper = line.upper()
+        if pending:
+            if line == "":
+                pending = []                                   # 空行：语句作废，不执行
+                continue
+            if line == "/":
+                session.execute("\n".join(pending))           # 独占一行的斜杠：执行缓冲区
+                pending = []
+                continue
+            if line.endswith(";"):
+                session.execute("\n".join(pending + [line[:-1]]))
+                pending = []
+                continue
+            if upper.startswith(SQLPLUS):
+                if not session.sqlplus(line):                  # SQL*Plus 命令立即执行，没结束的语句被丢弃
+                    return
+                pending = []
+                continue
+            pending.append(line)                              # 续行（包括 UNION ALL 后以 SELECT 开头的行）
+            continue
+        if line == "":
+            continue
+        if upper.startswith(SQL_START):
+            if line.endswith(";"):
+                session.execute(line[:-1])
+            else:
+                pending = [line]
+            continue
+        if not session.sqlplus(line):
+            return
+    return
+
+
+INSTANCE = "assp1"
 
 
 def main():
@@ -24,7 +155,8 @@ def main():
     if match is None:
         sys.stderr.write("SP2-0157: unable to CONNECT to ORACLE after 1 attempt, exiting SQL*Plus\n")
         return 1
-    user, password, endpoint = match.group(1), match.group(2), match.group(3)
+    global INSTANCE
+    INSTANCE = "assp1" if "SID=assp1)" in match.group(3) else "assp2" if "SID=assp2)" in match.group(3) else "assp1"
     counter = os.environ.get("STUB_COUNTER")
     if counter:
         handle = open(counter, "a")
@@ -32,21 +164,20 @@ def main():
             handle.write("connect\n")
         finally:
             handle.close()
-    expected_user = os.environ.get("STUB_USERNAME", "zabbix_mon")
-    expected_password = os.environ.get("STUB_PASSWORD", "s3cret!")
-    forced = os.environ.get("STUB_ORA", "")
-    if forced:
+    if os.environ.get("STUB_ORA"):
         print("")
         print("ERROR:")
-        print("ORA-%05d: stub forced connect error" % int(forced))
+        print("ORA-%05d: stub forced connect error" % int(os.environ["STUB_ORA"]))
         print("")
+        sys.stdout.flush()
         sys.stderr.write("SP2-0157: unable to CONNECT to ORACLE after 1 attempt, exiting SQL*Plus\n")
         return 1
-    if user != expected_user or password != expected_password:
+    if match.group(1) != os.environ.get("STUB_USERNAME", "zabbix_mon") or match.group(2) != os.environ.get("STUB_PASSWORD", "s3cret!"):
         print("")
         print("ERROR:")
         print("ORA-01017: invalid username/password; logon denied")
         print("")
+        sys.stdout.flush()
         sys.stderr.write("SP2-0157: unable to CONNECT to ORACLE after 1 attempt, exiting SQL*Plus\n")
         return 1
     if os.environ.get("STUB_SLEEP"):
@@ -55,28 +186,11 @@ def main():
         return 0
     handle = open(os.path.join(HERE, "sqlplus", "sections.json"), "r")
     try:
-        sections = __import__("json").load(handle)
+        sections = json.load(handle)
     finally:
         handle.close()
-    failing = [part for part in os.environ.get("STUB_FAIL_SECTION", "").split(",") if part]
-    if "PF_OK" in data:
-        instance = "assp1" if "SID=assp1)" in endpoint else "assp2" if "SID=assp2)" in endpoint else "assp1"
-        print("PF_OK\x1fassp\x1f" + instance + "\x1fassp")
-        return 0
-    current = None
-    for line in data.splitlines():
-        if line.startswith("PROMPT @@BEGIN "):
-            current = line[len("PROMPT @@BEGIN "):].strip()
-            print("@@BEGIN " + current)
-            if current in failing:
-                print("*")
-                print("ERROR at line 2:")
-                print("ORA-00942: table or view does not exist")
-            else:
-                for row in sections.get(current, []):
-                    print(row)
-        elif line.startswith("PROMPT @@END "):
-            print("@@END " + line[len("PROMPT @@END "):].strip())
+    session = Session(os.environ, sections)
+    run(data[match.end():], session)
     return 0
 
 
