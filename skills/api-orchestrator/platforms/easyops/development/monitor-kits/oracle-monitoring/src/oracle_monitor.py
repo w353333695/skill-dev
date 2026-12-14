@@ -33,7 +33,7 @@ import time
 import traceback
 import zlib
 
-VERSION = "0.1.3"
+VERSION = "0.1.4"
 PY2 = sys.version_info[0] == 2
 if PY2:
     text_type = unicode  # noqa: F821
@@ -1979,24 +1979,59 @@ def choose_port(target, cfg, log):
     return DEFAULT_PORT, u"进程与实例均无端口，取默认 1521"
 
 
+DB_LISTENER_SKIP_RE = re.compile(r"LISTENER_SCAN\d*|ASMNET\d*LSNR|LSNR_ASM", re.I)
+
+
 def db_role(target, cfg):
-    """该进程目标是否采集数据库指标。"""
+    """本进程目标怎么参与数据库采集，返回 (mode, 说明)。
+    own      自己连库：本地数据库监听器、实例进程，或显式配置了 serviceName / instanceName；
+    fallback 自己是 ASM / SCAN 监听器，回退到本机上承担数据库实例的其他监听器；
+    off      不参与数据库采集。"""
     kind = target["kind"]
     if not cfg["collectDatabase"]:
-        return False, u"collectDatabase=false"
+        return "off", u"collectDatabase=false"
     if kind.startswith("listener") and (cfg["serviceName"] or cfg["instanceName"]):
-        return True, u"显式配置了 serviceName/instanceName：按指定目标连接"
+        return "own", u"显式配置了 serviceName/instanceName：按指定目标连接"
     if kind == "listener":
-        return True, u"本地监听器：采集其注册的数据库实例"
-    if kind == "listener_asm":
-        return False, u"ASM 监听器只提供 ASM 实例连接，监控账号通常无权限，不采集"
-    if kind == "listener_scan":
-        return False, u"SCAN 监听器未配置 serviceName/instanceName，不采集（避免与各节点本地监听器重复）"
+        return "own", u"本地监听器：采集其注册的数据库实例"
+    if kind in ("listener_asm", "listener_scan"):
+        return "fallback", u"自己不是数据库监听器，回退到本机承担数据库实例的监听器"
     if kind == "instance" and target["sid"].startswith("+"):
-        return False, u"ASM 实例进程，监控账号通常无 SYSASM 权限，不采集"
+        return "off", u"ASM 实例进程，监控账号通常无 SYSASM 权限，不采集"
     if kind == "instance":
-        return True, u"实例进程"
-    return False, u"非数据库目标"
+        return "own", u"实例进程"
+    return "off", u"非数据库目标"
+
+
+def registered_db_instances(info):
+    """监听器上注册的非 ASM 实例：优先 READY 的；没有 READY 时返回其余状态的。"""
+    entries = info.get("instances") or []
+
+    def unique(names):
+        result = []
+        for name in names:
+            if name not in result:
+                result.append(name)
+        return result
+
+    ready = unique(inst for _svc, inst, status in entries if not inst.startswith("+") and status == "READY")
+    others = unique(inst for _svc, inst, status in entries if not inst.startswith("+") and status != "READY")
+    return ready or others
+
+
+def discover_db_listeners(cfg, log, run_user):
+    """本机上承担数据库实例的监听器：名字来自主机上的实际进程（排除 SCAN / ASM 监听器），逐个取 lsnrctl status。"""
+    listeners, _pmon = proc_scan(log)
+    names = sorted(name for name in listeners if not DB_LISTENER_SKIP_RE.search(name))
+    found = []
+    for name in names:
+        info = listener_status({"name": name, "home": ""}, cfg, log, run_user)
+        if registered_db_instances(info):
+            found.append({"name": name, "info": info})
+    summary = u"、".join(u"%s（注册实例 %s）" % (item["name"], u"、".join(registered_db_instances(item["info"]))) for item in found)
+    log.event("DEBUG", "db.fallback", note=(u"本机承担数据库实例的监听器：%s" % (summary or u"未发现，本轮不采集数据库指标")),
+              listeners=names, found=[{"name": item["name"], "instances": registered_db_instances(item["info"])} for item in found])
+    return found
 
 
 def resolve_db_targets(target, cfg, log, listener_info, local):
@@ -2009,18 +2044,12 @@ def resolve_db_targets(target, cfg, log, listener_info, local):
         return [{"sid": target["sid"], "service": "", "why": u"进程名解析出的实例名 %s" % target["exe"]}]
     if cfg["sid"]:
         return [{"sid": cfg["sid"], "service": "", "why": u"实例 sid 属性"}]
-    found = []
-    why = u""
-    if listener_info.get("instances"):
-        ready = [inst for _svc, inst, status in listener_info["instances"] if not inst.startswith("+") and status == "READY"]
-        others = [inst for _svc, inst, status in listener_info["instances"] if not inst.startswith("+") and status != "READY"]
-        found = ready or others
-        why = u"lsnrctl status 注册实例" if found else u"lsnrctl status 未发现非 ASM 实例"
+    found = registered_db_instances(listener_info)
+    why = u"lsnrctl status 注册实例" if found else u"lsnrctl status 未发现非 ASM 实例"
     if not found and local:
         _listeners, pmon = proc_scan(log)
         found = [sid for sid in pmon if not sid.startswith("+")]
-        if found:
-            why = u"本机 ora_pmon_<SID> 进程"
+        why = u"本机 ora_pmon_<SID> 进程" if found else u"lsnrctl status 未发现非 ASM 实例，本机也没有 ora_pmon_<SID> 进程"
     result = []
     for sid in found:
         if sid not in [item["sid"] for item in result]:
@@ -2031,36 +2060,48 @@ def resolve_db_targets(target, cfg, log, listener_info, local):
     return result
 
 
-def dedupe_key(cfg, target, dbt, port, host):
-    raw = "|".join([cfg["instanceId"], host or cfg["hostIp"], str(port), "svc:" + dbt["service"] if dbt["service"] else "sid:" + dbt["sid"], cfg["username"]])
+def dedupe_key(cfg, dbt):
+    """同实例去重键：实例 ID + 实例主机 IP + SID/服务名 + 监控账号。
+    不含监听器名、连接地址和端口——同一数据库实例不管由哪个监听器、哪一轮进程组采到，都算同一个目标。"""
+    raw = "|".join([cfg["instanceId"] or "-", cfg["instanceIp"] or cfg["hostIp"] or "-",
+                    "svc:" + dbt["service"] if dbt["service"] else "sid:" + dbt["sid"], cfg["username"]])
     return hashlib.sha1(raw.encode("utf-8")).hexdigest()
 
 
-def collect_db(base_dims, target, dbt, port, cfg, log, stamps, connect_host=None):
-    """采集一个数据库实例。connect_host 为 sqlplus 实际连接的地址（监听器实际监听地址或任务指定的地址）。
-    返回 (rows, status)：status 为该目标的采集状态指标。"""
+def collect_db(plan_dims, target, dbt, port, cfg, log, stamps, connect_host=None):
+    """采集一个数据库实例（带同实例去重与认证退避）。connect_host 为 sqlplus 实际连接的地址。
+    返回 (rows, status, status_dims)。先执行的进程组真正连库并把结果（成功或失败）写入缓存，
+    同一轮里后续进程组复用，不会重复连库。"""
     status = {"oracle_db_instance_count": 0.0, "oracle_metric_error_count": 0.0}
-    rows = []
-    connect_host = connect_host or cfg["hostIp"]
-    connect, safe_connect = connect_string(cfg["username"], cfg["password"], connect_host, port, dbt["service"], dbt["sid"], log)
-    if connect is None:
-        status.update({"oracle_ping": 0.0, "oracle_collect_success": 0.0, "oracle_last_error_code": -1.0})
-        return rows, status
     label = dbt["service"] or dbt["sid"]
-    key = "db|" + dedupe_key(cfg, target, dbt, port, connect_host)
+    connect_host = connect_host or cfg["hostIp"]
+    key = "db|" + dedupe_key(cfg, dbt)
     cached, age = stamps.get(key, cfg["dedupeWindowSeconds"])
     if cached is not None and age is not None:
-        log.event("DEBUG", "db.dedupe_reuse", note=u"实例 %s 在 %.1f 秒前已由同实例其他进程组采集，本轮复用其 %d 行结果" % (
+        log.event("DEBUG", "db.dedupe_reuse", note=u"实例 %s 在 %.1f 秒前已由本实例的某一轮进程采集，本轮复用其 %d 行结果" % (
             label, age, len(cached.get("rows", []))), target=label, age=age, rows=len(cached.get("rows", [])))
-        return list(cached.get("rows", [])), dict(cached.get("status", {}))
+        return list(cached.get("rows", [])), dict(cached.get("status", {})), dict(cached.get("dims") or plan_dims)
     blocked, blocked_age = stamps.get(key + "|authfail", cfg["authBackoffSeconds"])
     if blocked is not None and blocked_age is not None:
         log.event("DEBUG", "db.auth_backoff", note=u"实例 %s 处于认证失败退避期（%.0f 秒前失败 %s，退避 %s 秒），本轮不登录" % (
             label, blocked_age, ora_code_text(blocked), cfg["authBackoffSeconds"]),
             target=label, age=blocked_age, code=blocked)
         status.update({"oracle_ping": 0.0, "oracle_collect_success": 0.0, "oracle_last_error_code": float(blocked)})
-        return rows, status
+        return [], status, plan_dims
+    rows, status = _collect_db_once(plan_dims, target, dbt, port, cfg, log, stamps, connect_host, key)
+    stamps.put(key, {"rows": rows, "status": dict(status), "dims": dict(plan_dims)}, log)
+    return rows, status, plan_dims
 
+
+def _collect_db_once(plan_dims, target, dbt, port, cfg, log, stamps, connect_host, key):
+    """真正执行一次数据库采集：认证预检通过后跑主查询。"""
+    status = {"oracle_db_instance_count": 0.0, "oracle_metric_error_count": 0.0}
+    rows = []
+    connect, safe_connect = connect_string(cfg["username"], cfg["password"], connect_host, port, dbt["service"], dbt["sid"], log)
+    if connect is None:
+        status.update({"oracle_ping": 0.0, "oracle_collect_success": 0.0, "oracle_last_error_code": -1.0})
+        return rows, status
+    label = dbt["service"] or dbt["sid"]
     log.event("DEBUG", "db.preflight", note=u"认证预检 %s（超时 %s 秒）" % (safe_connect, cfg["preflightTimeout"]),
               target=label, connect=safe_connect, host=connect_host, port=port)
     real = preflight_sql(connect)
@@ -2117,7 +2158,7 @@ def collect_db(base_dims, target, dbt, port, cfg, log, stamps, connect_host=None
                     u"SQL*Plus 命令/会话设置报错" if not grace else u"登录成功但数据库返回密码宽限期提示",
                     u"在 [OUTPUT] 中定位该错误的上一行；SP2-0264 等表示 sqlplus 客户端版本过旧，请使用 Oracle 19c 及以上客户端"
                     if not grace else u"尽快更新监控账号密码并同步修改任务参数 password", "INFO" if grace else "WARN")
-    db_rows, errors, stats = build_db_rows(base_dims, target, dbt, secs, cfg, log)
+    db_rows, errors, stats = build_db_rows(plan_dims, target, dbt, secs, cfg, log)
     for section, message in errors:
         fix = SECTION_FIX.get(section, u"")
         if not fix and "ORA-00942" in message:
@@ -2130,10 +2171,86 @@ def collect_db(base_dims, target, dbt, port, cfg, log, stamps, connect_host=None
     status["oracle_db_instance_count"] = 1.0 if db_rows else 0.0
     status["oracle_collect_success"] = 1.0
     status["oracle_last_error_code"] = 0.0
-    stamps.put(key, {"rows": db_rows, "status": dict(status)}, log)
     log.event("DEBUG", "db.collect_done", note=u"实例 %s 采集成功：%d 行指标，%d 段查询失败" % (
         label, len(db_rows), int(status.get("oracle_metric_error_count", 0.0))), target=label, rows=len(db_rows), status=status)
     return db_rows, status
+
+
+def collect_database(target, cfg, log, ctx, port, connect_host, listener_info, run_user):
+    """本进程目标的数据库指标，返回 (rows, db_results)。rows 含数据库指标行和采集状态行。
+
+    数据库指标不依赖进程列表里是否有本地监听器：自己就是数据库监听器（或配置了服务名 / 实例名、
+    是实例进程）时用自己的信息连库；自己是 ASM / SCAN 监听器时，回退到本机上承担数据库实例的
+    其他监听器。数据库指标行和状态行的维度按「承担该实例的监听器」记，不管由哪一轮进程组采到都一样。"""
+    mode, why = db_role(target, cfg)
+    log.event("DEBUG", "db.role", note=u"数据库指标：%s（%s）" % (u"采集" if mode != "off" else u"不采集", why),
+              kind=target["kind"], mode=mode, reason=why)
+    rows = []
+    results = []
+    if mode == "off":
+        return rows, results
+    own_dims = {"oracleInstanceId": cfg["instanceId"] or "-", "instanceName": target["name"] or "-",
+                "hostIp": cfg["hostIp"] or "-", "port": str(port)}
+    failed = {"oracle_ping": 0.0, "oracle_collect_success": 0.0, "oracle_last_error_code": -1.0,
+              "oracle_db_instance_count": 0.0, "oracle_metric_error_count": 0.0}
+    if not cfg["username"]:
+        log.problem("USERNAME_MISSING", u"未填写数据库监控账号 username，未采集数据库指标",
+                    u"任务参数 username/password 为空", u"在采集任务填写专用只读监控账号的 username 与 password（建议配合密钥实例 secretName）")
+        if mode == "own":
+            # 回退模式不在这里报失败：承担该实例的监听器那一轮会报，避免同一问题在多个监听器名下重复告警
+            rows.append({"dims": own_dims, "vals": dict(failed)})
+        return rows, results
+    plans = []
+    if mode == "own":
+        targets = resolve_db_targets(target, cfg, log, listener_info, ctx["local"])
+        if not targets:
+            log.problem("DB_TARGET_UNRESOLVED", u"监听器 %s 上未发现可连接的数据库实例，未采集数据库指标" % target["name"],
+                        u"监听器未注册非 ASM 实例（数据库实例未启动或未注册），也未配置 serviceName/instanceName",
+                        u"在数据库主机执行 lsnrctl status %s 查看注册实例；或直接在采集任务填写 serviceName（如 assp）" % target["name"])
+            rows.append({"dims": own_dims, "vals": dict(failed)})
+            return rows, results
+        plans.append({"listener": target["name"] or "-", "targets": targets, "port": port, "connect_host": connect_host})
+    elif ctx["local"]:
+        for item in discover_db_listeners(cfg, log, run_user):
+            plan_port = choose_port({"ports": [str(number) for number in item["info"].get("tcp_ports") or []]}, cfg, log)[0]
+            addresses = listener_addresses(item["info"], cfg, plan_port, log)
+            targets = [{"sid": inst, "service": "", "why": u"本机监听器 %s 的注册实例" % item["name"]}
+                       for inst in registered_db_instances(item["info"])]
+            plans.append({"listener": item["name"], "port": plan_port, "connect_host": addresses["connect_host"], "targets": targets})
+            log.event("DEBUG", "db.resolve_targets",
+                      note=u"连接目标：%s（来源：本机监听器 %s 的注册实例，地址 %s:%s；%s）" % (
+                          u"、".join(dbt["sid"] for dbt in targets), item["name"],
+                          addresses["connect_host"] or u"-", plan_port, addresses["why"]),
+                      listener=item["name"], targets=targets, why=addresses["why"])
+            if not ctx.get("listener_log_base") and item["info"].get("log_base"):
+                ctx["listener_log_base"] = item["info"]["log_base"]
+    for plan in plans:
+        plan_dims = {"oracleInstanceId": cfg["instanceId"] or "-", "instanceName": plan["listener"] or "-",
+                     "hostIp": cfg["hostIp"] or "-", "port": str(plan["port"])}
+        merged = {}
+        status_dims = plan_dims
+        for dbt in plan["targets"]:
+            db_rows, db_status, status_dims = collect_db(plan_dims, target, dbt, plan["port"], cfg, log, ctx["stamps"], plan["connect_host"])
+            rows.extend(db_rows)
+            results.append({"target": dbt["service"] or dbt["sid"], "via": plan["listener"],
+                           "ok": db_status.get("oracle_collect_success") == 1.0,
+                           "code": db_status.get("oracle_last_error_code"), "rows": len(db_rows)})
+            for metric in ("oracle_db_instance_count", "oracle_metric_error_count"):
+                merged[metric] = merged.get(metric, 0.0) + db_status.get(metric, 0.0)
+            for metric in ("oracle_ping", "oracle_collect_success"):
+                value = db_status.get(metric)
+                if value is not None:
+                    merged[metric] = min(merged.get(metric, 1.0), value)
+            code = db_status.get("oracle_last_error_code")
+            if code is not None and (merged.get("oracle_last_error_code") in (None, 0.0)) and code != 0.0:
+                merged["oracle_last_error_code"] = code
+        if "oracle_collect_success" not in merged:
+            # 一个连接目标都没解析出来：明确报失败，不输出"正常"状态
+            merged.update(dict(failed))
+        else:
+            merged.setdefault("oracle_last_error_code", 0.0)
+        rows.append({"dims": dict(status_dims), "vals": merged})
+    return rows, results
 
 
 def collect_target(target, cfg, log, ctx):
@@ -2247,46 +2364,9 @@ def collect_target(target, cfg, log, ctx):
             listener_state = "up" if listener_info["up"] else "down"
         else:
             listener_state = "unknown"
-    # 4) 数据库指标：用监听器的实际监听地址连接
-    allowed, why = db_role(target, cfg)
-    log.event("DEBUG", "db.role", note=u"数据库指标：%s（%s）" % (u"采集" if allowed else u"不采集", why),
-              kind=target["kind"], collect=allowed, reason=why)
-    db_results = []
-    if allowed:
-        merged = {}
-        if not cfg["username"]:
-            log.problem("USERNAME_MISSING", u"未填写数据库监控账号 username，未采集数据库指标",
-                        u"任务参数 username/password 为空", u"在采集任务填写专用只读监控账号的 username 与 password（建议配合密钥实例 secretName）")
-            merged = {"oracle_ping": 0.0, "oracle_collect_success": 0.0, "oracle_last_error_code": -1.0,
-                      "oracle_db_instance_count": 0.0, "oracle_metric_error_count": 0.0}
-        else:
-            targets = resolve_db_targets(target, cfg, log, listener_info, local)
-            if not targets:
-                log.problem("DB_TARGET_UNRESOLVED", u"监听器 %s 上未发现可连接的数据库实例，未采集数据库指标" % target["name"],
-                            u"监听器未注册非 ASM 实例（数据库实例未启动或未注册），也未配置 serviceName/instanceName",
-                            u"在数据库主机执行 lsnrctl status %s 查看注册实例；或直接在采集任务填写 serviceName（如 assp）" % target["name"])
-            for dbt in targets:
-                db_rows, db_status = collect_db(base_dims, target, dbt, port, cfg, log, ctx["stamps"], connect_host)
-                rows.extend(db_rows)
-                db_results.append({"target": dbt["service"] or dbt["sid"],
-                                   "ok": db_status.get("oracle_collect_success") == 1.0,
-                                   "code": db_status.get("oracle_last_error_code"), "rows": len(db_rows)})
-                for metric in ("oracle_db_instance_count", "oracle_metric_error_count"):
-                    merged[metric] = merged.get(metric, 0.0) + db_status.get(metric, 0.0)
-                for metric in ("oracle_ping", "oracle_collect_success"):
-                    value = db_status.get(metric)
-                    if value is not None:
-                        merged[metric] = min(merged.get(metric, 1.0), value)
-                code = db_status.get("oracle_last_error_code")
-                if code is not None and (merged.get("oracle_last_error_code") in (None, 0.0)) and code != 0.0:
-                    merged["oracle_last_error_code"] = code
-            if "oracle_collect_success" not in merged:
-                # 一个连接目标都没解析出来：明确报失败，不输出"正常"状态
-                merged.update({"oracle_ping": 0.0, "oracle_collect_success": 0.0, "oracle_last_error_code": -1.0,
-                               "oracle_db_instance_count": 0.0, "oracle_metric_error_count": 0.0})
-            else:
-                merged.setdefault("oracle_last_error_code", 0.0)
-        rows.append({"dims": dict(base_dims), "vals": merged})
+    # 4) 数据库指标：用承担该实例的监听器的实际监听地址连接；多轮进程组之间去重
+    db_rows, db_results = collect_database(target, cfg, log, ctx, port, connect_host, listener_info, run_user)
+    rows.extend(db_rows)
     ctx["results"].append({"name": name, "kind": target["kind"], "port": port, "host": connect_host or "-",
                            "listener": listener_state,
                            "port_ok": main_ok, "db": db_results})
@@ -2384,10 +2464,12 @@ def verdict_lines(results):
         if result["port_ok"] is False and result["listener"] not in ("port-up", "port-down"):
             parts.append(u"端口 TCP 不可达")
         for item in result["db"]:
+            via = item.get("via") or result["name"]
+            where = u"" if via == result["name"] else u"，经监听器 %s" % via
             if item["ok"]:
-                parts.append(u"数据库实例 %s 采集成功（%d 行指标）" % (item["target"], item["rows"]))
+                parts.append(u"数据库实例 %s 采集成功（%d 行指标%s）" % (item["target"], item["rows"], where))
             else:
-                parts.append(u"数据库实例 %s 采集失败（%s）" % (item["target"], ora_code_text(item["code"])))
+                parts.append(u"数据库实例 %s 采集失败（%s%s）" % (item["target"], ora_code_text(item["code"]), where))
         lines.append(u"[VERDICT] " + u"；".join(parts))
     return lines
 

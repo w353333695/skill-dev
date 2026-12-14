@@ -2,7 +2,7 @@
 
 ## 结论
 
-- 新增套件「Oracle监控」0.1.3（0.1.1 补缓存目录回退；0.1.2 把连接地址参数放开可改；0.1.3 探测与连接改用监听器实际监听地址并加 DEBUG 不入库提醒，均升版重新导入）：`simple-script / metric_sampler / agentType=easyops`，关联现网内置受保护模型 `ORACLE@ONEMODEL`（不修改模型）。通过 sqlplus 连接 Oracle（本地或远端），120 个原始指标、17 个指标集、55 条告警条件。
+- 新增套件「Oracle监控」0.1.4（0.1.1 补缓存目录回退；0.1.2 把连接地址参数放开可改；0.1.3 探测与连接改用监听器实际监听地址并加 DEBUG 不入库提醒；0.1.4 数据库指标不再依赖进程列表里有没有本地监听器，均升版重新导入）：`simple-script / metric_sampler / agentType=easyops`，关联现网内置受保护模型 `ORACLE@ONEMODEL`（不修改模型）。通过 sqlplus 连接 Oracle（本地或远端），120 个原始指标、17 个指标集、55 条告警条件。
 - 多实例发现依据 CMDB 实例的 `processList`：平台按进程展开为多个 paramGroup，脚本对每个进程各跑一次，**实例名取自进程 cmdline、sqlplus 执行用户取自进程 `user`、端口取自进程 `ports`**。
 - 指标与告警逐条对齐 Zabbix 5.4 导出的 6 个 Oracle 模板：108 个监控项 key（95 叶子 + 13 容器）、64 条触发器事实全部映射，另有 22 个补充指标和 12 条补充告警条件。
 - 兼容基线 **Oracle 19.0（19c）**，由用户确认；更低版本未验证。
@@ -25,12 +25,14 @@
 | 进程 | kind | 实例名（instanceName 维度） | 数据库指标 |
 |---|---|---|---|
 | `tnslsnr <NAME>`，NAME 非 SCAN/ASM | listener | NAME | 采集：按 lsnrctl 注册的非 ASM 实例逐个连接 |
-| `tnslsnr ASMNET*LSNR_ASM` | listener_asm | NAME | 不采集（该端口只服务 ASM 实例） |
-| `tnslsnr LISTENER_SCAN*` | listener_scan | NAME | 不采集（避免与各节点本地监听器重复） |
+| `tnslsnr ASMNET*LSNR_ASM` | listener_asm | NAME | 自己不连库；本机执行时回退到本机承担数据库实例的监听器（0.1.4） |
+| `tnslsnr LISTENER_SCAN*` | listener_scan | NAME | 同 ASM 监听器（0.1.4） |
 | `ora_pmon_<SID>`、`oracle<SID>` | instance | SID | 采集该 SID；SID 以 `+` 开头（ASM 实例）不采集 |
 | 其他 | other | — | 跳过，输出 `[]` |
 
 任务参数 `serviceName` / `instanceName` 一旦填写，对所有监听器与实例进程生效并强制采集数据库。`instanceName` 同时覆盖维度值。
+
+平台把 `processList` 的每个元素展开成一个参数组：一条实例有 N 个进程，脚本就执行 N 轮，每轮只拿到一个进程（单 dict JSON）。回放日志里的 `items: 1` 即如此。
 
 ## 采集链路
 
@@ -55,6 +57,19 @@
 - 该进程组按设计不采集数据库指标（ASM 监听器），输出 21 个指标、未输出 99 个数据库指标；数据库指标由本地监听器 `LISTENER` 进程组产出，该进程组的输出不在日志里，数据库指标为什么没数据无法从这份日志判断。
 - `su - grid`、`lsnrctl status` 解析（4 个服务 / 8 个实例）、告警日志自动发现（CRS、+ASM2、assp2 三个 alert.log）在真机上工作正常；本机 pmon 扫描得到 `assp2`（19c 的 ASM 后台进程名是 `asm_pmon_+ASM2`，不会被当成数据库实例，符合预期）。
 - 误报：PORT_UNREACHABLE，见上「按监听器实际地址探测和连接」。
+- 这一轮只输出 21 个指标是设计使然，但暴露了两个盲区：① debug 接口对每台执行主机只回一段 stdout（`collector_service/agent_job/assign_job.go` 的 `formatDebugResp`：每个 `CollectNowV2` 响应一个 `Data`），进程有多个时界面上只看得到其中一轮，0.1.3 及以前恰好是 ASM 监听器那一轮，数据库采集所在的那一轮看不到；② 数据库指标完全依赖进程列表里有本地监听器且那一轮执行成功。0.1.4 把这两点一起改掉（见下「数据库指标不依赖本地监听器进程」）。
+
+### 数据库指标不依赖本地监听器进程（0.1.4，用户确认保留 processList）
+
+平台按 `processList` 的元素数决定执行轮数，每轮只拿一个进程（`collector_service/agent_job/cmdb_path_helper/param_extract.go`：数组逐元素展开成参数组）。`processList` 继续保留两个职责：决定跑几轮、限定每个监听器自己的指标范围（每个进程的那一轮输出它自己的监听器指标）。数据库指标改成不依赖它：
+
+- `db_role` 返回 `own / fallback / off`：自己就是数据库监听器、实例进程，或显式配置了 serviceName / instanceName 时为 `own`，沿用原逻辑；自己是 ASM / SCAN 监听器时为 `fallback`。
+- `fallback` 且本机执行：`proc_scan` 找出主机上全部监听器名，排除 SCAN / ASM，逐个 `lsnrctl status`，取注册了非 ASM 实例的作为「承担数据库实例的监听器」；连接地址按该监听器的端点选（`listener_addresses`），端口优先 1521、否则最小。
+- 同实例去重键改为 实例 ID + 实例主机 IP + SID/服务名 + 监控账号，不含监听器名、连接地址和端口：同一数据库实例不管由哪个监听器、哪一轮采到都是同一个目标。先执行的进程组真正连库，并把结果（成功或失败）连同维度写入缓存；后续进程组复用。失败也缓存，是为了同一轮里不重复尝试（否则 ASM、SCAN、LISTENER 三轮各试一次）。采集间隔小于去重窗口（默认 10 秒）时会复用上一轮结果，这个约束原本就有。
+- 数据库指标行和状态行的维度统一按「承担该实例的监听器」记（`instanceName` 是该监听器名），与由哪一轮采到无关；监听器自己的指标仍按各轮自己的进程记。
+- 回退模式找不到承担数据库实例的监听器（例如只跑 ASM 的主机）或未填账号时不报失败、不输出数据库状态——承担该实例的监听器那一轮会报，避免同一问题在多个监听器名下重复告警。远程执行时 ASM / SCAN 不采集数据库，行为不变。
+- 执行用户没有改：仍取进程的 `user`（保留 processList 后每轮都有）。
+- 回归：单元层 mock 真正连库的 `_collect_db_once`，让去重键、缓存、失败复用逻辑真实执行；另有一个端到端用例用一个命令行改名为 `tnslsnr` 的假进程冒充本地监听器，整脚本跑通「进程列表第一个是 ASM 监听器」的场景——那一轮输出 110 个指标，结论行写出「经监听器 LISTENER」。尚无真机证据。
 
 ## Oracle 19.0 兼容基线
 
@@ -88,7 +103,7 @@ SQL 引用的数据字典对象全部在 19c 内，回归测试 `Oracle19cCompat
   - 监控账号密码到期宏 `{$ORACLE.EXPIRE.PASSWORD.MIN.WARN}` 被导出脱敏，取官方默认 7 天。
   - 无数据触发器（信息/警告/灾难三档）以 `oracle_collect_success equal 0 → critical` 承载。
   - 日志关键字 10 条（`logrt.nodata(5m)=0`）对应 10 个日志指标，窗口 10 分钟覆盖 Zabbix 5 分钟采集 + 5 分钟驻留。
-- 比对表：`Oracle监控_Zabbix指标阈值比对表_0.1.3.xlsx`（监控项比对 / 触发器比对 / 套件指标 / 告警规则 / Zabbix宏默认值 五页），与指标定义、告警模板出自同一份构建数据。
+- 比对表：`Oracle监控_Zabbix指标阈值比对表_0.1.4.xlsx`（监控项比对 / 触发器比对 / 套件指标 / 告警规则 / Zabbix宏默认值 五页），与指标定义、告警模板出自同一份构建数据。
 
 ## DEBUG 诊断协议（2026-12-11 用户立规）
 
@@ -126,7 +141,7 @@ METRICS:
 
 ```bash
 cd skills/api-orchestrator/platforms/easyops/development
-PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests/monitor-kits -p 'test_oracle_monitor*.py'   # 69 项
+PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests/monitor-kits -p 'test_oracle_monitor*.py'   # 77 项
 ORACLE_TEST_PYTHON=<pypy 路径> PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests/monitor-kits -p 'test_oracle_monitor*.py'   # 采集脚本放到 Python 2.7 下跑同一套
 python3 scripts/py2check.py monitor-kits/oracle-monitoring/src/oracle_monitor.orig
 python3 scripts/build_oracle_monitor_kit.py --check                 # Zabbix 覆盖自检
@@ -172,5 +187,5 @@ python3 scripts/validate_monitor_kit.py monitor-kits/oracle-monitoring
 
 未验收项：
 - 真实 Oracle 19c 实例采集。两条参考实例在 `.24` 没有对应 HOST 记录和执行 Agent，未建采集任务、未连过任何真实数据库。
-- 告警模板《Oracle监控_告警规则模板_0.1.3.xlsx》的前端 Excel 导入。事件中心的导入入口只有前端页面，本次只做了离线结构校验（克隆自已验证可导入的底版，条件窗口不超过 3）。
+- 告警模板《Oracle监控_告警规则模板_0.1.4.xlsx》的前端 Excel 导入。事件中心的导入入口只有前端页面，本次只做了离线结构校验（克隆自已验证可导入的底版，条件窗口不超过 3）。
 - Agent 实际使用的 CPython 2.7：离线回放用 PyPy 2.7.18 代替执行；2026-12-14 客户真机日志证实 0.1.2 的 ASM 监听器进程组在 CPython 2.7.18 上跑通（`su - grid`、lsnrctl、日志发现），sqlplus 连接段仍无 CPython 真机证据。

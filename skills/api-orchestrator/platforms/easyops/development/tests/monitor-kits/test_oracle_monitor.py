@@ -16,6 +16,7 @@ import json
 import os
 import re
 import shutil
+import signal
 import socket
 import stat
 import subprocess
@@ -43,7 +44,7 @@ PY2CHECK = BASE / "scripts/py2check.py"
 PYTHON2 = os.environ.get("ORACLE_TEST_PYTHON") or ""
 DEBUG_NOTICE = (u"[VERDICT] 当前为 DEBUG 诊断模式：输出不是纯 JSON，平台不会入库"
                 u"（前端会报 json unmarshal data failed: invalid character 'C'）；排查完请把任务参数 logLevel 改回 ERROR。")
-VERSION = "0.1.3"
+VERSION = "0.1.4"
 XLSX = KIT / ("Oracle监控_告警规则模板_%s.xlsx" % VERSION)
 COMPARE = KIT / ("Oracle监控_Zabbix指标阈值比对表_%s.xlsx" % VERSION)
 
@@ -640,16 +641,21 @@ class OracleMonitorReplayTest(TempDirMixin, unittest.TestCase):
         self.assertLess(output.index("[DIAGNOSIS] 1. [ERROR] ORA-01017"), output.index("[DIAGNOSIS] 2. [WARN]"))   # 按严重度排序
         self.assertTrue(re.search(u"\\[SUMMARY\\] 未输出 \\d+ 项（数据库采集失败，见 \\[VERDICT\\]/\\[DIAGNOSIS\\]）：oracle_instance_status", output),
                         [line for line in output.splitlines() if line.startswith("[SUMMARY]")][:3])
-        for attempt in range(3):   # 退避期内不再登录，避免触发 Oracle 账号锁定
+        for attempt in range(2):   # 同一轮里后续进程复用失败结果，不再连库
             records, _result = self.listener_run(stub=stub, log_level="DEBUG" if attempt == 0 else "ERROR")
             if attempt == 0:
-                self.assertIn("db.auth_backoff", _result.stdout.decode("utf-8"))
+                self.assertIn("db.dedupe_reuse", _result.stdout.decode("utf-8"))
             self.assertEqual(pick(values(records), "oracle_last_error_code"), [1017.0])
         with io.open(counter, encoding="utf-8") as handle:
             self.assertEqual(handle.read().count("connect"), 1)
-        records, _result = self.listener_run(stub=stub, authBackoffSeconds=0)
+        records, _result = self.listener_run(stub=stub, log_level="DEBUG", dedupeWindowSeconds=0)
+        self.assertIn("db.auth_backoff", _result.stdout.decode("utf-8"))   # 去重窗口之外仍受认证退避保护，不登录
+        self.assertEqual(pick(values(records), "oracle_last_error_code"), [1017.0])
         with io.open(counter, encoding="utf-8") as handle:
-            self.assertEqual(handle.read().count("connect"), 2)   # 关闭退避后立即重试
+            self.assertEqual(handle.read().count("connect"), 1)
+        records, _result = self.listener_run(stub=stub, authBackoffSeconds=0, dedupeWindowSeconds=0)
+        with io.open(counter, encoding="utf-8") as handle:
+            self.assertEqual(handle.read().count("connect"), 2)   # 关闭退避和结果复用后立即重试
 
     def test_preflight_failure_skips_main_sql(self):
         counter = os.path.join(self.tmp, "counter.txt")
@@ -867,6 +873,69 @@ class OracleMonitorExtraReplayTest(TempDirMixin, unittest.TestCase):
         self.assertEqual(pick(values(records), "oracle_port_status"), [1.0])
         self.assertNotIn("PORT_UNREACHABLE", output)
 
+    @staticmethod
+    def _fake_listener_process():
+        """起一个命令行为 tnslsnr 的假进程（argv[0] 改名，不带监听名 → 默认 LISTENER），让采集脚本的 /proc 扫描能发现本地监听器。
+        返回 (bash 进程, 清理函数)。"""
+        holder = subprocess.Popen(["bash", "-c", "sleep 60 | exec -a tnslsnr cat"], stdin=subprocess.DEVNULL,
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+
+        def wait_ready():
+            deadline = time.time() + 5
+            while time.time() < deadline:
+                for name in os.listdir("/proc"):
+                    if not name.isdigit():
+                        continue
+                    try:
+                        handle = open("/proc/" + name + "/cmdline", "rb")
+                        try:
+                            raw = handle.read()
+                        finally:
+                            handle.close()
+                    except (IOError, OSError):
+                        continue
+                    if raw.split(b"\x00")[0] == b"tnslsnr":
+                        return True
+                time.sleep(0.1)
+            return False
+
+        def cleanup():
+            try:
+                os.killpg(holder.pid, signal.SIGKILL)
+            except OSError:
+                pass
+            holder.wait()
+
+        return wait_ready, cleanup
+
+    def test_asm_listener_run_collects_database_end_to_end(self):
+        """真机场景回放：进程列表第一个是 ASM 监听器，主机上有承担数据库实例的本地监听器 LISTENER。
+        ASM 监听器那一轮就能采到数据库指标——平台 debug 只显示其中一轮时，看这一轮也能诊断数据库采集。"""
+        wait_ready, cleanup = self._fake_listener_process()
+        try:
+            self.assertTrue(wait_ready(), "假监听进程没有起来")
+            process = {"cmdline": "/u01/app/19.0.0/grid/bin/tnslsnr ASMNET1LSNR_ASM -no_crs_notify -inherit",
+                       "pname": "tnslsnr", "ports": ["1525"], "user": "grid"}
+            records, result = self.listener_run(process=process, log_level="DEBUG")
+        finally:
+            cleanup()
+        output = result.stdout.decode("utf-8")
+        self.assertEqual(result.returncode, 0)
+        self.assertEqual(output.splitlines()[2], u"[VERDICT] 采集成功：1 个进程目标、1 个数据库实例全部采集成功。")
+        self.assertIn(u"[VERDICT] ASMNET1LSNR_ASM（ASM 监听器，127.0.0.1:1525）；监听器运行中；", output)
+        self.assertIn(u"数据库实例 assp1 采集成功（19 行指标，经监听器 LISTENER）", output)
+        self.assertIn(u"本机承担数据库实例的监听器：LISTENER（注册实例 assp1）", output)
+        self.assertIn(u"连接目标：assp1（来源：本机监听器 LISTENER 的注册实例，地址 127.0.0.1:1521；", output)
+        table = values(records)
+        self.assertEqual(pick(table, "oracle_instance_status"), [3.0])
+        self.assertEqual(pick(table, "oracle_collect_success"), [1.0])
+        db_rows = [row for row in records if "dbInstance" in row["dims"] and "serviceName" not in row["dims"]]
+        self.assertEqual(len(db_rows), 19)
+        # 数据库指标按承担该实例的监听器记维度；ASM 监听器自己的监听器指标仍记在它自己名下
+        self.assertEqual(sorted(set((row["dims"]["instanceName"], row["dims"]["port"]) for row in db_rows)), [("LISTENER", "1521")])
+        own = [row for row in records if "oracle_listener_status" in row["vals"]]
+        self.assertEqual([(row["dims"]["instanceName"], row["dims"]["port"]) for row in own], [("ASMNET1LSNR_ASM", "1525")])
+
     def test_run_user_override_is_used_for_tools(self):
         _records, result = self.listener_run(runUser="nobody-such-user", log_level="DEBUG")
         events = [json.loads(line[len("[DEBUG] "):]) for line in result.stdout.decode("utf-8").splitlines()
@@ -914,6 +983,151 @@ class OracleMonitorStampsTest(TempDirMixin, unittest.TestCase):
         stages = [entry[1]["stage"] for entry in log.entries if entry[0] == "event"]
         self.assertIn("stamp.candidate_failed", stages)
         self.assertIn("stamp.disabled", stages)
+
+
+class OracleMonitorDbDiscoveryTest(TempDirMixin, unittest.TestCase):
+    """数据库指标不依赖进程列表里是否有本地监听器：ASM / SCAN 监听器那一轮回退到本机承担数据库实例的监听器。"""
+
+    def setUp(self):
+        TempDirMixin.setUp(self)
+        self.m = module()
+        self.log = self.m.DebugLog("DEBUG")
+        env = {
+            "EASYOPS_COLLECTOR_instanceId": "inst-1", "EASYOPS_COLLECTOR_hostIp": "127.0.0.1",
+            "EASYOPS_COLLECTOR_instanceIp": "127.0.0.1", "EASYOPS_COLLECTOR_installPath": "/u01/app/19.0.0/grid",
+            "EASYOPS_COLLECTOR_username": "zabbix_mon", "EASYOPS_COLLECTOR_password": PASSWORD,
+            "EASYOPS_COLLECTOR_oracleHome": str(FIXTURES / "home"), "EASYOPS_COLLECTOR_localMode": "on",
+        }
+        # Stamps 的缓存目录默认在系统临时目录；测试把它指到仓库 tmp 下
+        with mock.patch.dict(os.environ, env), mock.patch.object(self.m.tempfile, "gettempdir", return_value=self.tmp):
+            self.cfg = self.m.config(self.log)
+            self.stamps = self.m.Stamps(self.log)
+        self.ctx = {"local": True, "stamps": self.stamps, "listener_log_base": "", "target": None, "results": [], "db_failed": False}
+        self.asm = self.m.classify(dict(REF_ASM), self.log)
+        self.scan = self.m.classify(dict(REF_SCAN), self.log)
+        self.listener = self.m.classify(dict(REF_LISTENER), self.log)
+        # parse_lsnrctl 只解析内容；available=True 由 listener_status 执行成功后补上，这里直接给
+        self.listener_info = dict(self.m.parse_lsnrctl((FIXTURES / "lsnrctl/status_LISTENER.txt").read_text(encoding="utf-8")), available=True)
+        self.asm_info = dict(self.m.parse_lsnrctl((FIXTURES / "lsnrctl/status_ASMNET1LSNR_ASM.txt").read_text(encoding="utf-8")), available=True)
+        self.empty_info = {"available": False, "up": False, "uptime": None, "tcp_ports": [], "endpoints": [],
+                          "log_base": "", "instances": [], "errors": []}
+        self.calls = []
+
+    def status_by_name(self, target, cfg, log, run_user):
+        if target["name"] == "LISTENER":
+            return dict(self.listener_info)
+        if target["name"] == "ASMNET1LSNR_ASM":
+            return dict(self.asm_info)                      # ASM 监听器自己的 lsnrctl 是可用的，只是没注册数据库实例
+        return dict(self.empty_info)
+
+    def collect_ok(self, plan_dims, target, dbt, port, cfg, log, stamps, connect_host, key):
+        self.calls.append((plan_dims["instanceName"], dbt["sid"], port, connect_host))
+        status = {"oracle_ping": 1.0, "oracle_collect_success": 1.0, "oracle_last_error_code": 0.0,
+                  "oracle_db_instance_count": 1.0, "oracle_metric_error_count": 0.0}
+        return [{"dims": dict(plan_dims, dbInstance=dbt["sid"]), "vals": {"oracle_uptime": 3665493.0}}], status
+
+    def collect_fail(self, plan_dims, target, dbt, port, cfg, log, stamps, connect_host, key):
+        self.calls.append((plan_dims["instanceName"], dbt["sid"], port, connect_host))
+        status = {"oracle_ping": 0.0, "oracle_collect_success": 0.0, "oracle_last_error_code": 1017.0,
+                  "oracle_db_instance_count": 0.0, "oracle_metric_error_count": 0.0}
+        return [], status
+
+    @staticmethod
+    def db_rows(rows):
+        return [row for row in rows if "oracle_uptime" in row["vals"]]
+
+    @staticmethod
+    def status_rows(rows):
+        return [row for row in rows if "oracle_collect_success" in row["vals"]]
+
+    def test_db_role_modes(self):
+        role = self.m.db_role
+        self.assertEqual(role(self.listener, self.cfg)[0], "own")
+        self.assertEqual(role(self.asm, self.cfg)[0], "fallback")
+        self.assertEqual(role(self.scan, self.cfg)[0], "fallback")
+        self.assertEqual(role(self.scan, dict(self.cfg, serviceName="assp"))[0], "own")
+        self.assertEqual(role(self.m.classify({"pname": "ora_pmon_assp2", "cmdline": "ora_pmon_assp2", "user": "oracle"}, self.log), self.cfg)[0], "own")
+        self.assertEqual(role(self.m.classify({"pname": "ora_pmon_+ASM2", "cmdline": "ora_pmon_+ASM2", "user": "grid"}, self.log), self.cfg)[0], "off")
+        self.assertEqual(role(self.listener, dict(self.cfg, collectDatabase=False))[0], "off")
+        self.assertEqual(self.m.registered_db_instances(self.listener_info), ["assp1"])      # 两个服务都注册了 assp1，只算一个
+
+    def test_asm_listener_run_collects_database_via_local_db_listener_and_next_run_reuses(self):
+        m = self.m
+        with mock.patch.object(m, "proc_scan", return_value=({"LISTENER": 1, "ASMNET1LSNR_ASM": 1, "LISTENER_SCAN1": 1}, ["assp2"])), \
+                mock.patch.object(m, "tcp_reachable", return_value=(True, "connected")), \
+                mock.patch.object(m, "listener_status", side_effect=self.status_by_name), \
+                mock.patch.object(m, "_collect_db_once", side_effect=self.collect_ok):
+            rows_asm = m.collect_target(self.asm, self.cfg, self.log, self.ctx)
+            rows_listener = m.collect_target(self.listener, self.cfg, self.log, self.ctx)
+        # 三轮里只有最先执行的 ASM 监听器那一轮真正连库；连接目标是本机数据库监听器 LISTENER 的注册实例
+        self.assertEqual(self.calls, [("LISTENER", "assp1", 1521, "9.132.63.142")])
+        expected = {"oracleInstanceId": "inst-1", "instanceName": "LISTENER", "hostIp": "127.0.0.1", "port": "1521", "dbInstance": "assp1"}
+        self.assertEqual([row["dims"] for row in self.db_rows(rows_asm)], [expected])
+        self.assertEqual([row["dims"] for row in self.db_rows(rows_listener)], [expected])       # 后一轮复用，维度完全一样
+        status_asm, status_listener = self.status_rows(rows_asm)[0], self.status_rows(rows_listener)[0]
+        self.assertEqual((status_asm["dims"], status_listener["dims"]), (status_asm["dims"], status_listener["dims"]))
+        self.assertEqual(status_asm["dims"]["instanceName"], "LISTENER")
+        self.assertEqual((status_asm["vals"]["oracle_collect_success"], status_listener["vals"]["oracle_collect_success"]), (1.0, 1.0))
+        # ASM 监听器自己的监听器指标仍在这一轮里，维度是它自己的名字和端口
+        own = [row for row in rows_asm if "oracle_listener_status" in row["vals"]]
+        self.assertEqual((own[0]["dims"]["instanceName"], own[0]["dims"]["port"]), ("ASMNET1LSNR_ASM", "1525"))
+        self.assertEqual(self.ctx["results"][0]["db"], [{"target": "assp1", "via": "LISTENER", "ok": True, "code": 0.0, "rows": 1}])
+        verdict = u"\n".join(m.verdict_lines(self.ctx["results"]))
+        self.assertIn(u"数据库实例 assp1 采集成功（1 行指标，经监听器 LISTENER）", verdict)
+        self.assertIn(u"[VERDICT] 采集成功：2 个进程目标、2 个数据库实例全部采集成功。", verdict)
+
+    def test_scan_listener_run_reuses_result_of_first_run(self):
+        m = self.m
+        with mock.patch.object(m, "proc_scan", return_value=({"LISTENER": 1, "ASMNET1LSNR_ASM": 1, "LISTENER_SCAN1": 1}, ["assp2"])), \
+                mock.patch.object(m, "tcp_reachable", return_value=(False, "refused")), \
+                mock.patch.object(m, "listener_status", side_effect=self.status_by_name), \
+                mock.patch.object(m, "_collect_db_once", side_effect=self.collect_ok):
+            m.collect_target(self.scan, self.cfg, self.log, self.ctx)
+            m.collect_target(self.asm, self.cfg, self.log, self.ctx)
+            m.collect_target(self.listener, self.cfg, self.log, self.ctx)
+        self.assertEqual(len(self.calls), 1)                                   # SCAN 轮先执行并连库，后两轮都复用
+
+    def test_failure_is_recorded_once_and_reused_by_later_runs(self):
+        m = self.m
+        with mock.patch.object(m, "proc_scan", return_value=({"LISTENER": 1, "ASMNET1LSNR_ASM": 1}, ["assp2"])), \
+                mock.patch.object(m, "tcp_reachable", return_value=(True, "connected")), \
+                mock.patch.object(m, "listener_status", side_effect=self.status_by_name), \
+                mock.patch.object(m, "_collect_db_once", side_effect=self.collect_fail):
+            rows_asm = m.collect_target(self.asm, self.cfg, self.log, self.ctx)
+            rows_listener = m.collect_target(self.listener, self.cfg, self.log, self.ctx)
+        self.assertEqual(len(self.calls), 1)                                   # 同一轮里不重复尝试
+        status_asm, status_listener = self.status_rows(rows_asm)[0], self.status_rows(rows_listener)[0]
+        self.assertEqual(status_asm["vals"]["oracle_collect_success"], 0.0)
+        self.assertEqual(status_asm["vals"]["oracle_last_error_code"], 1017.0)
+        self.assertEqual(status_asm["dims"], status_listener["dims"])
+        self.assertTrue(self.ctx["db_failed"])
+
+    def test_no_local_database_listener_means_no_database_metrics_and_no_failure(self):
+        m = self.m
+        with mock.patch.object(m, "proc_scan", return_value=({"ASMNET1LSNR_ASM": 1, "LISTENER_SCAN1": 1}, ["+asm2"])), \
+                mock.patch.object(m, "tcp_reachable", return_value=(False, "refused")), \
+                mock.patch.object(m, "listener_status", side_effect=self.status_by_name), \
+                mock.patch.object(m, "_collect_db_once", side_effect=self.collect_ok):
+            rows = m.collect_target(self.asm, self.cfg, self.log, self.ctx)
+        self.assertEqual((self.calls, self.status_rows(rows), self.db_rows(rows)), ([], [], []))
+        self.assertFalse(self.ctx["db_failed"])
+        self.assertTrue([entry for entry in self.log.entries if entry[0] == "event" and entry[1]["stage"] == "db.fallback"])
+
+    def test_remote_asm_listener_never_collects_database(self):
+        m = self.m
+        self.ctx["local"] = False
+        with mock.patch.object(m, "tcp_reachable", return_value=(False, "refused")), \
+                mock.patch.object(m, "listener_status", side_effect=self.status_by_name), \
+                mock.patch.object(m, "collect_db", self.collect_ok):
+            rows = m.collect_target(self.asm, self.cfg, self.log, self.ctx)
+        self.assertEqual((self.calls, self.status_rows(rows)), ([], []))
+        self.assertEqual(self.ctx["results"][0]["listener"], "port-down")
+
+    def test_dedupe_key_ignores_listener_name_address_and_port(self):
+        key = self.m.dedupe_key
+        self.assertEqual(key(self.cfg, {"sid": "assp2", "service": ""}), key(dict(self.cfg, hostIp="10.9.8.7", port=2483), {"sid": "assp2", "service": ""}))
+        self.assertNotEqual(key(self.cfg, {"sid": "assp2", "service": ""}), key(self.cfg, {"sid": "assp1", "service": ""}))
+        self.assertNotEqual(key(self.cfg, {"sid": "assp2", "service": ""}), key(self.cfg, {"sid": "", "service": "assp"}))
 
 
 class OracleMonitorDebugProtocolTest(TempDirMixin, unittest.TestCase):
