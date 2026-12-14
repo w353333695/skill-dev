@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
-"""路由器监控 1.4.0 回归（采集脚本）：品牌探测与已有指标基线、Zabbix 对齐的新指标、可达性、
-速率二次采样、DEBUG 诊断协议、顶层错误输出。
+"""路由器监控 1.4.1 回归（采集脚本）：品牌探测与已有指标基线、Zabbix 对齐的新指标、可达性、
+速率二次采样、双工与光功率只对 link up 端口输出、DEBUG 诊断协议、顶层错误输出。
 
 全部离线：snmpget/snmpwalk/ping 是 fixtures/router 下的回放桩，不连接任何设备；
 样例应答按 Zabbix 现网模板用到的 OID 构造。
@@ -31,7 +31,7 @@ SOURCE = KIT / "src/路由器监控.orig"
 FIXTURES = BASE / "tests/monitor-kits/fixtures/router"
 PY2CHECK = BASE / "scripts/py2check.py"
 PYTHON2 = os.environ.get("KIT_TEST_PYTHON") or ""
-VERSION = "1.4.0"
+VERSION = "1.4.1"
 DEVICE_IP = "192.0.2.10"
 COMMUNITY = "S3cr3tC0mm"
 
@@ -104,7 +104,12 @@ def h3c_device(optical="primary"):
     if optical == "primary":
         tables[H3C_RX], tables[H3C_TX] = {"67": "Gauge32: 320"}, {"67": "Gauge32: 280"}
     elif optical == "legacy":
-        tables[H3C_RX_OLD], tables[H3C_TX_OLD] = {"68": "Gauge32: 265"}, {"68": "Gauge32: 240"}
+        # 旧版本 OID 放在 link up 的 1/0/1 上：1.4.1 起光功率只对 link up 的端口输出，放 down 口上测不到回退
+        tables[H3C_RX_OLD], tables[H3C_TX_OLD] = {"67": "Gauge32: 265"}, {"67": "Gauge32: 240"}
+    elif optical == "floor":
+        # 现网形态：1/0/1（up）读数正常；1/0/2（down）光模块返回无光时的底数 -36.95 dBm（原值 -3695）
+        tables[H3C_RX] = {"67": "Gauge32: 320", "68": "Gauge32: -3695"}
+        tables[H3C_TX] = {"67": "Gauge32: 280", "68": "Gauge32: -3695"}
     # Zabbix H3C 模板：system.uptime 取 snmpEngineTime
     return base_device("H3C Comware Platform Software, Software Version 7.1.070, Release 6126P20",
                        {ENGINE_TIME: "INTEGER: 86400 seconds", STP: "Counter32: 12"}, tables)
@@ -405,7 +410,9 @@ class RouterMonitorReplayTest(RouterRunMixin, unittest.TestCase):
         table = values(records)
         self.assertEqual(self.port(table, "m_port_speed_mbps"), 1000.0)
         self.assertEqual(self.port(table, "m_port_duplex_status"), 3.0)
-        self.assertEqual(self.port(table, "m_port_duplex_status", "1/0/2"), 2.0)
+        # 1.4.1：双工只对 link up 的端口输出——1/0/2 是 down 口（设备上报半双工 2），不再输出
+        self.assertNotIn(("m_port_duplex_status", (("ip", DEVICE_IP), ("port_name", "GigabitEthernet1/0/2"))), table)
+        self.assertEqual(pick(table, "m_port_duplex_status"), [3.0])
         self.assertEqual(self.port(table, "m_port_rx_power"), 3.2)                # 原值 320 × 0.01
         self.assertEqual(self.port(table, "m_port_tx_power"), 2.8)
         in_util, out_util = self.port(table, "m_port_in_utilization"), self.port(table, "m_port_out_utilization")
@@ -436,8 +443,70 @@ class RouterMonitorReplayTest(RouterRunMixin, unittest.TestCase):
         """现行 OID 整表无数据时取旧版本 OID（Zabbix H3C_RX_TX_POWER_low_version）。"""
         records, _text, _result = self.run_script(h3c_device("legacy"))
         table = values(records)
-        self.assertEqual(table[(("m_port_rx_power"), (("ip", DEVICE_IP), ("port_name", "GigabitEthernet1/0/2")))], 2.65)
+        self.assertEqual(table[(("m_port_rx_power"), PORT_DIMS)], 2.65)
         self.assertEqual(pick(table, "m_port_tx_power"), [2.4])
+
+    def test_duplex_and_optical_only_for_link_up_ports(self):
+        """1.4.1：双工与光功率只对 link up 的端口输出，其余端口指标不受影响。
+
+        现网告警导出里的形态：没起来的端口光模块读到 -36.95 dBm（无光时的底数）、双工读到 2，
+        被阈值 < -15 dBm / = 2 判成告警。Zabbix 的接口发现同样只认运行状态 up 的口。
+        """
+        records, _text, _result = self.run_script(h3c_device("floor"))
+        table = values(records)
+        down = (("ip", DEVICE_IP), ("port_name", "GigabitEthernet1/0/2"))
+        # down 口：双工与光功率都不输出
+        for key in ("m_port_duplex_status", "m_port_rx_power", "m_port_tx_power"):
+            self.assertNotIn((key, down), table, key)
+        # up 口：照常输出
+        self.assertEqual(self.port(table, "m_port_duplex_status"), 3.0)
+        self.assertEqual(self.port(table, "m_port_rx_power"), 3.2)
+        self.assertEqual(self.port(table, "m_port_tx_power"), 2.8)
+        self.assertEqual(pick(table, "m_port_rx_power"), [3.2])            # -36.95 没有进入输出
+        # down 口的其余端口指标不变
+        self.assertEqual(table[("m_port_oper_status", down)], 2.0)
+        self.assertEqual(table[("m_port_admin_status", down)], 1.0)
+        self.assertEqual(table[("m_port_speed_mbps", down)], 1000.0)
+        self.assertEqual(table[("m_port_in_bytes", down)], 2000000.0)
+        self.assertEqual(table[("m_port_out_bytes", down)], 4000000.0)
+        self.assertTrue(table[("m_port_in_utilization", down)] >= 0)
+
+    def test_port_without_oper_status_is_treated_as_not_up(self):
+        """ifOperStatus 缺行的端口无法确认 link up：同样不输出双工与光功率。"""
+        device = h3c_device("floor")
+        del device["tables"][IF_OPER]["67"]
+        table = values(self.run_script(device)[0])
+        for key in ("m_port_duplex_status", "m_port_rx_power", "m_port_tx_power"):
+            self.assertNotIn((key, PORT_DIMS), table, key)
+        self.assertEqual(table[("m_port_speed_mbps", PORT_DIMS)], 1000.0)
+
+    def test_debug_explains_link_gate(self):
+        """DEBUG 下说明哪些端口因 link 非 up 没有输出双工/光功率；全部端口 down 时摘要按规则给出原因。"""
+        _records, text, result = self.run_script(h3c_device("floor"), log_level="DEBUG")
+        self.assertEqual(result.returncode, 0)
+        verdict = [line for line in text.splitlines() if line.startswith("[VERDICT]")]
+        self.assertEqual(len(verdict), 3)
+        self.assertIn("双工与光功率只对 link up 的端口输出", verdict[1])
+        # 三个端口：1/0/1 up、LoopBack0 up、1/0/2 down
+        self.assertIn("link up 2 个、非 up 1 个", verdict[1])
+        self.assertIn("1 个非 up 端口的双工、1 个非 up 端口的光功率读数未输出", verdict[1])
+        trace = [line for line in text.splitlines() if line.startswith("[TRACE] ") and "端口补充指标" in line]
+        self.assertEqual(len(trace), 1)
+        self.assertIn("link up 2 个、非 up 1 个", trace[0])
+        self.assertIn("未协商/无光时的底数", trace[0])
+        debug = [json.loads(line[len("[DEBUG] "):]) for line in text.splitlines() if line.startswith("[DEBUG] ")]
+        extra = [row for row in debug if row.get("stage") == "interface.extra"]
+        self.assertEqual(len(extra), 1)
+        self.assertEqual((extra[0]["link_up_ports"], extra[0]["link_not_up_ports"],
+                          extra[0]["duplex_skipped_not_up"], extra[0]["optical_skipped_not_up"]), (2, 1, 1, 1))
+        # 所有端口都 down：双工与光功率整体缺失，[SUMMARY] 给出的原因必须是 link 规则
+        device = h3c_device("floor")
+        device["tables"][IF_OPER]["67"] = "INTEGER: 2"
+        _records, text, _result = self.run_script(device, log_level="DEBUG")
+        summary = [line for line in text.splitlines() if line.startswith("[SUMMARY] 未输出")]
+        self.assertTrue(any("双工状态：只对 link up 的端口输出" in line and "m_port_duplex_status" in line for line in summary), summary)
+        self.assertTrue(any("光功率：只对 link up 的端口输出" in line and "m_port_rx_power" in line for line in summary), summary)
+        self.assertIn("2 个 link 非 up 的端口有读数但未输出", "\n".join(summary))
 
     def test_huawei_device(self):
         records, _text, _result = self.run_script(huawei_device())

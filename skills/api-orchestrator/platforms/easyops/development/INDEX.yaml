@@ -74,6 +74,7 @@ items:
       - {date: "2026-11-09", change: "交付1.0.17；21项运行时测试、3项包验收测试通过；配置环境导入并导出核验"}
       - {date: "2026-12-11", change: "交付1.0.18；对齐Zabbix新增18指标与13条告警，修正Brocade传感器列号；构建脚本 scripts/build_fc_switch_monitor_kit.py（告警条件单一事实源，幂等）；43项测试通过（含真实Python 2.7回放）；配置环境升级并导出核验"}
       - {date: "2026-12-14", change: "交付1.0.19；FC端口运行状态告警由unequal 1改为diff（构建脚本 fc_port_status_condition() 原位替换）；43项测试通过（含真实Python 2.7回放）；未导入配置环境"}
+      - {date: "2026-12-14", change: "交付1.0.20；Brocade分支SFP收/发光功率只对在线端口输出（collect_sfp 按 collect_port_status 缓存的端口在线状态过滤），传感器温度/转速不取65535；45项测试通过（含真实Python 2.7回放）；未导入配置环境"}
     scenario: 光纤交换机监控参数、SNMP认证和异常处理维护
     notes: "成品在Hub；1.0.17的修复验收见docs/monitor-kits/光纤交换机监控修复验收_2026-11-09.md，1.0.18的改动见docs/monitor-kits/网络设备监控对齐Zabbix_2026-12-11.md，1.0.19见docs/monitor-kits/网络设备监控_端口状态告警改diff与现网告警分析_2026-12-14.md；离线测试不代表设备恢复。"
 
@@ -85,6 +86,7 @@ items:
       - {date: "2026-11-09", change: "从环境1.1.8导出为可复现构建源，修复$.ip和null端口，交付1.1.9；增加57项Go模板渲染场景与2项光交故障复现"}
       - {date: "2026-12-11", change: "交付1.2.0；对齐Zabbix新增10指标与17条告警模板；构建脚本 scripts/build_generic_switch_monitor_kit.py；Go模板测试、18项包测试、13项校验器测试通过；配置环境升级并导出核验"}
       - {date: "2026-12-14", change: "交付1.2.1；端口link状态告警由equal 2改为diff；readme更正interface_names的作用范围；19项包测试通过；未导入配置环境"}
+      - {date: "2026-12-14", change: "交付1.2.2；采集模板新增过滤器：温度值排除占位值65535（扩到Cisco/VRP/Huawei/锐捷/神州数码分支）、双工与光功率只保留link up端口（ifOperStatus=1）；20项包测试通过（含8个品牌Go模板渲染与过滤器逐项核对）；未在metricbeat上验证，未导入配置环境"}
     scenario: 通用交换机监控维护与光纤交换机监控离线诊断
     notes: "1.1.9见 docs/monitor-kits/交换机与光纤交换机监控_2026-11-09.md，1.2.0见 docs/monitor-kits/网络设备监控对齐Zabbix_2026-12-11.md，1.2.1见 docs/monitor-kits/网络设备监控_端口状态告警改diff与现网告警分析_2026-12-14.md；测试位于 tests/monitor-kits/，成品在Hub。"
 
@@ -94,6 +96,7 @@ items:
     files: [router-monitoring/plugin.yaml, router-monitoring/src/路由器监控.py, router-monitoring/src/路由器监控.orig, router-monitoring/alertRule/路由器监控.json, router-monitoring/alertRule/路由器监控_告警规则模板.base.xlsx]
     history:
       - {date: "2026-12-11", change: "建立开发目录（取自Hub旧包，补.orig与单根目录）；交付1.4.0：对齐Zabbix新增16指标与12条告警，DEBUG升级为VERDICT/DIAGNOSIS/TRACE/OUTPUT/SUMMARY协议；构建脚本 scripts/build_router_monitor_kit.py；62项测试通过（含真实Python 2.7回放，1.3.3基线夹具在tests/monitor-kits/fixtures/router/）；配置环境升级并导出核验"}
+      - {date: "2026-12-14", change: "交付1.4.1；端口双工与收/发光功率只对link up端口输出（collect_interface_extra 按 m_port_oper_status=1 过滤，DEBUG 与 [SUMMARY] 说明未输出原因）；65项测试通过（含真实Python 2.7回放）；未真机采集，未导入配置环境"}
     scenario: 路由器监控（ROUTER@ONEMODEL，品牌自适应SNMP）源码、告警模板与离线回归维护
     notes: "成品在Hub；改动说明见docs/monitor-kits/网络设备监控对齐Zabbix_2026-12-11.md；未真机采集，仅支持Linux执行节点。"
 

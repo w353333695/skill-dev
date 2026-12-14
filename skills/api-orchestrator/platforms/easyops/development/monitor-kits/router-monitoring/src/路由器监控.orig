@@ -24,6 +24,10 @@ v1.4.0 补充（监控项与 OID 对齐 Zabbix 现网模板 Template_PBC_NET_H3C
     m_port_in_errors_rate / m_port_out_errors_rate / m_port_in_discards_rate / m_port_out_discards_rate（个/秒）
     m_port_rx_power / m_port_tx_power（dBm，仅 H3C、华为品牌输出）
 
+v1.4.1 取值规则：m_port_duplex_status 与 m_port_rx_power / m_port_tx_power 只对 link up
+（ifOperStatus=1）的端口输出。没起来的端口双工未协商、光模块发光关闭或无光，读到的是底数
+（如 -36.95 dBm），不是有效值；Zabbix 的接口发现同样只认运行状态 up 的口。其余端口指标不变。
+
 参数（环境变量 EASYOPS_COLLECTOR_*）：ip、port、version、community、username、auth_key、auth_protocol、
 priv_key、priv_protocol；v1.4.0 新增 logLevel（默认 ERROR）、sampleInterval（默认 10 秒，0 表示不做
 二次采样、不输出速率类指标）、pingCount（默认 3）、pingTimeout（默认 2 秒）。
@@ -60,7 +64,7 @@ import threading
 import time
 import traceback
 
-VERSION = "1.4.0"
+VERSION = "1.4.1"
 PY2 = sys.version_info[0] == 2
 text_type = unicode if PY2 else str
 
@@ -594,6 +598,8 @@ class BaseMonitor(object):
         self.counter_times = {}
         self.optical_source = u""
         self.rate_skipped = {}
+        # v1.4.1：双工与光功率只对 link up 的端口输出，这里记各计数，供 DEBUG 叙事与摘要使用
+        self.link_gate = {"up": 0, "not_up": 0, "duplex_skipped": 0, "optical_skipped": 0}
 
     def collect_system(self, ip_addr):
         return []
@@ -675,7 +681,9 @@ class BaseMonitor(object):
         return None, None, u""
 
     def collect_interface_extra(self, ip_addr, log=None):
-        """端口补充指标：端口速率(ifHighSpeed)、双工状态(dot3StatsDuplexStatus)，品牌有 OID 时加光功率。
+        """端口补充指标：端口速率(ifHighSpeed) 对所有端口输出；双工状态(dot3StatsDuplexStatus) 与光功率
+        只对 link up（ifOperStatus=1）的端口输出（v1.4.1）——没起来的端口双工未协商、光模块发光关闭或
+        无光，读到的是底数（如 -36.95 dBm），不是有效值；Zabbix 的接口发现同样只认运行状态 up 的口。
         返回 {接口索引: vals}，由 collect_all 合并进已有端口行。"""
         extra = {}
         if not self._if_rows:
@@ -686,32 +694,50 @@ class BaseMonitor(object):
         rx = tx = None
         if pairs:
             rx, tx, self.optical_source = self._optical_power(pairs)
+        gate = {"up": 0, "not_up": 0, "duplex_skipped": 0, "optical_skipped": 0}
+        self.link_gate = gate
+        for idx in self._if_rows:
+            vals = {}
+            v = speed.get(idx) and _parse_value(list(speed[idx].values())[0])[0]
+            if v is not None:
+                vals[K_PORT_SPEED] = safe_float(v)
+            # v1.4.1：双工与光功率只对 link up 的端口输出；ifOperStatus 取不到也按非 up 处理
+            oper = self._if_rows[idx]["vals"].get(K_PORT_OPER)
+            link_up = oper is not None and float(oper) == 1.0
+            gate["up" if link_up else "not_up"] += 1
+            d = duplex.get(idx) and _parse_value(list(duplex[idx].values())[0])[0]
+            if d is not None:
+                if link_up:
+                    vals[K_PORT_DUPLEX] = safe_float(d)
+                else:
+                    gate["duplex_skipped"] += 1
+            if rx or tx:
+                r = (rx or {}).get(idx) and _parse_value(list(rx[idx].values())[0])[0]
+                t = (tx or {}).get(idx) and _parse_value(list(tx[idx].values())[0])[0]
+                if link_up:
+                    if r is not None:
+                        vals[K_PORT_RX_POWER] = round(float(r) * OPTICAL_POWER_SCALE, 2)
+                    if t is not None:
+                        vals[K_PORT_TX_POWER] = round(float(t) * OPTICAL_POWER_SCALE, 2)
+                elif r is not None or t is not None:
+                    gate["optical_skipped"] += 1
+            if vals:
+                extra[idx] = vals
         if log is not None:
-            note = u"端口补充指标：ifHighSpeed %d 行、dot3StatsDuplexStatus %d 行" % (len(speed), len(duplex))
+            note = u"端口补充指标：ifHighSpeed %d 行、dot3StatsDuplexStatus %d 行；link up %d 个、非 up %d 个" % (
+                len(speed), len(duplex), gate["up"], gate["not_up"])
+            if gate["duplex_skipped"] or gate["optical_skipped"]:
+                note += u"；%d 个非 up 端口的双工、%d 个非 up 端口的光功率读数未输出（未协商/无光时的底数，不是有效值）" % (
+                    gate["duplex_skipped"], gate["optical_skipped"])
             if pairs:
                 if self.optical_source:
                     note += u"；光功率取自 %s（接收 %d 行、发送 %d 行）" % (self.optical_source, len(rx or {}), len(tx or {}))
                 else:
                     note += u"；光功率候选 OID 全部无数据，本设备不输出光功率"
             log.event("DEBUG", "interface.extra", note=note, speed_rows=len(speed), duplex_rows=len(duplex),
-                      optical_source=self.optical_source, optical_rx_rows=len(rx or {}), optical_tx_rows=len(tx or {}))
-        for idx in self._if_rows:
-            vals = {}
-            v = speed.get(idx) and _parse_value(list(speed[idx].values())[0])[0]
-            if v is not None:
-                vals[K_PORT_SPEED] = safe_float(v)
-            d = duplex.get(idx) and _parse_value(list(duplex[idx].values())[0])[0]
-            if d is not None:
-                vals[K_PORT_DUPLEX] = safe_float(d)
-            if rx or tx:
-                r = (rx or {}).get(idx) and _parse_value(list(rx[idx].values())[0])[0]
-                if r is not None:
-                    vals[K_PORT_RX_POWER] = round(float(r) * OPTICAL_POWER_SCALE, 2)
-                t = (tx or {}).get(idx) and _parse_value(list(tx[idx].values())[0])[0]
-                if t is not None:
-                    vals[K_PORT_TX_POWER] = round(float(t) * OPTICAL_POWER_SCALE, 2)
-            if vals:
-                extra[idx] = vals
+                      optical_source=self.optical_source, optical_rx_rows=len(rx or {}), optical_tx_rows=len(tx or {}),
+                      link_up_ports=gate["up"], link_not_up_ports=gate["not_up"],
+                      duplex_skipped_not_up=gate["duplex_skipped"], optical_skipped_not_up=gate["optical_skipped"])
         return extra
 
     def collect_interface_rates(self, ip_addr, log=None):
@@ -1311,6 +1337,8 @@ def collect_all(client, ip_addr, log=None, probe=None, sample_seconds=0.0):
         # ---- v1.4.0：端口补充指标（速率、双工、光功率）并入已有端口行 ----
         extra = monitor.collect_interface_extra(ip_addr, log)
         state["optical_source"] = monitor.optical_source
+        # v1.4.1：双工与光功率只对 link up 的端口输出，记下各计数供 [VERDICT]/[SUMMARY] 解释未输出原因
+        state["link_gate"] = dict(monitor.link_gate)
         for idx in list(extra.keys()):
             merge_vals(monitor._if_rows[idx], extra[idx])
             if K_PORT_SPEED in extra[idx]:
@@ -1425,6 +1453,10 @@ def verdict_lines(state, records):
         state.get("device_rows", 0) + state.get("sensor_rows", 0), state.get("interface_rows", 0),
         state.get("interface_total", 0), state.get("interface_filtered", 0), state.get("rate_rows", 0),
         state.get("optical_rows", 0), _ping_text(state)))
+    gate = state.get("link_gate") or {}
+    if gate.get("duplex_skipped") or gate.get("optical_skipped"):
+        second += (u" 双工与光功率只对 link up 的端口输出：link up %d 个、非 up %d 个，%d 个非 up 端口的双工、%d 个非 up 端口的光功率读数未输出。" % (
+            gate.get("up", 0), gate.get("not_up", 0), gate.get("duplex_skipped", 0), gate.get("optical_skipped", 0)))
     uptime = state.get("uptime")
     third = u"[VERDICT] 运行时长 %s；STP 累计拓扑变化 %s；二次采样间隔 %g 秒；耗时 %s。未输出项及原因见 [SUMMARY]。" % (
         (u"%s 秒（来源 %s）" % (uptime, state.get("uptime_source"))) if uptime is not None else u"取不到",
@@ -1446,10 +1478,19 @@ def _missing_reason(key, state):
         return u"设备：snmpEngineTime 与 sysUpTime 都取不到"
     if key == K_STP:
         return u"设备：stpTopChanges 取不到（未启用 STP 或不支持 BRIDGE-MIB）"
+    gate = state.get("link_gate") or {}
     if key in OPTICAL_METRICS:
-        if state.get("optical_source"):
-            return u"光功率：该端口在光模块表里没有数据（未插光模块或不是光口）"
-        return u"光功率：光模块候选 OID 全部无数据（设备未插光模块或型号不支持）"
+        if not state.get("optical_source"):
+            return u"光功率：光模块候选 OID 全部无数据（设备未插光模块或型号不支持）"
+        if gate.get("optical_skipped"):
+            return (u"光功率：只对 link up 的端口输出；%d 个 link 非 up 的端口在光模块表里有读数但未输出"
+                    u"（无光时的底数，不是有效值），link up 的端口在表里没有数据（未插光模块或不是光口）" % gate["optical_skipped"])
+        return u"光功率：只对 link up 的端口输出；未输出的端口 link 非 up，或在光模块表里没有数据（未插光模块或不是光口）"
+    if key == K_PORT_DUPLEX:
+        if gate.get("duplex_skipped"):
+            return (u"双工状态：只对 link up 的端口输出；%d 个 link 非 up 的端口有读数但未输出"
+                    u"（没起来的端口未协商，读数无意义），link up 的端口在设备上没有这一列" % gate["duplex_skipped"])
+        return u"双工状态：只对 link up 的端口输出；未输出的端口 link 非 up，或设备缺 EtherLike-MIB dot3StatsDuplexStatus 列"
     if key in (K_PORT_IN_UTIL, K_PORT_OUT_UTIL, K_PORT_IN_ERR_RATE, K_PORT_OUT_ERR_RATE, K_PORT_IN_DSC_RATE, K_PORT_OUT_DSC_RATE):
         if not state.get("sample_seconds"):
             return u"速率类：sampleInterval=0，未做二次采样"

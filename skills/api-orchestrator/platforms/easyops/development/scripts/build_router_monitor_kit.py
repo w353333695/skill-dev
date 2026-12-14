@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""构建「路由器监控」监控套件 1.4.0（定义 → 告警 → 模板 → 打包 → 校验）。
+"""构建「路由器监控」监控套件 1.4.1（定义 → 告警 → 模板 → 打包 → 校验）。
 
 做什么（全部幂等，可重复执行）：
   1. 指标定义：已有 16 个指标原样保留（只补全与 tagDefine 一致的 labels，已验证套件的写法），
      追加 16 个对齐 Zabbix 的指标到 origin_metric.json / alias_metric.json / metric_set.json；
   2. 告警规则：alertRule/路由器监控.json = 已有 6 条（从文件原样载入）+ 12 条新增（只在本脚本定义一次）；
   3. 告警模板 xlsx：以 alertRule/路由器监控_告警规则模板.base.xlsx 为底，只改 X3（规则描述）和 R3（复合告警条件）；
-  4. 打包：监控套件_路由器监控_1.4.0.zip（单根目录、目录先于文件、目录 0755/文件 0664、固定时间戳）、
-     路由器监控_告警规则模板_1.4.0.xlsx 及各自 .sha256；
+  4. 打包：监控套件_路由器监控_1.4.1.zip（单根目录、目录先于文件、目录 0755/文件 0664、固定时间戳）、
+     路由器监控_告警规则模板_1.4.1.xlsx 及各自 .sha256；
   5. 校验：对套件目录和 ZIP 各跑一次 validate_monitor_kit.py。
 
 用法：
@@ -41,7 +41,7 @@ REPO_ROOT = BASE_DIR.parents[4]
 KIT = BASE_DIR / "monitor-kits/router-monitoring"
 VALIDATOR = BASE_DIR / "scripts/validate_monitor_kit.py"
 KIT_NAME = "路由器监控"
-VERSION = "1.4.0"
+VERSION = "1.4.1"
 OBJECT_ID = "ROUTER@ONEMODEL"
 ALERT_JSON = KIT / "alertRule" / (KIT_NAME + ".json")
 XLSX_BASE = KIT / "alertRule" / (KIT_NAME + "_告警规则模板.base.xlsx")

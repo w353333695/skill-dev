@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""路由器监控 1.4.0 回归（定义、告警、模板与打包）：已有内容与 1.3.3 基线逐项一致，
+"""路由器监控 1.4.1 回归（定义、告警、模板与打包）：已有内容与 1.3.3 基线逐项一致，
 新增 16 个指标 / 12 条告警符合 SPEC，xlsx 与 JSON 同源，构建幂等，ZIP 结构合规。
 
 全部离线；1.3.3 基线快照在 fixtures/router（取自 hub 的路由器监控套件_v1.3.4.zip）。
@@ -28,7 +28,7 @@ KIT = BASE / "monitor-kits/router-monitoring"
 FIXTURES = BASE / "tests/monitor-kits/fixtures/router"
 BUILD = BASE / "scripts/build_router_monitor_kit.py"
 VALIDATOR = BASE / "scripts/validate_monitor_kit.py"
-VERSION = "1.4.0"
+VERSION = "1.4.1"
 KIT_NAME = "路由器监控"
 ALERT_JSON = KIT / "alertRule" / (KIT_NAME + ".json")
 XLSX_BASE = KIT / "alertRule" / (KIT_NAME + "_告警规则模板.base.xlsx")
@@ -271,7 +271,7 @@ class RouterPackageTest(unittest.TestCase):
 
     def test_readme(self):
         text = (KIT / "readme").read_text(encoding="utf-8")
-        for needle in ("v1.4.0", "snmpget", "ping", "logLevel", "sampleInterval", "ping_available", "m_port", "光功率",
+        for needle in ("v1.4.0", "v1.4.1", "link up", "snmpget", "ping", "logLevel", "sampleInterval", "ping_available", "m_port", "光功率",
                        "路由器监控_告警规则模板_%s.xlsx" % VERSION, "snmp_available=0", "net-snmp"):
             self.assertIn(needle, text)
         self.assertGreater(len(text), len((FIXTURES / "baseline_readme_v1.3.3.txt").read_text(encoding="utf-8")))

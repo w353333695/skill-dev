@@ -12,6 +12,9 @@
 传感器温度与风扇转速、IF-MIB 光纤通道接口的流量/错误/丢包/速率/状态，以及一次采集内
 二次采样算出的带宽利用率与错误率。
 
+1.0.20 取值规则：Brocade 分支的 SFP 接收/发送光功率只对在线端口输出——端口没起来时
+模块发光关闭或无光，读到的是底数，不是有效值；传感器温度/转速不取 65535（无传感器占位值）。
+
 stdout 协议：
 - 正常只输出纯 JSON 数组 [{dims, vals}]。
 - SNMP 前置检查失败时仍输出纯 JSON（m_snmp_available=0 与 Ping 指标），平台据此产生告警。
@@ -44,7 +47,7 @@ except NameError:
 
 PY2 = sys.version_info[0] < 3
 LOGGER = logging.getLogger("fc_snmp_monitor")
-VERSION = "1.0.19"
+VERSION = "1.0.20"
 LOG_LEVELS = {"DEBUG": 10, "INFO": 20, "WARN": 30, "WARNING": 30, "ERROR": 40}
 
 
@@ -696,6 +699,8 @@ class BrocadeMonitor(object):
     def __init__(self, snmp_client):
         self.snmp = snmp_client
         self.OID = self.OID.copy()
+        # 1.0.20：{端口索引: 是否在线}，collect_port_status 采集后缓存，供 SFP 光功率按在线状态过滤
+        self._port_online = None
         self._detect_fos_variant()
 
     def _detect_fos_variant(self):
@@ -790,6 +795,8 @@ class BrocadeMonitor(object):
         logins = self._walk_port_column(self.OID['port_login_count'])
 
         results = []
+        # 1.0.20：逐端口记下是否在线，供 SFP 光功率按「只输出在线端口」使用
+        self._port_online = {}
         for idx in names:
             port_name = to_text(names.get(idx, idx))
             port_name = port_name.strip('"').strip()
@@ -797,8 +804,9 @@ class BrocadeMonitor(object):
                 port_name = "Port_" + idx
 
             vals = {}
+            raw_status = safe_int(oper_statuses.get(idx))
+            self._port_online[idx] = raw_status is not None and self.PORT_STATUS_MAP.get(raw_status, 0) == 1
             if idx in oper_statuses:
-                raw_status = safe_int(oper_statuses[idx])
                 if raw_status is not None:
                     set_metric(vals, 'm_port_oper_status', self.PORT_STATUS_MAP.get(raw_status, 0))
             if idx in phy_states:
@@ -908,10 +916,13 @@ class BrocadeMonitor(object):
             if value is not None:
                 vals['m_sensor_value'] = value
                 # 1.0.18：温度、风扇单独出指标，告警阈值只作用在同类传感器上
+                # 1.0.20：65535 是「无传感器」的占位值，不进入温度/转速指标（会在阈值上误报）
                 if s_type == 1:
-                    vals['m_sensor_temperature'] = value
+                    if value != 65535:
+                        vals['m_sensor_temperature'] = value
                 elif s_type == 2:
-                    vals['m_sensor_fan_speed'] = value
+                    if value != 65535:
+                        vals['m_sensor_fan_speed'] = value
             if idx in sensor_statuses:
                 v = _safe_float(sensor_statuses[idx])
                 if v is not None:
@@ -930,10 +941,33 @@ class BrocadeMonitor(object):
             sensors=counted)
         return results
 
+    def _port_online_map(self):
+        """{端口索引: 是否在线}。collect_port_status 已采到就复用；该阶段没采到（抛了异常）时补走一次状态列。"""
+        if self._port_online is None:
+            self._port_online = {}
+            for idx, raw in self._walk_port_column(self.OID['port_oper_status']).items():
+                status = safe_int(raw)
+                self._port_online[idx] = status is not None and self.PORT_STATUS_MAP.get(status, 0) == 1
+        return self._port_online
+
+    @staticmethod
+    def _port_is_online(online, idx):
+        """端口是否在线：True / False；端口状态表里找不到这个端口时返回 None（调用方按原样输出）。"""
+        if idx in online:
+            return online[idx]
+        tail = idx.rsplit('.', 1)[-1]
+        for key in online:
+            if key.rsplit('.', 1)[-1] == tail:
+                return online[key]
+        return None
+
     def collect_sfp(self, ip_addr):
         """采集SFP光模块指标
 
         Brocade设备在端口未插光模块时返回字符串 "NA"，需跳过这些无效值。
+        1.0.20 起，接收/发送光功率只对在线端口输出：端口没起来时模块发光关闭或无光，
+        读到的是底数，不是有效值，会被「SFP 接收光功率 < -10 dBm」判成告警。
+        温度和电压不受影响。
         """
         sfp_temps = self.snmp.walk(self.OID['sfp_table'] + '.' + to_text(self.OID['sfp_temperature']))
         sfp_voltages = self.snmp.walk(self.OID['sfp_table'] + '.' + to_text(self.OID['sfp_voltage']))
@@ -942,8 +976,11 @@ class BrocadeMonitor(object):
 
         # 获取端口名映射
         names = self._walk_port_column(self.OID['port_name'])
+        online = self._port_online_map()
 
         results = []
+        power_skipped = 0
+        power_unknown = 0
         for idx in sfp_temps:
             # SFP 索引格式为 <WWN(16字节)>.<portIndex>，取末段端口号匹配端口名
             port_idx = idx.rsplit('.', 1)[-1] if '.' in idx else idx
@@ -957,20 +994,34 @@ class BrocadeMonitor(object):
                 v = _safe_float(sfp_voltages[idx])
                 if v is not None:
                     vals['m_sfp_voltage'] = v
-            if idx in sfp_rx_powers:
+            # None = 端口状态表里找不到这个端口：无法判断是否在线，按原样输出
+            is_online = self._port_is_online(online, idx)
+            if idx in sfp_rx_powers and is_online is not False:
                 v = _safe_float(sfp_rx_powers[idx])
                 if v is not None:
                     vals['m_sfp_rx_power'] = v
-            if idx in sfp_tx_powers:
+            if idx in sfp_tx_powers and is_online is not False:
                 v = _safe_float(sfp_tx_powers[idx])
                 if v is not None:
                     vals['m_sfp_tx_power'] = v
+            if idx in sfp_rx_powers or idx in sfp_tx_powers:
+                if is_online is False:
+                    power_skipped += 1
+                elif is_online is None:
+                    power_unknown += 1
 
             if vals:
                 results.append({
                     "dims": {"ip": ip_addr, "port_name": port_name},
                     "vals": vals
                 })
+        log = monitor_log(self)
+        note = u"Brocade SFP：%d 行；收/发光功率只对在线端口输出，%d 个非在线端口的光功率读数未输出" % (len(results), power_skipped)
+        if power_unknown:
+            note += u"；%d 个端口在端口状态表里找不到，无法判断是否在线，光功率按原样输出" % power_unknown
+        log.event("DEBUG", "sfp.brocade", note=note, rows=len(results),
+                  power_skipped_offline=power_skipped, power_port_unknown=power_unknown)
+        note_state(log, "sfp_power_skipped", power_skipped)
         return results
 
 
@@ -1003,7 +1054,7 @@ def entity_sensor_rows(snmp, names, ip_addr, label):
         if value is not None:
             vals['m_sensor_value'] = value
             s_type = safe_int(sensor_types.get(idx))
-            if s_type == ENTITY_SENSOR_TEMPERATURE_TYPE:
+            if s_type == ENTITY_SENSOR_TEMPERATURE_TYPE and value != 65535:   # 65535=无传感器占位值
                 vals['m_sensor_temperature'] = value
                 temperature_count += 1
             elif s_type == ENTITY_SENSOR_FAN_TYPE:
@@ -1992,6 +2043,9 @@ def verdict_lines(records, state, missing):
     lines.append(u"[VERDICT] %s。" % ping_text)
     if missing:
         lines.append(u"[VERDICT] 未输出 %d 个指标，原因见 [SUMMARY]；需要关注的见 [DIAGNOSIS]。" % len(missing))
+    if state.get("sfp_power_skipped"):
+        lines.append(u"[VERDICT] SFP 收/发光功率只对在线端口输出：%d 个非在线端口的读数未输出（端口没起来时模块无光，"
+                     u"读到的是底数，不是有效值）。" % state["sfp_power_skipped"])
     return lines
 
 
@@ -2026,6 +2080,9 @@ def _missing_reason(key, state):
         return u"传感器：设备没有风扇类传感器"
     if key in ("m_sensor_value", "m_sensor_status"):
         return u"传感器：设备未提供传感器表"
+    if key in ("m_sfp_rx_power", "m_sfp_tx_power") and state.get("sfp_power_skipped"):
+        return (u"SFP 光功率：只对在线端口输出；%d 个非在线端口有读数但未输出（端口没起来时模块无光，"
+                u"读到的是底数）；在线端口未插光模块，或该品牌没有 SFP 诊断表" % state["sfp_power_skipped"])
     if key.startswith("m_sfp_"):
         return u"SFP：设备未提供 SFP 诊断 OID（端口未插光模块或该品牌无此表）"
     if key.startswith("m_port_"):

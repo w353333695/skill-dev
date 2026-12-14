@@ -2,12 +2,13 @@
 # -*- coding: utf-8 -*-
 """通用交换机监控套件（metricbeat 型）离线测试——不连网络、不连设备。
 
-覆盖 1.2.0「对齐 Zabbix」的改动，以及 1.2.1 把端口 link 状态告警改成 diff：
+覆盖 1.2.0「对齐 Zabbix」的改动、1.2.1 把端口 link 状态告警改成 diff，以及 1.2.2 的占位值过滤：
 - 已有定义不动：24 个旧指标、13 个旧处理器、模板旧行、关联模型文件、仪表盘、readme 旧内容；
 - 新增 10 个指标的 origin / alias / 指标集定义，以及模板里的 OID；
 - processors 覆盖丢包速率与光功率换算；
 - 17 条告警条件的阈值、级别、窗口和格式；告警模板 xlsx 的条件列表与构建脚本的定义一致；
 - 端口 link 状态告警是 diff（任意变化即报、不自动恢复），不再是「等于 2」；
+- 1.2.2：各品牌温度值过滤排除占位值 65535；双工与光功率只保留 link up（ifOperStatus=1）的端口；
 - 套件 ZIP 和开发目录都不带告警文件（xlsx 是唯一的告警交付格式）；
 - ZIP 结构（单根目录、目录先于文件、权限、时间戳、可重复）与校验器；
 - 可选：调用 go test 渲染各品牌模板，再用 PyYAML 复核渲染结果（找不到 go 时跳过）。
@@ -22,6 +23,7 @@ import hashlib
 import importlib.util
 import json
 import os
+import re
 import shutil
 import stat
 import subprocess
@@ -44,7 +46,7 @@ BASE_XLSX = DEVELOPMENT / "monitor-kits/host-deploy-instance-monitoring/主机�
 BUILD_TMP = REPO_ROOT / "tmp/generic-switch-monitoring-build"
 NAME = "通用交换机监控"
 OBJECT_ID = "SWITCH@ONEMODEL"
-VERSION = "1.2.1"
+VERSION = "1.2.2"
 
 IF_LABEL = "snmp.netware.device_ifname"
 
@@ -102,6 +104,75 @@ ADDED_WALK_LINES = [
     "    - 1.3.6.1.4.1.2011.10.2.70.1.1.1.9     # H3C 旧版本端口接收光功率",
     "    - 1.3.6.1.4.1.2011.10.2.70.1.1.1.12    # H3C 旧版本端口发送光功率",
 ]
+
+# ---- 1.2.2 新增的过滤器（模板 filters 段，位于 VRP 块结束与接口名称过滤器之间）----
+IFNAME_FILTER_LINE = '    - oid:  "1.3.6.1.2.1.31.1.1.1.1"'
+# 温度值白名单：与 1.1.9 H3C 分支同一组，只保留 0~65534；65535 是「无温度传感器」的占位值
+TEMP_ALLOW_VALUES = [
+    "^[0-9]{1,4}$", "^[0-5][0-9]{4}$", "^6[0-4][0-9]{3}$", "^65[0-4][0-9]{2}$", "^655[0-2][0-9]$", "^6553[0-4]$",
+]
+# 1.2.2 新增温度过滤器的品牌及其温度值 OID（H3C 分支 1.1.9 就有，不在这里）
+TEMP_FILTER_BRANDS = {
+    "Cisco": "1.3.6.1.4.1.9.9.13.1.3.1.3",
+    "VRP": "1.3.6.1.4.1.56813.5.25.31.1.1.1.1.11",
+    "Huawei": "1.3.6.1.4.1.2011.5.25.31.1.1.1.1.11",
+    "Ruijie": "1.3.6.1.4.1.4881.1.1.10.2.1.1.44.1.5",
+    "Digital China": "1.3.6.1.4.1.6339.100.1.11.9",
+}
+OPER_FILTER_OID = "1.3.6.1.2.1.2.2.1.8"           # ifOperStatus：只保留取值为 1（link up）的端口
+DUPLEX_OID = "1.3.6.1.2.1.10.7.2.1.19"           # dot3StatsDuplexStatus：全品牌
+# 端口运行状态过滤器的 targets：键为品牌（None = 全品牌共有的部分）
+LINK_FILTER_TARGETS = {
+    None: [DUPLEX_OID],
+    "H3C": ["1.3.6.1.4.1.25506.2.70.1.1.1.9", "1.3.6.1.4.1.25506.2.70.1.1.1.12",
+            "1.3.6.1.4.1.2011.10.2.70.1.1.1.9", "1.3.6.1.4.1.2011.10.2.70.1.1.1.12"],
+    "Huawei": ["1.3.6.1.4.1.2011.5.25.31.1.1.3.1.8", "1.3.6.1.4.1.2011.5.25.31.1.1.3.1.9"],
+}
+
+
+FIRST_ADDED_FILTER_LINE = "    # 1.2.2：其余品牌的温度值过滤器"   # 新增过滤器块的第一行（注释）
+
+
+def strip_added_filters(lines):
+    """切掉 1.2.2 新增的过滤器块（第一行注释到接口名称过滤器之前），返回 (剩余行, 新增行)。"""
+    begin = [index for index, line in enumerate(lines) if line.startswith(FIRST_ADDED_FILTER_LINE)][0]
+    if lines[begin - 1] != "    {{- end }}":          # 新增块紧跟在 1.1.9 最后一段品牌块的后面
+        raise AssertionError("1.2.2 过滤器块不在预期的位置：上一行是 %r" % lines[begin - 1])
+    end = [index for index, line in enumerate(lines) if line.startswith(IFNAME_FILTER_LINE)][0]   # 该行带行尾注释
+    return lines[:begin] + lines[end:], lines[begin:end]
+
+
+def assert_added_filters(test, added):
+    """逐项核对 1.2.2 新增过滤器块的源码。"""
+    text = "\n".join(added)
+    for brand, oid in sorted(TEMP_FILTER_BRANDS.items()):
+        marker = '    {{- if eq .brand "%s" }}' % brand if brand == "Cisco" else '    {{- else if eq .brand "%s" }}' % brand
+        test.assertIn(marker, text, brand)
+        test.assertEqual(text.count('- oid: "%s"' % oid), 1, brand)          # 过滤对象
+        test.assertEqual(text.count('        - "%s"' % oid), 1, brand)      # 作用目标
+    test.assertEqual(text.count('        - "%s"' % TEMP_ALLOW_VALUES[0]), len(TEMP_FILTER_BRANDS))
+    test.assertEqual(text.count('        - "%s"' % TEMP_ALLOW_VALUES[-1]), len(TEMP_FILTER_BRANDS))
+    # 白名单放行正常温度，不放行 65535
+    for value in ("0", "35", "58", "65400"):
+        test.assertTrue(any(re.match(rule, value) for rule in TEMP_ALLOW_VALUES), value)
+    test.assertFalse([rule for rule in TEMP_ALLOW_VALUES if re.search(rule, "65535")], "65535 不能被任何一条放行")
+    # 端口运行状态过滤器：只保留 link up（取值 1）
+    test.assertEqual([line for line in added if line.startswith('    - oid:  "%s"' % OPER_FILTER_OID)],
+                     ['    - oid:  "%s"           # 端口运行状态过滤器 (ifOperStatus)' % OPER_FILTER_OID])
+    test.assertEqual(text.count('        - "^1$"'), 1)
+    for brand, oids in LINK_FILTER_TARGETS.items():
+        for oid in oids:
+            test.assertEqual(text.count('        - "%s"' % oid), 1, oid)
+    optical = set(LINK_FILTER_TARGETS["H3C"]) | set(LINK_FILTER_TARGETS["Huawei"])
+    test.assertEqual(optical, {
+        "1.3.6.1.4.1.25506.2.70.1.1.1.9", "1.3.6.1.4.1.25506.2.70.1.1.1.12",
+        "1.3.6.1.4.1.2011.10.2.70.1.1.1.9", "1.3.6.1.4.1.2011.10.2.70.1.1.1.12",
+        "1.3.6.1.4.1.2011.5.25.31.1.1.3.1.8", "1.3.6.1.4.1.2011.5.25.31.1.1.3.1.9"})
+    # 端口运行状态过滤器里的光功率目标按品牌给（只有 H3C、Huawei 有光功率指标）
+    oper_begin = [index for index, line in enumerate(added) if line.startswith('    - oid:  "%s"' % OPER_FILTER_OID)][0]
+    oper_end = [index for index in range(oper_begin, len(added)) if added[index] == "      values:"][0]
+    brand_lines = [line for line in added[oper_begin:oper_end] if "{{- if " in line or "{{- else if " in line]
+    test.assertEqual(brand_lines, ['        {{- if eq .brand "H3C" }}', '        {{- else if eq .brand "Huawei" }}'])
 
 # 新增原始指标：键 -> (维度标签, 单位；None 表示不写 unit)。维度标签按本套件的 metricbeat 写法放在 tagDefine。
 NEW_ORIGIN = {
@@ -190,7 +261,8 @@ class ExistingDefinitionsUntouchedTests(unittest.TestCase):
             self.assertEqual(sha256((KIT / relative).read_bytes()), digest, relative)
 
     def test_config_template_only_adds_lines(self):
-        """模板只追加了行：剥掉新增的 walk 行和末尾的新指标块后，应与 1.1.9 逐字节一致。"""
+        """模板只追加了行：剥掉 1.2.0 新增的 walk 行、末尾的新指标块，以及 1.2.2 新增的过滤器块后，
+        应与 1.1.9 逐字节一致。"""
         lines = (KIT / "config.template.yaml").read_text(encoding="utf-8").split("\n")
         for added in ADDED_WALK_LINES:
             self.assertIn(added, lines)
@@ -198,7 +270,15 @@ class ExistingDefinitionsUntouchedTests(unittest.TestCase):
         version_index = lines.index('  version: "{{.version}}"')
         block_end = max(index for index in range(version_index) if lines[index] == "    {{- end }}")
         kept = [line for line in lines[:start] if line not in ADDED_WALK_LINES] + lines[block_end + 1:]
+        kept, added_filters = strip_added_filters(kept)
         self.assertEqual(sha256("\n".join(kept).encode("utf-8")), CONFIG_HEAD_SHA)
+        assert_added_filters(self, added_filters)
+
+    def test_template_text_contains_sentinel_and_link_filters(self):
+        """1.2.2：模板源文件里有温度占位值过滤和端口运行状态过滤（逐行核对 OID 与取值）。"""
+        lines = (KIT / "config.template.yaml").read_text(encoding="utf-8").split("\n")
+        _, added = strip_added_filters(lines)
+        assert_added_filters(self, added)
 
     def test_plugin_yaml_only_version_and_appended_processors_changed(self):
         plugin = yaml.safe_load((KIT / "plugin.yaml").read_text(encoding="utf-8"))
@@ -510,6 +590,21 @@ class RenderedTemplateTests(unittest.TestCase):
                     self.assertIn(oid, module["walk"], "%s walk 应含 %s" % (brand, oid))
                 optical_walk = [item for item in module["walk"] if item.startswith("1.3.6.1.4.1.") and ("2.70.1.1.1." in item or "1.1.3.1." in item)]
                 self.assertEqual(len(optical_walk), {"H3C": 4, "Huawei": 2}.get(brand, 0), brand)
+                # 1.2.2：温度值过滤器——排除「无温度传感器」占位值 65535（H3C 分支 1.1.9 就有，保持不变）
+                filters_by_oid = dict((item["oid"], item) for item in module.get("filters") or [])
+                temp_oid = TEMP_FILTER_BRANDS.get(brand)
+                if temp_oid:
+                    self.assertIn(temp_oid, filters_by_oid, brand)
+                    self.assertEqual(filters_by_oid[temp_oid]["targets"], [temp_oid], brand)
+                    self.assertEqual(filters_by_oid[temp_oid]["values"], TEMP_ALLOW_VALUES, brand)
+                    self.assertTrue(all(not re.match(rule, "65535") for rule in filters_by_oid[temp_oid]["values"]), brand)
+                # 1.2.2：端口运行状态过滤器——双工与光功率只保留 link up（取值 1）的端口
+                oper = filters_by_oid[OPER_FILTER_OID]
+                self.assertEqual(oper["values"], ["^1$"], brand)
+                self.assertEqual(oper["targets"], LINK_FILTER_TARGETS[None] + LINK_FILTER_TARGETS.get(brand, []), brand)
+                # ifName 过滤器（1.1.9 就有）保持在最后，取值来自 interface_names
+                self.assertEqual(module["filters"][-1]["oid"], "1.3.6.1.2.1.31.1.1.1.1", brand)
+                self.assertEqual(module["filters"][-1]["values"], ["^Ethernet1$", "^Ethernet2$"], brand)
         finally:
             shutil.rmtree(temporary, ignore_errors=True)
 

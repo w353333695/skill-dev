@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
-"""光纤交换机监控 1.0.18（对齐 Zabbix）离线回归。
+"""光纤交换机监控 1.0.20（对齐 Zabbix）离线回归。
 
 覆盖：Brocade 传感器列号修正、ENTITY-SENSOR 状态换算、IF-MIB 接口指标与二次采样、
-Ping、SNMP 可达性、新增任务参数、告警规则（替换 + 新增）以及 DEBUG 诊断协议。
+Ping、SNMP 可达性、新增任务参数、告警规则（替换 + 新增）、SFP 光功率只对在线端口输出以及 DEBUG 诊断协议。
 不连网络、不连设备：snmpget/snmpwalk/ping 用 /bin/sh 桩替代，样例取值按 Zabbix
 「TEMP_PBC_FC_Brocade FC SNMP」模板的 OID 与 6 台真机导出时点的最新值形态构造
 （传感器状态全为 4，温度 27~58℃、风扇 7670~13775rpm，CPU 3~14%、内存 28~41%）。
@@ -123,10 +123,10 @@ case "$OID" in
   "$S".3) echo ".$S.3.67 = INTEGER: 4"; echo ".$S.3.74 = INTEGER: 4"; echo ".$S.3.81 = INTEGER: 4" ;;
   "$S".4) echo ".$S.4.67 = INTEGER: 37"; echo ".$S.4.74 = INTEGER: 8141"; echo ".$S.4.81 = INTEGER: 0" ;;
   "$S".5) echo ".$S.5.67 = STRING: SLOT 0 TEMP 1"; echo ".$S.5.74 = STRING: SLOT 0 FAN 1"; echo ".$S.5.81 = STRING: SLOT 0 PS 1" ;;
-  "$F".1) echo ".$F.1.16.1 = Gauge32: 41"; echo ".$F.1.16.2 = STRING: NA" ;;
+  "$F".1) echo ".$F.1.16.1 = Gauge32: 41"; echo ".$F.1.16.2 = STRING: NA"; echo ".$F.1.16.3 = Gauge32: 45" ;;
   "$F".2) echo ".$F.2.16.1 = Gauge32: 3300" ;;
-  "$F".4) echo ".$F.4.16.1 = Gauge32: -32" ;;
-  "$F".5) echo ".$F.5.16.1 = Gauge32: -37" ;;
+  "$F".4) echo ".$F.4.16.1 = Gauge32: -32"; echo ".$F.4.16.3 = Gauge32: -3695" ;;
+  "$F".5) echo ".$F.5.16.1 = Gauge32: -37"; echo ".$F.5.16.3 = Gauge32: -3695" ;;
   "$I") col "$I" STRING 0/0 FC_port_0/4 FC_port_8 ;;
   "$T".3) col "$T.3" INTEGER 6 56 56 ;;
   "$T".7) col "$T.7" INTEGER 1 1 2 ;;
@@ -215,6 +215,30 @@ class FCMonitorZabbixAlignTests(unittest.TestCase):
         # 只走 Zabbix 模板用到的三列：类型 .2、状态 .3、数值 .4
         self.assertEqual(sorted(call[0][0] for call in monitor.snmp.walk.call_args_list),
                          sorted([SENSOR_TABLE + ".2", SENSOR_TABLE + ".3", SENSOR_TABLE + ".4"]))
+
+    def test_sensor_placeholder_65535_is_not_reported_as_temperature(self):
+        """1.0.20：65535 是「无传感器」占位值，不进入温度/转速指标（Brocade 与 ENTITY-SENSOR 两个分支）。"""
+        monitor_class = self.module["BrocadeMonitor"]
+        monitor = monitor_class.__new__(monitor_class)
+        table = {
+            SENSOR_TABLE + ".2": self.ordered([("67", 1), ("74", 2)]),
+            SENSOR_TABLE + ".3": self.ordered([("67", 4), ("74", 4)]),
+            SENSOR_TABLE + ".4": self.ordered([("67", 65535), ("74", 65535)]),
+        }
+        monitor.snmp = mock.Mock()
+        monitor.snmp.walk.side_effect = lambda oid: table.get(oid, {})
+        by_name = dict((row["dims"]["sensor_name"], row["vals"]) for row in monitor.collect_sensors("192.0.2.10"))
+        self.assertEqual(by_name["Temp_67"], {"m_sensor_value": 65535.0, "m_sensor_status": 4.0})
+        self.assertEqual(by_name["Fan_74"], {"m_sensor_value": 65535.0, "m_sensor_status": 4.0})
+        snmp = mock.Mock()
+        entity = {
+            "1.3.6.1.2.1.99.1.1.1.4": self.ordered([("1", 65535)]),
+            "1.3.6.1.2.1.99.1.1.1.5": self.ordered([("1", 1)]),
+            "1.3.6.1.2.1.99.1.1.1.3": self.ordered([("1", 8)]),
+        }
+        snmp.walk.side_effect = lambda oid: entity.get(oid, {})
+        rows = self.module["entity_sensor_rows"](snmp, self.ordered([("1", "Temp 1")]), "192.0.2.10", u"测试")
+        self.assertEqual(rows[0]["vals"], {"m_sensor_value": 65535.0, "m_sensor_status": 4.0})
 
     def test_standard_branches_normalize_sensor_status_to_brocade_codes(self):
         for name in ["CiscoMDSMonitor", "HuaweiMonitor", "FCMgmtMonitor"]:
@@ -450,9 +474,33 @@ class FCMonitorZabbixAlignTests(unittest.TestCase):
         self.assertEqual(sorted((r["dims"]["port_name"], r["vals"]["m_port_crc_errors"]) for r in records if "m_port_crc_errors" in r["vals"]),
                          [("1", 0.0), ("2", 0.0), ("3", 3.0)])
         self.assertEqual(self.value_at(records, "m_sfp_rx_power"), ({"ip": "192.0.2.10", "port_name": "1"}, -32.0))
+        # 1.0.20：端口 3 不在线（桩里 swFCPortOpStatus=2），它的 SFP 读数是端口没起来时的底数——
+        # 温度照常输出，收/发光功率不输出（否则会被「SFP 接收光功率 < -10 dBm」判成告警）
+        sfp_rows = [row["vals"] for row in records if row["dims"].get("port_name") == "3" and "m_sfp_temperature" in row["vals"]]
+        self.assertEqual(sfp_rows, [{"m_sfp_temperature": 45.0}])
+        self.assertEqual([row["vals"].get("m_sfp_rx_power") for row in records if row["dims"].get("port_name") == "3" and "m_sfp_temperature" in row["vals"]], [None])
         self.assertEqual(self.value_at(records, "m_port_oper_status"), ({"ip": "192.0.2.10", "port_name": "1"}, 1.0))
         origin_keys = set(item["key"] for item in json.loads((KIT / "origin_metric.json").read_text(encoding="utf-8")))
         self.assertEqual(set(key for record in records for key in record["vals"]) - origin_keys, set())
+
+    def test_sfp_power_only_for_online_ports(self):
+        """1.0.20：SFP 收/发光功率只对在线端口输出；温度不受影响；DEBUG 说明有多少非在线端口的读数未输出。"""
+        # 端口在线判断：同一索引直查；SFP 索引带 WWN 前缀时按末段端口号匹配；状态表里找不到返回 None
+        is_online = self.module["BrocadeMonitor"]._port_is_online
+        self.assertEqual((is_online({"1": True, "10.00.50.6": False}, "1"), is_online({"wwn.1": True}, "10.00.50.1"),
+                         is_online({"1": True}, "9")), (True, True, None))
+        result = self.run_script(logLevel="DEBUG")
+        text = result.stdout.decode("utf-8")
+        self.assertEqual((result.returncode, result.stderr), (0, b""), result.stderr)
+        # 桩里端口 3 不在线、SFP 读数是无光时的底数：功率不输出，但 DEBUG 把这件事说清楚
+        self.assertIn("[VERDICT] SFP 收/发光功率只对在线端口输出：1 个非在线端口的读数未输出", text)
+        trace = [line for line in text.splitlines() if line.startswith("[TRACE]") and "Brocade SFP" in line]
+        self.assertEqual(len(trace), 1, trace)
+        self.assertIn("1 个非在线端口的光功率读数未输出", trace[0])
+        debug = [json.loads(line[len("[DEBUG] "):]) for line in text.splitlines()
+                 if line.startswith("[DEBUG] ") and '"sfp.brocade"' in line]
+        self.assertEqual(len(debug), 1)
+        self.assertEqual((debug[0]["power_skipped_offline"], debug[0]["power_port_unknown"]), (1, 0))
 
     def test_debug_output_follows_protocol_and_hides_credentials(self):
         result = self.run_script(logLevel="DEBUG")
@@ -683,7 +731,7 @@ class FCMonitorZabbixAlignTests(unittest.TestCase):
 
     def test_package_new_params_declared_and_source_is_py2_safe(self):
         plugin = yaml.safe_load((KIT / "plugin.yaml").read_text(encoding="utf-8"))
-        self.assertEqual(plugin["version"], "1.0.19")
+        self.assertEqual(plugin["version"], "1.0.20")
         params = dict((item["name"], item) for item in plugin["paramDefine"])
         for name, default in [("pingCount", "3"), ("pingTimeout", "2"), ("sampleInterval", "10")]:
             self.assertIn(name, plugin["params"])

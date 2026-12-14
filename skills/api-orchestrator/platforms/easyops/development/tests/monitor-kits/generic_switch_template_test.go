@@ -116,6 +116,13 @@ func TestGenericSwitchZabbixAdditions(testContext *testing.T) {
 				testContext.Errorf("%s 的光功率指标 %s 定义数=%d，应为 %d", brand, want, got, expected)
 			}
 		}
+		// 1.2.2：每个品牌都带端口运行状态过滤器（双工与光功率只保留 link up 的端口）。
+		// 温度值过滤器（排除占位值 65535）按品牌给，逐品牌的 OID/targets/values 由 Python 测试用渲染结果核对。
+		for _, want := range []string{"# 端口运行状态过滤器", `- oid:  "1.3.6.1.2.1.2.2.1.8"`, `        - "1.3.6.1.2.1.10.7.2.1.19"`, `        - "^1$"`} {
+			if !strings.Contains(text, want) {
+				testContext.Errorf("%s 缺少端口运行状态过滤器的 %q", brand, want)
+			}
+		}
 		if renderDir != "" {
 			if err := os.WriteFile(filepath.Join(renderDir, brand+".yaml"), rendered.Bytes(), 0o644); err != nil {
 				testContext.Fatal(err)
