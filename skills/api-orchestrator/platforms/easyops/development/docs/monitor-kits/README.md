@@ -27,7 +27,7 @@ DEBUG 输出的读者是拿到前端任务正文后排障的人（或开发人�
 
 ## Oracle监控（2026-12-11）
 
-新增 `Oracle监控` 0.1.2：通过 sqlplus 连接 Oracle（本地或远端），关联现网内置 `ORACLE@ONEMODEL`，120 个指标 / 17 个指标集。多实例发现读取 CMDB 实例 `processList`，**实例名取进程 cmdline、sqlplus 执行用户取进程 `user`、端口取进程 `ports`**；两条参考实例（19c RAC 节点）的进程都是 grid 用户的 `tnslsnr`，本地监听器按 lsnrctl 注册实例逐个连接数据库，ASM/SCAN 监听器只出监听器指标。指标与告警逐条对齐 Zabbix 导出的 6 个 Oracle 模板（108 个监控项 key、64 条触发器事实全覆盖，另有 22 个补充指标、12 条补充告警条件），比对表随包交付。兼容基线 Oracle 19.0，回归测试固化数据字典对象白名单。监听不在主机 IP 上（VIP、SCAN IP）时，连接地址参数在任务里可见可改，本机判断另按实例主机 IP（0.1.2）。**仅支持 Linux 执行节点**（用户确认；无 Windows 环境可验证）。认证失败带退避，避免触发 Oracle 账号锁定；sqlplus 口令经 stdin 传入不进命令行。离线回放（sqlplus/lsnrctl 桩）在 Python 3 与真实 Python 2.7.18（PyPy）下全部通过；真实 19c 实例采集待目标环境建任务验证。设计、SQL 口径与踩坑见 [Oracle监控_sqlplus多实例_2026-12-11.md](Oracle监控_sqlplus多实例_2026-12-11.md)。
+新增 `Oracle监控` 0.1.3：通过 sqlplus 连接 Oracle（本地或远端），关联现网内置 `ORACLE@ONEMODEL`，120 个指标 / 17 个指标集。多实例发现读取 CMDB 实例 `processList`，**实例名取进程 cmdline、sqlplus 执行用户取进程 `user`、端口取进程 `ports`**；两条参考实例（19c RAC 节点）的进程都是 grid 用户的 `tnslsnr`，本地监听器按 lsnrctl 注册实例逐个连接数据库，ASM/SCAN 监听器只出监听器指标。指标与告警逐条对齐 Zabbix 导出的 6 个 Oracle 模板（108 个监控项 key、64 条触发器事实全覆盖，另有 22 个补充指标、12 条补充告警条件），比对表随包交付。兼容基线 Oracle 19.0，回归测试固化数据字典对象白名单。监听不在主机 IP 上（VIP、SCAN IP）时，连接地址参数在任务里可见可改，本机判断另按实例主机 IP（0.1.2）；本机执行时探测和连接按 `lsnrctl status` 报出的监听地址走（0.1.3，真机日志纠正：ASM 监听器绑在私网地址上，用主机 IP 探测会误报端口不可达）。DEBUG 输出第一行固定提醒「平台不会入库，排查完改回 ERROR」（0.1.3：真机上任务停在 DEBUG，平台报 `json unmarshal data failed`）。**仅支持 Linux 执行节点**（用户确认；无 Windows 环境可验证）。认证失败带退避，避免触发 Oracle 账号锁定；sqlplus 口令经 stdin 传入不进命令行。离线回放（sqlplus/lsnrctl 桩）在 Python 3 与真实 Python 2.7.18（PyPy）下全部通过；真实 19c 实例采集待目标环境建任务验证。设计、SQL 口径与踩坑见 [Oracle监控_sqlplus多实例_2026-12-11.md](Oracle监控_sqlplus多实例_2026-12-11.md)。
 
 ## 告警规则模板
 

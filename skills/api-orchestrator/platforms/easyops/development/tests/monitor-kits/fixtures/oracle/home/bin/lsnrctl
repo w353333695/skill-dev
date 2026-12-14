@@ -1,10 +1,27 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""lsnrctl 桩（仅测试用）：lsnrctl status <监听名> 回放样本；无样本的监听名回放 TNS-12541。"""
+"""lsnrctl 桩（仅测试用）：lsnrctl status <监听名> 回放样本；无样本的监听名回放 TNS-12541。
+
+样本里的监听地址 (HOST=x) 默认改写成 127.0.0.1——采集脚本会按 lsnrctl 报出的地址做 TCP 探测，
+测试不得探测真实地址。需要验证「监听不在主机 IP 上」时设 STUB_ENDPOINT_HOSTS=keep 原样输出，
+且只配合地址本身是回环地址（127.0.0.x 或空）的样本使用。
+"""
 import os
+import re
 import sys
 
 HERE = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+
+def read(path, rewrite):
+    handle = open(path)
+    try:
+        text = handle.read()
+    finally:
+        handle.close()
+    if rewrite and os.environ.get("STUB_ENDPOINT_HOSTS", "") != "keep":
+        text = re.sub(r"\(HOST=[^)]*\)", "(HOST=127.0.0.1)", text)
+    return text
 
 
 def main():
@@ -12,17 +29,9 @@ def main():
     if len(args) >= 2 and args[0] == "status":
         path = os.path.join(HERE, "lsnrctl", "status_%s.txt" % args[1])
         if os.path.isfile(path):
-            handle = open(path)
-            try:
-                sys.stdout.write(handle.read())
-            finally:
-                handle.close()
+            sys.stdout.write(read(path, True))
             return 0
-        handle = open(os.path.join(HERE, "lsnrctl", "down.txt"))
-        try:
-            sys.stdout.write(handle.read() % args[1])
-        finally:
-            handle.close()
+        sys.stdout.write(read(os.path.join(HERE, "lsnrctl", "down.txt"), False) % args[1])
         return 0
     sys.stderr.write("LSNRCTL for Linux: Version 19.0.0.0.0 - Production\n")
     sys.stderr.write("TNS-01106: Listener using listener name %s has already been started\n" % (args[-1] if args else "LISTENER"))

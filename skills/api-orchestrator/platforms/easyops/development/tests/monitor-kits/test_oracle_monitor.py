@@ -41,7 +41,9 @@ VALIDATOR = BASE / "scripts/validate_monitor_kit.py"
 PY2CHECK = BASE / "scripts/py2check.py"
 # 可选：用真实的 Python 2.7 解释器跑回放（例如 PyPy）: ORACLE_TEST_PYTHON=/path/to/pypy
 PYTHON2 = os.environ.get("ORACLE_TEST_PYTHON") or ""
-VERSION = "0.1.2"
+DEBUG_NOTICE = (u"[VERDICT] 当前为 DEBUG 诊断模式：输出不是纯 JSON，平台不会入库"
+                u"（前端会报 json unmarshal data failed: invalid character 'C'）；排查完请把任务参数 logLevel 改回 ERROR。")
+VERSION = "0.1.3"
 XLSX = KIT / ("Oracle监控_告警规则模板_%s.xlsx" % VERSION)
 COMPARE = KIT / ("Oracle监控_Zabbix指标阈值比对表_%s.xlsx" % VERSION)
 
@@ -250,9 +252,13 @@ class OracleMonitorUnitTest(unittest.TestCase):
         self.assertTrue(info["up"])
         self.assertEqual(info["uptime"], 93599)
         self.assertEqual(info["tcp_ports"], [1521, 5500])
+        # 只取普通 TCP 端点（tcps 不用于 SQL*Net 连接）；HOST 原样保留
+        self.assertEqual(info["endpoints"], [["9.132.63.142", "1521"]])
         self.assertEqual(info["log_base"], "/u01/app/grid")
         self.assertEqual(info["instances"][2], ("assp", "assp1", "READY"))
         self.assertEqual(len(info["instances"]), 4)
+        self.assertEqual(self.m.parse_lsnrctl((FIXTURES / "lsnrctl/status_LISTENER_ANY.txt").read_text(encoding="utf-8"))["endpoints"],
+                         [["", "1521"]])
         down = self.m.parse_lsnrctl((FIXTURES / "lsnrctl/down.txt").read_text(encoding="utf-8") % "NOPE")
         self.assertFalse(down["up"])
         self.assertEqual(down["errors"], ["TNS-00511", "TNS-12541", "TNS-12560"])
@@ -289,6 +295,44 @@ class OracleMonitorUnitTest(unittest.TestCase):
         self.assertEqual(self.m.log_kind("/x/diag/crs/db1/crs/trace/alert.log"), "crs")
         self.assertEqual(self.m.log_kind("/x/diag/rdbms/assp/assp1/trace/alert_assp1.log"), "db")
         self.assertEqual(self.m.log_kind("/home/oracle/rman_20261210.log"), "rman")
+
+    def test_listener_addresses(self):
+        m = self.m
+        log = m.DebugLog("DEBUG")
+        cfg = {"hostIp": "10.0.0.5", "instanceIp": "10.0.0.5"}
+        # 取不到监听端点（远程 / lsnrctl 不可用）：按连接地址
+        result = m.listener_addresses({"endpoints": []}, cfg, 1521, log)
+        self.assertEqual((result["connect_host"], result["probe_hosts"]), ("10.0.0.5", {}))
+        self.assertIn(u"未取到监听端点", result["why"])
+        # 监听在实例主机 IP 上：保持不变
+        info = {"endpoints": [["10.0.0.5", "1521"], ["db1", "5500"]]}
+        result = m.listener_addresses(info, cfg, 1521, log)
+        self.assertEqual(result["connect_host"], "10.0.0.5")
+        self.assertEqual(result["probe_hosts"], {"1521": ["10.0.0.5"], "5500": ["db1"]})
+        self.assertIn(u"监听器在实例主机 IP", result["why"])
+        # HOST 为空 = 监听本机全部地址：仍用实例主机 IP
+        result = m.listener_addresses({"endpoints": [["", "1521"]]}, cfg, 1521, log)
+        self.assertEqual((result["connect_host"], result["probe_hosts"]), ("10.0.0.5", {"1521": ["10.0.0.5"]}))
+        self.assertIn(u"监听本机全部地址", result["why"])
+        # 监听只绑在另一个地址（VIP / SCAN / 私网）：改用该地址；探测也按该地址
+        info = {"endpoints": [["163.163.163.2", "1525"]]}
+        result = m.listener_addresses(info, dict(cfg, hostIp="10.0.0.5"), 1525, log)
+        self.assertEqual((result["connect_host"], result["probe_hosts"]), ("163.163.163.2", {"1525": ["163.163.163.2"]}))
+        self.assertIn(u"不是实例主机 IP 10.0.0.5", result["why"])
+        # 任务里手动指定的连接地址最优先
+        result = m.listener_addresses(info, dict(cfg, hostIp="10.9.8.7"), 1525, log)
+        self.assertEqual((result["connect_host"], result["probe_hosts"]), ("10.9.8.7", {}))      # 探测也按手动地址
+        self.assertIn(u"手动指定了连接地址 10.9.8.7", result["why"])
+        # 主端口不在端点里：按连接地址
+        result = m.listener_addresses(info, cfg, 1521, log)
+        self.assertEqual((result["connect_host"], result["probe_hosts"]), ("10.0.0.5", {"1525": ["163.163.163.2"]}))
+        self.assertIn(u"未报出端口 1521", result["why"])
+        # IPv6 字面量端点不参与 IPv4 探测；端点主机是本机主机名时视同本机
+        result = m.listener_addresses({"endpoints": [["[::1]", "1521"], ["", "1521"]]}, cfg, 1521, log)
+        self.assertEqual(result["probe_hosts"], {"1521": ["10.0.0.5"]})
+        with mock.patch.object(m.socket, "gethostname", return_value="db2"):
+            result = m.listener_addresses({"endpoints": [["DB2", "1521"]]}, cfg, 1521, log)
+        self.assertEqual(result["connect_host"], "10.0.0.5")
 
     def test_stamps_roundtrip_and_expiry(self):
         with mock.patch.dict(os.environ, {"TMPDIR": self._tmp()}):
@@ -542,8 +586,9 @@ class OracleMonitorReplayTest(TempDirMixin, unittest.TestCase):
         result = self.run_script({"pname": "mysqld", "cmdline": "/usr/sbin/mysqld", "user": "mysql"}, username="u", password="p")
         self.assertEqual((result.returncode, result.stderr, result.stdout), (0, b"", b"[]\n"))
         result = self.run_script({"pname": "mysqld", "cmdline": "/usr/sbin/mysqld", "user": "mysql"}, log_level="DEBUG")
-        self.assertEqual(result.stdout.decode("utf-8").splitlines()[:2],
-                         ["COLLECT_ERROR:", u"[VERDICT] 当前进程不是 Oracle 进程（tnslsnr / ora_*_<SID> / oracle<SID>），本轮不输出指标。"])
+        self.assertEqual(result.stdout.decode("utf-8").splitlines()[:3],
+                         ["COLLECT_ERROR:", DEBUG_NOTICE,
+                          u"[VERDICT] 当前进程不是 Oracle 进程（tnslsnr / ora_*_<SID> / oracle<SID>），本轮不输出指标。"])
 
     def test_remote_mode_reports_port_and_marks_local_only_metrics_unavailable(self):
         records, result = self.listener_run(localMode="off", oracleHome=str(FIXTURES / "home"))
@@ -750,22 +795,77 @@ class OracleMonitorExtraReplayTest(TempDirMixin, unittest.TestCase):
     def test_connect_address_is_editable_and_local_check_uses_instance_ip(self):
         """监听不在主机 IP 上（VIP / SCAN IP）：把连接地址改成别的地址后，sqlplus 连该地址；
         执行节点是否数据库主机仍按实例主机 IP 判断，本机的 lsnrctl / 进程数 / 日志照常采集。"""
-        _records, result = self.listener_run(process=dict(REF_LISTENER, ports=["1521"]), hostIp="10.9.8.7", localMode="auto",
+        _records, result = self.listener_run(process=dict(REF_LISTENER, ports=["1521"]), hostIp="127.0.0.3", localMode="auto",
                                              log_level="DEBUG")
         output = result.stdout.decode("utf-8")
-        self.assertIn('CONNECT zabbix_mon/"<redacted>"@(DESCRIPTION=(ADDRESS=(PROTOCOL=TCP)(HOST=10.9.8.7)(PORT=1521))(CONNECT_DATA=(SID=assp1)))', output)
-        self.assertIn(u"连接地址 10.9.8.7:1521（实例主机 IP 为 127.0.0.1，已手动改成监听地址；本机判断仍按实例主机 IP）", output)
-        self.assertIn(u"[VERDICT] LISTENER（本地监听器，10.9.8.7:1521）；监听器运行中", output)
+        self.assertIn('CONNECT zabbix_mon/"<redacted>"@(DESCRIPTION=(ADDRESS=(PROTOCOL=TCP)(HOST=127.0.0.3)(PORT=1521))(CONNECT_DATA=(SID=assp1)))', output)
+        self.assertIn(u"；任务指定的连接地址 127.0.0.3", output)
+        self.assertIn(u"任务里手动指定了连接地址 127.0.0.3，探测和连接都用它", output)
+        self.assertIn(u"[VERDICT] LISTENER（本地监听器，127.0.0.3:1521）；监听器运行中", output)
         table = values(json.loads(output.split("\nMETRICS:\n", 1)[1]))
         self.assertEqual(pick(table, "oracle_collect_success"), [1.0])                    # sqlplus 连的是改后的地址
         self.assertEqual(pick(table, "oracle_listener_process_count"), [0.0])             # 本机模式才输出进程数
-        self.assertEqual(sorted(set(dict(dims)["hostIp"] for metric, dims in table if metric == "oracle_port_status")), ["10.9.8.7"])
+        self.assertEqual(sorted(set(dict(dims)["hostIp"] for metric, dims in table if metric == "oracle_port_status")), ["127.0.0.3"])
         events = [json.loads(line[len("[DEBUG] "):]) for line in output.splitlines() if line.startswith("[DEBUG] ")]
         self.assertTrue([item for item in events if item["stage"] == "lsnrctl.parsed"])
         # 旧任务没有注入 instanceIp：退回用连接地址判断，改成一个非本机地址后就按远程处理
-        records, _result = self.listener_run(process=dict(REF_LISTENER, ports=["1521"]), hostIp="10.9.8.7", instanceIp="",
+        records, _result = self.listener_run(process=dict(REF_LISTENER, ports=["1521"]), hostIp="127.0.0.3", instanceIp="",
                                              localMode="auto")
         self.assertEqual(pick(values(records), "oracle_listener_process_count"), [-1.0])
+
+    @staticmethod
+    def _listen(address, port):
+        server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        server.bind((address, port))
+        server.listen(8)
+        return server
+
+    def test_listener_bound_to_another_address_is_probed_and_connected_there(self):
+        """真实现场：监听器绑定在 VIP / 私网地址上，不在实例主机 IP 上。
+        旧逻辑拿主机 IP 去探测会报「端口不可达」；现在按 lsnrctl 报出的地址探测和连接，指标维度的主机 IP 不变。"""
+        server = self._listen("127.0.0.2", 1521)          # 监听器只绑在 127.0.0.2
+        try:
+            process = {"cmdline": "/u01/app/19.0.0/grid/bin/tnslsnr LISTENER_VIP -inherit", "pname": "tnslsnr",
+                       "ports": ["1521"], "user": "grid"}
+            records, result = self.listener_run(name="LISTENER_VIP", process=process, stub={"ENDPOINT_HOSTS": "keep"},
+                                                log_level="DEBUG")
+        finally:
+            server.close()
+        output = result.stdout.decode("utf-8")
+        self.assertEqual(result.returncode, 0)
+        table = values(records)
+        self.assertEqual(pick(table, "oracle_port_status"), [1.0])                  # 主机 IP 127.0.0.1:1521 上没有监听，旧逻辑为 0
+        self.assertEqual(pick(table, "oracle_process_port_reachable"), [1.0])
+        self.assertNotIn("PORT_UNREACHABLE", output)
+        self.assertIn(u"监听器只在 127.0.0.2 上监听端口 1521（不是实例主机 IP 127.0.0.1），改用该地址探测和连接", output)
+        self.assertIn(u"[VERDICT] LISTENER_VIP（本地监听器，127.0.0.2:1521）；监听器运行中；数据库实例 assp1 采集成功", output)
+        self.assertIn('(ADDRESS=(PROTOCOL=TCP)(HOST=127.0.0.2)(PORT=1521))(CONNECT_DATA=(SID=assp1))', output)
+        self.assertEqual(sorted(set(dict(dims)["hostIp"] for _metric, dims in table)), ["127.0.0.1"])   # 维度仍记任务里的主机 IP
+        # 同一个监听器，若手动指定了别的地址：仍按指定地址探测，探测不到如实报不可达
+        _records, result = self.listener_run(name="LISTENER_VIP", process=process, stub={"ENDPOINT_HOSTS": "keep"},
+                                             hostIp="127.0.0.3", log_level="DEBUG")
+        output = result.stdout.decode("utf-8")
+        self.assertIn(u"任务里手动指定了连接地址 127.0.0.3，探测和连接都用它", output)
+        self.assertTrue(re.search(u"\\[DIAGNOSIS\\] \\d+\\. \\[WARN\\] PORT_UNREACHABLE$", output, re.M))
+        self.assertIn(u"症状: 监听地址 127.0.0.3:1521 的 TCP 端口不可达", output)
+        self.assertIn(u"执行 lsnrctl status LISTENER_VIP 查看 Listening Endpoints", output)
+
+    def test_listener_on_all_addresses_keeps_instance_ip(self):
+        """19c 默认 listener.ora 写法 HOST 为空（监听本机全部地址）：仍按实例主机 IP 探测和连接。"""
+        server = self._listen("127.0.0.1", 1521)             # 监听全部地址 = 实例主机 IP 上也能连上
+        try:
+            process = {"cmdline": "/u01/app/19.0.0/grid/bin/tnslsnr LISTENER_ANY -inherit", "pname": "tnslsnr",
+                       "ports": ["1521"], "user": "grid"}
+            records, result = self.listener_run(name="LISTENER_ANY", process=process, stub={"ENDPOINT_HOSTS": "keep"},
+                                                log_level="DEBUG")
+        finally:
+            server.close()
+        output = result.stdout.decode("utf-8")
+        self.assertIn(u"监听器监听本机全部地址的端口 1521，按实例主机 IP 127.0.0.1 探测和连接", output)
+        self.assertIn("[VERDICT] LISTENER_ANY（本地监听器，127.0.0.1:1521）", output)
+        self.assertEqual(pick(values(records), "oracle_port_status"), [1.0])
+        self.assertNotIn("PORT_UNREACHABLE", output)
 
     def test_run_user_override_is_used_for_tools(self):
         _records, result = self.listener_run(runUser="nobody-such-user", log_level="DEBUG")
@@ -826,8 +926,9 @@ class OracleMonitorDebugProtocolTest(TempDirMixin, unittest.TestCase):
         # 结论置顶：成功/失败、哪个目标、多少实例，第一眼就能看到
         db_rows = [row for row in json.loads(output.split("\nMETRICS:\n", 1)[1])
                    if "dbInstance" in row["dims"] and "serviceName" not in row["dims"]]
-        self.assertEqual(output.splitlines()[:3], [
+        self.assertEqual(output.splitlines()[:4], [
             "COLLECT_ERROR:",
+            DEBUG_NOTICE,
             u"[VERDICT] 采集成功：1 个进程目标、1 个数据库实例全部采集成功。",
             u"[VERDICT] LISTENER（本地监听器，127.0.0.1:1521）；监听器运行中；端口 TCP 不可达；"
             u"数据库实例 assp1 采集成功（%d 行指标）" % len(db_rows)])
@@ -887,7 +988,11 @@ class OracleMonitorDebugProtocolTest(TempDirMixin, unittest.TestCase):
         symptoms = [line.split("症状: ", 1)[1] for line in diagnosis if "症状:" in line]
         causes = [line.split("原因: ", 1)[1] for line in diagnosis if "原因:" in line]
         self.assertEqual(len(symptoms), len(causes))
-        for expected in ("PORT_UNREACHABLE", "PDB_SECTION_ERROR", "GRANT SELECT ON sys.v_$pdbs", "nc -vz 127.0.0.1"):
+        # DEBUG 模式会让平台解析失败、指标不入库：结论第一行和诊断里都要明确提醒改回 ERROR
+        self.assertTrue(re.search(u"\\[DIAGNOSIS\\] \\d+\\. \\[INFO\\] DEBUG_MODE$", head, re.M), [line for line in diagnosis][:6])
+        self.assertIn(u"排查完成后把任务参数 logLevel 改回 ERROR（默认值），指标才会正常入库", head)
+        for expected in ("PORT_UNREACHABLE", "PDB_SECTION_ERROR", "GRANT SELECT ON sys.v_$pdbs", "nc -vz 127.0.0.1",
+                         u"症状: 监听地址 127.0.0.1:1521 的 TCP 端口不可达", u"执行 lsnrctl status LISTENER 查看 Listening Endpoints"):
             self.assertIn(expected, head)
         self.assertNotIn(PASSWORD, output)
 

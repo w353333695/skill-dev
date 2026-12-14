@@ -5,8 +5,9 @@ items:
     name: Oracle监控套件源码与离线回放
     category: monitor-kits
     files: [monitor-kits/oracle-monitoring, scripts/build_oracle_monitor_kit.py, tests/monitor-kits/test_oracle_monitor.py, tests/monitor-kits/fixtures/oracle, docs/monitor-kits/Oracle监控_sqlplus多实例_2026-12-11.md]
-    version: "0.1.2"
+    version: "0.1.3"
     history:
+      - {ver: "0.1.3", date: "2026-12-14", change: "本机执行时按 lsnrctl 报出的监听地址探测和连接（监听绑在 VIP/SCAN/私网地址时不再误报端口不可达，手动指定的地址仍优先）；DEBUG 输出第一行提醒平台不会入库"}
       - {ver: "0.1.2", date: "2026-12-11", change: "连接地址参数 hostIp 可见可改（监听在 VIP / SCAN IP 上时手动修改）；新增隐藏参数 instanceIp 只用于本机判断"}
       - {ver: "0.1.1", date: "2026-12-11", change: "结果缓存目录不可用时回退系统临时目录；回放扩展到真实 Python 2.7.18；DEBUG 增加 TRACE 叙事行并修复 py2 中文二次转义；阈值类告警窗口改用 3 点；已导入 192.168.110.24 并激活"}
       - {ver: "0.1.0", date: "2026-12-11", change: "初版：sqlplus 连接 Oracle（本地/远端），按 CMDB 实例 processList 逐进程取实例名/执行用户/端口；120 指标/17 指标集，告警 55 条逐条对齐 Zabbix 导出的 6 个 Oracle 模板；兼容基线 Oracle 19.0；仅 Linux；DEBUG 输出 VERDICT/DIAGNOSIS 逐步骤诊断；63 项离线回放"}

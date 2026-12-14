@@ -2,7 +2,7 @@
 
 ## 结论
 
-- 新增套件「Oracle监控」0.1.2（0.1.1 补缓存目录回退；0.1.2 把连接地址参数放开可改，均升版重新导入）：`simple-script / metric_sampler / agentType=easyops`，关联现网内置受保护模型 `ORACLE@ONEMODEL`（不修改模型）。通过 sqlplus 连接 Oracle（本地或远端），120 个原始指标、17 个指标集、55 条告警条件。
+- 新增套件「Oracle监控」0.1.3（0.1.1 补缓存目录回退；0.1.2 把连接地址参数放开可改；0.1.3 探测与连接改用监听器实际监听地址并加 DEBUG 不入库提醒，均升版重新导入）：`simple-script / metric_sampler / agentType=easyops`，关联现网内置受保护模型 `ORACLE@ONEMODEL`（不修改模型）。通过 sqlplus 连接 Oracle（本地或远端），120 个原始指标、17 个指标集、55 条告警条件。
 - 多实例发现依据 CMDB 实例的 `processList`：平台按进程展开为多个 paramGroup，脚本对每个进程各跑一次，**实例名取自进程 cmdline、sqlplus 执行用户取自进程 `user`、端口取自进程 `ports`**。
 - 指标与告警逐条对齐 Zabbix 5.4 导出的 6 个 Oracle 模板：108 个监控项 key（95 叶子 + 13 容器）、64 条触发器事实全部映射，另有 22 个补充指标和 12 条补充告警条件。
 - 兼容基线 **Oracle 19.0（19c）**，由用户确认；更低版本未验证。
@@ -35,6 +35,7 @@
 ## 采集链路
 
 1. **参数**：`$.instanceId / $.ip / $.processList / $.installPath / $.sid / $.ports` 六个动态参数（值缺失时平台丢弃该参数，脚本均有回退），加 22 个手填或可见参数。
+   - **按监听器实际地址探测和连接（0.1.3，真机日志纠正）**：真机 db2 的 ASM 监听器 `ASMNET1LSNR_ASM` 由 lsnrctl 报出的端点是 `HOST=163.163.163.2 PORT=1525`（私网地址），旧逻辑拿实例主机 IP `9.132.63.143:1525` 做 TCP 探测，得到 Connection refused 并误报 PORT_UNREACHABLE。现在监听器目标先取 `lsnrctl status`，解析 `(ADDRESS=(PROTOCOL=tcp)(HOST=…)(PORT=…))` 端点（tcps 不取；HOST 为空表示监听本机全部地址）：每个端口的探测地址按端点走；连接地址依次按「手动填过 → 用手动值」「端点在实例 IP / 本机主机名上或监听全部地址 → 用实例 IP」「只在别的地址上监听 → 用那个地址」选择。远程执行拿不到 lsnrctl 时仍用任务里的地址。指标维度 `hostIp` 不随自动选择变化，结论行与 `[TRACE] listener.address` 会写出实际用的地址和原因。
    - **连接地址可改（0.1.2，用户要求）**：有的 Oracle 监听不在主机 IP 上（VIP、SCAN IP）。`hostIp`（显示名「数据库地址(监听IP)」）默认 `$.ip`、`display=true`，在任务参数里可手动改成监听实际监听的地址，sqlplus 和 TCP 探测都用它，指标维度 `hostIp` 也记它。另设隐藏参数 `instanceIp`（`$.ip`）只用于判断执行节点是否数据库主机——如果仍拿改过的连接地址判断，SCAN 地址会让本机 Agent 被当成远程，`lsnrctl`、监听进程数和日志关键字全部不采。`instanceIp` 未注入（旧任务、手工运行）时退回连接地址。排除类正则（`tablespaceExclude`、`dbNameExclude`）被注入为空串表示使用者主动清空，不再回退默认值。
 2. **端口**：`port` 参数 > 进程 `ports`（含 1521 优先，否则取最小）> 实例 `ports` > 1521。对进程全部端口做 TCP 探测（单端口 3 秒）。
 3. **监听器**（执行节点是数据库主机时）：`/proc` 按 `tnslsnr <监听名>` 计数；`su - <user> -c "<ORACLE_HOME>/bin/lsnrctl status <监听名>"`，解析运行状态、运行时长、TCP 端口、监听日志路径和已注册的服务/实例。执行用户不存在于执行节点或 Agent 无权 `su` 时回退 Agent 当前用户。
@@ -45,6 +46,15 @@
 8. **日志关键字**：主机级指标，每个 CMDB 实例每轮只扫一次。显式 `logPaths` 优先；否则按执行用户 `ORACLE_BASE`、lsnrctl 监听日志路径、进程 `cwd`、`/etc/oratab` 推导 ORACLE_BASE，匹配 `<base>/diag/crs/*/crs/trace/alert.log`、`<base>/diag/{rdbms,asm}/*/*/trace/alert_*.log` 和 `/home/*/rman_*.log`。读取每个文件末尾 256KB，统计近 `logWindowMinutes`（默认 10 分钟）内的命中条数；多行条目的续行沿用上一条时间戳，支持 ADR（`2026-12-11T10:00:00.123456+08:00`）和 CRS alert.log（`2026-12-11 10:00:00.123`）两种时间格式。
 
 平台机制（源码 `easy_metric_sampler/collector/easyops.go`）：`$.processList` 展开的多个 paramGroup 逐组顺序执行脚本，**任一进程组输出非法 JSON 就判该实例的指标失败**，所以非 Oracle 进程必须输出 `[]` 而不是报错文本。
+
+### 真机首轮回放（2026-12-14，客户环境 db2，CPython 2.7.18 / root）
+
+用户提供的 `Oracle采集失败日志.log` 是 `ASMNET1LSNR_ASM` 进程组的 DEBUG 输出（套件 0.1.2）。读出的事实：
+
+- 平台采集状态为 `metric status success: 0, no data: 0, failed: 1`，错误是 `json unmarshal data failed: invalid character 'C'`——任务开着 DEBUG，stdout 以 `COLLECT_ERROR:` 开头，平台无法解析，该轮指标不入库。DEBUG 只能用于取诊断，取完必须改回 ERROR；0.1.3 起把这句话写在 DEBUG 输出第一行和诊断里。
+- 该进程组按设计不采集数据库指标（ASM 监听器），输出 21 个指标、未输出 99 个数据库指标；数据库指标由本地监听器 `LISTENER` 进程组产出，该进程组的输出不在日志里，数据库指标为什么没数据无法从这份日志判断。
+- `su - grid`、`lsnrctl status` 解析（4 个服务 / 8 个实例）、告警日志自动发现（CRS、+ASM2、assp2 三个 alert.log）在真机上工作正常；本机 pmon 扫描得到 `assp2`（19c 的 ASM 后台进程名是 `asm_pmon_+ASM2`，不会被当成数据库实例，符合预期）。
+- 误报：PORT_UNREACHABLE，见上「按监听器实际地址探测和连接」。
 
 ## Oracle 19.0 兼容基线
 
@@ -78,7 +88,7 @@ SQL 引用的数据字典对象全部在 19c 内，回归测试 `Oracle19cCompat
   - 监控账号密码到期宏 `{$ORACLE.EXPIRE.PASSWORD.MIN.WARN}` 被导出脱敏，取官方默认 7 天。
   - 无数据触发器（信息/警告/灾难三档）以 `oracle_collect_success equal 0 → critical` 承载。
   - 日志关键字 10 条（`logrt.nodata(5m)=0`）对应 10 个日志指标，窗口 10 分钟覆盖 Zabbix 5 分钟采集 + 5 分钟驻留。
-- 比对表：`Oracle监控_Zabbix指标阈值比对表_0.1.2.xlsx`（监控项比对 / 触发器比对 / 套件指标 / 告警规则 / Zabbix宏默认值 五页），与指标定义、告警模板出自同一份构建数据。
+- 比对表：`Oracle监控_Zabbix指标阈值比对表_0.1.3.xlsx`（监控项比对 / 触发器比对 / 套件指标 / 告警规则 / Zabbix宏默认值 五页），与指标定义、告警模板出自同一份构建数据。
 
 ## DEBUG 诊断协议（2026-12-11 用户立规）
 
@@ -103,7 +113,8 @@ METRICS:
 [{...指标 JSON...}]
 ```
 
-- `[VERDICT]` 置顶：成功还是失败、哪个目标、哪个数据库实例、什么错。
+- 第一行固定提醒：`[VERDICT] 当前为 DEBUG 诊断模式：输出不是纯 JSON，平台不会入库（前端会报 json unmarshal data failed: invalid character 'C'）；排查完请把任务参数 logLevel 改回 ERROR。` 并配一条 INFO 诊断（`DEBUG_MODE`）。
+- `[VERDICT]` 置顶：成功还是失败、哪个目标（含实际探测与连接地址）、哪个数据库实例、什么错。
 - `[DIAGNOSIS]` 按严重度排序（ERROR > WARN > INFO），每条必须有症状、原因、处理三行；同一问题重复出现只累计次数。内置诊断覆盖：认证失败/账号锁定/密码过期、TCP 超时、无监听、SID 或服务名不被监听器认识、实例不可用、未填账号、解析不出连接目标、找不到 sqlplus/lsnrctl、执行用户不存在或无权 `su`、端口不通、SQL 段权限不足（附授权语句）、sqlplus 超时/输出不可解析、日志找不到或无读取权限、参数非法。
 - `[TRACE]` 每步一行明文叙事（UTF-8 中文）：执行节点是否数据库主机、每次 TCP 探测结果、执行用户及来源、工具定位结果、每条命令的执行与完成（返回码/耗时/行数）、监听器解析摘要、是否采集数据库及原因、连接目标及来源、预检结果、SQL 段解析汇总、去重/退避命中、本轮汇总。监控脚本源码必须保持 `ensure_ascii=True`（校验器拦截），JSON 行里的中文只能是转义形式，所以叙事单独出明文行。
 - `[DEBUG]` 单行 JSON 事件：参数快照、进程解析与分类依据、实例名/用户/端口来源、工具探测候选与选中项、每条命令的 argv/超时/返回码/耗时、SQL 段解析行数与错误。
@@ -115,7 +126,7 @@ METRICS:
 
 ```bash
 cd skills/api-orchestrator/platforms/easyops/development
-PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests/monitor-kits -p 'test_oracle_monitor*.py'   # 65 项
+PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests/monitor-kits -p 'test_oracle_monitor*.py'   # 69 项
 ORACLE_TEST_PYTHON=<pypy 路径> PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests/monitor-kits -p 'test_oracle_monitor*.py'   # 采集脚本放到 Python 2.7 下跑同一套
 python3 scripts/py2check.py monitor-kits/oracle-monitoring/src/oracle_monitor.orig
 python3 scripts/build_oracle_monitor_kit.py --check                 # Zabbix 覆盖自检

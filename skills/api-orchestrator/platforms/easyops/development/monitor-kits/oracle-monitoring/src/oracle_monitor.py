@@ -33,7 +33,7 @@ import time
 import traceback
 import zlib
 
-VERSION = "0.1.2"
+VERSION = "0.1.3"
 PY2 = sys.version_info[0] == 2
 if PY2:
     text_type = unicode  # noqa: F821
@@ -1447,12 +1447,13 @@ def proc_scan(log):
 LSNR_SERVICE_RE = re.compile(r'^Service\s+"([^"]*)"\s+has\s+(\d+)\s+instance', re.M)
 LSNR_INSTANCE_RE = re.compile(r'^\s*Instance\s+"([^"]*)"\s*,\s*status\s+([A-Za-z]+)', re.M)
 LSNR_TCP_RE = re.compile(r"\(PROTOCOL=tcps?\)\(HOST=[^)]*\)\(PORT=(\d+)\)", re.I)
+LSNR_ENDPOINT_RE = re.compile(r"\(ADDRESS=\(PROTOCOL=tcp\)\(HOST=([^)]*)\)\(PORT=(\d+)\)\)", re.I)
 LSNR_LOG_RE = re.compile(r"Listener Log File\s+(\S+)")
 
 
 def parse_lsnrctl(text):
-    """解析 lsnrctl status：运行状态、运行时长、TCP 端口、监听日志路径、已注册服务与实例。"""
-    info = {"up": "STATUS of the LISTENER" in text, "uptime": None, "tcp_ports": [], "log_base": "",
+    """解析 lsnrctl status：运行状态、运行时长、TCP 端点（HOST/PORT）、监听日志路径、已注册服务与实例。"""
+    info = {"up": "STATUS of the LISTENER" in text, "uptime": None, "tcp_ports": [], "endpoints": [], "log_base": "",
             "instances": [], "errors": sorted(set(re.findall(r"\bTNS-\d+", text)))}
     hit = re.search(r"Uptime\s+(.+)", text)
     if hit is not None:
@@ -1469,6 +1470,8 @@ def parse_lsnrctl(text):
                 seconds += int(hit_pair.group(1))
         info["uptime"] = seconds
     info["tcp_ports"] = sorted(set(int(port) for port in re.findall(LSNR_TCP_RE, text)))
+    # 只取普通 TCP 端点（tcps 走钱包证书，不用于 SQL*Net 连接）；HOST 可能为空，表示监听本机全部地址
+    info["endpoints"] = [[host.strip().strip('"'), port] for host, port in re.findall(LSNR_ENDPOINT_RE, text)]
     hit = re.search(LSNR_LOG_RE, text)
     if hit is not None:
         info["log_base"] = base_from_path(hit.group(1))
@@ -1482,6 +1485,68 @@ def parse_lsnrctl(text):
         if hit_instance is not None:
             info["instances"].append((service, hit_instance.group(1), hit_instance.group(2).upper()))
     return info
+
+
+def _same_host(left, right):
+    return safe_text(left or "").strip().lower() == safe_text(right or "").strip().lower()
+
+
+def listener_addresses(info, cfg, port, log):
+    """监听器的探测与连接地址。返回 {"connect_host", "probe_hosts": {端口: [地址...]}, "why"}。
+
+    监听器可能绑定在 VIP、SCAN 或私网地址上，不一定在实例主机 IP 上：优先用 lsnrctl status 报出的
+    HOST:PORT；任务里手动指定过的连接地址最优先（探测和连接都用它）；取不到监听端点（远程模式、lsnrctl 不可用）时按连接地址。
+    """
+    host_ip = safe_text(cfg["hostIp"] or "").strip()
+    instance_ip = safe_text(cfg["instanceIp"] or "").strip()
+    result = {"connect_host": host_ip, "probe_hosts": {}, "why": u""}
+    endpoints = [item for item in (info.get("endpoints") or []) if isinstance(item, (list, tuple)) and len(item) == 2]
+    port_text = str(port)
+    if not endpoints:
+        result["why"] = u"未取到监听端点（远程模式或 lsnrctl 不可用），按连接地址 %s 探测和连接" % (host_ip or u"-")
+        return result
+    try:
+        local_names = [instance_ip, socket.gethostname()]
+    except (socket.error, OSError, UnicodeError):
+        local_names = [instance_ip]
+    overridden = bool(host_ip) and bool(instance_ip) and not _same_host(host_ip, instance_ip)
+    any_ports = set()
+    probe = {}
+    for host, endpoint_port in endpoints:
+        if not host:
+            any_ports.add(endpoint_port)             # HOST 为空：监听本机全部地址
+            continue
+        if host.startswith("["):
+            continue                                # IPv6 字面量：当前只做 IPv4 探测
+        probe.setdefault(endpoint_port, [])
+        if host not in probe[endpoint_port]:
+            probe[endpoint_port].append(host)
+    for endpoint_port in any_ports:
+        probe.setdefault(endpoint_port, [])
+        if host_ip and host_ip not in probe[endpoint_port]:
+            probe[endpoint_port].insert(0, host_ip)
+    result["probe_hosts"] = probe
+    main_hosts = probe.get(port_text, [])
+    on_local = any(_same_host(h, local_names[0]) for h in main_hosts)
+    if not on_local and len(local_names) > 1:
+        on_local = any(_same_host(h, local_names[1]) for h in main_hosts)
+    endpoint_text = u"、".join(u"%s:%s" % (host, endpoint_port) for host, endpoint_port in endpoints if host) or u"全部本机地址"
+    if overridden:
+        # 手动指定后探测也按手动地址走：端口可达性反映的是真正用来连接的那个地址
+        result["probe_hosts"] = {}
+        result["why"] = u"任务里手动指定了连接地址 %s，探测和连接都用它（监听器实际监听 %s）" % (host_ip, endpoint_text)
+    elif port_text in any_ports:
+        result["why"] = u"监听器监听本机全部地址的端口 %s，按实例主机 IP %s 探测和连接" % (port_text, host_ip or instance_ip or u"-")
+    elif on_local:
+        result["why"] = u"监听器在实例主机 IP %s 上监听端口 %s，按该地址探测和连接" % (instance_ip or host_ip, port_text)
+    elif main_hosts:
+        result["connect_host"] = main_hosts[0]
+        result["why"] = u"监听器只在 %s 上监听端口 %s（不是实例主机 IP %s），改用该地址探测和连接" % (
+            u"、".join(main_hosts), port_text, instance_ip or u"-")
+    else:
+        result["why"] = u"lsnrctl 未报出端口 %s 的 TCP 端点（监听 %s），按连接地址 %s 探测和连接" % (
+            port_text, endpoint_text, host_ip or u"-")
+    return result
 
 
 def listener_status(target, cfg, log, run_user):
@@ -1966,21 +2031,23 @@ def resolve_db_targets(target, cfg, log, listener_info, local):
     return result
 
 
-def dedupe_key(cfg, target, dbt, port):
-    raw = "|".join([cfg["instanceId"], cfg["hostIp"], str(port), "svc:" + dbt["service"] if dbt["service"] else "sid:" + dbt["sid"], cfg["username"]])
+def dedupe_key(cfg, target, dbt, port, host):
+    raw = "|".join([cfg["instanceId"], host or cfg["hostIp"], str(port), "svc:" + dbt["service"] if dbt["service"] else "sid:" + dbt["sid"], cfg["username"]])
     return hashlib.sha1(raw.encode("utf-8")).hexdigest()
 
 
-def collect_db(base_dims, target, dbt, port, cfg, log, stamps):
-    """采集一个数据库实例。返回 (rows, status)：status 为该目标的采集状态指标。"""
+def collect_db(base_dims, target, dbt, port, cfg, log, stamps, connect_host=None):
+    """采集一个数据库实例。connect_host 为 sqlplus 实际连接的地址（监听器实际监听地址或任务指定的地址）。
+    返回 (rows, status)：status 为该目标的采集状态指标。"""
     status = {"oracle_db_instance_count": 0.0, "oracle_metric_error_count": 0.0}
     rows = []
-    connect, safe_connect = connect_string(cfg["username"], cfg["password"], cfg["hostIp"], port, dbt["service"], dbt["sid"], log)
+    connect_host = connect_host or cfg["hostIp"]
+    connect, safe_connect = connect_string(cfg["username"], cfg["password"], connect_host, port, dbt["service"], dbt["sid"], log)
     if connect is None:
         status.update({"oracle_ping": 0.0, "oracle_collect_success": 0.0, "oracle_last_error_code": -1.0})
         return rows, status
     label = dbt["service"] or dbt["sid"]
-    key = "db|" + dedupe_key(cfg, target, dbt, port)
+    key = "db|" + dedupe_key(cfg, target, dbt, port, connect_host)
     cached, age = stamps.get(key, cfg["dedupeWindowSeconds"])
     if cached is not None and age is not None:
         log.event("DEBUG", "db.dedupe_reuse", note=u"实例 %s 在 %.1f 秒前已由同实例其他进程组采集，本轮复用其 %d 行结果" % (
@@ -1995,7 +2062,7 @@ def collect_db(base_dims, target, dbt, port, cfg, log, stamps):
         return rows, status
 
     log.event("DEBUG", "db.preflight", note=u"认证预检 %s（超时 %s 秒）" % (safe_connect, cfg["preflightTimeout"]),
-              target=label, connect=safe_connect, host=cfg["hostIp"], port=port)
+              target=label, connect=safe_connect, host=connect_host, port=port)
     real = preflight_sql(connect)
     safe = preflight_sql(safe_connect)
     result = sqlplus_run(real, safe, target, cfg, log, "sqlplus.preflight." + label, cfg["preflightTimeout"])
@@ -2070,18 +2137,42 @@ def collect_db(base_dims, target, dbt, port, cfg, log, stamps):
 
 
 def collect_target(target, cfg, log, ctx):
-    """采集一个进程目标：端口探测 -> 监听器指标 -> 数据库指标。"""
+    """采集一个进程目标：监听器取 lsnrctl 与实际监听地址 -> 端口探测 -> 监听器指标 -> 数据库指标。"""
     port, port_source = choose_port(target, cfg, log)
     name = cfg["instanceName"] or target["name"] or cfg["sid"] or "-"
     base_dims = {"oracleInstanceId": cfg["instanceId"] or "-", "instanceName": name, "hostIp": cfg["hostIp"] or "-", "port": str(port)}
-    address_note = u"连接地址 %s:%s" % (cfg["hostIp"] or u"-", port)
-    if cfg["hostIp"] != cfg["instanceIp"]:
-        address_note += u"（实例主机 IP 为 %s，已手动改成监听地址；本机判断仍按实例主机 IP）" % cfg["instanceIp"]
-    log.event("DEBUG", "target.begin", note=address_note, kind=target["kind"], name=name, exe=target["exe"],
+    is_listener = target["kind"].startswith("listener")
+    manual_address = bool(cfg["hostIp"]) and cfg["hostIp"] != cfg["instanceIp"]
+    begin_note = u"目标 %s（%s），端口 %s（%s）" % (name, KIND_LABEL.get(target["kind"], target["kind"]), port, port_source)
+    if manual_address:
+        begin_note += u"；任务指定的连接地址 %s" % cfg["hostIp"]
+    log.event("DEBUG", "target.begin", note=begin_note, kind=target["kind"], name=name, exe=target["exe"],
               user=target["user"], process_ports=target["ports"], port=port, port_source=port_source,
               classify=target["why"], cmdline=target["cmdline"], cwd=target["cwd"], home=target["home"],
               base=target["base"], host_ip=cfg["hostIp"], instance_ip=cfg["instanceIp"])
     rows = []
+    run_user = effective_user(target, cfg, log)
+    local = ctx["local"]
+    # 1) 监听器：先取 lsnrctl，拿到它实际监听的地址（可能不在实例主机 IP 上）
+    listener_info = {"available": False, "up": False, "uptime": None, "tcp_ports": [], "endpoints": [],
+                     "log_base": "", "instances": [], "errors": []}
+    listener_count = None
+    if is_listener and local:
+        listeners, _pmon = proc_scan(log)
+        listener_count = sum(number for listener_name, number in listeners.items()
+                             if listener_name.lower() == target["name"].lower())
+        listener_info = listener_status(target, cfg, log, run_user)
+        if listener_info.get("log_base"):
+            ctx["listener_log_base"] = listener_info["log_base"]
+    addresses = {"connect_host": cfg["hostIp"], "probe_hosts": {}, "why": u""}
+    if is_listener:
+        addresses = listener_addresses(listener_info, cfg, port, log)
+        log.event("DEBUG", "listener.address",
+                  note=u"探测与连接地址 %s:%s（%s）" % (addresses["connect_host"] or u"-", port, addresses["why"]),
+                  connect_host=addresses["connect_host"], port=port, probe_hosts=addresses["probe_hosts"],
+                  endpoints=listener_info.get("endpoints"), manual_override=manual_address)
+    connect_host = addresses["connect_host"] or cfg["hostIp"]
+    # 2) TCP 探测：每个端口按监听器实际绑定的地址探测；端口不在监听端点里时按连接地址
     probe_ports = []
     for item in target["ports"][:6]:
         if item not in probe_ports:
@@ -2091,37 +2182,41 @@ def collect_target(target, cfg, log, ctx):
     reachable = 0
     main_ok = None
     main_detail = u""
+    main_probe = None
     for item in probe_ports:
-        if not cfg["hostIp"]:
-            main_detail = u"实例 ip 为空，未做端口探测"
-            break
-        ok, detail = tcp_reachable(cfg["hostIp"], int(item), 3, log, "tcp.probe")
+        hosts = [host for host in (addresses["probe_hosts"].get(item) or [connect_host]) if host]
+        tried = []
+        ok = False
+        for host in hosts[:3]:
+            ok, detail = tcp_reachable(host, int(item), 3, log, "tcp.probe")
+            tried.append(u"%s:%s" % (host, item) if ok else u"%s:%s（%s）" % (host, item, detail))
+            if ok:
+                break
+        if not tried:
+            tried = [u"连接地址为空，未做端口探测"]
         reachable += 1 if ok else 0
         if int(item) == port:
             main_ok = ok
-            main_detail = detail
+            main_detail = u"；".join(tried)
+            main_probe = hosts or [connect_host]
     if main_ok is None:
         main_ok = False
+        main_detail = u"未探测到主端口"
     tcp_vals = {"oracle_port_status": 1.0 if main_ok else 0.0, "oracle_process_port_total": float(len(probe_ports)),
                 "oracle_process_port_reachable": float(reachable)}
     rows.append({"dims": dict(base_dims), "vals": tcp_vals})
     if not main_ok:
-        log.problem("PORT_UNREACHABLE", u"连接地址 %s:%s 的 TCP 端口不可达（%s）" % (cfg["hostIp"] or "-", port, main_detail),
+        probed = u"、".join(u"%s:%s" % (host, port) for host in (main_probe or [connect_host or u"-"]))
+        log.problem("PORT_UNREACHABLE", u"监听地址 %s 的 TCP 端口不可达（%s）" % (probed, main_detail),
                     u"该地址上没有监听器监听此端口，或执行节点到该地址的网络不通/被防火墙拦截",
-                    u"先确认任务参数「数据库地址(监听IP)」填的是监听实际监听的地址（主机 IP、VIP 或 SCAN IP）且端口正确；"
-                    u"再在数据库主机执行 lsnrctl status 确认监听，在执行节点执行 nc -vz %s %s 检查连通性" % (cfg["hostIp"] or u"<监听地址>", port), "WARN")
-    run_user = effective_user(target, cfg, log)
-    local = ctx["local"]
-    listener_info = {"available": False, "up": False, "uptime": None, "tcp_ports": [], "log_base": "", "instances": [], "errors": []}
-    if target["kind"].startswith("listener"):
-        listener_vals = {}
+                    u"在数据库主机执行 lsnrctl status %s 查看 Listening Endpoints 里的 HOST/PORT，确认监听器绑定的地址；"
+                    u"需要指定时改任务参数「数据库地址(监听IP)」；再在执行节点执行 nc -vz %s %s 检查连通性" % (
+                        target["name"] if is_listener else u"<监听名>", (main_probe or [u"<监听地址>"])[0] or u"<监听地址>", port), "WARN")
+    # 3) 监听器指标
+    listener_vals = {}
+    if is_listener:
         if local:
-            listeners, _pmon = proc_scan(log)
-            count = sum(number for listener_name, number in listeners.items() if listener_name.lower() == target["name"].lower())
-            listener_vals["oracle_listener_process_count"] = float(count)
-            listener_info = listener_status(target, cfg, log, run_user)
-            if listener_info.get("log_base"):
-                ctx["listener_log_base"] = listener_info["log_base"]
+            listener_vals["oracle_listener_process_count"] = float(listener_count or 0)
             if listener_info.get("available"):
                 listener_vals["oracle_listener_status"] = 1.0 if listener_info["up"] else 0.0
                 if listener_info["uptime"] is not None:
@@ -2145,13 +2240,14 @@ def collect_target(target, cfg, log, ctx):
         if listener_vals:
             rows.append({"dims": dict(base_dims), "vals": listener_vals})
     listener_state = ""
-    if target["kind"].startswith("listener"):
+    if is_listener:
         if not local:
             listener_state = "port-up" if main_ok else "port-down"
         elif listener_info.get("available"):
             listener_state = "up" if listener_info["up"] else "down"
         else:
             listener_state = "unknown"
+    # 4) 数据库指标：用监听器的实际监听地址连接
     allowed, why = db_role(target, cfg)
     log.event("DEBUG", "db.role", note=u"数据库指标：%s（%s）" % (u"采集" if allowed else u"不采集", why),
               kind=target["kind"], collect=allowed, reason=why)
@@ -2170,7 +2266,7 @@ def collect_target(target, cfg, log, ctx):
                             u"监听器未注册非 ASM 实例（数据库实例未启动或未注册），也未配置 serviceName/instanceName",
                             u"在数据库主机执行 lsnrctl status %s 查看注册实例；或直接在采集任务填写 serviceName（如 assp）" % target["name"])
             for dbt in targets:
-                db_rows, db_status = collect_db(base_dims, target, dbt, port, cfg, log, ctx["stamps"])
+                db_rows, db_status = collect_db(base_dims, target, dbt, port, cfg, log, ctx["stamps"], connect_host)
                 rows.extend(db_rows)
                 db_results.append({"target": dbt["service"] or dbt["sid"],
                                    "ok": db_status.get("oracle_collect_success") == 1.0,
@@ -2191,7 +2287,7 @@ def collect_target(target, cfg, log, ctx):
             else:
                 merged.setdefault("oracle_last_error_code", 0.0)
         rows.append({"dims": dict(base_dims), "vals": merged})
-    ctx["results"].append({"name": name, "kind": target["kind"], "port": port, "host": cfg["hostIp"] or "-",
+    ctx["results"].append({"name": name, "kind": target["kind"], "port": port, "host": connect_host or "-",
                            "listener": listener_state,
                            "port_ok": main_ok, "db": db_results})
     ctx["db_failed"] = ctx["db_failed"] or bool([item for item in db_results if not item["ok"]])
@@ -2260,6 +2356,8 @@ def collect(cfg, log):
 # ---------------------------------------------------------------------------
 # 入口
 # ---------------------------------------------------------------------------
+DEBUG_NOTICE = (u"[VERDICT] 当前为 DEBUG 诊断模式：输出不是纯 JSON，平台不会入库"
+                  u"（前端会报 json unmarshal data failed: invalid character 'C'）；排查完请把任务参数 logLevel 改回 ERROR。")
 KIND_LABEL = {"listener": u"本地监听器", "listener_asm": u"ASM 监听器", "listener_scan": u"SCAN 监听器", "instance": u"数据库实例进程"}
 LISTENER_LABEL = {"up": u"监听器运行中", "down": u"监听器未运行", "unknown": u"监听器状态不可获取",
                   "port-up": u"监听端口可达", "port-down": u"监听端口不可达"}
@@ -2268,7 +2366,7 @@ LISTENER_LABEL = {"up": u"监听器运行中", "down": u"监听器未运行", "u
 def verdict_lines(results):
     """一眼结论：本轮成功还是失败、哪个目标、什么错、先改什么。放在 DEBUG 输出最前面。"""
     if not results:
-        return [u"[VERDICT] 当前进程不是 Oracle 进程（tnslsnr / ora_*_<SID> / oracle<SID>），本轮不输出指标。"]
+        return [DEBUG_NOTICE, u"[VERDICT] 当前进程不是 Oracle 进程（tnslsnr / ora_*_<SID> / oracle<SID>），本轮不输出指标。"]
     instances = [item for result in results for item in result["db"]]
     failed = [item for item in instances if not item["ok"]]
     if not instances:
@@ -2277,7 +2375,7 @@ def verdict_lines(results):
         head = u"[VERDICT] 采集失败：%d 个进程目标、%d 个数据库实例中 %d 个失败。" % (len(results), len(instances), len(failed))
     else:
         head = u"[VERDICT] 采集成功：%d 个进程目标、%d 个数据库实例全部采集成功。" % (len(results), len(instances))
-    lines = [head]
+    lines = [DEBUG_NOTICE, head]
     for result in results:
         parts = [u"%s（%s，%s:%s）" % (result["name"], KIND_LABEL.get(result["kind"], result["kind"]),
                                       result.get("host") or "-", result["port"])]
@@ -2337,6 +2435,13 @@ def main(argv=None):
                   argv=sys.argv[1:])
         cfg = config(log)
         log.event("DEBUG", "config", params=public_config(cfg))
+        if log.enabled:
+            # DEBUG 输出以 COLLECT_ERROR: 开头，平台按 JSON 解析必然失败、本轮指标不入库——必须让使用者一眼看到
+            log.problem("DEBUG_MODE",
+                        u"任务参数 logLevel=DEBUG：stdout 以 COLLECT_ERROR: 开头，平台解析指标失败"
+                        u"（json unmarshal data failed: invalid character 'C'），本轮指标不会入库",
+                        u"DEBUG 诊断输出不是纯 JSON 数组——这是为了让前端任务输出直接显示诊断内容",
+                        u"排查完成后把任务参数 logLevel 改回 ERROR（默认值），指标才会正常入库", "INFO")
         records = collect(cfg, log)
         emitted = set(key for row in records for key in row["vals"])
         missing = [key for key in EXPECTED_METRICS if key not in emitted]
