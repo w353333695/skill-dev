@@ -37,8 +37,10 @@ u"""EasyOps 工具：批量关闭告警。
     alert_source / alert_model / alert_metric / action / log_level
 
 输出：
-    PutStr("summary", ...)  一行汇总
+    PutStr("summary", ...)  一行汇总（第一行就是结论）
     PutStr("report", ...)   预览或执行报告（完整文本）
+    有告警没能关成、或因为参数 / 环境问题中止时，原因与完整报告同时写进标准错误日志
+    （平台执行详情里的「脚本输出」），默认日志级别就能看到。
 
 运行环境：EasyOps 沙箱（sandboxRun=true，内置 agent 执行，Python 2.7）/ 本地 Python 3。
 依赖：只用标准库（yaml 可选，用来读 agent 配置；没有时按文本解析）。
@@ -115,7 +117,7 @@ else:
     import urllib.parse as _url_parse
 
 TOOL_NAME = u'批量关闭告警'
-TOOL_VERSION = '1.0.0'
+TOOL_VERSION = '1.0.1'
 SEARCH_PATH = '/api/v1/monitor_event/not_recover/_search'      # 查询当前（未恢复）告警
 RECOVER_PATH = '/api/v1/monitor_event/_recovered'              # 手动关闭（恢复）告警
 MODEL_OBJECT_ID = 'CMDB_MODEL@EASYOPS'
@@ -788,14 +790,15 @@ def _count_by(rows, key):
     return sorted(counts.items(), key=lambda item: (-item[1], item[0]))
 
 
-def _header(backend, action, sources, models, metrics, rows, total, display, dry_run):
-    lines = [u'%s · %s%s' % (TOOL_NAME, action, u'（试运行：不发送关闭请求）' if dry_run else u'')]
+def _header(title, backend, sources, models, metrics, rows, total, display):
+    """报告开头：第一行是结论，然后是筛选条件、告警服务与运行环境、查询口径、命中数与分布。"""
+    lines = [title]
     lines.append(u'筛选条件：告警来源=%s；告警模型=%s；告警指标=%s' % (
         _describe(sources, u'<空>', _text),
         _describe(models, u'不限', _label_model),
         _describe(metrics, u'不限', _text)))
-    lines.append(u'告警服务：%s；执行身份：org=%s user=%s' % (
-        _text(backend), _text(_org()), _user()))
+    lines.append(u'告警服务：%s；执行身份：org=%s user=%s；运行环境：Python %s，%s' % (
+        _text(backend), _text(_org()), _user(), _text(sys.version.split()[0]), _text(platform.platform())))
     lines.append(u'查询口径：只含未恢复的告警；不含已转工单的告警；不按响应状态过滤'
                  u'（前端「当前告警」页只显示未响应的）；不限制起始时间')
     if not display:
@@ -834,7 +837,8 @@ def _alert_lines(index, row):
 
 
 def _preview_report(backend, sources, models, metrics, rows, total, display, skipped):
-    lines = _header(backend, u'预览', sources, models, metrics, rows, total, display, False)
+    lines = _header(u'%s · 预览（未关闭任何告警）' % TOOL_NAME, backend, sources, models, metrics, rows, total,
+                    display)
     if rows:
         lines.append(u'告警清单（全部 %d 条）：' % len(rows))
         index = 0
@@ -853,12 +857,30 @@ def _preview_report(backend, sources, models, metrics, rows, total, display, ski
     return u'\n'.join(lines)
 
 
+def _verdict(rows, submitted_count, accepted, failed, remaining):
+    """执行结果的一句话结论，写在报告与汇总的第一行。"""
+    if not rows:
+        return u'没有符合条件的未恢复告警，未提交关闭'
+    if not submitted_count:
+        return u'没有可提交的告警（eventId 都不是 24 位十六进制），未关闭任何告警'
+    if not accepted:
+        return u'没有关闭任何告警：提交全部失败（%d 条），见明细' % len(failed)
+    if failed or remaining:
+        return u'部分告警未能确认关闭（提交失败 %d 条，仍未恢复 %d 条），见明细' % (len(failed), len(remaining))
+    return u'全部已关闭（%d 条）' % len(accepted)
+
+
 def _execute_report(backend, sources, models, metrics, rows, total, display, dry_run, skipped, batches,
                     accepted, failed, remaining):
-    lines = _header(backend, u'执行', sources, models, metrics, rows, total, display, dry_run)
     accepted_set = set(accepted)
     failed_map = dict([(_text(item['eventId']), _text(item['error'])) for item in failed])
     remaining_set = set(remaining)
+    submitted_count = sum([len(batch) for batch in batches])
+    if dry_run:
+        title = u'%s · 执行（试运行：不发送关闭请求）' % TOOL_NAME
+    else:
+        title = u'%s · 执行——%s' % (TOOL_NAME, _verdict(rows, submitted_count, accepted, failed, remaining))
+    lines = _header(title, backend, sources, models, metrics, rows, total, display)
     if dry_run:
         lines.append(u'试运行：没有发送关闭请求。执行时将分 %d 批提交，每批请求体如下：' % len(batches))
         for batch in batches:
@@ -868,18 +890,6 @@ def _execute_report(backend, sources, models, metrics, rows, total, display, dry
         lines.append(u'提交关闭：%d 条已受理，%d 条失败' % (len(accepted), len(failed)))
         lines.append(u'回查（最多 %d 秒）：已确认关闭 %d 条，仍显示为未恢复 %d 条' % (
             VERIFY_TIMEOUT, len(accepted_set - remaining_set), len(remaining)))
-        submitted_count = sum([len(batch) for batch in batches])
-        if not rows:
-            verdict = u'结果：没有符合条件的未恢复告警，未提交关闭。'
-        elif not submitted_count:
-            verdict = u'结果：命中的告警里没有可提交的 ID（eventId 都不是 24 位十六进制），未关闭任何告警。'
-        elif not accepted:
-            verdict = u'结果：没有关闭任何告警——提交全部失败，见下方明细。'
-        elif failed or remaining:
-            verdict = u'结果：部分告警未能确认关闭，见下方明细。'
-        else:
-            verdict = u'结果：全部已关闭（%d 条）。' % len(accepted)
-        lines.append(verdict)
         lines.append(u'')
         lines.append(u'告警清单（本次查询命中 %d 条）：' % len(rows))
         index = 0
@@ -924,8 +934,11 @@ def _summary(action, sources, models, metrics, total, accepted=None, failed=None
         _describe(models, u'不限', _label_model), _describe(metrics, u'不限', _text), total)
     if action == u'预览' or accepted is None:
         return base + u'；未关闭'
-    return base + u'；已提交=%d；提交失败=%d；回查确认已关闭=%d；仍未恢复=%d' % (
+    tail = u'；已提交=%d；提交失败=%d；回查确认已关闭=%d；仍未恢复=%d' % (
         len(accepted), len(failed), len(set(accepted) - set(remaining)), len(remaining))
+    if failed or remaining:
+        return u'结果=部分告警未能确认关闭（提交失败=%d，仍未恢复=%d）；%s%s' % (len(failed), len(remaining), base, tail)
+    return base + tail
 
 
 def _emit(outputs):
@@ -1004,11 +1017,15 @@ def main():
                     % (len(accepted), _exception_text(error), u'\n  '.join(accepted)))
     report = _execute_report(backend, sources, models, metrics, rows, total, display, dry_run, skipped,
                              batches, accepted, failed, remaining)
-    _emit([('report', report), ('summary', _summary(action, sources, models, metrics, total, accepted, failed,
-                                                     remaining, dry_run))])
+    outputs_summary = _summary(action, sources, models, metrics, total, accepted, failed, remaining, dry_run)
+    _emit([('report', report), ('summary', outputs_summary)])
     LOGGER.info(u'[main] 结束 命中=%d 已提交=%d 失败=%d 仍未恢复=%d 耗时=%.1fs',
                 len(rows), len(accepted), len(failed), len(remaining), time.time() - started)
-    return 1 if (failed or remaining) else 0
+    if failed or remaining:
+        # 平台的执行详情主要展示脚本输出：有告警没关成时，把汇总和完整报告打一遍，默认日志级别就能看到
+        LOGGER.error(u'[main] 有告警未能确认关闭：%s\n%s', outputs_summary, report)
+        return 1
+    return 0
 
 
 def _print_help():

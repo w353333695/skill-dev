@@ -835,20 +835,22 @@ items:
   - id: batch-close-alerts-tool
     name: 批量关闭告警
     category: tools
-    files: [工具_批量关闭告警_1.0.0.tool.tar.gz]
-    version: "1.0.0"
+    files: [工具_批量关闭告警_1.0.1.tool.tar.gz]
+    version: "1.0.1"
     history:
       - {ver: "1.0.0", date: "2026-12-15", change: "初版：按 告警来源（默认 system）/ 告警模型 / 告警指标 筛选当前未恢复告警；预览列出全部清单，执行时分批关闭（走告警服务的恢复接口）并回查确认；执行要求至少指定告警模型或告警指标；批量提交失败时自动改为逐条提交、隔离有问题的告警；日志级别可切到 DEBUG 排障；沙箱运行"}
+      - {ver: "1.0.1", date: "2026-12-15", change: "有告警没能关成时（退出码 1），原因与完整报告同时写进脚本输出（此前只写进输出参数，执行详情里只看得到退出码）；报告与汇总的第一行直接写结论；报告带运行环境（Python 版本、系统）。功能不变。已导入 192.168.110.24 并在 agent 沙箱验证预览与安全约束"}
     scenario: 按来源/模型/指标筛选当前未恢复的告警并批量关闭（恢复）——预览/执行双动作，执行后回查确认，关闭不可撤销。与「告警处理」工具的物理删除不同：这里走告警恢复流程，不直接删告警表
-    notes: "工具 ID（packageId）=f9f425e675634876ad78a47202aa3f8c，版本 ID=3f3fea93aaedd6c014875f7ba9d2f717（构建时间戳 1797298590），分类 CMDB.监控，sandboxRun=true，超时 600 秒。入参：alert_source（默认 system）/ alert_model（CMDB 模型实例选择，可空）/ alert_metric（指标 ID，每行一个，可空）/ action（预览|执行，默认预览）/ log_level（隐藏，默认 ERROR）。接口：alert_service:8131 内部 API——POST /api/v1/monitor_event/not_recover/_search 查询、POST /api/v1/monitor_event/_recovered 关闭（不发恢复通知，原因 normal）；契约与副作用见 objects.yaml#monitor_event_active 与 #monitor_event_recovery。安全约束：关闭不可撤销；执行必须至少指定告警模型或告警指标，只按来源的执行被拒绝且不发请求；执行时按当次查询结果关闭；已转工单的告警查不出也不会被关闭；单次上限 10000 条。与前端「当前告警」页的两处差异：不按响应状态过滤（页面只显示未响应的）、不限制起始时间。验证（192.168.110.24，org 1888）：两个接口直连实测（关闭接口只做了不匹配任何告警的空探针）；开发机直连实跑预览与「执行+试运行」（未发出关闭请求）；离线回归 40 项；PyPy 2.7.18 冒烟；平台导入预检 code=0（importType=create）。未验证：导入后的 agent 沙箱执行、「执行」真实关闭告警的成功路径、关闭后是否立即重新告警。未导入任何环境。导入说明随包放在 tmp（源文件 development/scripts/tools/batch_close_alerts.导入说明.md），构建脚本 development/scripts/tools/build_batch_close_alerts_tool.py。"
+    notes: "工具 ID（packageId）=f9f425e675634876ad78a47202aa3f8c，分类 CMDB.监控，sandboxRun=true，超时 600 秒。线上版本：1.0.1（vId=758a88885ea4216e5308699ed0ad342f，2026-12-15 导入 192.168.110.24 / org 1888）与 1.0.0（vId=3f3fea93aaedd6c014875f7ba9d2f717，同日先导入）；两版都是 development，线上脚本与包内脚本逐字节一致。入参：alert_source（默认 system）/ alert_model（CMDB 模型实例选择，可空）/ alert_metric（指标 ID，每行一个，可空）/ action（预览|执行，默认预览）/ log_level（隐藏，默认 ERROR）。接口：alert_service:8131 内部 API——POST /api/v1/monitor_event/not_recover/_search 查询、POST /api/v1/monitor_event/_recovered 关闭（不发恢复通知，原因 normal）；契约与副作用见 objects.yaml#monitor_event_active 与 #monitor_event_recovery。安全约束：关闭不可撤销；执行必须至少指定告警模型或告警指标，只按来源的执行被拒绝且不发请求；执行时按当次查询结果关闭；已转工单的告警查不出也不会被关闭；单次上限 10000 条。与前端「当前告警」页的两处差异：不按响应状态过滤（页面只显示未响应的）、不限制起始时间。验证（192.168.110.24，org 1888，agent 192.168.110.24 沙箱、以 nobody 执行）：① 1.0.0 沙箱预览 3 次全部成功（默认入参 1 次、模型+指标+DEBUG 1 次，另 1 次是误重复下发的只读预览；execId 202612_task18f152ced49aca4b94ab、202612_task18f152de9e004321e5f6），日志里关闭接口请求数为 0；② 1.0.1 沙箱预览 1 次成功（execId 202612_task18f15321be28fdd8c57d），报告第一行是结论并带运行环境（沙箱内 Python 2.7.5、centos 7.9 容器）；③ 1.0.1 选「执行」但不填模型与指标：任务失败、exitStatus=2，接口请求数为 0，原因完整出现在脚本输出里（execId 202612_task18f15323169921f2111d）；④ 离线回归 43 项、PyPy 2.7.18 冒烟、包自检、平台导入预检 code=0；导入接口（POST /tools/import）实测可用。验证用的执行都设了不通知，不在平台执行历史里。未验证：「执行」真实关闭告警的成功路径（批量提交、批量失败后逐条隔离、关闭后回查只有离线回归覆盖）、关闭后多久完成恢复、关闭后是否立即重新告警——没有关闭过任何真实告警。导入说明随包放在 tmp（源文件 development/scripts/tools/batch_close_alerts.导入说明.md），构建脚本 development/scripts/tools/build_batch_close_alerts_tool.py。"
     added: "2026-12-15"
   - id: batch-close-alerts-tool-source
     name: 批量关闭告警工具源码
     category: scripts
     files: [EasyOps开发脚本合集/tools/batch_close_alerts.py]
-    version: "1.0.0"
+    version: "1.0.1"
     history:
-      - {ver: "1.0.0", date: "2026-12-15", change: "初版归档：与成品包 工具_批量关闭告警_1.0.0.tool.tar.gz 内的 script 逐字节一致（构建脚本自检保证）"}
+      - {ver: "1.0.0", date: "2026-12-15", change: "初版归档：与成品包内的 script 逐字节一致（构建脚本自检保证）"}
+      - {ver: "1.0.1", date: "2026-12-15", change: "失败时把汇总与完整报告写进脚本输出；报告与汇总第一行写结论；报告带运行环境"}
     scenario: 批量关闭告警工具的已验证源码（py2/py3 兼容、自包含、只用标准库）——构建脚本从这里取脚本正文打进工具包；排障或改造时读这份
     notes: "成品包见 batch-close-alerts-tool；导入说明、构建脚本、离线回归与 Python 2 冒烟在 ../development（INDEX id: batch-close-alerts-source）。改这份源码后必须重新构建并让离线回归通过，再更新成品包版本。"
     based_on: batch-close-alerts-tool

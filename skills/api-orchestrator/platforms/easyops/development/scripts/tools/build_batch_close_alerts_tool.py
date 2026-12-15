@@ -2,12 +2,12 @@
 """构建「批量关闭告警」工具的离线导入包（.tool.tar.gz）。
 
 用法:
-  python3 build_batch_close_alerts_tool.py [--version 1.0.0] [--stamp 时间戳] [--version-id <32位hex>] [--output <包路径>]
-  python3 build_batch_close_alerts_tool.py --version 1.0.0 --check-only [--output <包路径>]   # 只自检已有包，不构建
+  python3 build_batch_close_alerts_tool.py [--version 1.0.1] [--stamp 时间戳] [--version-id <32位hex>] [--output <包路径>]
+  python3 build_batch_close_alerts_tool.py --version 1.0.1 --check-only [--output <包路径>]   # 只自检已有包，不构建
   python3 build_batch_close_alerts_tool.py --precheck [--precheck-only]                        # 用平台的导入预检接口核对
 
 选项:
-  --version       版本名（写入 config.vName），默认 1.0.0；须与脚本里的 TOOL_VERSION 一致
+  --version       版本名（写入 config.vName），默认 1.0.1；须与脚本里的 TOOL_VERSION 一致
   --vdesc         版本说明（写入 config.vDesc，前端版本列表里显示）；不传用内置说明
   --version-id    32 位小写 hex 的版本 ID；不传则按 md5(用途-版本-时间戳) 生成
   --stamp         构建时间戳（dat.version.name 与 tar 成员时间）；不传取当前时间。
@@ -41,14 +41,14 @@ EASYOPS_AUTOOPS_BACKEND_URL / EASYOPS_ORG / EASYOPS_USER。
 退出码: 0 成功；1 参数错误、自检失败或平台预检未通过。
 
 示例:
-  # 构建并自检（默认版本 1.0.0，输出到 Hub）
+  # 构建并自检（默认版本 1.0.1，输出到 Hub）
   python3 build_batch_close_alerts_tool.py
 
   # 可复现构建：固定时间戳，重跑得到相同的包
   python3 build_batch_close_alerts_tool.py --stamp 1797298590
 
   # 构建到指定位置并用平台预检核对
-  python3 build_batch_close_alerts_tool.py --output ../../../../../tmp/工具_批量关闭告警_1.0.0.tool.tar.gz --precheck
+  python3 build_batch_close_alerts_tool.py --output ../../../../../tmp/工具_批量关闭告警_1.0.1.tool.tar.gz --precheck
 """
 import argparse
 import gzip
@@ -70,7 +70,7 @@ TOOL_NAME = u'批量关闭告警'
 TOOL_ID = 'f9f425e675634876ad78a47202aa3f8c'          # 工具的 toolId（= packageId），首次导入后不可变
 TOOL_CATEGORY = 'CMDB.监控'                           # 环境里已有的工具分类（与「CMDB模型监控状态检查」同组）
 MEMBERS = ['._easyPackageConfig.dat', 'config', 'script']
-DEFAULT_VERSION = '1.0.0'
+DEFAULT_VERSION = '1.0.1'
 SEARCH_PATH = '/api/v1/monitor_event/not_recover/_search'
 RECOVER_PATH = '/api/v1/monitor_event/_recovered'
 CHECK_PATH = '/api/tool_service/v1/batch/import/pkg/check'
@@ -101,9 +101,10 @@ PACKAGE_MEMO = (
     u'按告警来源/告警模型/告警指标筛选当前未恢复的告警并批量关闭（走告警恢复接口）；预览/执行双动作，'
     u'执行后回查确认；关闭不可撤销；沙箱运行。')
 DEFAULT_VDESC = (
-    u'初版：按 告警来源（默认 system）/ 告警模型 / 告警指标 筛选当前未恢复的告警；预览列出全部清单，'
-    u'执行时分批关闭并回查确认；执行要求至少指定告警模型或告警指标；批量提交失败时自动改为逐条提交、'
-    u'隔离有问题的告警；排障时把日志级别设为 DEBUG。')
+    u'有告警没能关成时，原因与完整报告同时写进脚本输出（此前只写进输出参数，执行详情里只看得到退出码）；'
+    u'报告和汇总的第一行直接写结论；报告带运行环境（Python 版本、系统）。'
+    u'功能不变：按 告警来源（默认 system）/ 告警模型 / 告警指标 筛选当前未恢复的告警，预览/执行，'
+    u'执行时分批关闭并回查确认，执行要求至少指定告警模型或告警指标。')
 
 
 def string_input(name, label, memo, default=''):
