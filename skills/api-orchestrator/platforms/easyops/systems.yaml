@@ -1474,6 +1474,7 @@ systems:
           多节点或端口不同的环境需显式配置（回退变量 EASYOPS_ALERT_SERVICE_BACKEND_URL / EASYOPS_ALERT_SERVICE_HOST）。
         · org 取 conf.yaml 的 base.client_id，读不到回退 EASYOPS_ORG，缺失必须报错；user 取注入的 EASYOPS_USER。
         · 只读连通性探测用 POST not_recover/_search（page_size=1）；失败则在批量读取前停下。
+      sandbox_verified: "已在 192.168.110.24 的 agent 沙箱验证（2026-12-15，以 nobody 执行）：预览成功；选「执行」但不填告警模型与指标时被拒绝、接口请求数为 0。执行记录与未验证项见 hub/INDEX.yaml 的 batch-close-alerts-tool。"
       other_endpoints: |
         同服务尚未接入的端点（两个 route.go 共注册 24 个，giraffe 生成文件即全集；需要时按 onboarding 步 3 补证据）：
           GET  /api/v1/monitor_event/:id                 单条详情，取数函数与关闭接口相同（实测 HTTP 200 code=0）

@@ -2243,6 +2243,15 @@ api_behavior:
       CMDB 地址注意：EASYOPS_CMDB_SERVICE_HOST 注入的是【集群真实地址】（如 172.30.0.234:8079），
       不一定是 agent 本机——别假设回环可用；脚本解析顺序建议 globals 变量 > env 同名 > 回环兜底。
       EASYOPS_ORG 注入为 int 型。
+      补充实测（2026-12-15，192.168.110.24 的 agent 沙箱，「批量关闭告警」工具；执行记录见 hub/INDEX.yaml 的 batch-close-alerts-tool）：
+      · type=cmdbInstance（cmdbAttrId=instanceId，单选）注入的是实例 ID 字符串（如 "6536dc5d1e0ad"）；
+        type=strings 注入普通字符串；没填的入参注入空串 ""（不是不注入）——脚本要把空串当作「未填」。
+      · 工具没有 @agents 入参时，执行请求里的 agents:[主机IP] 决定执行主机（结果 agentData 以该 IP 为键，execUser=nobody）。
+      · PutStr 的输出在执行结果 data.agentData.<ip>.outputs（以 outputDefs 的 id 为键）与 data.outputs.<ip>；
+        实际注入的入参回显在 data.executeInputs。
+      · ⚠️这台 agent 的沙箱里脚本自报 Python 2.7.5（platform 为 …-with-centos-7.9.2009-Core），
+        与 systems.yaml#easyops-autoops.runtime.agent_status_check 记的「agent 自带 Python 2.7.18」不是同一个解释器——
+        沙箱工具脚本按 2.7.5 的可用语法写。两者为何不同未查。
   tool_output_protocol:
     rule: |
       平台 SDK 输出协议（static/tool_lib/main.py 源码，随 header 注入）：

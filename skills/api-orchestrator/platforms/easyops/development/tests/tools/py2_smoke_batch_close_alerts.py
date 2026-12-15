@@ -72,7 +72,7 @@ say(u'py2 预览 OK：%d 字节报告，接口调用 %d 次' % (len(rep), len(ap
 api = FakeApi([row(E1, 1), row(E2, 2), row(E3, 3)])
 code, out = run(api, [u'--alert-metric', u'system_cpu_total_norm_pct', u'--action', u'执行', u'--log-level', u'DEBUG'])
 assert code == 0 and api.sent == [[E1, E2, E3]], (code, api.sent)
-assert u'结果：全部已关闭（3 条）'.encode('utf-8') in out['report'], out['report']
+assert out['report'].startswith(u'批量关闭告警 · 执行——全部已关闭（3 条）'.encode('utf-8')), out['report']
 say(u'py2 执行 OK：关闭请求 1 次，回查后确认 3 条')
 
 api = FakeApi([row(E1, 1), row(E2, 2)])
@@ -89,7 +89,7 @@ def cli(args):
     p = subprocess.Popen([sys.executable, '-B', SRC_BYTES] + args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=ENV)
     return p.wait(), p.stdout.read(), p.stderr.read()
 rc, out, err = cli([u'-h']); assert rc == 0 and u'安全约束'.encode('utf-8') in out and u'退出码'.encode('utf-8') in out, (rc, err[-300:])
-rc, out, err = cli([u'--version']); assert (rc, out.strip()) == (0, u'批量关闭告警 1.0.0'.encode('utf-8')), (rc, out)
+rc, out, err = cli([u'--version']); assert (rc, out.strip()) == (0, u'批量关闭告警 1.0.1'.encode('utf-8')), (rc, out)
 rc, out, err = cli([u'--action', u'执行']); assert rc == 2 and u'没有发出任何关闭请求'.encode('utf-8') in out, (rc, out)
 rc, out, err = cli([u'--alert-metric', u'm', u'--base-url', u'http://127.0.0.1:1', u'--action', u'执行'])
 assert rc == 2 and u'EASYOPS_ALERT_SERVICE_BACKEND_URL'.encode('utf-8') in out, (rc, out, err[-300:])

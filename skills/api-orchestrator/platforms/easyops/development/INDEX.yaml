@@ -423,9 +423,10 @@ items:
     name: 批量关闭告警工具源码、构建与离线回归
     category: scripts
     files: [scripts/tools/build_batch_close_alerts_tool.py, scripts/tools/batch_close_alerts.导入说明.md, scripts/tools/tests/test_batch_close_alerts.py, tests/tools/py2_smoke_batch_close_alerts.py]
-    version: "1.0.0"
+    version: "1.0.1"
     history:
       - {ver: "1.0.0", date: "2026-12-15", change: "初版开发：构建脚本（gzip + PAX tar、versionId 双写、自检、平台导入预检）、导入说明、40 项离线回归（入参解析、安全约束、翻页去重、显示名降级、模型解析、分批关闭、批量失败逐条隔离、回查、试运行、真实回环 HTTP、平台变量注入模式、命令行入口、构建脚本）与 Python 2 冒烟"}
-    scenario: 批量关闭告警工具的开发材料——脚本源码在 ../hub/scripts/EasyOps开发脚本合集/tools/batch_close_alerts.py，成品在 ../hub/tools/工具_批量关闭告警_1.0.0.tool.tar.gz
-    notes: "构建：python3 scripts/tools/build_batch_close_alerts_tool.py --stamp 1797298590（固定时间戳，重建逐字节相同）；--precheck-only 用平台的工具导入预检接口核对（只检查不导入，需 API_CLI_DEPLOYMENT_ROOT 指向部署根）。回归：PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest discover -s scripts/tools/tests -p test_batch_close_alerts.py（Hub 目录里不能出现 __pycache__）。Python 2 冒烟：pypy development/tests/tools/py2_smoke_batch_close_alerts.py（本机包在 /workspace/tmp/pypy2-dl/，解压到项目内 tmp 下）。接口侧的坑：api-cli 的 page_in:body 分页器按清单 size 判断是否到底，不读请求体的 page_size——已记入 skill 的 references/onboarding.md 步 4。"
+      - {ver: "1.0.1", date: "2026-12-15", change: "按 objects.yaml 的 tool_failure_output_visibility 约定补齐：有告警没关成时用 ERROR 把汇总与完整报告输出到脚本输出；报告与汇总第一行写结论；报告带运行环境。离线回归增至 43 项；已在 192.168.110.24 的 agent 沙箱验证 1.0.1 的预览与安全约束拒绝路径"}
+    scenario: 批量关闭告警工具的开发材料——脚本源码在 ../hub/scripts/EasyOps开发脚本合集/tools/batch_close_alerts.py，成品在 ../hub/tools/工具_批量关闭告警_1.0.1.tool.tar.gz
+    notes: "构建：python3 scripts/tools/build_batch_close_alerts_tool.py --stamp 1797298590（固定时间戳，重建逐字节相同）；--precheck-only 用平台的工具导入预检接口核对（只检查不导入，需 API_CLI_DEPLOYMENT_ROOT 指向部署根）。回归：PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest discover -s scripts/tools/tests -p test_batch_close_alerts.py（Hub 目录里不能出现 __pycache__）。Python 2 冒烟：pypy development/tests/tools/py2_smoke_batch_close_alerts.py（本机包在 /workspace/tmp/pypy2-dl/，解压到项目内 tmp 下）。沙箱验证的下发方式见 tools 回归目录外的说明：执行请求带 agents:[主机IP]、needNotify 设为字符串「false」（只读验证不通知、不进执行历史）、vId 用具体版本；终态看 get_result 的 data.totalStatus，PutStr 输出在 agentData.<ip>.outputs。接口侧的坑：api-cli 的 page_in:body 分页器按清单 size 判断是否到底，不读请求体的 page_size——已记入 skill 的 references/onboarding.md 步 4。"
     added: "2026-12-15"

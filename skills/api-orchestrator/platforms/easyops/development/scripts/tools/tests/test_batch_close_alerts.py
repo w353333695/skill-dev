@@ -14,6 +14,7 @@
 """
 import importlib.util
 import json
+import logging
 import os
 import shutil
 import subprocess
@@ -33,7 +34,7 @@ HUB_SOURCE = PLATFORMS_DIR / 'hub' / 'scripts' / 'EasyOps开发脚本合集' / '
 SOURCE = Path(os.environ.get('BATCH_CLOSE_ALERTS_SRC') or HUB_SOURCE)
 BUILDER = PLATFORMS_DIR / 'development' / 'scripts' / 'tools' / 'build_batch_close_alerts_tool.py'
 PY2CHECK = PLATFORMS_DIR / 'development' / 'scripts' / 'py2check.py'
-HUB_PACKAGE = PLATFORMS_DIR / 'hub' / 'tools' / u'工具_批量关闭告警_1.0.0.tool.tar.gz'
+HUB_PACKAGE = PLATFORMS_DIR / 'hub' / 'tools' / u'工具_批量关闭告警_1.0.1.tool.tar.gz'
 
 
 def load(name, path):
@@ -340,7 +341,7 @@ class ExecuteTest(unittest.TestCase):
         self.assertEqual(api.recover_calls, [ids('a', 3)])
         self.assertEqual(api.calls[-1]['body']['query'], {'eventId': {'$in': ids('a', 3)}})     # 回查用提交过的 eventId
         self.assertEqual(api.rows, {})
-        self.assertIn(u'结果：全部已关闭（3 条）', outputs['report'])
+        self.assertEqual(outputs['report'].splitlines()[0], u'批量关闭告警 · 执行——全部已关闭（3 条）')
         self.assertIn(u'关闭结果：已关闭', outputs['report'])
         self.assertIn(u'已提交=3；提交失败=0；回查确认已关闭=3；仍未恢复=0', outputs['summary'])
 
@@ -375,7 +376,7 @@ class ExecuteTest(unittest.TestCase):
         self.assertEqual(api.recover_calls[0][1], rows[1]['eventId'])
         self.assertIn(u'提交失败明细（1 条）', outputs['report'])
         self.assertIn(u'eventId=%s：' % rows[1]['eventId'], outputs['report'])
-        self.assertIn(u'结果：部分告警未能确认关闭', outputs['report'])
+        self.assertEqual(outputs['report'].splitlines()[0], u'批量关闭告警 · 执行——部分告警未能确认关闭（提交失败 1 条，仍未恢复 0 条），见明细')
         self.assertIn(u'已提交=2；提交失败=1；回查确认已关闭=2；仍未恢复=0', outputs['summary'])
         self.assertEqual(sorted(api.rows.keys()), [rows[1]['eventId']])        # 取不到的那条原样留着
 
@@ -389,6 +390,7 @@ class ExecuteTest(unittest.TestCase):
         self.assertIn(u'仍未恢复明细（1 条', outputs['report'])
         self.assertIn(u'eventId=%s' % rows[0]['eventId'], outputs['report'])
         self.assertIn(u'不要重复提交', outputs['report'])
+        self.assertTrue(outputs['summary'].startswith(u'结果=部分告警未能确认关闭（提交失败=0，仍未恢复=1）；动作=执行；'))
         self.assertIn(u'已提交=2；提交失败=0；回查确认已关闭=1；仍未恢复=1', outputs['summary'])
 
     def test_verification_polls_until_clear(self):
@@ -433,6 +435,39 @@ class ExecuteTest(unittest.TestCase):
         code, outputs, _api = run_main(api, ['--alert-metric', 'system_cpu_total_norm_pct', '--action', u'执行'])
         self.assertEqual((code, api.recover_calls), (0, []))
         self.assertIn(u'没有符合条件的未恢复告警，未提交关闭', outputs['report'])
+
+    def test_failed_execution_logs_summary_and_report_at_error_level(self):
+        """平台执行详情主要展示脚本输出：有告警没关成时必须能在那里看到原因。"""
+        rows = self.rows(2)
+        api = FakeApi(rows)
+        api.stuck_ids = set([rows[0]['eventId']])
+        with self.assertLogs(tool.LOGGER, level='ERROR') as captured:
+            code, outputs, _api = run_main(api, ['--alert-metric', 'system_cpu_total_norm_pct', '--action', u'执行'],
+                                           patches=[patch.object(tool, 'VERIFY_TIMEOUT', 0)])
+        self.assertEqual(code, 1)
+        self.assertEqual(len(captured.records), 1)
+        logged = captured.records[0].getMessage()
+        self.assertIn(u'[main] 有告警未能确认关闭', logged)
+        self.assertIn(outputs['summary'], logged)
+        self.assertIn(outputs['report'], logged)
+
+    def test_successful_execution_logs_nothing_at_error_level(self):
+        api = FakeApi(self.rows(1))
+        with self.assertLogs(tool.LOGGER, level='INFO') as captured:          # 日志级别设为 INFO 才收得到记录；断言的是没有 ERROR
+            code, _outputs, _api = run_main(api, ['--alert-metric', 'system_cpu_total_norm_pct', '--action', u'执行',
+                                                  '--log-level', 'INFO'])
+        self.assertEqual(code, 0)
+        self.assertTrue(captured.records)
+        self.assertEqual([record for record in captured.records if record.levelno >= logging.ERROR], [])
+
+    def test_first_line_states_the_conclusion(self):
+        api = FakeApi(self.rows(1))
+        _code, outputs, _api = run_main(api, [])
+        self.assertEqual(outputs['report'].splitlines()[0], u'批量关闭告警 · 预览（未关闭任何告警）')
+        self.assertIn(u'运行环境：Python %s' % sys.version.split()[0], outputs['report'])
+        api = FakeApi([])
+        _code, outputs, _api = run_main(api, ['--alert-metric', 'm', '--action', u'执行'])
+        self.assertEqual(outputs['report'].splitlines()[0], u'批量关闭告警 · 执行——没有符合条件的未恢复告警，未提交关闭')
 
     def test_injected_variables_drive_the_tool(self):
         """平台执行时入参是注入脚本头的全局变量、输出走 PutStr；按这种方式加载整个脚本跑一遍执行。"""
@@ -559,7 +594,7 @@ class CliTest(unittest.TestCase):
             result = self.run_cli([flag])
             self.assertEqual(result.returncode, 0, result.stderr)
             text = result.stdout.decode('utf-8')
-            for needle in (u'安全约束', u'退出码', u'示例', u'--alert-source', u'--action 预览|执行', u'--dry-run', u'版本：批量关闭告警'):
+            for needle in (u'安全约束', u'退出码', u'示例', u'--alert-source', u'--action 预览|执行', u'--dry-run', u'脚本输出', u'版本：批量关闭告警'):
                 self.assertIn(needle, text)
         result = self.run_cli(['--version'])
         self.assertEqual((result.returncode, result.stdout.decode('utf-8').strip()), (0, u'批量关闭告警 %s' % tool.TOOL_VERSION))
@@ -599,22 +634,22 @@ class BuilderTest(unittest.TestCase):
         self.assertEqual(self.builder.main(['--stamp', '1797298590', '--output', first]), 0)
         self.assertEqual(self.builder.main(['--stamp', '1797298590', '--output', second]), 0)
         self.assertEqual(Path(first).read_bytes(), Path(second).read_bytes())
-        self.assertEqual(self.builder.check(first, '1.0.0'), [])
+        self.assertEqual(self.builder.check(first, '1.0.1'), [])
 
     def test_self_check_rejects_tampering(self):
         path = os.path.join(self.scratch, 'bad.tool.tar.gz')
         self.builder.main(['--stamp', '1797298590', '--output', path])
         with open(path, 'wb') as stream:
             stream.write(b'not gzip')
-        self.assertTrue(self.builder.check(path, '1.0.0'))
-        self.assertTrue(self.builder.check(SOURCE, '1.0.0'), '非包文件必须被拒绝')
+        self.assertTrue(self.builder.check(path, '1.0.1'))
+        self.assertTrue(self.builder.check(SOURCE, '1.0.1'), '非包文件必须被拒绝')
         good = os.path.join(self.scratch, 'good.tool.tar.gz')
         self.assertEqual(self.builder.main(['--stamp', '1797298590', '--output', good]), 0)
         self.assertEqual(self.builder.main(['--check-only', '--version', '9.9.9', '--output', good]), 1, '版本号对不上必须被拒绝')
 
     def test_package_content(self):
         path = os.path.join(self.scratch, 'pkg.tool.tar.gz')
-        members, _stamp = self.builder.build('1.0.0', 'desc', None, 1797298590)
+        members, _stamp = self.builder.build('1.0.1', 'desc', None, 1797298590)
         dat, config = json.loads(members[0][1].decode('utf-8')), json.loads(members[1][1].decode('utf-8'))
         self.assertEqual(dat['package']['packageId'], self.builder.TOOL_ID)
         self.assertEqual(dat['package']['category'], 'CMDB.监控')
@@ -630,7 +665,7 @@ class BuilderTest(unittest.TestCase):
     def test_hub_package_matches_source(self):
         if not HUB_PACKAGE.is_file():
             self.skipTest('Hub 里还没有成品包：%s' % HUB_PACKAGE)
-        self.assertEqual(self.builder.check(str(HUB_PACKAGE), '1.0.0'), [])
+        self.assertEqual(self.builder.check(str(HUB_PACKAGE), '1.0.1'), [])
 
     def test_builder_help(self):
         result = subprocess.run([sys.executable, '-B', str(BUILDER), '-h'], stdout=subprocess.PIPE,
