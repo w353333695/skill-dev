@@ -1,0 +1,152 @@
+# =============================================================================
+# EasyOps 告警服务（alert_service，logic.alert_service:8131）—— api-cli 清单
+# -----------------------------------------------------------------------------
+# 当前覆盖两个端点：查询当前（未恢复）告警 + 手动关闭（恢复）告警。
+#
+# 数据来源（证据，2026-12-14/15；源码 resources/源代码/alert_service + 192.168.110.24 直连实测）：
+#   • 端点面（路由注册，giraffe-go 生成，端点全集）：
+#       monitor_event_custom/route.go:7   POST /api/v1/monitor_event/not_recover/_search
+#       monitor_event/route.go:17         POST /api/v1/monitor_event/_recovered
+#   • 必填与取值：monitor_event_custom/validators/api_validator.go:41-74 +
+#       request_validate_trees.go:15（page、page_size、st 必填，page ≥ 1、page_size ≥ 1）；
+#       时间参数 internal/paramsutil/time.go:15-88
+#   • 行为与副作用：monitor_event_custom/monitor_event_service.go:355-503（查询）、
+#       monitor_event/monitor_event_service.go:652-737（关闭）、
+#       internal/monitoreventop/monitor_event.go:283-319、710-743、787-843
+#       —— 全文见 objects.yaml#monitor_event_active / #monitor_event_recovery
+#
+# 接入面：
+#   • backend —— 直连 alert_service :8131（HTTP）。org/user/Host 三件 header，免 cookie
+#     （实测缺 org → HTTP 500「OrgUser not found」）。
+#   • 用户原始抓包走的是前端网关 /next/api/gateway/…（带 PHPSESSID 会话）。平台公约禁止
+#     工具与脚本请求该网关，故本清单只登记内部 API；网关路径存档在
+#     systems.yaml#alert_service.runtime.gateway_paths。
+#
+# ⚠️ 写操作闸门：api-cli 只对动词名恰为 create/update/delete 的操作要求 --yes。关闭告警
+#   因此单独成资源 monitor_event_recovery（verb=update），受写闸门保护；不要把它并进查询
+#   资源或起名 recover 之类（会绕过闸门，脚本误调用时没有确认）。
+# ⚠️ 关闭不可撤销且异步生效（写 Kafka）：调用后必须回查，见 flows/close-alerts-batch.yaml。
+# =============================================================================
+spec: api-cli/v1
+service:
+  name: easyops-alert-service
+  description: |
+    EasyOps 告警服务（:8131）。当前（未恢复）告警查询 + 手动关闭（恢复）告警。
+    告警存储表的直读直写（物理删除、统计聚合）不在这里，在 data_exchange 的 tsdb_column / column_history。
+    接入/端口/时间参数/报错形态见 systems.yaml#alert_service.runtime。
+  version: "1.0"
+  default_endpoint: backend
+  endpoints:
+    backend:
+      base_url: ${EASYOPS_ALERT_SERVICE_BACKEND_URL}    # 值在部署根 env.d/<dep>.env（http://<ip>:8131）；端口事实见 systems.yaml runtime.ports.alert_service
+      host: admin.easyops.local                          # IP 直连，Host 由 endpoint.Host 注入
+      path_prefix: ""                                    # 路由挂在 gin root（每 op 持完整路径）
+      auth: none                                         # 内部 API 不依赖 cookie；org/user 由 endpoint.headers 注入
+      headers:
+        org: ${EASYOPS_ORG}                              # EasyOps 租户 org；值在部署根 env.d/<dep>.env。缺失 → HTTP 500「OrgUser not found」
+        user: ${EASYOPS_USER}                            # 执行者用户名；值在部署根 env.d/<dep>.env
+
+resources:
+  # ---------------------------------------------------------------------------
+  # 资源：monitor_event —— 告警事件（当前告警查询）。
+  # 数据源 monitor_event_last@EASYOPS（活跃告警热视图）。只读。
+  # ---------------------------------------------------------------------------
+  monitor_event:
+    description: >-
+      告警事件·当前告警。search_not_recover 查询当前未恢复的告警（前端「事件 → 告警列表 →
+      当前告警」页的数据源）。按来源 source / 模型 objectId / 指标 metricName 过滤，query 透传。
+      已转工单的告警固定不在返回结果里。字段语义与过滤规则见 objects.yaml#monitor_event_active。
+    path: ""
+
+    operations:
+      search_not_recover:
+        description: >-
+          查询当前（未恢复）告警。可分页：stdout 每行一条，总数在 stderr 的 {"_meta":{"total":N}}。
+          🔴翻页规则（api-cli page_in:body 的实现，projects/api-cli/internal/paging/engine.go:151-160，2026-12-14/15 实测）：
+          分页器只递增请求体里的 page、不补默认值，按【清单声明的 size】判断是否到底，不读请求体的 page_size。
+          本清单 size=1，所以 --all / --limit 翻页时「请求体必须带 page:1，page_size 取任意正值都能拉全」
+          （代价是末尾多一次空页请求）。body 缺 page → HTTP 400「必填key page 不存在」。
+          page/page_size/st 必填；st 传 "0" 表示不限制起始时间（未恢复告警的最后告警时间可能很早，
+          照搬页面的时间范围会漏）。不带 --all/--limit 时只发一次请求，按 body 里的 page 取该页。
+          fields 不要用 ["*"]。query 是过滤条件：{"source":"system","objectId":"HOST",
+          "metricName":"system_cpu_total_norm_pct"}，多值用 {"$in":[...]}。
+          displayNameEnabled=true 时补指标显示名（metricDisplayName）。
+        method: POST
+        path: /api/v1/monitor_event/not_recover/_search
+        body:
+          type: object
+          required: [page, page_size, st]
+          description: >-
+            查询请求。时间参数 st/et 的取值格式（秒时间戳、"now-7d"、"now/d"、空=现在）见
+            systems.yaml#alert_service.runtime.time_args。
+          properties:
+            page:                 { type: integer, description: "页码，从 1 起（必填，≥1）。缺 → HTTP 400「必填key page 不存在」" }
+            page_size:            { type: integer, description: "每页条数（必填，≥1）；实测 1 与 200 均可用" }
+            st:                   { type: string, description: "起始时间（必填，秒）。要覆盖全部未恢复告警传 \"0\"" }
+            et:                   { type: string, description: "结束时间（秒）；空串 = 现在" }
+            query:                { type: object, additional_properties: true, description: "过滤条件，字段名 = 告警事件字段（source/objectId/metricName/level/status/instanceId/eventId…），值可带 $eq/$in/$nin/$gte/$lte。服务端固定追加 isRecover=false 与时间范围，并按 hasOrder 排除或只取已转工单的告警——见 objects.yaml#monitor_event_active.api_behavior.forced_filters" }
+            fields:               { type: array, items: { type: string }, description: "返回字段。不要用 [\"*\"]（带回 instance 整份 CMDB 快照，单条数十 KB）。fields 非空时服务端自动补 startTime/isRecover/time/eventId" }
+            sort:                 { type: string, description: "排序，如 -time；空 = -time（最后告警时间倒序）" }
+            hasOrder:             { type: boolean, description: "false（默认）= 排除已转工单的告警；true = 只返回已转工单的。没有「不过滤」的取值" }
+            displayNameEnabled:   { type: boolean, description: "true 时补 metricDisplayName / metrics[].dimDisplayNames（需采集服务可达；失败整个请求报错，可降级为 false 重试）" }
+            withCurrentStepUsers: { type: boolean, description: "true 时补 currentStepUsers / itsmOrder（每页额外查 CMDB 事件轨迹与用户服务）" }
+            onlyNotifyMyself:     { type: boolean, description: "true = 只看通知接收人含当前用户的（alertReceivers.name = user）" }
+            responsibleSystemOnly: { type: boolean, description: "true = 只看我负责的系统（查 CMDB 负责关系）" }
+            parentObjects:        { type: array, items: { type: string }, description: "父模型 ID 列表：objectId 改为这些模型的【子模型】$in（不含父模型本身，会覆盖 query.objectId）" }
+        response:
+          type: object
+          description: "{ code, codeExplain, error, data: { page, page_size, total, list: [告警事件行] } }（注意 page_size 是下划线）。行字段见 objects.yaml#monitor_event_active.fields"
+          properties:
+            code: { type: integer, description: "0=成功" }
+            data:
+              type: object
+              properties:
+                total:     { type: integer, description: "符合条件的总数（与 hasOrder 口径一致）" }
+                page_size: { type: integer, description: "每页条数（下划线命名）" }
+                list:
+                  type: array
+                  items: { type: object, additional_properties: true }
+        pagination:
+          type: offset
+          page_in: body
+          items_path: data.list
+          page_param: page
+          size_param: page_size
+          # size 是分页器的「到底」判据（本页条数 < size 即停），不是请求体的 page_size。
+          # 取 1 = 空页才停，请求体 page_size 取任意值 --all 都能拉全；若写成 50，请求体传 page_size<50
+          # 时 --all 只取第一页就静默结束（exit 0、无告警）。见 search_not_recover 的 description。
+          size: 1
+
+  # ---------------------------------------------------------------------------
+  # 资源：monitor_event_recovery —— 手动关闭（恢复）告警。写操作，不可撤销。
+  # 单独成资源、动词取 update，是为了落在 api-cli 的写闸门里（需 --yes）。
+  # ---------------------------------------------------------------------------
+  monitor_event_recovery:
+    description: >-
+      告警事件·手动关闭。update 把一批告警标为已恢复（前端告警列表「关闭」按钮调用的接口）。
+      🔴不可撤销、异步生效（接口只写恢复消息，由告警通道消费后才从当前告警移除）——调用后用
+      monitor_event.search_not_recover 按 eventId 回查。ids 只能用查询返回的 eventId（24 位 hex）。
+      副作用全文见 objects.yaml#monitor_event_recovery.side_effects。
+    path: ""
+
+    operations:
+      update:
+        description: >-
+          手动关闭（恢复）告警。[写操作] ids 是告警事件 ID（eventId，24 位 hex）列表；任一 ID 取不到
+          则整批失败、全部不生效；已恢复的 ID 静默跳过。blockNoitfy（平台原文拼写）true = 不发恢复通知
+          （前端「关闭」默认 true）；reason 是关闭原因枚举，message 是说明。成功返回空对象——
+          不代表告警已消失，须回查。
+        method: POST
+        path: /api/v1/monitor_event/_recovered
+        body:
+          type: object
+          required: [ids]
+          description: "关闭请求。ids 为空数组时服务端不做任何事直接返回（源码），调用方应保证非空。"
+          properties:
+            ids:        { type: array, items: { type: string }, description: "告警事件 ID（eventId）列表，每个 24 位小写 hex。🔴不是 alertId（32 位）也不是 batchId" }
+            blockNoitfy: { type: boolean, description: "是否不发恢复通知。字段名是平台原文拼写（Noitfy）。true = 屏蔽恢复通知；false 或不传 = 按通知策略发送" }
+            reason:     { type: string, enum: [normal, change, alert-rule-error, known, other], description: "关闭原因，写进恢复事件：normal=正常关闭 / change=变更引起关闭 / alert-rule-error=告警规则有误关闭 / known=已知问题关闭 / other=其他原因关闭。不在枚举内的值不生成原因文案" }
+            message:    { type: string, description: "关闭说明，拼接在恢复后的告警内容末尾" }
+        response:
+          type: object
+          description: "成功：HTTP 200 + 空对象（无业务数据）。失败：HTTP 500 + { code:500, codeExplain:ERR_UNKNOWN_ERROR, error:<原因> }（实测「invalid id …」）；不存在的 ID 的报错原文「can not find event: <id>」来自源码，未实测"

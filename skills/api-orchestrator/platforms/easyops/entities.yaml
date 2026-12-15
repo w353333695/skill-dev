@@ -285,6 +285,17 @@ entities:
     anchor: true
     used_by: [flow_execution.run, flow_execution.get_result]
 
+  alert_event_id:
+    description: 告警事件 ID——告警行的 eventId（与 _id 同值）；查询、关闭告警都按它定位。
+    format: "24 位小写 hex（MongoDB ObjectId，前 4 字节是创建时间戳）"
+    pattern: '^[0-9a-f]{24}$'
+    anchor: true
+    used_by: [monitor_event.search_not_recover（返回行的 eventId）, monitor_event_recovery.update（ids 数组元素）]
+    rules:
+      - "不是 alertId（32 位 hex），也不是 batchId（<alertId>-<秒级 startTime>）：关闭接口只认 eventId。"
+      - "关闭接口拿到非 24 位 hex 的 ID 报 HTTP 500「invalid id <id>: encoding/hex: …」（实测）；24 位 hex 但不存在时源码返回「can not find event: <id>」（internal/monitoreventop/monitor_event.go:306-308，未实测）。两种情况都是整批不生效。"
+      - "回查是否已关闭要用关闭时记下的 eventId 列表（不要换成 alertId）；告警持续期间反复触发（alertCount 增长）eventId 不变（实测 alertCount=143502 的一条仍是同一 eventId）。"
+
 transitions:
   - from: object_model.list
     pick: objectId
@@ -508,3 +519,16 @@ transitions:
         pick: data.taskId
         to: [flow_execution.get_result]
         how: "保存 taskId，按退避轮询；totalStatus 成功且每个关键步骤成功才算通过"
+
+  # ---- 告警：查询当前告警 → 手动关闭（alert_service，2026-12-14/15）----
+  - name: alert_close_batch
+    desc: "批量关闭告警：查询当前告警 → 用户确认清单 → 关闭 → 回查"
+    steps:
+      - from: monitor_event.search_not_recover
+        pick: eventId（= _id，24 位 hex）
+        to: [monitor_event_recovery.update]
+        how: "查询行的 eventId 去重后作为 ids 数组提交（先 --all 拉全量给用户确认影响面，再 update --yes）；只认 eventId，不是 alertId 或 batchId。完整步骤与安全顺序见 flows/close-alerts-batch.yaml"
+      - from: monitor_event_recovery.update
+        pick: 提交过的 eventId 列表
+        to: [monitor_event.search_not_recover]
+        how: "关闭异步生效：提交后用 query {eventId: {$in: [...]}} 回查，仍返回的就是尚未恢复的；步骤见 flows/close-alerts-batch.yaml"

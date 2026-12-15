@@ -164,6 +164,7 @@ uncovered:                            # 强制输出「我覆盖到了什么 / �
     - 上传：operation `content_type: multipart-form-data` + `params.<name>: { in: formData, format: binary }` → CLI 自动生成 `--<name> @路径` flag（如 `--file @pkg.tar.gz`）
     - 下载：operation `response: { format: binary }` → CLI 用 `-o/--output <path>` 字节直写落盘
     - 范例见 `projects/api-cli/examples/binary.yaml`，完整说明 `projects/api-cli/docs/USAGE.md` §文件上传/下载。
+  - **`pagination.page_in: body` 的「到底」判据是清单里的 `size`，不是请求体的 `page_size`**（2026-12-15 接入 alert_service 时实测；实现 `projects/api-cli/internal/paging/engine.go:151-160`）：分页器只递增 body 里的 `page`、不补默认值，本页条数 `< size` 即停。`size` 写 50 而调用方 `--body` 里传 `page_size: 1` 时，`--all` 取完第一页就**静默结束（exit 0、无告警）**。写法：`size: 1`（空页才停，请求体 `page_size` 取任意值都能拉全，代价是末尾多一次空页请求），并在 operation 的 `description` 里写明「body 必须带 `page: 1`」。验证翻页：`--all --body '{"page":1,"page_size":1,…}'` 的行数应等于 stderr 的 `_meta.total`。
 - 验证：`scripts/run.sh --spec X --help`（resource/verb 渲染）+ `scripts/run.sh --spec X explain R V`（schema 透传）+ `scripts/run.sh --spec X R V --dry-run`（URL/body 构造）。**二进制额外自查**：上传端点 `--help` 应出现 `--file`（或声明的 formData flag）；下载端点 `--dry-run` 后真调，落盘文件 `file` 命令应认出真实类型（非 `data`/JSON）。
 
 ### 步 5：录入 platforms（按 asset-schema 归位）
