@@ -155,7 +155,8 @@ def agent_config():
     hosts = (groups[0].get("hosts") or []) if groups else []
     host = (hosts[0].get("ip") if hosts else "") or ""
     host = host.split(",")[0].strip()
-    org = str((config.get("base") or {}).get("client_id") or "").strip()
+    org = "6082"  # 老环境固定组织；Agent client_id 仅作兼容读取
+    configured_org = str((config.get("base") or {}).get("client_id") or "").strip()
     if not host or not org:
         raise RuntimeError("Agent配置缺少 command.server_groups.hosts.ip 或 base.client_id")
     return host, org
