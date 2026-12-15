@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/local/easyops/python/bin/python
 # -*- coding: utf-8 -*-
 """同步部署历史到 EasyOps CMDB。
 
@@ -56,7 +56,7 @@ class EasyOpsApi(object):
                       "query": "", "ctime_order": "desc", "topic": TOPICS,
                       "maxResults": page_size, "nextToken": "", "app_name": "",
                       "business": "", "operator": "", "target_name": ""}
-            payload = self._request("GET", "/next/api/gateway/notify.oplog.ListOperationLog/operation/log",
+            payload = self._request("GET", "/operation/log",
                                     params=params, timeout=30)
             data = payload.get("data") or {}
             rows = data.get("list") or data.get("items") or []
@@ -170,6 +170,7 @@ def cleanup_expired(base_url, org, user, model_id, retention_years, cookie):
             "deleted": max(0, deleted), "failed": failed}
 
 def main():
+    started_at = time.time()
     try:
         now = time.strftime("%Y-%m-%d %H:%M:%S")
         start = _value("START_TIME", time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(time.time() - 30 * 86400)))
@@ -184,12 +185,12 @@ def main():
         rows = [_normalize(item) for item in logs]
         result = import_instances(cmdb, org, user, model, rows, _value("DEPLOY_COOKIE", "")) if rows else {"data": {}}
         cleanup = cleanup_expired(cmdb, org, user, model, retention_years, _value("DEPLOY_COOKIE", ""))
-        output = {"ok": True, "fetched": len(logs), "imported": len(rows), "cleanup": cleanup, "result": result}
+        output = {"ok": True, "elapsed_seconds": round(time.time() - started_at, 3), "fetched": len(logs), "imported": len(rows), "cleanup": cleanup, "result": result}
         print(json.dumps(output, ensure_ascii=False))
         return 0
     except Exception as exc:
         LOG.error("[sync_deploy_history] %s\n%s", exc, traceback.format_exc())
-        print(json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False))
+        print(json.dumps({"ok": False, "elapsed_seconds": round(time.time() - started_at, 3), "error": str(exc)}, ensure_ascii=False))
         return 1
 
 if __name__ == "__main__":
