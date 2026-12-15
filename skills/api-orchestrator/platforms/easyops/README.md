@@ -312,7 +312,11 @@ object_model.list(查证objectId) → collector_metric.list(查证指标名) →
 
 ### 端口状态拆成状态码与实际状态（2026-12-15）
 
-当前 Hub 版本：通用交换机监控 1.2.2、光纤交换机监控 1.0.21、路由器监控 1.4.2。端口运行状态拆成两个指标：状态码是原有的数值指标，告警条件继续配在它上面；「端口实际状态」是文本指标（`dataType=string`），取值用 MIB 的枚举名（路由器 up / down / testing …；光纤交换机 Brocade 为 online / offline / testing / faulty / unknown），与状态码按端口同行输出。光纤交换机的 IF-MIB 接口同样加了「接口实际状态」。平台支持文本指标：配置环境里 55 个脚本型套件共 140 个文本原始指标，Hub 里存储设备SNMP监控等 6 个套件也在输出文本。通用交换机没做：它是 metricbeat 型，没有把数值映射成文本的处理器（只有 calculate / rate / format）。两个新版本未导入配置环境、未真机采集，文本值在平台上的存储和展示没有实测。告警条件不变。细节见 `development/docs/monitor-kits/网络设备监控_端口状态拆成状态码与实际状态_2026-12-15.md`。
+当前 Hub 版本：通用交换机监控 1.2.2、光纤交换机监控 1.0.21、路由器监控 1.4.2。端口运行状态拆成两个指标：状态码是原有的数值指标，告警条件继续配在它上面；「端口实际状态」是文本指标（`dataType=string`），取值用 MIB 的枚举名（路由器 up / down / testing …；光纤交换机 Brocade 为 online / offline / testing / faulty / unknown），与状态码按端口同行输出。光纤交换机的 IF-MIB 接口同样加了「接口实际状态」。平台支持文本指标：配置环境里 55 个脚本型套件共 140 个文本原始指标，Hub 里存储设备SNMP监控等 6 个套件也在输出文本。通用交换机没做：它是 metricbeat 型，没有把数值映射成文本的处理器（只有 calculate / rate / format），改由下节的 Python 实现版承担。两个新版本未导入配置环境、未真机采集，文本值在平台上的存储和展示没有实测。告警条件不变。细节见 `development/docs/monitor-kits/网络设备监控_端口状态拆成状态码与实际状态_2026-12-15.md`。
+
+### 交换机监控（Python 实现）（2026-12-15）
+
+新套件「交换机监控」0.1.0（simple-script，`SWITCH@ONEMODEL`），是 metricbeat 型「通用交换机监控」的另一个版本。34 个别名指标与其同名同定义（别名指标按「名称 + 模型」全局存储，导入是覆盖式的；另起一套名字会让告警规则和仪表盘全部重做），另有端口link实际状态（`snmp.netware.device_ifoperstate`，文本）和 SNMP可达（`snmp_available`）。品牌 Cisco / H3C / 华为 / VRP / 锐捷 / 神州数码 / Gigamon，以设备 sysDescr 为准判断。包里不带告警规则（告警规则是模型级的，已有的通用交换机监控规则直接适用）、不带 `SWITCH@ONEMODEL.json`（包里带模型文件导入时会覆盖目标环境的模型）。同一台设备只能由两个交换机套件中的一个采集。未导入、未激活、未真机采集。细节见 `development/docs/monitor-kits/交换机监控_Python实现_2026-12-15.md`。
 
 ### 网关同步与立即采集（2026-11-11）
 

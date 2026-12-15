@@ -1,0 +1,952 @@
+# -*- coding: utf-8 -*-
+"""交换机监控（Python 实现）0.1.0 回归（采集脚本）：品牌判断、各品牌的设备级指标、通用接口指标、
+端口link状态码与实际状态两个指标、速率二次采样、SNMP 不可达、DEBUG 诊断协议、顶层错误输出。
+
+全部离线：snmpget/snmpwalk 是 fixtures/router 下的回放桩（设备样例格式相同），不连接任何设备；
+样例应答按 metricbeat 型「通用交换机监控」采集模板里的 OID 构造。
+
+运行（任意目录）:
+  PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover \\
+      -s skills/api-orchestrator/platforms/easyops/development/tests/monitor-kits -p 'test_switch_monitor_*.py'
+  可选：KIT_TEST_PYTHON=/path/to/pypy（真实 Python 2.7）把采集脚本放到 py2 下跑同一套回放；
+  未设置时 py2 回放用例跳过而不是失败。
+"""
+import ast
+import importlib.util
+import re
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from importlib.machinery import SourceFileLoader
+from pathlib import Path
+
+BASE = Path(__file__).resolve().parents[2]          # .../platforms/easyops/development
+REPO_ROOT = BASE.parents[4]
+KIT = BASE / "monitor-kits/switch-monitoring"
+SOURCE = KIT / "src/交换机监控.orig"
+SOURCE_KIT = BASE / "monitor-kits/generic-switch-monitoring"
+FIXTURES = BASE / "tests/monitor-kits/fixtures/router"
+PY2CHECK = BASE / "scripts/py2check.py"
+PYTHON2 = os.environ.get("KIT_TEST_PYTHON") or ""
+VERSION = "0.1.0"
+DEVICE_IP = "192.0.2.10"
+COMMUNITY = "S3cr3tC0mm"
+UNSET = object()                      # run_script 的 brand 默认值：不传品牌参数
+
+# ---- OID（与脚本、metricbeat 型套件的采集模板一致）----
+IF_NAME, IF_SPEED, IF_ADMIN, IF_OPER = "1.3.6.1.2.1.31.1.1.1.1", "1.3.6.1.2.1.31.1.1.1.15", "1.3.6.1.2.1.2.2.1.7", "1.3.6.1.2.1.2.2.1.8"
+HC_IN, HC_OUT = "1.3.6.1.2.1.31.1.1.1.6", "1.3.6.1.2.1.31.1.1.1.10"
+IN32, OUT32 = "1.3.6.1.2.1.2.2.1.10", "1.3.6.1.2.1.2.2.1.16"
+IN_ERR, OUT_ERR, IN_DSC, OUT_DSC = "1.3.6.1.2.1.2.2.1.14", "1.3.6.1.2.1.2.2.1.20", "1.3.6.1.2.1.2.2.1.13", "1.3.6.1.2.1.2.2.1.19"
+DUPLEX = "1.3.6.1.2.1.10.7.2.1.19"
+ENT_NAME, ENT_CLASS = "1.3.6.1.2.1.47.1.1.1.1.7", "1.3.6.1.2.1.47.1.1.1.1.5"
+SYSOBJID, SYSUPTIME, STP = "1.3.6.1.2.1.1.2.0", "1.3.6.1.2.1.1.3.0", "1.3.6.1.2.1.17.2.4.0"
+H3C_B = "1.3.6.1.4.1.25506.2.6.1.1.1.1"
+H3C_FAN, H3C_PWR = "1.3.6.1.4.1.25506.8.35.9.1.1.1.2", "1.3.6.1.4.1.25506.8.35.9.1.2.1.2"
+H3C_RX, H3C_TX = "1.3.6.1.4.1.25506.2.70.1.1.1.9", "1.3.6.1.4.1.25506.2.70.1.1.1.12"
+H3C_RX_OLD, H3C_TX_OLD = "1.3.6.1.4.1.2011.10.2.70.1.1.1.9", "1.3.6.1.4.1.2011.10.2.70.1.1.1.12"
+HW_B = "1.3.6.1.4.1.2011.5.25.31.1.1.1.1"
+HW_FAN, HW_PWR, HW_PRESENT = "1.3.6.1.4.1.2011.5.25.31.1.1.10.1.7", "1.3.6.1.4.1.2011.5.25.31.1.1.18.1.6", "1.3.6.1.4.1.2011.5.25.31.1.1.18.1.5"
+HW_RX, HW_TX = "1.3.6.1.4.1.2011.5.25.31.1.1.3.1.8", "1.3.6.1.4.1.2011.5.25.31.1.1.3.1.9"
+VRP_B = "1.3.6.1.4.1.56813.5.25.31.1.1.1.1"
+VRP_FAN, VRP_PWR = "1.3.6.1.4.1.56813.5.25.31.1.1.10.1.7", "1.3.6.1.4.1.56813.5.25.31.1.1.18.1.6"
+CISCO_CPU, CISCO_CPU_NAME = "1.3.6.1.4.1.9.9.109.1.1.1.1.8", "1.3.6.1.4.1.9.9.109.1.1.1.1.2"
+CISCO_MEM_USED, CISCO_MEM_FREE, CISCO_MEM_NAME = "1.3.6.1.4.1.9.9.48.1.1.1.5", "1.3.6.1.4.1.9.9.48.1.1.1.6", "1.3.6.1.4.1.9.9.48.1.1.1.2"
+CISCO_TEMP_DESCR, CISCO_TEMP_VAL, CISCO_TEMP_STATUS = "1.3.6.1.4.1.9.9.13.1.3.1.2", "1.3.6.1.4.1.9.9.13.1.3.1.3", "1.3.6.1.4.1.9.9.13.1.3.1.6"
+CISCO_FAN_DESCR, CISCO_FAN_STATUS = "1.3.6.1.4.1.9.9.13.1.4.1.2", "1.3.6.1.4.1.9.9.13.1.4.1.3"
+CISCO_PWR_DESCR, CISCO_PWR_STATUS = "1.3.6.1.4.1.9.9.13.1.5.1.2", "1.3.6.1.4.1.9.9.13.1.5.1.3"
+RUIJIE_PWR, RUIJIE_PWR_NAME = "1.3.6.1.4.1.4881.1.1.10.2.1.1.18.1.2", "1.3.6.1.4.1.4881.1.1.10.2.1.1.18.1.3"
+RUIJIE_FAN, RUIJIE_FAN_NAME = "1.3.6.1.4.1.4881.1.1.10.2.1.1.21.1.2", "1.3.6.1.4.1.4881.1.1.10.2.1.1.21.1.3"
+RUIJIE_TEMP, RUIJIE_TEMP_NAME, RUIJIE_TEMP_HIGH = "1.3.6.1.4.1.4881.1.1.10.2.1.1.44.1.5", "1.3.6.1.4.1.4881.1.1.10.2.1.1.44.1.4", "1.3.6.1.4.1.4881.1.1.10.2.1.1.44.1.6"
+RUIJIE_MEM, RUIJIE_CPU = "1.3.6.1.4.1.4881.1.1.10.2.35.1.1.1.3", "1.3.6.1.4.1.4881.1.1.10.2.36.1.1.1.0"
+DC_PWR, DC_FAN, DC_TEMP, DC_CPU, DC_MEM = ("1.3.6.1.4.1.6339.100.1.7.1.2", "1.3.6.1.4.1.6339.100.1.12.1.3", "1.3.6.1.4.1.6339.100.1.11.9",
+                                           "1.3.6.1.4.1.6339.100.1.11.10", "1.3.6.1.4.1.6339.100.1.11.11")
+GIGAMON_PWR, GIGAMON_CPU, GIGAMON_MEM = "1.3.6.1.4.1.26866.2.16", "1.3.6.1.4.1.26866.2.13", "1.3.6.1.4.1.26866.2.17"
+
+# 每次调用的计数增量：间隔 1 秒时 1000M 口入方向约 50%、出方向约 25%
+STEPS = {HC_IN: 62500000, HC_OUT: 31250000, IN_ERR: 4, OUT_ERR: 2, IN_DSC: 1, OUT_DSC: 1, IN32: 12500000, OUT32: 6250000}
+P = "snmp.netware."
+D_IF, D_CPU_N, D_CPU_I = "snmp.netware.device_ifname", "snmp.netware.cpu_name", "snmp.netware.cpu_index"
+RATE_KEYS = ("device_ifhcinoctets_per", "device_ifhcoutoctets_per", "device_ifinerrors_per", "device_ifouterrors_per",
+             "device_ifindiscards_per", "device_ifoutdiscards_per", "device_if_in_utilization", "device_if_out_utilization")
+
+
+def load_module(name, path):
+    sys.dont_write_bytecode = True
+    loader = SourceFileLoader(name, str(path))
+    spec = importlib.util.spec_from_loader(loader.name, loader)
+    module = importlib.util.module_from_spec(spec)
+    loader.exec_module(module)
+    return module
+
+
+def module():
+    return load_module("switch_monitor_under_test", SOURCE)
+
+
+def col(oid, kind, values):
+    """一列表：{索引: 原始值串}；kind 是 snmpwalk 输出里的类型（INTEGER / Gauge32 / Counter32 …）。"""
+    return {oid: dict((key, "%s: %s" % (kind, value)) for key, value in values.items())}
+
+
+def make_device(sysdescr, tables, scalars=None, sysobjid=".1.3.6.1.4.1.99999"):
+    """设备样例：tables 合并；默认带 sysObjectID / sysUpTime / STP 三个标量（scalars 里置 None 表示去掉）。"""
+    merged = {}
+    for item in tables:
+        merged.update(item)
+    base_scalars = {SYSOBJID: "OID: %s" % sysobjid, SYSUPTIME: "Timeticks: (3905183420) 451 days, 23:43:54.20", STP: "Counter32: 12"}
+    for key, value in (scalars or {}).items():
+        if value is None:
+            del base_scalars[key]
+        else:
+            base_scalars[key] = value
+    return {"sysDescr": sysdescr, "tables": merged, "scalars": base_scalars,
+            "counter_step": dict((oid, STEPS[oid]) for oid in (HC_IN, HC_OUT, IN_ERR, OUT_ERR, IN_DSC, OUT_DSC, IN32, OUT32) if oid in merged)}
+
+
+def port_tables(hc=True, optical=()):
+    """接口表：4 个接口——67 up、68 down（光模块读数是无光时的底数）、69 Vlan（up，只有静态列）、70 LoopBack（7）。"""
+    tables = [
+        col(IF_NAME, "STRING", {"67": '"GigabitEthernet1/0/1"', "68": '"GigabitEthernet1/0/2"', "69": '"Vlan-interface1"', "70": '"LoopBack0"'}),
+        col(IF_SPEED, "Gauge32", {"67": 1000, "68": 1000, "69": 1000000, "70": 0}),
+        col(IF_ADMIN, "INTEGER", {"67": 1, "68": 1, "69": 1, "70": 1}),
+        col(IF_OPER, "INTEGER", {"67": 1, "68": 2, "69": 1, "70": 7}),
+        col(IN_ERR, "Counter32", {"67": 10, "68": 20}), col(OUT_ERR, "Counter32", {"67": 15, "68": 25}),
+        col(IN_DSC, "Counter32", {"67": 3, "68": 4}), col(OUT_DSC, "Counter32", {"67": 5, "68": 6}),
+        col(DUPLEX, "INTEGER", {"67": 3, "68": 2}),
+    ]
+    if hc:
+        tables += [col(HC_IN, "Counter64", {"67": 1000000, "68": 2000000}), col(HC_OUT, "Counter64", {"67": 3000000, "68": 4000000})]
+    else:
+        tables += [col(IN32, "Counter32", {"67": 100000, "68": 200000}), col(OUT32, "Counter32", {"67": 300000, "68": 400000})]
+    for rx, tx in optical:
+        tables += [col(rx, "Gauge32", {"67": 320, "68": -3695}), col(tx, "Gauge32", {"67": 280, "68": -3695})]
+    return tables
+
+
+def h3c_device(optical="primary", **kwargs):
+    """H3C（Comware）：两块板卡 + 机箱 + 一块名称含 Card 的板卡。optical：primary / legacy / both / none。"""
+    tables = [
+        col(ENT_NAME, "STRING", {"10": '"Board 0"', "11": '"Board 1"', "2": '"H3C S6520X-30QC-HI"', "12": '"Card 0"', "67": '"GigabitEthernet1/0/1"'}),
+        col(ENT_CLASS, "INTEGER", {"10": 9, "11": 9, "2": 3, "12": 9, "67": 10}),
+        col(H3C_B + ".6", "INTEGER", {"10": 12, "11": 5, "12": 4}), col(H3C_B + ".8", "INTEGER", {"10": 45, "11": 38, "12": 30}),
+        col(H3C_B + ".12", "INTEGER", {"10": 48, "11": 65535, "12": 40}),
+        col(H3C_FAN, "INTEGER", {"1": 1, "2": 1}), col(H3C_PWR, "INTEGER", {"1": 1, "2": 3}),
+    ]
+    pairs = {"primary": [(H3C_RX, H3C_TX)], "legacy": [(H3C_RX_OLD, H3C_TX_OLD)],
+             "both": [(H3C_RX, H3C_TX), (H3C_RX_OLD, H3C_TX_OLD)]}.get(optical, [])
+    return make_device("H3C Comware Platform Software, Software Version 7.1.070, Release 6126P20",
+                       tables + port_tables(optical=pairs, **kwargs), sysobjid=".1.3.6.1.4.1.25506.1.1")
+
+
+H3C_SYSDESCR = "H3C Comware Platform Software, Software Version 7.1.070, Release 6126P20"
+
+
+def huawei_tables():
+    """华为（VRP v5）的设备级表：风扇/电源索引为「实体.序号」；板卡 0 的温度为 0（无传感器占位）。"""
+    return [
+        col(ENT_NAME, "STRING", {"10": '"MPU Board 0"', "11": '"LPU Board 1"', "2": '"S6720-30C-EI-24S"'}),
+        col(ENT_CLASS, "INTEGER", {"10": 9, "11": 9, "2": 3}),
+        col(HW_B + ".5", "INTEGER", {"10": 8, "11": 3}), col(HW_B + ".7", "INTEGER", {"10": 51, "11": 40}),
+        col(HW_B + ".11", "INTEGER", {"10": 0, "11": 52}), col(HW_B + ".12", "INTEGER", {"10": 75, "11": 75}),
+        col(HW_FAN, "INTEGER", {"10.0": 2, "10.1": 2}), col(HW_PWR, "INTEGER", {"10.0": 1, "10.1": 1}),
+        col(HW_PRESENT, "INTEGER", {"10.0": 1, "10.1": 2}),
+    ]
+
+
+def huawei_device(**kwargs):
+    return make_device("Huawei Versatile Routing Platform Software\r\nVRP (R) software, Version 5.170 (S6720 V200R011C10SPC600)",
+                       huawei_tables() + port_tables(optical=[(HW_RX, HW_TX)], **kwargs), sysobjid=".1.3.6.1.4.1.2011.2.23.96")
+
+
+def vrp_device(**kwargs):
+    """华为 VRP v8（CloudEngine）：OID 在 56813 企业树下，sysDescr 的版本号是 8。"""
+    tables = [
+        col(ENT_NAME, "STRING", {"10": '"MPU Board 0"', "11": '"LPU Board 1"'}),
+        col(ENT_CLASS, "INTEGER", {"10": 9, "11": 9}),
+        col(VRP_B + ".5", "INTEGER", {"10": 12, "11": 6}), col(VRP_B + ".7", "INTEGER", {"10": 44, "11": 37}),
+        col(VRP_B + ".11", "INTEGER", {"10": 46, "11": 65535}), col(VRP_B + ".12", "INTEGER", {"10": 78, "11": 78}),
+        col(VRP_FAN, "INTEGER", {"10.1": 1, "10.2": 1}), col(VRP_PWR, "INTEGER", {"10.1": 1}),
+    ]
+    return make_device("Huawei Versatile Routing Platform Software, Software Version V800R021C00SPC600 (CE6865EI)",
+                       tables + port_tables(**kwargs), sysobjid=".1.3.6.1.4.1.56813.5.25.31")
+
+
+def cisco_device(**kwargs):
+    tables = [
+        col(CISCO_CPU, "Gauge32", {"1": 9}), col(CISCO_CPU_NAME, "STRING", {"1": '"CPU of Router"'}),
+        col(CISCO_MEM_USED, "Gauge32", {"1": 400, "2": 0}), col(CISCO_MEM_FREE, "Gauge32", {"1": 600, "2": 0}),
+        col(CISCO_MEM_NAME, "STRING", {"1": '"Processor memory"', "2": '"I/O memory"'}),
+        col(CISCO_TEMP_STATUS, "INTEGER", {"1": 1, "2": 1}), col(CISCO_TEMP_VAL, "Gauge32", {"1": 38, "2": 65535}),
+        col(CISCO_TEMP_DESCR, "STRING", {"1": '"Temp 1"', "2": '"Temp 2"'}),
+        col(CISCO_FAN_STATUS, "INTEGER", {"1": 1, "3": 2}), col(CISCO_FAN_DESCR, "STRING", {"1": '"Fan 1"'}),
+        col(CISCO_PWR_STATUS, "INTEGER", {"1": 1, "2": 3}), col(CISCO_PWR_DESCR, "STRING", {"1": '"Power Supply 1"', "2": '"Power Supply 2"'}),
+    ]
+    return make_device("Cisco IOS Software, C2960X Software (C2960X-UNIVERSALK9-M), Version 15.2(7)E, RELEASE SOFTWARE (fc4)",
+                       tables + port_tables(**kwargs), sysobjid=".1.3.6.1.4.1.9.1.1208")
+
+
+def ruijie_device(**kwargs):
+    tables = [
+        col(RUIJIE_PWR, "INTEGER", {"1": 1}), col(RUIJIE_PWR_NAME, "STRING", {"1": '"M6500-1-PWR"'}),
+        col(RUIJIE_FAN, "INTEGER", {"1": 1, "2": 3}), col(RUIJIE_FAN_NAME, "STRING", {"1": '"M6500-1-FAN"'}),
+        col(RUIJIE_TEMP, "Gauge32", {"1.0.1": 41, "1.0.2": 65535}), col(RUIJIE_TEMP_HIGH, "Gauge32", {"1.0.1": 70}),
+        col(RUIJIE_TEMP_NAME, "STRING", {"1.0.1": '"Temp Sensor 1"', "1.0.2": '"Temp Sensor 2"'}),
+        col(RUIJIE_MEM, "Gauge32", {"1": 30}),
+    ]
+    return make_device("Ruijie 10G Routing Switch(S5750E-24C) Software, Version 11.4(1)B1, Release(1212)",
+                       tables + port_tables(**kwargs), scalars={RUIJIE_CPU: "Gauge32: 10"}, sysobjid=".1.3.6.1.4.1.4881.1.1.56")
+
+
+def dc_device(**kwargs):
+    tables = [col(DC_PWR, "INTEGER", {"1": 1, "2": 2}), col(DC_FAN, "INTEGER", {"1": 1}), col(DC_TEMP, "Gauge32", {"1": 33, "2": 65535}),
+              col(DC_CPU, "Gauge32", {"1": 5}), col(DC_MEM, "Gauge32", {"1": 20})]
+    return make_device("Digital China Networks Switch Software, Version 7.0.3.5(R0012)", tables + port_tables(**kwargs))
+
+
+def gigamon_device(**kwargs):
+    scalars = {GIGAMON_CPU + ".0": 'STRING: "cpu load: 3.25%"', GIGAMON_MEM + ".0": 'STRING: "memory load: 20.11%"',
+               GIGAMON_PWR + ".0": 'STRING: "[ps1: 1] [ps2: 2] [ps3: OK]"'}
+    return make_device("GigaVUE HC2, GigaVUE-OS 4.5", port_tables(**kwargs), scalars=scalars)
+
+
+def generic_device(**kwargs):
+    return make_device("FooBar Switch Operating System 1.0", port_tables(**kwargs))
+
+
+def values(records):
+    """{(指标key, 排序后的维度tuple): 值}。"""
+    table = {}
+    for row in records:
+        for key, value in row["vals"].items():
+            table[(key, tuple(sorted(row["dims"].items())))] = value
+    return table
+
+
+def dims_of(dims):
+    """{维度名: 值} → values() 用的排序后维度 tuple。"""
+    return tuple(sorted(dims.items()))
+
+
+def at(table, key, **dims):
+    """按维度取值：at(table, P + "cpu_utilization", **{"snmp.netware.cpu_name": "Board 0"})。"""
+    return table[(key, dims_of(dims))]
+
+
+def port(name):
+    """某个接口的维度 tuple。"""
+    return dims_of({D_IF: name})
+
+
+UP, DOWN = port("GigabitEthernet1/0/1"), port("GigabitEthernet1/0/2")
+
+
+def pick(table, key):
+    """某个指标的全部取值，数值按大小排序（字符串按字典序）。"""
+    return sorted((value for (metric, _dims), value in table.items() if metric == key),
+                  key=lambda value: (0, value) if isinstance(value, (int, float)) else (1, value))
+
+
+def series(table, key, dim):
+    """某个「名称类」维度的取值与指标值，按名称排序：[(名称, 值)]。"""
+    return sorted((dict(dims)[dim], value) for (metric, dims), value in table.items() if metric == key)
+
+
+def strip_rates(records):
+    """去掉速率类指标后的记录（这类指标的数值随采样间隔浮动，不能跨两次运行逐位比较）。"""
+    return [{"dims": row["dims"], "vals": dict((key, value) for key, value in row["vals"].items() if key.replace(P, "") not in RATE_KEYS)}
+            for row in records]
+
+
+class SwitchRunMixin(object):
+    """每个用例一个仓库内临时目录：回放桩、设备样例、调用记录都落在这里。"""
+
+    def setUp(self):
+        root = REPO_ROOT / "tmp"
+        root.mkdir(exist_ok=True)
+        self.tmp = tempfile.mkdtemp(prefix="switch-test-", dir=str(root))
+        self.bin = Path(self.tmp) / "bin"
+        self.bin.mkdir()
+        for target in ("snmpget", "snmpwalk"):
+            shutil.copyfile(str(FIXTURES / "snmpstub.py"), str(self.bin / target))
+            os.chmod(str(self.bin / target), 0o755)
+        os.symlink(sys.executable, str(self.bin / "python3"))       # 桩脚本的解释器；PATH 里不放系统命令，保证用的是桩
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def run_script(self, device, brand=UNSET, mode="ok", empty="", log_level="ERROR", interpreter=None, **params):
+        """跑一次采集，返回 (records, stdout 文本, 进程结果)。DEBUG 模式下 records 取 METRICS: 之后。"""
+        if device is not None:
+            Path(self.tmp, "device.json").write_text(json.dumps(device), encoding="utf-8")
+        for stale in ("calls.jsonl", "state.json"):                      # 每次运行从第 0 次计数开始，保证两次运行可比
+            if os.path.exists(str(Path(self.tmp) / stale)):
+                os.remove(str(Path(self.tmp) / stale))
+        env = {"PATH": str(self.bin), "HOME": self.tmp, "TMPDIR": self.tmp, "PYTHONDONTWRITEBYTECODE": "1",
+               "ROUTER_STUB_DEVICE": str(Path(self.tmp) / "device.json"), "ROUTER_STUB_MODE": mode,
+               "ROUTER_STUB_EMPTY": empty, "ROUTER_STUB_CALLS": str(Path(self.tmp) / "calls.jsonl"),
+               "ROUTER_STUB_STATE": str(Path(self.tmp) / "state.json"),
+               "EASYOPS_COLLECTOR_ip": DEVICE_IP, "EASYOPS_COLLECTOR_port": "161", "EASYOPS_COLLECTOR_version": "2c",
+               "EASYOPS_COLLECTOR_community": COMMUNITY, "EASYOPS_COLLECTOR_logLevel": log_level,
+               "EASYOPS_COLLECTOR_sampleInterval": "1", "LANG": "C.UTF-8", "LC_ALL": "C.UTF-8"}
+        for key, value in params.items():
+            env["EASYOPS_COLLECTOR_" + key] = str(value)
+        if brand is UNSET:
+            env.pop("EASYOPS_COLLECTOR_brand", None)
+        else:
+            env["EASYOPS_COLLECTOR_brand"] = brand
+        result = subprocess.run([interpreter or PYTHON2 or sys.executable, str(SOURCE)], env=env, capture_output=True, timeout=240)
+        text = result.stdout.decode("utf-8")
+        try:
+            records = json.loads(text.split("\nMETRICS:\n", 1)[1]) if log_level == "DEBUG" else json.loads(text)
+        except ValueError:
+            records = None                      # 顶层致命错误（COLLECT_ERROR 文本）时没有指标 JSON，由用例检查文本
+        return records, text, result
+
+    def calls(self, command=None, oid=None):
+        path = Path(self.tmp) / "calls.jsonl"
+        if not path.exists():                                           # 一条命令都没发（参数错误）时桩没有留下调用记录
+            return []
+        rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line]
+        return [row for row in rows if (command is None or row["cmd"] == command) and (oid is None or row["oid"] == oid)]
+
+
+# ===========================================================================
+# 纯函数与静态检查
+# ===========================================================================
+class SwitchMonitorUnitTest(unittest.TestCase):
+    def setUp(self):
+        self.m = module()
+
+    def test_version(self):
+        result = subprocess.run([PYTHON2 or sys.executable, str(SOURCE), "--version"], capture_output=True)
+        self.assertEqual((result.returncode, result.stdout.decode().strip()), (0, VERSION))
+        self.assertEqual(self.m.VERSION, VERSION)
+
+    def test_help_does_not_collect(self):
+        for flag in ("--help", "-h"):
+            result = subprocess.run([PYTHON2 or sys.executable, str(SOURCE), flag], capture_output=True)
+            text = result.stdout.decode("utf-8")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            for needle in (u"品牌", u"logLevel", u"sampleInterval", u"stdout 协议", u"snmp_available", u"device_ifoperstate"):
+                self.assertIn(needle, text, flag)
+            self.assertTrue(text.startswith(u"通用交换机 SNMP 监控采集脚本"), flag)   # 只打印模块说明
+            self.assertNotIn("Traceback", text)
+
+    def test_orig_and_runtime_are_identical(self):
+        self.assertEqual((KIT / "src/交换机监控.py").read_bytes(), (KIT / "src/交换机监控.orig").read_bytes())
+
+    def test_python2_static_check(self):
+        result = subprocess.run([sys.executable, str(PY2CHECK), str(SOURCE)], capture_output=True, text=True, timeout=120)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_no_forbidden_tokens(self):
+        text = SOURCE.read_text(encoding="utf-8")
+        for token in ("ensure_ascii=False", "from __future__", "debugLogPath", ".debug.log", "logging.FileHandler", "print("):
+            self.assertNotIn(token, text, token)
+
+    def test_no_duplicate_top_level_definitions(self):
+        tree = ast.parse(SOURCE.read_text(encoding="utf-8"))
+        names = [node.name for node in tree.body if isinstance(node, (ast.FunctionDef, ast.ClassDef))]
+        self.assertEqual(len(names), len(set(names)), names)
+
+    def test_brand_from_param(self):
+        decide = self.m.brand_from_param
+        for raw, expected in (("Cisco", "Cisco"), ("cisco systems", "Cisco"), (u"思科", "Cisco"),
+                              ("H3C", "H3C"), (u"华三", "H3C"), ("H3C&Huawei", "H3C"), (u"UNIS（紫光恒越）", "H3C"),
+                              ("Ruijie", "Ruijie"), (u"锐捷", "Ruijie"), ("RG-S5750", "Ruijie"),
+                              ("Digital China", "Digital China"), (u"神州数码", "Digital China"), ("DCN", "Digital China"),
+                              ("Gigamon", "Gigamon"), ("Huawei", self.m.HUAWEI_FAMILY), (u"华为", self.m.HUAWEI_FAMILY),
+                              ("VRP", self.m.HUAWEI_FAMILY)):
+            self.assertEqual(decide(raw), expected, raw)
+        for raw in ("", "  ", None, "null", "<nil>", "<no value>", "$.brand", "-", "D-Link", u"其它"):
+            self.assertEqual(decide(raw), None, raw)
+
+    def test_brand_from_sysdescr(self):
+        decide = self.m.brand_from_sysdescr
+        cases = [
+            ("Cisco IOS Software, C2960X Software", None, "Cisco"),
+            ("Cisco IOS XR Software", None, "Cisco"),
+            (H3C_SYSDESCR, None, "H3C"),
+            ("UNIS (R) S6800... Comware Software", None, "H3C"),
+            ("Huawei Versatile Routing Platform Software, Software Version 5.170 (S6720)", None, "Huawei"),
+            ("Huawei Versatile Routing Platform Software, Software Version 8.180", None, "VRP"),
+            ("Huawei Versatile Routing Platform Software, Software Version V800R021", None, "VRP"),
+            ("Huawei Versatile Routing Platform Software, Software Version V200R005", None, "Huawei"),
+            ("Huawei Something", ".1.3.6.1.4.1.56813.5.25.31", "VRP"),          # 版本号认不出，按企业树判断为 v8
+            ("Ruijie 10G Routing Switch Software", None, "Ruijie"),
+            ("Digital China Networks Switch Software", None, "Digital China"),
+            ("GigaVUE HC2, GigaVUE-OS 4.5", None, "Gigamon"),
+            ("FooBar Switch Operating System", None, None),
+        ]
+        for descr, sysobjid, expected in cases:
+            self.assertEqual(decide(descr, sysobjid), expected, descr)
+
+    def test_resolve_brand_device_wins_over_param(self):
+        resolve = self.m.resolve_brand
+        # 设备认得出：以设备为准；参数与设备是不同厂商时给出提示
+        brand, basis, hint = resolve(u"华为", H3C_SYSDESCR, ".1.3.6.1.4.1.25506.1.1")
+        self.assertEqual(brand, "H3C")
+        self.assertIn(u"对不上", hint)
+        self.assertIn(u"品牌参数 华为 与设备对不上", basis)
+        brand, basis, hint = resolve("h3c", H3C_SYSDESCR, "")
+        self.assertEqual((brand, hint), ("H3C", ""))
+        self.assertIn(u"与设备描述一致", basis)
+        self.assertEqual(resolve("", H3C_SYSDESCR, "")[0::2], ("H3C", ""))
+        self.assertEqual(resolve("D-Link", H3C_SYSDESCR, "")[0::2], ("H3C", ""))
+        # 华为家族内部按设备细分新旧，不算对不上
+        self.assertEqual(resolve("Huawei", "Huawei ... Version 8.180", "")[0::2], ("VRP", ""))
+        self.assertEqual(resolve("VRP", "Huawei ... Version 5.170", "")[0::2], ("Huawei", ""))
+        # 设备认不出：用任务参数
+        brand, basis, hint = resolve(u"锐捷", "FooBar Switch", "")
+        self.assertEqual((brand, hint), ("Ruijie", ""))
+        self.assertIn(u"认不出", basis)
+        self.assertEqual(resolve("cisco", "FooBar Switch", "")[0], "Cisco")
+        self.assertEqual(resolve(u"华为", "FooBar Switch", "")[0], "Huawei")
+        # 都认不出：通用分支
+        brand, basis, hint = resolve("", "FooBar Switch", "")
+        self.assertEqual((brand, hint), ("Generic", ""))
+        self.assertIn(u"判断不出", basis)
+        self.assertEqual(resolve(None, "", "")[0], "Generic")
+
+    def test_normalize_security_level(self):
+        level = self.m.normalize_security_level
+        self.assertEqual(level("authPriv", True, True), "authPriv")
+        self.assertEqual(level("AUTHPRIV", True, True), "authPriv")
+        self.assertEqual(level("authNoPriv", True, False), "authNoPriv")
+        self.assertEqual(level("noAuthNoPriv", True, True), "noAuthNoPriv")
+        self.assertEqual(level("3", False, False), "authPriv")
+        self.assertEqual(level("2", False, False), "authNoPriv")
+        self.assertEqual(level("1", False, False), "noAuthNoPriv")
+        # 留空或取不到值（null/<nil>）：按填写的密钥推导
+        self.assertEqual(level("", True, True), "authPriv")
+        self.assertEqual(level(None, True, False), "authNoPriv")
+        self.assertEqual(level("null", False, False), "noAuthNoPriv")
+        self.assertEqual(level("<nil>", False, False), "noAuthNoPriv")
+
+    def test_oper_state_text(self):
+        state = self.m.oper_state_text
+        self.assertEqual([state(code) for code in (1, 2, 3, 4, 5, 6, 7)],
+                         [u"up", u"down", u"testing", u"unknown", u"dormant", u"notPresent", u"lowerLayerDown"])
+        self.assertEqual((state(9), state(0)), (u"other(9)", u"other(0)"))
+        for bad in (None, "", "x", float("nan"), float("inf"), 1.5):
+            self.assertEqual(state(bad), None, bad)
+
+    def test_rate_and_utilization_math(self):
+        self.assertEqual(self.m.compute_rate(100, 160, 10.0), (6.0, u""))
+        self.assertEqual(self.m.compute_rate(160, 100, 10.0)[0], None)              # 回绕：不输出
+        self.assertEqual(self.m.compute_rate(100, 160, 0)[0], None)
+        self.assertEqual(self.m.compute_rate(100, None, 10.0)[0], None)
+        self.assertAlmostEqual(self.m.compute_utilization(125000000.0, 1000)[0], 100.0)     # 125 MB/s 占满 1000M
+        self.assertAlmostEqual(self.m.compute_utilization(12500000.0, 1000)[0], 10.0)
+        self.assertEqual(self.m.compute_utilization(1.0, 0)[0], None)
+        self.assertEqual(self.m.compute_utilization(None, 1000)[0], None)
+
+    def test_numeric_key_and_temperature(self):
+        key = self.m.numeric_key
+        self.assertEqual(sorted(["10.2", "9", "10.10", "abc"], key=key), ["9", "10.2", "10.10", "abc"])
+        valid = self.m.is_temperature
+        self.assertTrue(valid(48) and valid(-5) and valid(0) and valid(65534))
+        self.assertFalse(valid(65535) or valid(70000) or valid(None))
+        self.assertFalse(valid(0, True))              # H3C/华为/VRP：0 也是无传感器占位
+        self.assertTrue(valid(-5, True) and valid(1, True))
+
+    def test_mask_argv_hides_credentials(self):
+        masked = self.m.mask_argv(["snmpget", "-v", "3", "-u", "user", "-l", "authPriv", "-a", "MD5", "-A", "authkey",
+                                   "-x", "DES", "-X", "privkey", "-n", "context", "10.0.0.1:161", "1.3.6.1.2.1.1.1.0"])
+        self.assertEqual((masked[10], masked[14], masked[16]), (u"***", u"***", u"***"))   # -A / -X / -n 的下一个参数
+        self.assertEqual(masked[4], u"user")                                           # 用户名、协议不遮蔽
+        for secret in ("authkey", "privkey", "context"):
+            self.assertNotIn(secret, masked)
+        self.assertEqual(self.m.mask_argv(["snmpwalk", "-v", "2c", "-c", COMMUNITY, "10.0.0.1:161"])[4], u"***")
+
+    def test_expected_metrics_match_definitions(self):
+        m = self.m
+        defined = set(row["key"] for row in json.loads((KIT / "origin_metric.json").read_text(encoding="utf-8")))
+        union = set()
+        for brand_name in m.BRAND_LABEL:
+            expected = m.expected_metrics(brand_name)
+            self.assertEqual(len(expected), len(set(expected)), brand_name)
+            self.assertTrue(set(expected) <= defined, (brand_name, sorted(set(expected) - defined)))
+            union |= set(expected)
+        self.assertEqual(union, defined)                       # 每个已定义指标都有某个品牌会输出
+        self.assertEqual(m.DEVICE_METRICS[m.BRAND_GENERIC], ())
+        self.assertEqual(m.STRING_METRICS, (m.K_IF_OPER_STATE,))
+        self.assertEqual(len(m.expected_metrics("H3C")), 31)
+        self.assertEqual(len(m.expected_metrics("H3C")), 31)
+
+    def test_failed_snmp_commands_are_summarized(self):
+        """有 SNMP 命令返回非 0 且没有数据：进入 [DIAGNOSIS] 提示到 DEBUG 的 [OUTPUT] 里看，不当作失败。"""
+        m = module()
+
+        class FakeClient(object):
+            command_count = 5
+            failures = [{"cmd": "snmpwalk", "oid": "1.3.6.1.4.1.9.9.13.1.5.1.3", "rc": 1, "err": "No Such Object"}]
+
+            def get_detail(self, oid):
+                return ('STRING: "Cisco IOS Software"', 0, u"")
+
+            def walk(self, oid):
+                return {}
+
+        m.collect_ports = lambda *args, **kwargs: []                  # 接口表为空
+        log, state = m.DebugLog("DEBUG"), {"ip": DEVICE_IP, "sample_seconds": 0}
+        records = m.run_collection(FakeClient(), log, state, 0)
+        self.assertEqual((state["snmp_ok"], state["brand"]), (True, "Cisco"))
+        self.assertEqual(records, [{"dims": {"ip": DEVICE_IP}, "vals": {m.K_SNMP_AVAILABLE: 1.0}}])
+        diagnosis = dict((item["code"], item) for item in log.problems)
+        self.assertEqual(sorted(diagnosis), ["SNMP_COMMAND_FAILED"])            # 接口一步被替换掉了，只看命令失败的汇总
+        self.assertIn(u"1 条 SNMP 命令返回非 0", diagnosis["SNMP_COMMAND_FAILED"]["symptom"])
+        self.assertTrue(any(line.startswith(u"[DIAGNOSIS] ") and u"[WARN] SNMP_COMMAND_FAILED" in line for line in log.diagnosis_lines()))
+
+    def test_device_oids_match_the_metricbeat_template(self):
+        """脚本用到的每个 OID 都在 metricbeat 型套件的采集模板里；与模板不同的只有下面列出的几处，都是有意的。"""
+        m = self.m
+        template = (SOURCE_KIT / "config.template.yaml").read_text(encoding="utf-8")
+        listed = set(re.findall(r"1\.3\.6\.1(?:\.\d+)+", template))
+        used = set(getattr(m, name) for name in dir(m) if name.startswith("OID_"))
+        for col_spec in m.ENTITY_COLUMNS.values():
+            used |= set(value for value in col_spec.values() if isinstance(value, str))
+        for group in (m.CISCO, m.RUIJIE, m.DC, m.GIGAMON):
+            used |= set(group.values())
+        deliberate = set([
+            m.OID_SYSDESCR, m.OID_SYSOBJID,                 # 品牌判断用，模板里没有
+            m.OID_IF_IN32, m.OID_IF_OUT32,                  # 64 位字节计数表的 32 位回退，模板里没有
+            m.CISCO["temp_name"], m.CISCO["fan_name"], m.CISCO["power_name"],   # Cisco 名称取 ENVMON 的描述列（模板按 entPhysicalName 查表）
+        ])
+        self.assertEqual(used - listed, deliberate)
+        # 模板里 walk 了但两个套件都没有做成指标的：华为/VRP 运行时长、华为/VRP 风扇转速、Gigamon 的 26866.2.14
+        self.assertEqual(listed - used, set([
+            "1.3.6.1.4.1.56813.5.25.31.1.1.1.1.10", "1.3.6.1.4.1.2011.5.25.31.1.1.1.1.10", "1.3.6.1.4.1.26866.2.14",
+            "1.3.6.1.4.1.2011.5.25.31.1.1.10.1.8", "1.3.6.1.4.1.56813.5.25.31.1.1.10.1.8",
+        ]))
+
+
+# ===========================================================================
+# 整脚本回放：各品牌
+# ===========================================================================
+class SwitchReplayTest(SwitchRunMixin, unittest.TestCase):
+    def test_h3c_device_metrics(self):
+        """H3C：CPU/内存/温度按板卡输出（机箱与名称含 Card 的实体不取）；65535 的温度不输出；风扇/电源名为 FAN:n / POWER:n。"""
+        records, text, result = self.run_script(h3c_device())
+        self.assertEqual((result.returncode, result.stderr.decode()), (0, ""))
+        table = values(records)
+        self.assertEqual(at(table, P + "cpu_utilization", **{D_CPU_N: "Board 0", D_CPU_I: "10"}), 12.0)
+        self.assertEqual(pick(table, P + "cpu_utilization"), [5.0, 12.0])                  # 机箱、Card 0 不取
+        self.assertEqual(pick(table, P + "memory_utilization"), [38.0, 45.0])
+        self.assertEqual(pick(table, P + "temperature_val"), [48.0])                       # Board 1 的 65535 是无传感器占位
+        self.assertEqual(at(table, P + "temperature_val", **{"snmp.netware.temperature_name": "Board 0", "snmp.netware.temperature_index": "10"}), 48.0)
+        self.assertEqual(series(table, P + "fan_status", "snmp.netware.fan_name"), [("FAN:1", 1.0), ("FAN:2", 1.0)])
+        self.assertEqual(series(table, P + "power_status", "snmp.netware.power_name"), [("POWER:1", 1.0), ("POWER:2", 3.0)])
+        for absent in ("temperature_high_threshold", "temperature_status", "power_present", "memory_used", "device_ifrxpower_legacy"):
+            self.assertNotIn(P + absent, [key for key, _dims in table], absent)
+        self.assertEqual(table[(P + "uptime", ())], 39051834.2)                             # Timeticks × 0.01
+        self.assertEqual(table[(P + "stp_topchanges", ())], 12.0)
+        self.assertEqual(table[("snmp_available", dims_of({"ip": DEVICE_IP}))], 1.0)
+
+    def test_entity_filters_follow_the_metricbeat_template(self):
+        """CPU 使用率为 0 的实体不取（它的内存、温度也不取）；没有实体类别列时不按类别过滤，名称表缺行时用序号占位。"""
+        device = h3c_device("none")
+        device["tables"][H3C_B + ".6"]["11"] = "INTEGER: 0"              # Board 1 CPU 为 0 → 整个实体不取
+        del device["tables"][ENT_CLASS]["10"]                            # Board 0 没有类别 → 不过滤
+        del device["tables"][ENT_NAME]["10"]                             # Board 0 没有名称 → 用序号占位
+        table = values(self.run_script(device)[0])
+        self.assertEqual(pick(table, P + "cpu_utilization"), [12.0])
+        self.assertEqual(pick(table, P + "memory_utilization"), [45.0])
+        self.assertEqual(pick(table, P + "temperature_val"), [48.0])
+        self.assertEqual(at(table, P + "cpu_utilization", **{D_CPU_N: "Entity 10", D_CPU_I: "10"}), 12.0)
+
+    def test_port_status_code_and_state_are_two_metrics(self):
+        """端口link状态（状态码）与端口link实际状态（文本）按端口同行输出；全部接口都采，不过滤逻辑口。"""
+        records, text, result = self.run_script(h3c_device())
+        self.assertEqual(result.returncode, 0)
+        table = values(records)
+        self.assertEqual((table[(P + "device_ifoperstatus", UP)], table[(P + "device_ifoperstate", UP)]), (1.0, u"up"))
+        self.assertEqual((table[(P + "device_ifoperstatus", DOWN)], table[(P + "device_ifoperstate", DOWN)]), (2.0, u"down"))
+        self.assertEqual(table[(P + "device_ifoperstate", port("LoopBack0"))], u"lowerLayerDown")
+        self.assertEqual(sorted(dict(dims)[D_IF] for (key, dims) in table if key == P + "device_ifoperstatus"),
+                         ["GigabitEthernet1/0/1", "GigabitEthernet1/0/2", "LoopBack0", "Vlan-interface1"])
+        self.assertEqual(set(dims for (key, dims) in table if key == P + "device_ifoperstate"),
+                         set(dims for (key, dims) in table if key == P + "device_ifoperstatus"))
+        self.assertEqual(table[(P + "device_ifspeed", UP)], 1000.0)
+        self.assertEqual(table[(P + "device_ifadminstatus", UP)], 1.0)
+        # 除实际状态外全部是数值；文本原样输出
+        self.assertTrue(all(isinstance(value, float) for (key, _dims), value in table.items() if key != P + "device_ifoperstate"))
+        self.assertIn('"up"', text)
+
+    def test_duplex_and_optical_only_for_link_up_ports(self):
+        """接口双工状态与光功率只对 link up 的端口输出；没起来的端口读到的是无光时的底数（-36.95 dBm）。"""
+        table = values(self.run_script(h3c_device())[0])
+        for key in ("device_ifduplexstatus", "device_ifrxpower", "device_iftxpower"):
+            self.assertNotIn((P + key, DOWN), table, key)
+        self.assertEqual(table[(P + "device_ifduplexstatus", UP)], 3.0)
+        self.assertEqual((table[(P + "device_ifrxpower", UP)], table[(P + "device_iftxpower", UP)]), (3.2, 2.8))   # × 0.01，两位小数
+        # down 口的其余指标照常
+        for key in ("device_ifhcinoctets", "device_ifinerrors", "device_ifspeed", "device_ifhcinoctets_per"):
+            self.assertIn((P + key, DOWN), table, key)
+
+    def test_h3c_legacy_optical(self):
+        """H3C 旧版本 OID 的光功率单独成指标；两组 OID 都有数据时都输出。"""
+        for variant, expected in (("legacy", {"device_ifrxpower_legacy", "device_iftxpower_legacy"}),
+                                  ("both", {"device_ifrxpower", "device_iftxpower", "device_ifrxpower_legacy", "device_iftxpower_legacy"})):
+            table = values(self.run_script(h3c_device(variant))[0])
+            self.assertEqual(set(key.replace(P, "") for (key, _dims) in table if key.replace(P, "").startswith("device_if") and "power" in key),
+                             expected, variant)
+            self.assertEqual(table[(P + "device_ifrxpower_legacy", UP)], 3.2)
+        self.assertFalse([key for (key, _dims) in values(self.run_script(h3c_device("none"))[0]) if "rxpower" in key or "txpower" in key])
+
+    def test_port_rates_from_two_samples(self):
+        """速率类指标由一次采集内的两次采样计算：两次 walk 之间计数按步长增长，速率 ≈ 步长 ÷ 实际间隔。"""
+        records, _text, _result = self.run_script(h3c_device("none"))
+        table = values(records)
+        walks = [row for row in self.calls("snmpwalk") if row["oid"] == HC_IN]
+        self.assertEqual(len(walks), 2)                                   # 计数列读两次
+        self.assertTrue(0.9 <= walks[1]["t"] - walks[0]["t"] <= 6.0)
+        rate = table[(P + "device_ifhcinoctets_per", UP)]
+        self.assertTrue(STEPS[HC_IN] / 6.0 < rate <= STEPS[HC_IN] / 0.9, rate)
+        self.assertAlmostEqual(table[(P + "device_if_in_utilization", UP)], rate * 8 / 1e9 * 100, places=6)
+        for key in RATE_KEYS:
+            self.assertIn((P + key, UP), table, key)
+            self.assertIn((P + key, DOWN), table, key)
+        self.assertEqual(table[(P + "device_ifhcinoctets", UP)], 1000000.0)          # 累计值取第一次采样
+        # 没有计数列的接口（Vlan、LoopBack）没有速率类指标
+        for key in RATE_KEYS:
+            self.assertNotIn((P + key, port("Vlan-interface1")), table, key)
+
+    def test_rates_not_output_when_sample_interval_zero(self):
+        records, _text, _result = self.run_script(h3c_device("none"), sampleInterval="0")
+        table = values(records)
+        for key in RATE_KEYS:
+            self.assertNotIn(P + key, [k for k, _d in table], key)
+        self.assertEqual(table[(P + "device_ifhcinoctets", UP)], 1000000.0)
+        self.assertEqual(len([row for row in self.calls("snmpwalk") if row["oid"] == HC_IN]), 1)   # 只读一次
+
+    def test_32bit_counter_fallback(self):
+        """64 位字节计数表没有数据时回退用 32 位计数表，指标名不变。"""
+        records, _text, _result = self.run_script(h3c_device("none", hc=False))
+        table = values(records)
+        self.assertEqual((table[(P + "device_ifhcinoctets", UP)], table[(P + "device_ifhcoutoctets", UP)]), (100000.0, 300000.0))
+        self.assertTrue(0 < table[(P + "device_ifhcinoctets_per", UP)] <= STEPS[IN32] / 0.9)
+        walked = [row["oid"] for row in self.calls("snmpwalk")]
+        self.assertIn(IN32, walked)
+        self.assertIn(HC_IN, walked)                                      # 先试 64 位表，没有数据才读 32 位表
+
+    def test_huawei_device_metrics(self):
+        """华为（VRP v5）：风扇/电源索引「实体.序号」拆成 index / name 两维；有温度高阈值与电源在位状态；温度 0 是占位值。"""
+        table = values(self.run_script(huawei_device())[0])
+        self.assertEqual(pick(table, P + "cpu_utilization"), [3.0, 8.0])
+        self.assertEqual(pick(table, P + "temperature_val"), [52.0])                     # Board 0 的 0 是无传感器占位
+        self.assertEqual(series(table, P + "temperature_high_threshold", "snmp.netware.temperature_name"), [("LPU Board 1", 75.0)])
+        self.assertEqual(series(table, P + "fan_status", "snmp.netware.fan_name"), [("FAN:0", 2.0), ("FAN:1", 2.0)])
+        self.assertEqual(at(table, P + "fan_status", **{"snmp.netware.fan_index": "10", "snmp.netware.fan_name": "FAN:1"}), 2.0)
+        self.assertEqual(series(table, P + "power_present", "snmp.netware.power_name"), [("POWER:0", 1.0), ("POWER:1", 2.0)])
+        self.assertEqual((table[(P + "device_ifrxpower", UP)], table[(P + "device_iftxpower", UP)]), (3.2, 2.8))
+        for absent in ("device_ifrxpower_legacy", "memory_used", "temperature_status"):
+            self.assertNotIn(P + absent, [key for key, _dims in table], absent)
+
+    def test_vrp_device_metrics(self):
+        """华为 VRP v8：按 sysDescr 的版本号 8 识别，走 56813 企业树的 OID。"""
+        records, text, result = self.run_script(vrp_device(), log_level="DEBUG")
+        self.assertEqual(result.returncode, 0)
+        self.assertIn(u"[VERDICT] 采集成功：设备 %s（SNMP 可达，品牌 华为（VRP v8）" % DEVICE_IP, text)
+        table = values(records)
+        self.assertEqual(pick(table, P + "cpu_utilization"), [6.0, 12.0])
+        self.assertEqual(pick(table, P + "temperature_val"), [46.0])
+        self.assertEqual(series(table, P + "temperature_high_threshold", "snmp.netware.temperature_name"), [("MPU Board 0", 78.0)])
+        self.assertEqual(series(table, P + "power_status", "snmp.netware.power_name"), [("POWER:1", 1.0)])
+        self.assertNotIn(P + "power_present", [key for key, _dims in table])
+
+    def test_huawei_oid_tree_fallback(self):
+        """判断成 VRP v8 但设备只认 v5 的 OID（或反过来）：自动改用另一代 OID，风扇、电源也按后者采集。"""
+        v8_descr = "Huawei Versatile Routing Platform Software, Software Version V800R021C00SPC600 (CE6865EI)"
+        v5_descr = "Huawei Versatile Routing Platform Software, Software Version 5.170 (S6720 V200R011C10SPC600)"
+        device = make_device(v8_descr, huawei_tables() + port_tables())                    # 描述像 v8，数据在 2011 树下
+        records, text, result = self.run_script(device, log_level="DEBUG")
+        self.assertEqual(result.returncode, 0)
+        self.assertIn(u"改用 华为（VRP v5 及更早） 的 OID 取到了数据", text)
+        table = values(records)
+        self.assertEqual(pick(table, P + "cpu_utilization"), [3.0, 8.0])
+        self.assertEqual(series(table, P + "fan_status", "snmp.netware.fan_name"), [("FAN:0", 2.0), ("FAN:1", 2.0)])
+        device = make_device(v5_descr, [vrp_device()["tables"]])                            # 描述像 v5，数据在 56813 树下
+        records, text, _result = self.run_script(device, log_level="DEBUG")
+        self.assertIn(u"改用 华为（VRP v8） 的 OID 取到了数据", text)
+        self.assertEqual(pick(values(records), P + "cpu_utilization"), [6.0, 12.0])
+        self.assertEqual(series(values(records), P + "fan_status", "snmp.netware.fan_name"), [("FAN:1", 1.0), ("FAN:2", 1.0)])
+
+    def test_cisco_device_metrics(self):
+        """Cisco：CPU 名取 cpmCPUTotalDescr；内存池输出已用/空闲/使用率；温度、风扇、电源名取 CISCO-ENVMON-MIB 的描述列。"""
+        table = values(self.run_script(cisco_device())[0])
+        self.assertEqual(at(table, P + "cpu_utilization", **{D_CPU_N: "CPU of Router"}), 9.0)
+        self.assertEqual(series(table, P + "memory_used", "snmp.netware.memory_name"), [("I/O memory", 0.0), ("Processor memory", 400.0)])
+        self.assertEqual(at(table, P + "memory_free", **{"snmp.netware.memory_name": "Processor memory"}), 600.0)
+        self.assertEqual(at(table, P + "memory_utilization", **{"snmp.netware.memory_name": "Processor memory"}), 40.0)
+        self.assertNotIn((P + "memory_utilization", dims_of({"snmp.netware.memory_name": "I/O memory"})), table)   # 已用+空闲=0 时不除
+        self.assertEqual(series(table, P + "temperature_val", "snmp.netware.temperature_name"), [("Temp 1", 38.0)])
+        self.assertEqual(series(table, P + "temperature_status", "snmp.netware.temperature_name"), [("Temp 1", 1.0), ("Temp 2", 1.0)])
+        self.assertEqual(series(table, P + "fan_status", "snmp.netware.fan_name"), [("FAN:3", 2.0), ("Fan 1", 1.0)])   # 没有描述名的用序号
+        self.assertEqual(series(table, P + "power_status", "snmp.netware.power_name"), [("Power Supply 1", 1.0), ("Power Supply 2", 3.0)])
+
+    def test_ruijie_device_metrics(self):
+        table = values(self.run_script(ruijie_device())[0])
+        self.assertEqual(at(table, P + "cpu_utilization", **{D_CPU_N: "CPU"}), 10.0)
+        self.assertEqual(at(table, P + "memory_utilization", **{"snmp.netware.memory_name": "Memory 1"}), 30.0)
+        self.assertEqual(series(table, P + "temperature_val", "snmp.netware.temperature_name"), [("Temp Sensor 1", 41.0)])
+        self.assertEqual(series(table, P + "temperature_high_threshold", "snmp.netware.temperature_name"), [("Temp Sensor 1", 70.0)])
+        self.assertEqual(series(table, P + "power_status", "snmp.netware.power_name"), [("M6500-1-PWR", 1.0)])
+        self.assertEqual(series(table, P + "fan_status", "snmp.netware.fan_name"), [("FAN:2", 3.0), ("M6500-1-FAN", 1.0)])
+
+    def test_digital_china_device_metrics(self):
+        table = values(self.run_script(dc_device())[0])
+        self.assertEqual(series(table, P + "power_status", "snmp.netware.power_name"), [("POWER:1", 1.0), ("POWER:2", 2.0)])
+        self.assertEqual(series(table, P + "fan_status", "snmp.netware.fan_name"), [("FAN:1", 1.0)])
+        self.assertEqual(series(table, P + "temperature_val", "snmp.netware.temperature_name"), [("Sensor:1", 33.0)])
+        self.assertEqual(at(table, P + "cpu_utilization", **{D_CPU_N: "CPU 1"}), 5.0)
+        self.assertEqual(at(table, P + "memory_utilization", **{"snmp.netware.memory_name": "Memory 1"}), 20.0)
+
+    def test_gigamon_device_metrics(self):
+        """Gigamon 的 OID 返回文本，用正则取数；电源状态不是数字时不输出。"""
+        table = values(self.run_script(gigamon_device())[0])
+        self.assertEqual(at(table, P + "cpu_utilization", **{D_CPU_N: "CPU"}), 3.25)
+        self.assertEqual(at(table, P + "memory_utilization", **{"snmp.netware.memory_name": "Memory"}), 20.11)
+        self.assertEqual(series(table, P + "power_status", "snmp.netware.power_name"), [("ps1", 1.0), ("ps2", 2.0)])
+
+    def test_generic_device_only_common_metrics(self):
+        """认不出品牌：只输出 SNMP可达、运行时长、STP 与接口指标，没有设备级指标，也不报错。"""
+        records, text, result = self.run_script(generic_device(), log_level="DEBUG")
+        self.assertEqual((result.returncode, result.stderr.decode()), (0, ""))
+        self.assertIn(u"[VERDICT] 采集成功：设备 %s（SNMP 可达，品牌 未识别（只采通用接口指标）" % DEVICE_IP, text)
+        keys = set(key for row in records for key in row["vals"])
+        self.assertEqual(keys, set(["snmp_available", P + "uptime", P + "stp_topchanges"] + [P + key for key in RATE_KEYS]) | set(
+            P + key for key in ("device_ifspeed", "device_ifadminstatus", "device_ifoperstatus", "device_ifoperstate", "device_ifhcinoctets",
+                                "device_ifhcoutoctets", "device_ifinerrors", "device_ifouterrors", "device_ifindiscards", "device_ifoutdiscards",
+                                "device_ifduplexstatus")))
+        self.assertIn(u"[SUMMARY] 未输出 0 项：应输出的 22 项指标全部输出", text)
+
+    def test_non_ascii_interface_name(self):
+        """接口名含中文：维度值原样输出（JSON 里转义成 \\uXXXX），不带 snmp 返回串的引号。"""
+        device = generic_device()
+        device["tables"][IF_NAME]["67"] = u'STRING: "GigabitEthernet1/0/中文"'
+        records, text, result = self.run_script(device)
+        self.assertEqual((result.returncode, result.stderr.decode()), (0, ""))
+        self.assertEqual([row["dims"] for row in records if D_IF in row["dims"]][0], {D_IF: u"GigabitEthernet1/0/中文"})
+        self.assertEqual(json.loads(text), records)
+        self.assertIn(b'\\u4e2d\\u6587', result.stdout)                        # 默认 ensure_ascii：非 ASCII 转义输出
+
+    def test_brand_param_mismatch_follows_the_device(self):
+        """CMDB 品牌写错（H3C 设备填了“华为”）：以设备为准采到了 H3C 的指标，并在 DEBUG 里提醒核对品牌属性。"""
+        records, text, result = self.run_script(h3c_device("none"), brand=u"华为", log_level="DEBUG")
+        self.assertEqual(result.returncode, 0)
+        self.assertEqual(pick(values(records), P + "cpu_utilization"), [5.0, 12.0])
+        self.assertIn("[DIAGNOSIS] 1. [WARN] BRAND_MISMATCH", text)
+        self.assertIn(u"品牌参数“华为”与设备描述对不上：sysDescr 更像 H3C（Comware）。已按设备描述采集", text)
+        self.assertIn(u"改为 H3C", text)
+        self.assertIn(u"品牌 H3C（Comware），按设备描述判断（品牌参数 华为 与设备对不上）", text)
+
+    def test_snmp_unreachable_outputs_available_only(self):
+        """SNMP 不可达（超时 / No Such Object）：纯 JSON，只有 snmp_available=0。"""
+        for mode in ("timeout", "nosuch"):
+            records, text, result = self.run_script(h3c_device(), mode=mode)
+            self.assertEqual((result.returncode, result.stderr.decode()), (0, ""), mode)
+            self.assertEqual(records, [{"dims": {"ip": DEVICE_IP}, "vals": {"snmp_available": 0.0}}], mode)
+            self.assertEqual(json.loads(text), records)                  # 非 DEBUG 模式 stdout 是纯 JSON
+            self.assertEqual(len(self.calls()), 1)                       # 前置检查失败后不再往下采
+
+    def test_snmp_command_missing(self):
+        os.remove(str(self.bin / "snmpget"))
+        records, text, result = self.run_script(h3c_device(), log_level="DEBUG")
+        self.assertEqual((result.returncode, records), (0, [{"dims": {"ip": DEVICE_IP}, "vals": {"snmp_available": 0.0}}]))
+        self.assertIn(u"[VERDICT] 采集失败：设备 %s SNMP 不可达（snmpget sysDescr 返回码 127" % DEVICE_IP, text)
+        self.assertIn(u"[DIAGNOSIS]    处理: 在执行节点安装 net-snmp 工具", text)
+
+    def test_empty_interface_table_is_reported(self):
+        records, text, result = self.run_script(h3c_device("none"), empty=IF_NAME, log_level="DEBUG")
+        self.assertEqual(result.returncode, 0)
+        self.assertFalse([key for row in records for key in row["vals"] if key.startswith(P + "device_if")])
+        self.assertIn("[DIAGNOSIS] 1. [WARN] IF_TABLE_EMPTY", text)
+        self.assertTrue(any(line.startswith(u"[SUMMARY] 未输出 19 项（接口：没有可输出的接口（接口表为空））") for line in text.splitlines()))
+
+
+# ===========================================================================
+# DEBUG 诊断协议
+# ===========================================================================
+class SwitchDebugProtocolTest(SwitchRunMixin, unittest.TestCase):
+    def test_debug_success_protocol(self):
+        plain, _text, _result = self.run_script(h3c_device("both"))
+        records, text, result = self.run_script(h3c_device("both"), log_level="DEBUG")
+        self.assertEqual(result.returncode, 0)
+        self.assertTrue(text.startswith("COLLECT_ERROR:\n"))
+        verdict = [line for line in text.splitlines() if line.startswith("[VERDICT]")]
+        self.assertEqual(len(verdict), 3)
+        self.assertIn(u"采集成功", verdict[0])
+        self.assertIn(DEVICE_IP, verdict[0])
+        self.assertIn(u"品牌 H3C（Comware）", verdict[0])
+        self.assertIn(u"设备/传感器 9 行；接口 4 个（发现 4 个）", verdict[1])
+        self.assertIn(u"link up 2 个、非 up 2 个", verdict[1])
+        self.assertIn(u"1 个非 up 端口的双工、4 个非 up 端口的光功率读数未输出", verdict[1])      # 两组光功率表 × 1 个 down 口
+        self.assertIn(u"运行时长 39051834.2 秒；STP 累计拓扑变化 12.0；二次采样间隔 1 秒", verdict[2])
+        # DEBUG 尾部 JSON 与非 DEBUG 输出一致（速率类指标随两次运行的采样间隔略有浮动，只比对其余指标）
+        self.assertEqual(strip_rates(records), strip_rates(plain))
+        self.assertIn("[DIAGNOSIS] 未发现问题。", text)
+        traces = [line for line in text.splitlines() if line.startswith("[TRACE] ")]
+        self.assertGreaterEqual(len(traces), 20)
+        for needle in (u"参数：ip=", u"品牌分支", u"实体：", u"风扇", u"电源", u"运行时长", u"接口：发现 4 个", u"二次采样"):
+            self.assertTrue(any(needle in line for line in traces), needle)
+        self.assertFalse(any("\\u" in line for line in traces))         # TRACE 是可读中文，不是 \uXXXX
+        # 每条 SNMP 命令都有一个 [OUTPUT] 块，块数与桩收到的调用数一致
+        outputs = [line for line in text.splitlines() if line.startswith("[OUTPUT] <<< SNMP ")]
+        self.assertEqual(len(outputs), len(self.calls()))
+        self.assertTrue(any("| .%s.67 = " % IF_NAME in line for line in text.splitlines()))
+        for line in [line for line in text.splitlines() if line.startswith("[DEBUG] ")]:
+            json.loads(line[len("[DEBUG] "):])
+        summary = [line for line in text.splitlines() if line.startswith("[SUMMARY]")]
+        self.assertTrue(summary[0].startswith("[SUMMARY] version=%s " % VERSION))
+        self.assertIn("brand=H3C snmp=ok ", summary[0])
+        self.assertIn("metrics=31/31 missing=0 ", summary[0])
+        self.assertIn(u"[SUMMARY] 未输出 0 项：应输出的 31 项指标全部输出", summary[1])
+
+    def test_debug_explains_missing_metrics(self):
+        """没输出的指标逐项给出原因：光模块表没有数据、sampleInterval=0。"""
+        _records, text, result = self.run_script(huawei_device(), log_level="DEBUG")
+        self.assertEqual(result.returncode, 0)
+        self.assertIn(u"2 个非 up 端口的光功率读数未输出", text)
+        device = huawei_device()
+        for oid in (HW_RX, HW_TX):
+            del device["tables"][oid]
+        _records, text, _result = self.run_script(device, log_level="DEBUG")
+        self.assertTrue(any(line.startswith(u"[SUMMARY] 未输出 2 项（光功率：link up 的端口在光模块表里没有数据") for line in text.splitlines()),
+                        text[-800:])
+        _records, text, _result = self.run_script(huawei_device(), log_level="DEBUG", sampleInterval="0")
+        self.assertTrue(any(line.startswith(u"[SUMMARY] 未输出 8 项（速率类：sampleInterval=0，未做二次采样）") for line in text.splitlines()))
+
+    def test_debug_never_leaks_credentials(self):
+        _records, text, result = self.run_script(h3c_device("none"), log_level="DEBUG", version="3", username="v3user",
+                                                 auth_key="authkey123", auth_protocol="MD5", priv_key="privkey456", priv_protocol="DES",
+                                                 context_name="ctx123", security_level="authPriv")
+        self.assertEqual(result.returncode, 0)
+        for secret in (COMMUNITY, "authkey123", "privkey456", "ctx123"):
+            self.assertNotIn(secret, text, secret)
+        config = [json.loads(line[len("[DEBUG] "):]) for line in text.splitlines()
+                  if line.startswith("[DEBUG] ") and '"stage": "config"' in line]
+        self.assertEqual(config[0]["community"], u"已配置（10 个字符，不显示）")      # 团体名 10 个字符：只报长度
+        self.assertEqual(config[0]["auth_key"], u"已配置（10 个字符，不显示）")
+        argv = self.calls("snmpget")[0]["argv"]
+        self.assertEqual(argv[argv.index("-l") + 1], "authPriv")
+        self.assertEqual((argv[argv.index("-A") + 1], argv[argv.index("-X") + 1], argv[argv.index("-n") + 1]), ("authkey123", "privkey456", "ctx123"))
+
+    def test_debug_diagnosis_for_snmp_unreachable(self):
+        for mode in ("timeout", "nosuch"):
+            records, text, result = self.run_script(h3c_device(), mode=mode, log_level="DEBUG")
+            self.assertEqual((result.returncode, records), (0, [{"dims": {"ip": DEVICE_IP}, "vals": {"snmp_available": 0.0}}]))
+            block = text.split("\n[TRACE]", 1)[0]
+            self.assertIn(u"[VERDICT] 采集失败：设备 %s SNMP 不可达" % DEVICE_IP, block)
+            self.assertIn("[DIAGNOSIS] 1. [ERROR] SNMP_UNREACHABLE", block)
+            self.assertIn(u"[DIAGNOSIS]    处理: ", block)
+            self.assertLess(text.index("[VERDICT]"), text.index("[DIAGNOSIS]"))      # 结论在前、诊断其次
+            self.assertTrue(any(line.startswith("[SUMMARY] 未输出 0 项") for line in text.splitlines()))
+
+    def test_default_level_stays_pure_json(self):
+        records, text, result = self.run_script(h3c_device())
+        self.assertEqual(result.returncode, 0)
+        self.assertEqual(json.loads(text), records)
+        self.assertNotIn("COLLECT_ERROR", text)
+        self.assertNotIn("[TRACE]", text)
+
+    def test_fatal_param_error(self):
+        for params, needle in (({"port": "abc"}, u"任务参数 port 必须是整数"), ({"port": "70000"}, u"任务参数 port 必须在 1 到 65535 之间"),
+                               ({"sampleInterval": "-1"}, u"任务参数 sampleInterval 必须在 0 到 300 之间")):
+            records, text, result = self.run_script(h3c_device(), **params)
+            self.assertEqual((result.returncode, records), (0, None), params)
+            self.assertTrue(text.startswith("COLLECT_ERROR:\n"), params)
+            self.assertIn("[ERROR] [main] collection aborted: ConfigError", text)
+            self.assertIn(needle, text)
+            self.assertIn(u"[DIAGNOSIS]    处理: ", text)
+            self.assertEqual(len(self.calls()), 0)                       # 参数非法时不发任何 SNMP 命令
+
+    def test_missing_ip_is_fatal(self):
+        records, text, _result = self.run_script(None, ip="null")
+        self.assertEqual(records, None)
+        self.assertIn("[DIAGNOSIS] 1. [ERROR] FATAL", text)
+        self.assertIn(u"[DIAGNOSIS]    症状: 参数配置错误：缺少有效的设备 IP（当前值“null”）", text)
+        self.assertIn(u"[DIAGNOSIS]    处理: 检查采集任务的目标实例是否维护了 IP", text)
+        self.assertIn("$.ip", text)
+
+    def test_null_port_defaults_to_161(self):
+        records, _text, _result = self.run_script(h3c_device("none"), port="<nil>")
+        self.assertEqual(pick(values(records), P + "cpu_utilization"), [5.0, 12.0])
+        self.assertTrue(all("192.0.2.10:161" in row["argv"] for row in self.calls()))
+
+    def test_v3_security_level_from_keys(self):
+        """只填认证密钥时安全级别是 authNoPriv（不带 -x/-X）；填了加密密钥是 authPriv；显式参数优先。"""
+        base = dict(version="3", username="v3user", auth_key="authkey123", auth_protocol="MD5")
+        self.run_script(h3c_device("none"), **base)
+        argv = self.calls("snmpget")[0]["argv"]
+        self.assertEqual(argv[argv.index("-l") + 1], "authNoPriv")
+        self.assertNotIn("-x", argv)
+        extra = dict(priv_key="privkey456", priv_protocol="DES")
+        self.run_script(h3c_device("none"), **dict(base, **extra))
+        argv = self.calls("snmpget")[0]["argv"]
+        self.assertEqual(argv[argv.index("-l") + 1], "authPriv")
+        self.assertEqual(argv[argv.index("-x") + 1], "DES")
+        self.run_script(h3c_device("none"), security_level="noAuthNoPriv", username="v3user", version="3")
+        argv = self.calls("snmpget")[0]["argv"]
+        self.assertEqual((argv[argv.index("-l") + 1], "-A" in argv), ("noAuthNoPriv", False))
+
+
+# ===========================================================================
+# 真实 Python 2.7 回放
+# ===========================================================================
+class SwitchPython2ReplayTest(SwitchRunMixin, unittest.TestCase):
+    def test_python2_is_really_python2(self):
+        if not PYTHON2:
+            self.skipTest("未设置 KIT_TEST_PYTHON，跳过真实 Python 2.7 回放")
+        result = subprocess.run([PYTHON2, "-c", "import sys; print(sys.version_info[0])"], capture_output=True)
+        self.assertEqual(result.stdout.decode().strip(), "2")
+
+    def test_python2_h3c_collect_and_debug(self):
+        if not PYTHON2:
+            self.skipTest("未设置 KIT_TEST_PYTHON，跳过真实 Python 2.7 回放")
+        py3 = self.run_script(h3c_device("both"))[0]
+        records, text, result = self.run_script(h3c_device("both"), interpreter=PYTHON2)
+        self.assertEqual((result.returncode, result.stderr.decode()), (0, ""), result.stderr)
+        self.assertEqual(strip_rates(records), strip_rates(py3))
+        table = values(records)
+        self.assertEqual((table[(P + "device_ifoperstatus", UP)], table[(P + "device_ifoperstate", UP)]), (1.0, u"up"))
+        self.assertEqual(pick(table, P + "cpu_utilization"), [5.0, 12.0])
+        debug, text, result = self.run_script(h3c_device("both"), interpreter=PYTHON2, log_level="DEBUG")
+        self.assertEqual((result.returncode, result.stderr.decode()), (0, ""), result.stderr)
+        self.assertTrue(text.startswith(u"COLLECT_ERROR:\n[VERDICT] 采集成功：设备 %s" % DEVICE_IP), text[:200])
+        for marker in ("[TRACE]", "[DIAGNOSIS]", "[OUTPUT] <<<", "[SUMMARY]", "METRICS:"):
+            self.assertIn(marker, text)
+        self.assertNotIn(COMMUNITY, text)
+        self.assertEqual(strip_rates(debug), strip_rates(py3))
+        for flag in ("--help", "-h", "--version"):
+            helped = subprocess.run([PYTHON2, str(SOURCE), flag], capture_output=True, env={}, timeout=60)
+            self.assertEqual(helped.returncode, 0, helped.stderr)
+            self.assertTrue(helped.stdout)
+
+    def test_python2_other_brands_and_failure_paths(self):
+        if not PYTHON2:
+            self.skipTest("未设置 KIT_TEST_PYTHON，跳过真实 Python 2.7 回放")
+        for builder in (huawei_device, vrp_device, cisco_device, ruijie_device, dc_device, gigamon_device, generic_device):
+            py3 = self.run_script(builder())[0]
+            py2, text, result = self.run_script(builder(), interpreter=PYTHON2)
+            self.assertEqual((result.returncode, result.stderr.decode()), (0, ""), (builder.__name__, result.stderr))
+            self.assertEqual(strip_rates(py2), strip_rates(py3), builder.__name__)
+        py3 = self.run_script(h3c_device(), mode="timeout")[0]
+        py2, text, result = self.run_script(h3c_device(), mode="timeout", interpreter=PYTHON2)
+        self.assertEqual((result.returncode, py2), (0, py3))
+        device = generic_device()
+        device["tables"][IF_NAME]["67"] = u'STRING: "GigabitEthernet1/0/中文"'
+        py2, text, result = self.run_script(device, interpreter=PYTHON2)
+        self.assertEqual((result.returncode, result.stderr.decode()), (0, ""), result.stderr)
+        named = [row for row in py2 if D_IF in row["dims"]]
+        self.assertEqual(named[0]["dims"], {D_IF: u"GigabitEthernet1/0/中文"})         # 非 ASCII 接口名不乱码
+        self.assertNotIn(b"\\ufffd", result.stdout)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -82,7 +82,7 @@ package_structure:
     # 这些文件 import 时若存在会被特殊处理（imexport_service.go importOther）
     origin_metric.json: "若存在→ImportMetricFromFile 导入指标（imexport_service.go:755-762）"
     alias_metric_json: "ParsePluginAliasMetrics（imexport_service.go:509,824）"
-    "<relateObjectId>.json": "关联 CMDB 模型定义，object_list 数组，ImportV3（imexport_service.go:848-880）"
+    "<relateObjectId>.json": "关联 CMDB 模型定义，object_list 数组，ImportV3（imexport_service.go:848-880）。⚠️导入即按它 upsert 目标环境的模型：模型在各环境已存在且有自定义属性时不要带这个文件（否则会被包里的导出覆盖）；只有目标模型需要新建时才带，如路由器监控带 ROUTER@ONEMODEL.json。「交换机监控」0.1.0（Python 实现）不带 SWITCH@ONEMODEL.json 就是这个原因"
     auto_discovery_strategy.json: "自动发现策略数组，每条注入 collectorPlugin，ImportInstance 到 COLLECTOR_CMDB_AUTO_STRATEGY@EASYOPS（imexport_service.go:882-921）"
     resource_discovery_define.json: "资源发现配置数组；CMDB采集虽然后端允许缺失，但前端使用必填，详见本文件cmdb_collection_requirements"
     readme: "升级时从包内 readme 文件读 readme 文本（无扩展名，imexport_service.go:633）"

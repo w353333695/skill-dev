@@ -151,6 +151,16 @@ items:
     scenario: 通用交换机 SNMP metricbeat 指标采集；动态端口空值兼容；接口丢包/双工/光功率与告警规则模板
     notes: "环境192.168.110.24/org1888，instanceId=65dc3d5759319，配置环境当前为1.2.0/enabled（2026-12-11导入并回读，重新导出后配置模板、处理器、仪表盘、指标定义与上传包一致，指标24→34）；1.2.1、1.2.2未导入。未激活刷新监控资源，未新建或修改采集任务，未对真实设备发SNMP；本机没有metricbeat，未实跑采集，calculate覆盖自身在带端口维度的序列上未验证。告警模板为配套xlsx（事件中心Excel导入），1.2.1起端口link状态告警为diff，已导入的1.2.0规则不会自动更新，需重新导入模板。任务参数interface_names在采集模板里只挂在端口link状态指标上，带宽利用率、错误率、双工、光功率不受它限制。温度取Brocade口径65/75而非华为模板50/60（现网H3C楼层交换机温度95分位即60℃）。2026-12-14现网告警导出里的两类误报（温度值65535、link非up端口的光功率与双工读数）已在1.2.2的采集侧处理，过滤器实际效果未在metricbeat上验证；报温度65535的4台「一体机」的品牌字段和所用采集套件没有在目标环境核实——如果采它们的是别的套件（别名指标同名，同一条模型级告警规则也会命中），本套件的过滤管不到。不代表CSV来源11.66.19.194真机采集已恢复。详见development/docs/monitor-kits/网络设备监控对齐Zabbix_2026-12-11.md"
     added: "2026-11-09"
+  - id: switch-monitor-py-kit
+    name: 交换机监控(Python实现)
+    category: monitor-kits
+    files: [监控套件_交换机监控_0.1.0.zip]
+    version: "0.1.0"
+    history:
+      - {ver: "0.1.0", date: "2026-12-15", change: "首版。通用交换机SNMP监控的Python脚本实现（simple-script），是metricbeat型「通用交换机监控」的另一个版本：34个别名指标与其同名同定义（已有的告警规则、仪表盘不用改），新增端口link实际状态（snmp.netware.device_ifoperstate，文本：up/down/testing/unknown/dormant/notPresent/lowerLayerDown，标准之外的取值记other(<码>)）与SNMP可达（snmp_available，维度ip）；品牌Cisco/H3C/华为(VRP v5及更早)/VRP(v8)/锐捷/神州数码/Gigamon，按设备sysDescr自动判断、认不出才用任务参数brand，品牌参数与设备对不上时以设备为准并在DEBUG里提醒，华为新旧两代OID树自动回退；采全部接口，双工与光功率只对link up端口输出，速率类指标由一次采集内两次采样计算（sampleInterval默认10秒），64位字节计数表无数据时回退32位；包内不带告警规则（告警规则是模型级的，已导入的通用交换机监控规则直接适用）和SWITCH模型文件（包里带模型文件导入会覆盖目标环境模型）；自带概览、端口状态两个仪表盘；65项离线回归通过（含真实Python 2.7回放）；未导入、未激活、未真机采集"}
+    scenario: 通用交换机SNMP监控的Python实现（品牌自适应）；与metricbeat型通用交换机监控互为替代，同一台设备二选一；需要端口实际状态文本、或需要DEBUG逐步诊断时用本套件
+    notes: "目标模型SWITCH@ONEMODEL。别名指标在平台上按「名称+模型」全局存储、导入是覆盖式的：本套件与通用交换机监控共用34个同名别名，激活后这些别名指向本套件（之后再激活通用交换机监控则指回去）；同一台设备只能由其中一个套件采集。本套件独有的别名只有snmp_netware_device_ifoperstate「端口link实际状态」和snmp_available「SNMP可达」。不带告警规则和告警模板：沿用已导入的通用交换机监控告警规则，再导一套会重复告警；其中没有针对SNMP可达的条件，SNMP不通时只有snmp_available=0这个数据点。与metricbeat版的不同：品牌以设备描述为准（metricbeat版只看brand参数）；H3C/华为/VRP实体温度为0也按无传感器占位不输出；Cisco风扇/电源/温度名称取CISCO-ENVMON-MIB的描述列（metricbeat版按entPhysicalName查表）；锐捷、神州数码的名称在描述列缺失时用「前缀:序号」；未识别品牌只采通用接口指标；不做Ping。未验证：导入与激活（含与通用交换机监控在同一模型上共存）、文本值在平台上的存储与展示、真机采集（各品牌OID只按采集模板和回放桩核对）。源码与回归在development/monitor-kits/switch-monitoring，说明见development/docs/monitor-kits/交换机监控_Python实现_2026-12-15.md"
+    added: "2026-12-15"
 
   - id: easyops-development-script-bundle
     name: EasyOps开发脚本合集

@@ -1,0 +1,640 @@
+[
+    {
+        "agentType": "easyops",
+        "dataType": "double",
+        "instanceId": "",
+        "key": "snmp.netware.uptime",
+        "labels": [],
+        "metricType": "gauge",
+        "tagDefine": [],
+        "unit": "s"
+    },
+    {
+        "agentType": "easyops",
+        "dataType": "double",
+        "instanceId": "",
+        "key": "snmp.netware.power_status",
+        "labels": [
+            "snmp.netware.power_name",
+            "snmp.netware.power_index"
+        ],
+        "metricType": "gauge",
+        "tagDefine": [
+            {
+                "name": "snmp.netware.power_name",
+                "readOnly": false
+            },
+            {
+                "name": "snmp.netware.power_index",
+                "readOnly": false
+            }
+        ],
+        "unit": ""
+    },
+    {
+        "agentType": "easyops",
+        "dataType": "double",
+        "instanceId": "",
+        "key": "snmp.netware.power_present",
+        "labels": [
+            "snmp.netware.power_name",
+            "snmp.netware.power_index"
+        ],
+        "metricType": "gauge",
+        "tagDefine": [
+            {
+                "name": "snmp.netware.power_name",
+                "readOnly": false
+            },
+            {
+                "name": "snmp.netware.power_index",
+                "readOnly": false
+            }
+        ],
+        "unit": ""
+    },
+    {
+        "agentType": "easyops",
+        "dataType": "double",
+        "instanceId": "",
+        "key": "snmp.netware.fan_status",
+        "labels": [
+            "snmp.netware.fan_name",
+            "snmp.netware.fan_index"
+        ],
+        "metricType": "gauge",
+        "tagDefine": [
+            {
+                "name": "snmp.netware.fan_name",
+                "readOnly": false
+            },
+            {
+                "name": "snmp.netware.fan_index",
+                "readOnly": false
+            }
+        ],
+        "unit": ""
+    },
+    {
+        "agentType": "easyops",
+        "dataType": "double",
+        "instanceId": "",
+        "key": "snmp.netware.temperature_status",
+        "labels": [
+            "snmp.netware.temperature_name"
+        ],
+        "metricType": "gauge",
+        "tagDefine": [
+            {
+                "name": "snmp.netware.temperature_name",
+                "readOnly": false
+            }
+        ],
+        "unit": ""
+    },
+    {
+        "agentType": "easyops",
+        "dataType": "double",
+        "instanceId": "",
+        "key": "snmp.netware.cpu_utilization",
+        "labels": [
+            "snmp.netware.cpu_name",
+            "snmp.netware.cpu_index"
+        ],
+        "metricType": "gauge",
+        "tagDefine": [
+            {
+                "name": "snmp.netware.cpu_name",
+                "readOnly": false
+            },
+            {
+                "name": "snmp.netware.cpu_index",
+                "readOnly": false
+            }
+        ],
+        "unit": ""
+    },
+    {
+        "agentType": "easyops",
+        "dataType": "double",
+        "instanceId": "",
+        "key": "snmp.netware.memory_used",
+        "labels": [
+            "snmp.netware.memory_name",
+            "snmp.netware.memory_index"
+        ],
+        "metricType": "gauge",
+        "tagDefine": [
+            {
+                "name": "snmp.netware.memory_name",
+                "readOnly": false
+            },
+            {
+                "name": "snmp.netware.memory_index",
+                "readOnly": false
+            }
+        ],
+        "unit": "bytes"
+    },
+    {
+        "agentType": "easyops",
+        "dataType": "double",
+        "instanceId": "",
+        "key": "snmp.netware.memory_free",
+        "labels": [
+            "snmp.netware.memory_name"
+        ],
+        "metricType": "gauge",
+        "tagDefine": [
+            {
+                "name": "snmp.netware.memory_name",
+                "readOnly": false
+            }
+        ],
+        "unit": "bytes"
+    },
+    {
+        "agentType": "easyops",
+        "dataType": "double",
+        "instanceId": "",
+        "key": "snmp.netware.memory_utilization",
+        "labels": [
+            "snmp.netware.memory_name",
+            "snmp.netware.memory_index"
+        ],
+        "metricType": "gauge",
+        "tagDefine": [
+            {
+                "name": "snmp.netware.memory_name",
+                "readOnly": false
+            },
+            {
+                "name": "snmp.netware.memory_index",
+                "readOnly": false
+            }
+        ],
+        "unit": "percent(100)"
+    },
+    {
+        "agentType": "easyops",
+        "dataType": "double",
+        "instanceId": "",
+        "key": "snmp.netware.temperature_val",
+        "labels": [
+            "snmp.netware.temperature_name",
+            "snmp.netware.temperature_index"
+        ],
+        "metricType": "gauge",
+        "tagDefine": [
+            {
+                "name": "snmp.netware.temperature_name",
+                "readOnly": false
+            },
+            {
+                "name": "snmp.netware.temperature_index",
+                "readOnly": false
+            }
+        ],
+        "unit": ""
+    },
+    {
+        "agentType": "easyops",
+        "dataType": "double",
+        "instanceId": "",
+        "key": "snmp.netware.device_ifspeed",
+        "labels": [
+            "snmp.netware.device_ifname"
+        ],
+        "metricType": "gauge",
+        "tagDefine": [
+            {
+                "name": "snmp.netware.device_ifname",
+                "readOnly": false
+            }
+        ],
+        "unit": "megabits/sec"
+    },
+    {
+        "agentType": "easyops",
+        "dataType": "double",
+        "instanceId": "",
+        "key": "snmp.netware.device_ifadminstatus",
+        "labels": [
+            "snmp.netware.device_ifname"
+        ],
+        "metricType": "gauge",
+        "tagDefine": [
+            {
+                "name": "snmp.netware.device_ifname",
+                "readOnly": false
+            }
+        ],
+        "unit": ""
+    },
+    {
+        "agentType": "easyops",
+        "dataType": "double",
+        "instanceId": "",
+        "key": "snmp.netware.device_ifoperstatus",
+        "labels": [
+            "snmp.netware.device_ifname"
+        ],
+        "metricType": "gauge",
+        "tagDefine": [
+            {
+                "name": "snmp.netware.device_ifname",
+                "readOnly": false
+            }
+        ],
+        "unit": ""
+    },
+    {
+        "agentType": "easyops",
+        "dataType": "double",
+        "instanceId": "",
+        "key": "snmp.netware.device_ifhcinoctets",
+        "labels": [
+            "snmp.netware.device_ifname"
+        ],
+        "metricType": "gauge",
+        "tagDefine": [
+            {
+                "name": "snmp.netware.device_ifname",
+                "readOnly": false
+            }
+        ],
+        "unit": "bytes"
+    },
+    {
+        "agentType": "easyops",
+        "dataType": "double",
+        "instanceId": "",
+        "key": "snmp.netware.device_ifhcinoctets_per",
+        "labels": [
+            "snmp.netware.device_ifname"
+        ],
+        "metricType": "gauge",
+        "tagDefine": [
+            {
+                "name": "snmp.netware.device_ifname",
+                "readOnly": false
+            }
+        ],
+        "unit": "bytes/sec"
+    },
+    {
+        "agentType": "easyops",
+        "dataType": "double",
+        "instanceId": "",
+        "key": "snmp.netware.device_ifhcoutoctets",
+        "labels": [
+            "snmp.netware.device_ifname"
+        ],
+        "metricType": "gauge",
+        "tagDefine": [
+            {
+                "name": "snmp.netware.device_ifname",
+                "readOnly": false
+            }
+        ],
+        "unit": "bytes"
+    },
+    {
+        "agentType": "easyops",
+        "dataType": "double",
+        "instanceId": "",
+        "key": "snmp.netware.device_ifhcoutoctets_per",
+        "labels": [
+            "snmp.netware.device_ifname"
+        ],
+        "metricType": "gauge",
+        "tagDefine": [
+            {
+                "name": "snmp.netware.device_ifname",
+                "readOnly": false
+            }
+        ],
+        "unit": "bytes/sec"
+    },
+    {
+        "agentType": "easyops",
+        "dataType": "double",
+        "instanceId": "",
+        "key": "snmp.netware.device_ifinerrors",
+        "labels": [
+            "snmp.netware.device_ifname"
+        ],
+        "metricType": "gauge",
+        "tagDefine": [
+            {
+                "name": "snmp.netware.device_ifname",
+                "readOnly": false
+            }
+        ],
+        "unit": ""
+    },
+    {
+        "agentType": "easyops",
+        "dataType": "double",
+        "instanceId": "",
+        "key": "snmp.netware.device_ifouterrors",
+        "labels": [
+            "snmp.netware.device_ifname"
+        ],
+        "metricType": "gauge",
+        "tagDefine": [
+            {
+                "name": "snmp.netware.device_ifname",
+                "readOnly": false
+            }
+        ],
+        "unit": ""
+    },
+    {
+        "agentType": "easyops",
+        "dataType": "double",
+        "instanceId": "",
+        "key": "snmp.netware.temperature_high_threshold",
+        "labels": [
+            "snmp.netware.temperature_name",
+            "snmp.netware.temperature_index"
+        ],
+        "metricType": "gauge",
+        "tagDefine": [
+            {
+                "name": "snmp.netware.temperature_name",
+                "readOnly": false
+            },
+            {
+                "name": "snmp.netware.temperature_index",
+                "readOnly": false
+            }
+        ],
+        "unit": ""
+    },
+    {
+        "agentType": "easyops",
+        "dataType": "double",
+        "instanceId": "",
+        "key": "snmp.netware.device_ifinerrors_per",
+        "labels": [
+            "snmp.netware.device_ifname"
+        ],
+        "metricType": "gauge",
+        "tagDefine": [
+            {
+                "name": "snmp.netware.device_ifname",
+                "readOnly": false
+            }
+        ],
+        "unit": "个/s"
+    },
+    {
+        "agentType": "easyops",
+        "dataType": "double",
+        "instanceId": "",
+        "key": "snmp.netware.device_ifouterrors_per",
+        "labels": [
+            "snmp.netware.device_ifname"
+        ],
+        "metricType": "gauge",
+        "tagDefine": [
+            {
+                "name": "snmp.netware.device_ifname",
+                "readOnly": false
+            }
+        ],
+        "unit": "个/s"
+    },
+    {
+        "agentType": "easyops",
+        "dataType": "double",
+        "instanceId": "",
+        "key": "snmp.netware.device_if_in_utilization",
+        "labels": [
+            "snmp.netware.device_ifname"
+        ],
+        "metricType": "gauge",
+        "tagDefine": [
+            {
+                "name": "snmp.netware.device_ifname",
+                "readOnly": false
+            }
+        ],
+        "unit": ""
+    },
+    {
+        "agentType": "easyops",
+        "dataType": "double",
+        "instanceId": "",
+        "key": "snmp.netware.device_if_out_utilization",
+        "labels": [
+            "snmp.netware.device_ifname"
+        ],
+        "metricType": "gauge",
+        "tagDefine": [
+            {
+                "name": "snmp.netware.device_ifname",
+                "readOnly": false
+            }
+        ],
+        "unit": ""
+    },
+    {
+        "agentType": "easyops",
+        "dataType": "double",
+        "instanceId": "",
+        "key": "snmp.netware.device_ifindiscards",
+        "labels": [
+            "snmp.netware.device_ifname"
+        ],
+        "metricType": "gauge",
+        "tagDefine": [
+            {
+                "name": "snmp.netware.device_ifname",
+                "readOnly": false
+            }
+        ],
+        "unit": ""
+    },
+    {
+        "agentType": "easyops",
+        "dataType": "double",
+        "instanceId": "",
+        "key": "snmp.netware.device_ifindiscards_per",
+        "labels": [
+            "snmp.netware.device_ifname"
+        ],
+        "metricType": "gauge",
+        "tagDefine": [
+            {
+                "name": "snmp.netware.device_ifname",
+                "readOnly": false
+            }
+        ],
+        "unit": "个/s"
+    },
+    {
+        "agentType": "easyops",
+        "dataType": "double",
+        "instanceId": "",
+        "key": "snmp.netware.device_ifoutdiscards",
+        "labels": [
+            "snmp.netware.device_ifname"
+        ],
+        "metricType": "gauge",
+        "tagDefine": [
+            {
+                "name": "snmp.netware.device_ifname",
+                "readOnly": false
+            }
+        ],
+        "unit": ""
+    },
+    {
+        "agentType": "easyops",
+        "dataType": "double",
+        "instanceId": "",
+        "key": "snmp.netware.device_ifoutdiscards_per",
+        "labels": [
+            "snmp.netware.device_ifname"
+        ],
+        "metricType": "gauge",
+        "tagDefine": [
+            {
+                "name": "snmp.netware.device_ifname",
+                "readOnly": false
+            }
+        ],
+        "unit": "个/s"
+    },
+    {
+        "agentType": "easyops",
+        "dataType": "double",
+        "instanceId": "",
+        "key": "snmp.netware.device_ifduplexstatus",
+        "labels": [
+            "snmp.netware.device_ifname"
+        ],
+        "metricType": "gauge",
+        "tagDefine": [
+            {
+                "name": "snmp.netware.device_ifname",
+                "readOnly": false
+            }
+        ],
+        "unit": ""
+    },
+    {
+        "agentType": "easyops",
+        "dataType": "double",
+        "instanceId": "",
+        "key": "snmp.netware.stp_topchanges",
+        "labels": [],
+        "metricType": "gauge",
+        "tagDefine": [],
+        "unit": ""
+    },
+    {
+        "agentType": "easyops",
+        "dataType": "double",
+        "instanceId": "",
+        "key": "snmp.netware.device_ifrxpower",
+        "labels": [
+            "snmp.netware.device_ifname"
+        ],
+        "metricType": "gauge",
+        "tagDefine": [
+            {
+                "name": "snmp.netware.device_ifname",
+                "readOnly": false
+            }
+        ],
+        "unit": "dBm"
+    },
+    {
+        "agentType": "easyops",
+        "dataType": "double",
+        "instanceId": "",
+        "key": "snmp.netware.device_iftxpower",
+        "labels": [
+            "snmp.netware.device_ifname"
+        ],
+        "metricType": "gauge",
+        "tagDefine": [
+            {
+                "name": "snmp.netware.device_ifname",
+                "readOnly": false
+            }
+        ],
+        "unit": "dBm"
+    },
+    {
+        "agentType": "easyops",
+        "dataType": "double",
+        "instanceId": "",
+        "key": "snmp.netware.device_ifrxpower_legacy",
+        "labels": [
+            "snmp.netware.device_ifname"
+        ],
+        "metricType": "gauge",
+        "tagDefine": [
+            {
+                "name": "snmp.netware.device_ifname",
+                "readOnly": false
+            }
+        ],
+        "unit": "dBm"
+    },
+    {
+        "agentType": "easyops",
+        "dataType": "double",
+        "instanceId": "",
+        "key": "snmp.netware.device_iftxpower_legacy",
+        "labels": [
+            "snmp.netware.device_ifname"
+        ],
+        "metricType": "gauge",
+        "tagDefine": [
+            {
+                "name": "snmp.netware.device_ifname",
+                "readOnly": false
+            }
+        ],
+        "unit": "dBm"
+    },
+    {
+        "agentType": "easyops",
+        "dataType": "string",
+        "instanceId": "",
+        "key": "snmp.netware.device_ifoperstate",
+        "labels": [
+            "snmp.netware.device_ifname"
+        ],
+        "metricType": "gauge",
+        "tagDefine": [
+            {
+                "name": "snmp.netware.device_ifname",
+                "readOnly": false
+            }
+        ],
+        "unit": ""
+    },
+    {
+        "agentType": "easyops",
+        "dataType": "double",
+        "instanceId": "",
+        "key": "snmp_available",
+        "labels": [
+            "ip"
+        ],
+        "metricType": "gauge",
+        "tagDefine": [
+            {
+                "name": "ip",
+                "readOnly": false
+            }
+        ],
+        "unit": ""
+    }
+]

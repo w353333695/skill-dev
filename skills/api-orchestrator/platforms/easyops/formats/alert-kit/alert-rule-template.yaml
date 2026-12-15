@@ -75,6 +75,7 @@ router_example: |
   同一批还落位了 光纤交换机监控_告警规则模板_1.0.21.xlsx（21 条）和 通用交换机监控_告警规则模板_1.2.2.xlsx（17 条，metricbeat 型套件首次带告警模板，metricName 用下划线别名）。
   路由器模板自 1.4.0、光纤交换机模板自 1.0.19、通用交换机模板自 1.2.1 起条件没有再变，之后的版本只是文件版本号跟着套件走。
   「端口实际状态」「接口实际状态」（2026-12-15，路由器 1.4.2 / 光纤交换机 1.0.21）是文本指标，没有告警条件；状态告警继续配在状态码 m_port_oper_status / m_if_oper_status 上。
+  Python 实现的「交换机监控」0.1.0 不带告警规则和模板：它与 metricbeat 型通用交换机监控的别名同名同定义，告警规则是模型级的，上面这份通用交换机监控模板直接适用，再导一套会重复告警。它独有的 snmp_netware_device_ifoperstate（文本）和 snmp_available 没有告警条件。
   占位值（温度 65535、link 非 up 端口的光功率/双工读数）在采集侧过滤，不靠告警条件：上面这些条件类型都是单指标单比较，没有「大于 75 且小于 1000」这样的区间判断。
   端口状态告警三个模板一律 diff（2026-12-14 用户定稿）：snmp_netware_device_ifoperstatus、m_port_oper_status（交换机 warning；光纤交换机 FC 端口 critical）、m_if_oper_status。
     按状态判断（equal 2 / unequal 1）会让没连线的端口从启用告警起一直告警；diff 只在状态跳变时报，不自动恢复。

@@ -1,0 +1,199 @@
+type: simple-script
+name: 交换机监控
+version: "0.1.0"
+command:
+    collect:
+        interpreter: ""
+        scriptPath:
+            - src
+            - 交换机监控.py
+        type: python
+        user: ""
+params:
+    - ip
+    - port
+    - version
+    - community
+    - username
+    - auth_key
+    - auth_protocol
+    - priv_key
+    - priv_protocol
+    - context_name
+    - security_level
+    - brand
+    - logLevel
+    - sampleInterval
+paramDefine:
+    - name: ip
+      valueType: cmdb
+      defaultValue: $.ip
+      display: true
+      displayName: "交换机IP"
+      description: "交换机管理IP"
+      use: collectParams
+      optional: false
+      isFromSecret: false
+      isEncrypt: false
+      extraArgs: null
+    - name: port
+      valueType: int
+      defaultValue: $.snmpPort
+      display: true
+      displayName: "SNMP端口"
+      description: "SNMP服务端口，留空时用 161"
+      use: collectParams
+      optional: true
+      isFromSecret: false
+      isEncrypt: false
+      extraArgs: null
+    - name: version
+      valueType: cmdb
+      defaultValue: $.auth.snmpVersion
+      display: true
+      displayName: "SNMP版本"
+      description: "SNMP协议版本(1/2c/3)"
+      use: collectParams
+      optional: false
+      isFromSecret: false
+      isEncrypt: false
+      extraArgs: null
+    - name: community
+      valueType: cmdb
+      defaultValue: $.auth.community
+      display: true
+      displayName: "SNMP团体名"
+      description: "SNMP v1/v2c 团体名"
+      use: collectParams
+      optional: false
+      isFromSecret: false
+      isEncrypt: false
+      extraArgs: null
+    - name: username
+      valueType: cmdb
+      defaultValue: $.auth.securityName
+      display: true
+      displayName: "v3用户名"
+      description: "SNMP v3 用户名"
+      use: collectParams
+      optional: true
+      isFromSecret: false
+      isEncrypt: false
+      extraArgs: null
+    - name: auth_key
+      valueType: cmdb
+      defaultValue: $.auth.authKey
+      display: true
+      displayName: "v3认证密码"
+      description: "SNMP v3 认证密钥"
+      use: collectParams
+      optional: true
+      isFromSecret: false
+      isEncrypt: false
+      extraArgs: null
+    - name: auth_protocol
+      valueType: cmdb
+      defaultValue: $.auth.authProtocol
+      display: true
+      displayName: "v3认证协议"
+      description: "SNMP v3 认证协议"
+      use: collectParams
+      optional: true
+      isFromSecret: false
+      isEncrypt: false
+      extraArgs: null
+    - name: priv_key
+      valueType: cmdb
+      defaultValue: $.auth.privKey
+      display: true
+      displayName: "v3加密密码"
+      description: "SNMP v3 加密密钥"
+      use: collectParams
+      optional: true
+      isFromSecret: false
+      isEncrypt: false
+      extraArgs: null
+    - name: priv_protocol
+      valueType: cmdb
+      defaultValue: $.auth.privProtocol
+      display: true
+      displayName: "v3加密协议"
+      description: "SNMP v3 加密协议"
+      use: collectParams
+      optional: true
+      isFromSecret: false
+      isEncrypt: false
+      extraArgs: null
+    - name: context_name
+      valueType: cmdb
+      defaultValue: $.auth.contextName
+      display: true
+      displayName: "上下文名"
+      description: "SNMPv3 上下文名，取 auth.contextName；v1/v2c 不使用"
+      use: collectParams
+      optional: true
+      isFromSecret: false
+      isEncrypt: false
+      extraArgs: null
+    - name: security_level
+      valueType: cmdb
+      defaultValue: $.auth.securityLevel
+      display: true
+      displayName: "安全级别"
+      description: "SNMPv3 安全级别（noAuthNoPriv / authNoPriv / authPriv）；留空时按填写的密钥推导"
+      use: collectParams
+      optional: true
+      isFromSecret: false
+      isEncrypt: false
+      extraArgs: null
+    - name: brand
+      valueType: cmdb
+      defaultValue: $.brand
+      display: true
+      displayName: "品牌"
+      description: "设备级指标走哪组 OID（Cisco / H3C / Huawei / VRP / 锐捷 / 神州数码 / Gigamon）。按设备的 sysDescr 自动判断；认不出时才用本参数，仍认不出只采通用接口指标"
+      use: collectParams
+      optional: true
+      isFromSecret: false
+      isEncrypt: false
+      extraArgs: null
+    - name: logLevel
+      valueType: string
+      defaultValue: "ERROR"
+      display: true
+      displayName: "日志级别"
+      description: "排障时改为 DEBUG：任务输出里显示逐步诊断日志和处理建议，排障后改回 ERROR"
+      use: collectParams
+      optional: true
+      isFromSecret: false
+      isEncrypt: false
+      extraArgs: null
+    - name: sampleInterval
+      valueType: int
+      defaultValue: "10"
+      display: true
+      displayName: "二次采样间隔（秒）"
+      description: "计算接口速率、带宽利用率、每秒错误/丢包时两次采样的间隔秒数（0~300）；0 表示不做二次采样、不输出这些指标"
+      use: collectParams
+      optional: true
+      isFromSecret: false
+      isEncrypt: false
+      extraArgs: null
+agentType: easyops
+scriptType: python
+interpreter: ""
+memo: "通用交换机SNMP监控（Python 实现，Cisco/H3C/华为/VRP/锐捷/神州数码/Gigamon 自适应）。指标定义与「通用交换机监控」（metricbeat 型）同名同定义，另有端口link实际状态（文本）与 SNMP可达；采全部接口。"
+icon: null
+relateObjectId: SWITCH@ONEMODEL
+installPath: 交换机监控
+samplerType: metric_sampler
+jobFilter: null
+protected: false
+noPackage: false
+collectType: []
+collectAgent: ""
+group: []
+rating: 0
+metricbeatName: ""
+processors: []
+extInfo: null
