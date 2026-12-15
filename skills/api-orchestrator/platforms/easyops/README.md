@@ -13,6 +13,7 @@
 | **easyops-sys-setting** | sys_setting:8271 | easyops-sys-setting.yaml | 工作日历 work_calendar（2026-08-11）|
 | **easyops-user** | user_service:8111 | easyops-user.yaml | 用户账号 user（注册/注销/列表/详情）+ password（改密/重置）（2026-10-13）|
 | **secret_service** | secret_service:8154（HTTPS+mTLS） | easyops-secret-service.yaml | 密钥 kv（list/get/get_value/create/update/delete）+ kv_data（update）+ kv_v2（现网未部署）（2026-12-07）|
+| **alert_service** | alert_service:8131 | easyops-alert-service.yaml | 当前告警查询 monitor_event（search_not_recover）+ 手动关闭 monitor_event_recovery（update）（2026-12-14/15）|
 
 > ⚠️ itsm 的 notify_policy 前缀是 `/api/itsc_trigger/v1`（非 flowable_service）但仍走 8134。
 > ⚠️ sys-setting 独立 spec：sys_setting:8271 ≠ flowable_service:8134，api-cli endpoint 是 service 级不支持 per-resource 绑端口，故 work_calendar 另起 spec。work_calendar 被 itsm 的 sla（workingCalendarId, 24hex）跨 system 引用。
@@ -27,6 +28,15 @@
 - name / key / base64 值的字段锚与约定 → `entities.yaml#secret_name` `#secret_key` `#secret_b64_value`，接力见 transitions 的 `secret_*`
 - 主机密码修改流程（工具 + 流程 + e2e 的建法）→ `flows/build-host-password-change-flow.yaml`；工具源码与本地测试在 `development/scripts/tools/` 与 `development/tests/tools/`
 - 前端验收：`${EASYOPS_CMDB_FRONTEND_URL}/next/key-management/list`、`/next/key-management/edit/{name}`
+
+## 告警：当前告警查询与批量关闭（alert_service:8131，2026-12-14/15 接入）
+
+- 编排步骤（查询 → 确认清单 → 关闭 → 回查）→ `flows/close-alerts-batch.yaml`
+- 接入面、时间参数格式、翻页规则、报错形态 → `systems.yaml#alert_service.runtime`
+- 查询的请求字段、返回行字段、固定过滤（不含已转工单的告警）→ `objects.yaml#monitor_event_active`；关闭的副作用（不可撤销、异步生效、整批原子）→ `objects.yaml#monitor_event_recovery`
+- eventId 的格式与 alertId / batchId 的区别 → `entities.yaml#alert_event_id`，接力见 transitions 的 `alert_close_batch`
+- 平台内批量执行的成品工具「批量关闭告警」→ `hub/INDEX.yaml` 的 `batch-close-alerts-tool`
+- 前端验收：`${EASYOPS_CMDB_FRONTEND_URL}/next/events/events-list?key=0`
 
 ## CMDB 采集任务调试
 
@@ -48,7 +58,7 @@
 | **objects.yaml** | 4 系统对象模型 + 副作用：cmdb(模型/实例) + autoops(工具/内置变量/工具包) + itsm(表单/版本/容器/控件/脚本/继承/条件显示 + 触发器/通知/SLA/值班组 + sso_provider 交付契约) + sys-setting(工作日历) | 「对象规则」「接口行为」|
 | **entities.yaml** | 字段锚 + 转换：4 系统主键格式 + 跨实体/跨 system step 接力（含 work_calendar 24hex → sla） | 「字段格式」「编排接线」|
 | **flows/*.yaml** | e2e 流程模板：cmdb(模型/实例/链路) + autoops(工具) + itsm(表单 build/add-version/delete/list + sso-adapter provider 交付 build-sso-provider) | 「规划挡 build/change」「直通挡 读/链路」|
-| **easyops-{cmdb,autoops,itsm,sys-setting,user,secret-service}.yaml** | 各系统 api-cli 清单：命令树 + body schema | 「实际调用」|
+| **easyops-{cmdb,autoops,itsm,sys-setting,user,secret-service,alert-service}.yaml** | 各系统 api-cli 清单：命令树 + body schema | 「实际调用」|
 | **sdk/** | 编排侧 Python SDK（api-cli 缺口补丁）：`easyops_client.py`（自包含 py2/3，双模式 openapi AK/SK 签名 + 内网直连，补 multipart/binary 缺口）。【编排侧 tool_package 导入导出/openapi 用；非 agent 工具脚本依赖，属 platform_conventions 例外】| 「编排侧 tool_package 导入导出」「外网 AK/SK 调用」|
 | formats/ | 跨部署复用的格式包：collector-kit（采集器插件 schema）+ sso-provider（sso-adapter 标准 provider 实物范本 oauth2/cas，交付新 provider 直接仿写） | 「格式范本」「sso provider 实物」|
 | development/docs/common/ | 所有套件类型共享的开发、调试、打包、导入和版本维护知识；先读这里再读类型专属文档 | 「公共套件开发知识」「permission denied」「导入失败」 |

@@ -2010,6 +2010,148 @@ objects:
         源码 base.go 与 kv_v2_service.go 对 CMDB 对象 id 的写法不一致（SECRET_DATA@EASYOPS / _SECRET_SERVICE_DATA），
         现网实测为 _SECRET_SERVICE_DATA。
 
+  # ===========================================================================
+  # 告警事件：当前告警查询 / 手动关闭（alert_service:8131，2026-12-14/15 接入）
+  # 存储架构（三张表、时间双轨、必填列、策略溯源、枚举全集）在文件后部的
+  # api_behavior.monitor_event，这里不重复；本处只放这两个端点自己的请求字段、返回行字段和行为。
+  # 接入面、时间参数格式、报错形态在 systems.yaml#alert_service.runtime。
+  # ===========================================================================
+  monitor_event_active:
+    description: |-
+      当前（未恢复）告警的查询契约——alert_service POST /api/v1/monitor_event/not_recover/_search
+      （前端「当前告警」页的数据源）。数据源是 monitor_event_last@EASYOPS；返回行 = 表里的告警事件字段
+      + 服务端补齐的展示字段。对应的 api-cli 操作：monitor_event.search_not_recover。
+    source: |-
+      resources/源代码/alert_service/monitor_event_custom/route.go:7（路由）；
+      monitor_event_custom/monitor_event_service.go:355-503（SearchNotRecoverEvents）；
+      monitor_event_custom/controller.go:35-63（响应包装）；
+      internal/monitoreventop/monitor_event.go:710-743、787-843（选列、查 last 表、补展示字段）；
+      internal/util/request_convert.go:33-95（query 改写）。
+      现网实测 2026-12-14/15（192.168.110.24，org 1888，直连 :8131）
+    api: monitor_event
+    fields:
+      # ---------- 请求体 ----------
+      page:                 { type: integer, required: true, desc: "页码，≥1。缺 → HTTP 400「必填key page 不存在」" }
+      page_size:            { type: integer, required: true, desc: "每页条数，≥1。实测 1 与 200 均可用；page_size=1 时 page=1/2/3 依次返回第 1 条、第 2 条、空" }
+      st:                   { type: string, required: true, desc: "起始时间，取值格式见 systems.yaml#alert_service.runtime.time_args；要全部未恢复告警传 0" }
+      et:                   { type: string, desc: "结束时间，空串 = 现在" }
+      query:                { type: object, desc: "过滤条件：key = 告警事件字段名，value = 精确值或 {$eq/$in/$nin/$gte/$lte/…} 对象。进服务端先改写（见 systems.yaml#alert_service.runtime.query_rewrite），再叠加固定过滤（见 api_behavior.forced_filters）" }
+      fields:               { type: array, items: string, desc: "返回字段列表；['*'] 取全部（不建议，原因见 systems.yaml#alert_service.runtime.fields_advice）" }
+      sort:                 { type: string, desc: "排序字段，前缀 - 表示倒序；空 = -time（最后告警时间倒序）" }
+      hasOrder:             { type: bool, desc: "工单口径开关，二选一，见 api_behavior.forced_filters" }
+      displayNameEnabled:   { type: bool, desc: "true 时补 metricDisplayName 与 metrics[].dimDisplayNames；要调采集服务取指标定义，失败则整个请求报错" }
+      withCurrentStepUsers: { type: bool, desc: "true 时补 currentStepUsers 与 itsmOrder（每页查一次 CMDB EVENT_TRACK_WORK@EASYOPS，再查用户显示名）" }
+      onlyNotifyMyself:     { type: bool, desc: "true 时追加 alertReceivers.name = 当前用户" }
+      responsibleSystemOnly: { type: bool, desc: "true 时按当前用户负责的系统追加过滤（查 CMDB 负责关系）" }
+      parentObjects:        { type: array, items: string, desc: "父模型 ID 列表：objectId 改为这些模型的子模型 $in，见 api_behavior.parent_objects" }
+      # ---------- 返回行（data.list[] 的元素）----------
+      eventId:              { type: string, anchor: true, desc: "告警事件 ID，24 位小写 hex，与 _id 同值（实测）。关闭告警传的就是它；格式见 entities.yaml#alert_event_id" }
+      _id:                  { type: string, desc: "与 eventId 同值" }
+      _row_id:              { type: string, desc: "列存内部行 ID（实测形如 000001a179800b084f9b91a8fdfd8264）；本域用不到" }
+      alertId:              { type: string, desc: "告警 ID，32 位 hex（实测 d76193fadce6c6b374e732240e553c87）" }
+      batchId:              { type: string, desc: "<alertId>-<秒级 startTime>（实测 d76193fadce6c6b374e732240e553c87-1781236353）" }
+      source:               { type: string, desc: "告警来源。现网实测都是 system；默认值 system（internal/alert_condition_util/types/notify_event.go:58-61，空值归一为 system）。其它取值的全集未定位到集中枚举，见 api_behavior.source_values" }
+      objectId:             { type: string, desc: "告警对象的模型 ID：HOST / PHYSICAL_SERVER@ONEMODEL / _COLLECTOR_JOB / _AGENT 等（历史数据实测）" }
+      instanceId:           { type: string, desc: "告警对象实例 ID（13 位）" }
+      target:               { type: string, desc: "对象展示名，形如 192.168.110.24(正常)（实测）" }
+      metricName:           { type: string, desc: "指标 ID，如 system_cpu_total_norm_pct（实测）" }
+      metricNames:          { type: array, items: string, desc: "指标 ID 列表（多指标条件时多个）" }
+      metricDisplayName:    { type: string, desc: "指标显示名，如 CPU使用率；仅 displayNameEnabled=true 时返回" }
+      level:                { type: string, desc: "级别，枚举全集见 api_behavior.monitor_event.fields.enum_constants（实测 critical）" }
+      status:               { type: string, desc: "通知状态，枚举全集同上（实测 sent）" }
+      operatingStatus:      { type: string, desc: "响应状态：空串或 null = 未响应，responded = 已响应（实测两种都有）。前端「当前告警」页只显示未响应的" }
+      isGroup:              { type: bool, desc: "是否分组事件（实测 false）" }
+      isRecover:            { type: bool, desc: "是否已恢复；本端点恒为 false" }
+      type:                 { type: string, desc: "事件类型（实测 alert）" }
+      recoverType:          { type: string, desc: "恢复类型 auto / manual；未恢复时取值 auto（实测）" }
+      startTime:            { type: integer, desc: "首次告警时间，秒" }
+      time:                 { type: integer, desc: "最后一次告警时间，秒。服务端按它做时间过滤" }
+      alertCount:           { type: integer, desc: "告警次数" }
+      alertDuration:        { type: integer, desc: "持续秒数：未恢复 = 查询时刻减 startTime" }
+      originContent:        { type: string, desc: "告警内容文案，如 CPU使用率: 23.72%大于10.00%，变化绝对值0.14大于0.12" }
+      subject:              { type: string, desc: "通知标题" }
+      ruleId:               { type: string, desc: "告警规则 ID → CMDB ALERT_RULE；策略溯源字段组见 api_behavior.monitor_event.strategy_traceability" }
+      alertRuleId:          { type: string, desc: "告警条件策略 ID → CMDB ALERT_CONDITION_STRATEGY" }
+      triggeredCondition:   { type: object, desc: "触发条件快照：metricName / mode / type / comparators[]{type, threshold[], level, tolerance}" }
+      alertDims:            { type: object, desc: "告警维度：_job、objectId、instanceId、appSystemIds、serviceIds、businessIds、appSystemNames、serviceSetNames 等；serviceIds 可达上百个" }
+      user:                 { type: array, items: string, desc: "告警责任人 / 待响应人用户名列表；与 alertReceivers 的区别见 api_behavior.monitor_event.fields.user_vs_receivers" }
+      responder:            { type: string, desc: "响应人用户名" }
+      responderShowName:    { type: string, desc: "响应人显示名" }
+    api_behavior:
+      forced_filters: |
+        服务端在调用方的 query 之上固定追加（monitor_event_custom/monitor_event_service.go:369-452）：
+        · isRecover = false（internal/monitoreventop/monitor_event.go:788）——本端点只返回未恢复的，调用方写了 isRecover 也会被覆盖；
+        · time = {$gte: st*1000, $lte: et*1000}——调用方 query 里的 time 被覆盖，时间范围只能靠 st/et 给；
+        · 工单口径由 hasOrder 二选一，没有「不过滤」：
+            hasOrder=false（不传同此）→ 追加 $and: [{$or: [{orders: {$array_empty: true}}, {orders: {$eq: null}}]}]，即排除已转工单的告警；
+            hasOrder=true            → orders $array_empty: false，即只返回已转工单的告警。
+          （query 自带的 $and 不是数组时，会被新建的空数组覆盖。）
+        🔴含义：已转工单的告警和未转工单的告警永远不在同一批结果里。「先查后关」的批量关闭默认用 hasOrder=false，
+        所以关不到已转工单的告警——它们要走工单处理。
+      verified_filters: |
+        实测可用（192.168.110.24）：精确值、{$eq}、{$in}，用于 source、objectId、metricName、metricNames。
+        值不存在（如 source=__nonexistent__）→ code=0、total=0，不报错——筛错值的表现是「查不到」，不是报错。
+        metricName 是指标 ID 的精确匹配；指标显示名（metricDisplayName）是服务端事后补的展示字段，不能用来过滤。
+      parent_objects: |
+        parentObjects 非空时：查 CMDB 模型清单，取这些父模型的全部非抽象子模型，把 query.objectId 改写为
+        objectId $in <子模型列表>（internal/cmdbObjectop/object_client.go:42-66）。⚠️结果只含子模型、不含父模型本身
+        （实测 parentObjects=[HOST] 且 source=system → total=0，而 objectId=HOST 有 2 条）。
+      object_id_exact: |
+        不带 parentObjects 时 query.objectId 原样下推、不展开父模型（本端点走 SearchMonitorEvent 直查 last 表，
+        internal/monitoreventop/monitor_event.go:787-810，不经过 formatFilter 里的对父模型的展开；源码结论，未做父模型实测）。
+        即 objectId=HOST 只匹配 objectId 恰为 HOST 的告警，不含其子模型的告警。
+      display_name_dependency: |
+        displayNameEnabled=true 时服务端逐页调采集服务取指标定义（getAllMetricInfo）；采集服务不可达则整个请求失败
+        （「get metric info fail…」，monitor_event.go:826-835）。做法：先 true，失败再降级为 false 重试，报告里注明没有显示名。
+      source_values: |
+        【gap】告警来源 source 的取值全集没有定位到集中枚举。已确认：默认值 system（空值归一）；
+        现网 CMDB 模型 _EVENT_ACCESS_DEFINE（事件接入注册信息）有两条实例，source / showName 分别是
+        system / 统一数据告警、地市动环 / 地市动环；alert_channel_go 把 system 显示为「统一数据告警」
+        （internal/event/types/event.go:110-117）。事件行的 source 与 _EVENT_ACCESS_DEFINE.source 的对应关系
+        没有读源码链路确认——未知，待捕获（接入第三方来源后，抓一条该来源的告警对照）。
+
+  monitor_event_recovery:
+    description: |-
+      手动关闭（恢复）告警——alert_service POST /api/v1/monitor_event/_recovered（前端告警列表「关闭」按钮
+      调用的接口）。对应的 api-cli 操作：monitor_event_recovery.update（写闸门动词，需 --yes）。
+      🔴不可撤销、异步生效、整批原子——规则见 side_effects；调用后必须回查（flows/close-alerts-batch.yaml）。
+    source: |-
+      resources/源代码/alert_service/monitor_event/route.go:17（路由）；
+      monitor_event/monitor_event_service.go:652-737（RecoveredMonitorEvent）、584-640（eventToEventInfo）；
+      monitor_event/controller.go:343-372（响应）；monitor_event/validators/api_validator.go:370-403（无必填校验）；
+      internal/monitoreventop/monitor_event.go:283-319（getData 取事件）、452-470；
+      cmd/alert_service/alert_service_start/main_start.go:467-485（取事件用 monitor_event@EASYOPS）；
+      alert_channel_go/internal/event/action/metricthreshold/metricthreshold.go:1127-1161（关闭原因文案）、953-963；
+      alert_channel_go/internal/event/handler.go:143-164（手动恢复事件必入库）；
+      alert_channel_go/internal/event/action/metricthreshold/consumer.go:61-67（平台自身调用的样例）。
+      现网实测 2026-12-15：只做了「不匹配任何事件的非法 id」探针（零副作用）——成功路径未实测。
+    api: monitor_event_recovery
+    fields:
+      ids:         { type: array, items: string, required: true, desc: "要关闭的告警事件 ID（eventId，24 位小写 hex）列表，格式见 entities.yaml#alert_event_id。可以是普通告警或分组事件的 ID" }
+      blockNoitfy: { type: bool, desc: "是否屏蔽恢复通知。字段名是平台原文拼写（Noitfy）。true = 恢复事件带 NotifyBlock、不发恢复通知；false 或不传 = 按通知策略发送恢复通知。前端「关闭」抓包传 true；平台自动恢复（consumer.go:61-67）传 false" }
+      reason:      { type: string, enum: [normal, change, alert-rule-error, known, other], desc: "关闭原因，写进恢复事件的 context.reason；文案规则见 side_effects。前端「关闭」抓包传 normal" }
+      message:     { type: string, desc: "关闭说明，写进恢复事件的 context.message，拼在恢复后的告警内容末尾。前端抓包不传" }
+    side_effects:
+      - op: monitor_event_recovery.update
+        rule: "🔴不可撤销、异步生效：接口只把恢复事件写入 Kafka 并删除告警状态（metadata_center 的 DeleteAlertStatusStates），HTTP 返回时告警未必已从当前告警消失。恢复落库由 alert_channel 消费完成（handler.go:151-164：手动恢复事件即使告警规则已禁用或删除也入库，metricthreshold.go:956-959）。调用后必须用 monitor_event.search_not_recover 按 eventId 回查。"
+      - op: monitor_event_recovery.update
+        rule: "🔴整批原子：按 ids 逐个取事件，任一 ID 取不到（不是 24 位 hex、不存在、在历史表里找不到）就立即返回错误，此前遍历过的事件也不会写入——Kafka 发送在循环之后（monitor_event_service.go:663-724）。失败形态：HTTP 500 {code:500, ERR_UNKNOWN_ERROR, error:<原因>}，实测「invalid id <id>: encoding/hex: invalid byte…」。批量里混进一个坏 ID 的后果是整批不生效，不是部分生效。"
+      - op: monitor_event_recovery.update
+        rule: "已恢复的 ID 静默跳过（isRecover=true → continue，不报错）；ids 为空数组时不做任何事直接返回成功（源码，未实测）。所以「返回成功」不等于「关闭了 N 条」，条数以回查为准。"
+      - op: monitor_event_recovery.update
+        rule: "取事件读的是 monitor_event@EASYOPS 历史表（不是 last 表），按 eventId 过滤，时间提示窗口 = 该 ID（ObjectId）内嵌时间戳 ±60 秒（monitor_event.go:283-302、main_start.go:471-473）。实测：创建时间与最后告警时间相差约 6 天的事件仍能取到（GET /api/v1/monitor_event/:id 走同一取数函数）。更长期的事件未验证。"
+      - op: monitor_event_recovery.update
+        rule: "ID 是分组事件时：逐条恢复组内全部原始告警（groupInfo.alerts），组内单条取不到只记日志、不中断（monitor_event_service.go:677-702）。"
+      - op: monitor_event_recovery.update
+        rule: "恢复事件是一条新事件快照（eventToEventInfo，:584-640）：isRecover=true、recoverType=manual、time=调用时刻；沿用原事件的 alertId / alertRuleId / alertRuleVersion / level / metricName / instanceId / objectId / startTime / ruleId。"
+      - op: monitor_event_recovery.update（reason 与 message 的文案）
+        rule: "reason 与 message 写进恢复事件的 context（:695-696、:710-711）。告警通道消费时拼文案（metricthreshold.go:1134-1155）：reason 枚举 normal=正常关闭 / change=变更引起关闭 / alert-rule-error=告警规则有误关闭 / known=已知问题关闭 / other=其他原因关闭；normal 时内容 = 原内容 + 空格 + message，其它原因时 = 原内容 + 「 该事件由于<原因>。」+ message；reason 不在枚举内则不追加任何文案。"
+      - op: monitor_event_recovery.update（与工单的关系）
+        rule: "接口本身不看工单：直接手填一个已转工单告警的 eventId 也会被关闭（:652-737 没有 orders 判断）。用 search_not_recover 先查再关时查不到这类告警（见 objects.yaml#monitor_event_active.api_behavior.forced_filters），是查询侧挡住的，不是关闭侧。"
+    constraints:
+      - "权限：源码里只从上下文取 org/user，未见权限校验代码（monitor_event_service.go:653-656）。关闭操作是否受前端功能权限约束——未核实。"
+      - "【gap】关闭后指标仍越线时是否立即重新告警：未实测。按告警引擎的一般语义会作为新告警重新触发（新 alertId / startTime / eventId），待捕获一条真实关闭样例确认。"
+
 api_behavior:
   pagination:
     rule: "list/search 分页时 api-cli 以流式 NDJSON 输出——每行一个完整对象，非 {data:{list:[...]}} 包装。解析须逐行 json.loads。单对象接口（detail）才是 {code,data:{...}}。"
@@ -2249,6 +2391,7 @@ api_behavior:
           · status：unsent(未通知)/sent(已通知)/group(分组)/suppress(抑制-分组内原始事件)/
             block(屏蔽)/converged(收敛)/inhibition(抑制)。
           工具入参做枚举下拉时首项放「所有」=不过滤（填错值静默查 0 条）。
+      active_and_recovery_endpoints: "当前告警查询与手动关闭两个端点（alert_service:8131，2026-12-14/15 接入）的契约在 objects.yaml#monitor_event_active 与 #monitor_event_recovery；编排步骤见 flows/close-alerts-batch.yaml。"
 
   # ===========================================================================
   # ITSM 表单接口级行为（flowable_service）—— 编排时必须知道

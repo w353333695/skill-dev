@@ -1,0 +1,64 @@
+# 流程模板：批量关闭（恢复）当前告警——查询 → 确认清单 → 关闭 → 回查。规划挡（不可撤销的写操作）。
+# 2026-12-14/15 接入 alert_service:8131。端点契约与副作用全文见 objects.yaml#monitor_event_active、
+# #monitor_event_recovery；接入面、时间参数、报错形态见 systems.yaml#alert_service.runtime。
+name: close-alerts-batch
+intent: 按告警来源 / 告警模型 / 告警指标筛出当前未恢复的告警并批量关闭，关闭后确认它们已从当前告警移除
+trigger: ["批量关闭告警", "关闭当前告警", "把 XX 模型的告警都关掉", "清掉挂起的告警", "关闭告警", "恢复告警"]
+guard: 规划挡（写操作、不可撤销、异步生效；影响面清单必须先给用户确认）
+
+key_rule: |
+  两条路，按在哪里执行选：
+  · 编排侧（api-cli，本流程）——适合一次性处理；
+  · 平台内执行——hub 成品工具「批量关闭告警」（INDEX id: batch-close-alerts-tool，sandboxRun=true；
+    入参 告警来源 / 告警模型 / 告警指标 / 动作），在工具页选入参执行，不需要编排侧。
+  🔴顺序固定：先查 → 把完整清单给用户看 → 用户确认 → 关闭 → 回查。ids 只能用查询返回的 eventId。
+  🔴清单口径（与前端「当前告警」页的两处差异，给用户看清单时要说明）：
+    ① 查询默认不含已转工单的告警（objects.yaml#monitor_event_active.api_behavior.forced_filters）——
+       这类告警不会出现在清单里，也不会被关；要处理得走工单。
+    ② 清单不过滤「已响应」的告警：按入参筛出什么就是什么，operatingStatus 只展示；
+       前端页面只显示未响应的，所以清单条数可能比页面上的多。
+  🔴筛选条件至少给「告警模型」或「告警指标」之一：只按来源（例如全部 system 来源）等于清空当前告警，
+     不接受这样的执行请求，除非用户明确说明并再次确认。
+  st 传 "0"（不限制起始时间），否则挂起很久的告警会漏；fields 不要用 ["*"]。
+
+prerequisites:
+  env: [EASYOPS_ALERT_SERVICE_BACKEND_URL, EASYOPS_ORG, EASYOPS_USER]
+  payload: |
+    筛选条件：source（告警来源，默认 system）、objectId（告警模型 ID，精确匹配，不含子模型）、
+    metricName（告警指标 ID，精确匹配；不是显示名）。
+
+steps:
+  - n: 1
+    op: monitor_event.search_not_recover
+    desc: "按筛选条件拉全部当前告警：--all；body 带 page:1、st:0、hasOrder:false，displayNameEnabled:true 取指标显示名"
+    args:
+      - 'scripts/run.sh --spec $PLATFORMS_ROOT/easyops/easyops-alert-service.yaml monitor_event search_not_recover --all --body {page:1,page_size:200,st:0,hasOrder:false,displayNameEnabled:true,fields:[eventId,alertId,source,objectId,instanceId,target,metricName,metricDisplayName,level,status,operatingStatus,startTime,time,alertCount,originContent],query:{source:…,objectId:…,metricName:…}}'
+    dataflow: "stdout 每行一条告警（NDJSON），stderr 的 _meta.total 是总数。displayNameEnabled=true 报错时改成 false 重试（objects.yaml#monitor_event_active.api_behavior.display_name_dependency）"
+    expect: "code=0；逐行 json.loads 后的条数 = _meta.total（对不上说明翻页被截断，不能拿这份清单去关闭）"
+    on_fail: "HTTP 400：请求体缺 page/page_size/st，或时间参数格式不对（systems.yaml#alert_service.runtime.time_args）；HTTP 500「OrgUser not found」：缺 org"
+  - n: 2
+    desc: "整理影响面清单给用户确认：每条列出 级别 / 模型 / 对象 / 指标（ID 与显示名）/ 来源 / 响应状态 / 首次告警时间 / 告警次数 / 内容，并说明 key_rule 的两处口径差异"
+    expect: "用户明确确认要关闭清单里的告警，或指定排除其中几条"
+    on_fail: "用户不确认或要改条件 → 回到步骤 1；不进入关闭"
+  - n: 3
+    op: monitor_event_recovery.update
+    desc: "关闭确认过的告警：ids = 清单里的 eventId（24 位 hex，去重）；写闸门动词，需要 --yes"
+    args:
+      - 'scripts/run.sh --spec $PLATFORMS_ROOT/easyops/easyops-alert-service.yaml monitor_event_recovery update --yes --body {ids:[…],blockNoitfy:true,reason:normal}'
+    dataflow: "步骤 1 返回行的 eventId → ids 数组。blockNoitfy=true 与前端「关闭」的默认一致（不发恢复通知），用户要求发恢复通知时传 false；reason 的取值与文案见 objects.yaml#monitor_event_recovery.side_effects"
+    expect: "HTTP 200、exit 0。接口不返回关闭了几条，条数以步骤 4 的回查为准"
+    on_fail: "HTTP 500：这一批一条都没有生效（objects.yaml#monitor_event_recovery.side_effects 的原子语义）——从错误原文里取出有问题的 id，剔除后重提；不要当作已关闭"
+  - n: 4
+    op: monitor_event.search_not_recover
+    desc: "回查：隔几秒按 eventId 查一次，最多查 30 秒"
+    args:
+      - 'scripts/run.sh --spec $PLATFORMS_ROOT/easyops/easyops-alert-service.yaml monitor_event search_not_recover --all --body {page:1,page_size:200,st:0,hasOrder:false,fields:[eventId],query:{eventId:{$in:[…]}}}'
+    dataflow: "步骤 3 提交的 eventId 列表 → query.eventId.$in；仍返回的就是尚未恢复的"
+    expect: "返回 0 行（exit 0 且 stdout 空）= 全部已关闭"
+    on_fail: "超时仍有返回：如实报告这些 eventId「已提交关闭但仍显示为未恢复」，请用户稍后在前端当前告警页复核（systems.yaml#alert_service.acceptance_urls.active_alert_list）；不要重复提交当作重试"
+
+side_effects: "见 objects.yaml#monitor_event_recovery.side_effects（不可撤销、异步生效、整批原子）"
+rollback: "没有回滚——关闭无法撤销。提交失败的批次按 side_effects 的原子语义处理：整批未生效，剔除有问题的 id 后重提。"
+acceptance: |
+  步骤 4 回查为 0 行；前端当前告警页（systems.yaml#alert_service.acceptance_urls.active_alert_list）不再出现这些 eventId。
+  已转工单的告警不受影响（它们不在查询结果里）。

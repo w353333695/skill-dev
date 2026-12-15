@@ -1377,3 +1377,117 @@ systems:
       file_delivery_operation: instance.fileDelivery
     acceptance_urls:
       deploy_task: "${EASYOPS_CMDB_FRONTEND_URL}/next/file-distrubute/task/<taskId>?type=fileDelivery&event=deploy"
+
+  # ===========================================================================
+  # alert_service —— 告警服务（logic.alert_service:8131）：当前告警查询 + 手动关闭
+  # 2026-12-14/15 接入。来源：前端「告警列表 → 关闭」抓包的两个接口，按平台公约
+  # （platform_conventions.internal_api_requests）登记为内部 API 直连，不走前端网关。
+  # 对象字段与副作用 → objects.yaml#monitor_event_active / #monitor_event_recovery；
+  # 字段锚 → entities.yaml#alert_event_id；编排步骤 → flows/close-alerts-batch.yaml；
+  # 平台内批量执行的成品工具 → hub/INDEX.yaml 的 batch-close-alerts-tool。
+  # ===========================================================================
+  alert_service:
+    description: |
+      EasyOps 告警服务（alert_service:8131，ENS 名 logic.alert_service）—— 当前覆盖告警事件两个能力：
+      ① monitor_event.search_not_recover —— 查询当前（未恢复）告警（前端「事件 → 告警列表 → 当前告警」页的数据源）；
+      ② monitor_event_recovery.update —— 手动关闭告警，即把告警标为已恢复（前端列表「关闭」按钮调用的接口）。
+      两者配合：按来源/模型/指标筛出一批挂起的告警并批量关闭。
+      与 data_exchange 的分工：data_exchange.tsdb_column 直接读写告警存储表（物理删数据，不产生恢复流程）；
+      这里是告警业务接口（走完整的恢复流程：恢复通知、状态清理、归档）。要「关闭」告警用这里，不要删表。
+    spec: easyops-alert-service.yaml        # api-cli 清单，相对本目录
+    default_endpoint: backend               # 直连 alert_service :8131
+
+    endpoints:
+      backend:
+        base_url: ${EASYOPS_ALERT_SERVICE_BACKEND_URL}
+        host: admin.easyops.local           # IP 直连，Host 由 endpoint.Host 注入
+
+    auth: easyops-cookie                     # 只有前端网关面校验会话；直连 backend 不需要（见 runtime.auth）
+
+    env:                                     # 环境变量契约（值在部署根 env.d/<dep>.env，勿从此处取）
+      EASYOPS_ALERT_SERVICE_BACKEND_URL: ""  # alert_service 后端完整 URL；端口事实见 runtime.ports.alert_service
+      EASYOPS_ORG: ""                        # 租户 org（与 cmdb 共用）
+      EASYOPS_USER: ""                       # 执行者用户名（与 cmdb 共用）
+
+    capabilities:                            # resource.verb → 用途（编排挡据此判意图可达性）
+      monitor_event:
+        search_not_recover: "查询当前（未恢复）告警（数据源 monitor_event_last 表；body 的 page/page_size/st 必填；query 透传；固定不含已转工单的告警；可 --all 翻页，总数在 stderr _meta.total）"
+      monitor_event_recovery:
+        update: "手动关闭（恢复）告警——ids 为 eventId 列表（24 位 hex）；不可撤销、异步生效；api-cli 写闸门动词，需 --yes"
+
+    runtime:
+      ens_name: logic.alert_service
+      ports: { alert_service: 8131 }
+      host_header: admin.easyops.local
+      env_required:                          # 调用前就位（run.sh 自动 source 部署根 env.d）
+        - EASYOPS_ALERT_SERVICE_BACKEND_URL
+        - EASYOPS_ORG
+        - EASYOPS_USER
+      auth: |
+        直连 :8131 免 cookie——org + user + Host 三件 header（SDK _internal_headers 同款）。
+        实测缺 org → HTTP 500 {code:500, ERR_UNKNOWN_ERROR, 「OrgUser not found」}（是 500，不是 401）。
+        user 是执行者身份：关闭操作以这个用户名发起。
+      time_args: |
+        st 必填、et 可空，单位都是秒（internal/paramsutil/time.go:15-88）。取值：
+        · 空串 → 现在（et 常用）；
+        · "now/d" → 今天 0 点、"now/y" → 今年 1 月 1 日（服务端本地时区）；
+        · 纯数字 → 该 unix 秒；查全部未恢复告警传 "0"（实测与页面的宽时间范围结果一致——
+          未恢复告警的最后告警时间可能很早，照搬页面的时间范围会漏）；
+        · "now-7d" / "now+2h"，即 now<减号或加号><整数><单位>，单位只支持 h / d / m（分钟）；
+          其它单位报 400「参数st校验失败，error=-2w校验失败, error=单位w不支持」，偏移量 0 返回现在。
+        st > et → 400「st大于et, 非法请求」。
+      wrapper: "标准响应 {code, codeExplain, error, data}；code=0 成功（与 autoops 同形）。search_not_recover 的 data={page, page_size, total, list[]}（page_size 是下划线）。关闭接口成功时 data 是空对象，不带条数。"
+      error_shape: |
+        参数校验失败 = HTTP 400 + {code:100000, codeExplain:ERR_INVALID_ARGUMENT, error:<原因>}。实测原文：
+        「必填key page 不存在」「st大于et, 非法请求」「参数st校验失败，error=-2w校验失败, error=单位w不支持」
+        「json解析body失败， err=…」。
+        取事件失败 / 内部错误 = HTTP 500 + {code:500, codeExplain:ERR_UNKNOWN_ERROR, error:<原因>}——是 500，
+        不是 404 或 400。实测：「OrgUser not found」（缺 org header）、「invalid id zzz…: encoding/hex: invalid byte…」
+        （关闭接口收到非 24 位 hex 的 id）。
+        api-cli 表现：HTTP_500 → exit 3（实测）；HTTP_400 → 非 0；error 文案带完整响应体。
+      output_time_unit: |
+        返回行里的 time / startTime / notifyTime / insertTime / processTime 是【秒】（10 位；实测 time=1792866997），
+        alertDuration 也是秒。时间过滤由服务端换算成毫秒（query 的 time = st*1000 到 et*1000），调用方只传秒级 st/et。
+        展示时按秒转时间即可，不要再除以 1000——那是 data_exchange 直读存储表时的毫秒口径
+        （objects.yaml#api_behavior.monitor_event.fields.时间双轨）。
+      fields_advice: |
+        fields 不要用 ["*"]：会带回 instance 字段——告警对象整份 CMDB 快照的 JSON 字符串（实测含全部制品实例、
+        部署服务、服务集，单条数十 KB）。按需列字段；fields 非空时服务端自动补 startTime/isRecover/time/eventId
+        （displayNameEnabled=true 再补 metricName；internal/monitoreventop/monitor_event.go:710-729）。
+      paging: "翻页规则（api-cli page_in:body 的实现坑：到底判据取清单 size 而非请求体 page_size）写在清单 easyops-alert-service.yaml 的 search_not_recover.description——body 必须带 page:1，清单 size=1 保证 --all 拉全。通用结论见 skill references/onboarding.md 步 4。"
+      query_rewrite: |
+        query 进服务端先做两处改写（internal/util/request_convert.go:33-95），透传给列存查询：
+        · alertDims.<key>: <值> → alertDimIndex.keyValue: "<key>=<值>"；appIds / serviceIds / clusterTypes /
+          appSystemIds / businessIds 这五个例外，直接改成顶层同名字段；
+        · metrics.name / metrics → metricNames。
+      filter_semantics: "服务端固定追加的过滤（isRecover / time / hasOrder）与各请求字段的行为全文见 objects.yaml#monitor_event_active.api_behavior，此处不复述。"
+      gateway_paths: |
+        用户抓包的前端网关路径（仅存档，未用 api-cli 验证）：
+          查询  POST /next/api/gateway/logic.alert_service/api/v1/monitor_event/not_recover/_search
+          关闭  POST /next/api/gateway/alert_service.monitor_event.RecoveredMonitorEvent/api/v1/monitor_event/_recovered
+        两个前缀不同（网关 per-API 路由），且都带 Cookie PHPSESSID（会话凭证，值不记录）。
+        工具、脚本、套件禁止走网关（platform_conventions.internal_api_requests）；编排一律 backend 直连。
+      tool_script_access: |
+        agent 工具脚本直连本服务（成品：hub/tools 的「批量关闭告警」工具）：
+        · 地址 = agent conf.yaml 的 command.server_groups[0].hosts[0].ip + 端口 8131。端口是默认值（源码
+          conf/conf.default.yaml:6；ens-routing.json 静态快照同），平台资料里没有按服务名实时发现地址的接口说明，
+          多节点或端口不同的环境需显式配置（回退变量 EASYOPS_ALERT_SERVICE_BACKEND_URL / EASYOPS_ALERT_SERVICE_HOST）。
+        · org 取 conf.yaml 的 base.client_id，读不到回退 EASYOPS_ORG，缺失必须报错；user 取注入的 EASYOPS_USER。
+        · 只读连通性探测用 POST not_recover/_search（page_size=1）；失败则在批量读取前停下。
+      other_endpoints: |
+        同服务尚未接入的端点（两个 route.go 共注册 24 个，giraffe 生成文件即全集；需要时按 onboarding 步 3 补证据）：
+          GET  /api/v1/monitor_event/:id                 单条详情，取数函数与关闭接口相同（实测 HTTP 200 code=0）
+          POST /api/v1/monitor_event/_search             历史告警（全状态，monitor_event@EASYOPS）
+          POST /api/v1/monitor_event/last/_search        与 not_recover/_search 同表
+          POST /api/v1/monitor_event/export              导出；GET /api/v1/monitor_event_count/*  统计
+        其余见 monitor_event/route.go、monitor_event_custom/route.go。除单条详情外均未实测。
+      why_separate_system: "alert_service:8131 是独立服务（logic.alert_service），与 data_exchange（8152 直读存储表）、collector_service（12000 指标定义）的接入面不同，故独立 spec + system。"
+
+    acceptance_urls:
+      active_alert_list: "${EASYOPS_CMDB_FRONTEND_URL}/next/events/events-list?key=0"   # 前端「当前告警」页（抓包 referer 的路径，key=0）；query 可带 from/to/page/pageSize。页面只显示未响应的告警，可能比接口查出的少
+
+    export_recipe: |
+      本域没有可导出的配置对象（告警事件是运行数据，不做成离线交付物）。可交付的能力是工具包
+      hub/tools/工具_批量关闭告警_<版本>.tool.tar.gz——前端 /next/tool/management →「导入」，
+      或 tool_package.import（SDK，multipart）。
+      要把查询结果带离线：monitor_event.search_not_recover --all 取 NDJSON 后转表格（Excel 优先，见 references/hub.md「交付物格式」）。
