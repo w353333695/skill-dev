@@ -200,7 +200,7 @@ def main():
     started_at = time.time()
     try:
         now = time.strftime("%Y-%m-%d %H:%M:%S")
-        start = _value("START_TIME", time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(time.time() - 30 * 86400)))
+        start = _value("START_TIME", time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(time.time() - 2 * 86400)))
         end = _value("END_TIME", now)
         host, org = agent_config()
         base = "http://%s:8069" % host

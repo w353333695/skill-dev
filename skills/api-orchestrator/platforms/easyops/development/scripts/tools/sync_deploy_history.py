@@ -173,7 +173,7 @@ def main():
     started_at = time.time()
     try:
         now = time.strftime("%Y-%m-%d %H:%M:%S")
-        start = _value("START_TIME", time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(time.time() - 30 * 86400)))
+        start = _value("START_TIME", time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(time.time() - 2 * 86400)))
         end = _value("END_TIME", now)
         base = _value("DEPLOY_URL", "http://172.30.0.90")
         cmdb = _value("CMDB_BACKEND_URL", base)
