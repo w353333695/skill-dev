@@ -55,6 +55,15 @@
     },
     {
         "agentType": "easyops",
+        "dataType": "string",
+        "instanceId": "",
+        "key": "m_port_oper_state",
+        "labels": [],
+        "metricType": "gauge",
+        "tagDefine": [{"name": "ip", "readOnly": false}, {"name": "port_name", "readOnly": false}]
+    },
+    {
+        "agentType": "easyops",
         "dataType": "double",
         "instanceId": "",
         "key": "m_port_phy_state",
@@ -421,6 +430,15 @@
         "dataType": "double",
         "instanceId": "",
         "key": "m_if_oper_status",
+        "labels": [],
+        "metricType": "gauge",
+        "tagDefine": [{"name": "ip", "readOnly": false}, {"name": "if_name", "readOnly": false}]
+    },
+    {
+        "agentType": "easyops",
+        "dataType": "string",
+        "instanceId": "",
+        "key": "m_if_oper_state",
         "labels": [],
         "metricType": "gauge",
         "tagDefine": [{"name": "ip", "readOnly": false}, {"name": "if_name", "readOnly": false}]

@@ -1,8 +1,9 @@
 # -*- coding: utf-8 -*-
-"""光纤交换机监控 1.0.20（对齐 Zabbix）离线回归。
+"""光纤交换机监控 1.0.21（对齐 Zabbix）离线回归。
 
 覆盖：Brocade 传感器列号修正、ENTITY-SENSOR 状态换算、IF-MIB 接口指标与二次采样、
-Ping、SNMP 可达性、新增任务参数、告警规则（替换 + 新增）、SFP 光功率只对在线端口输出以及 DEBUG 诊断协议。
+Ping、SNMP 可达性、新增任务参数、告警规则（替换 + 新增）、SFP 光功率只对在线端口输出、
+端口/接口运行状态拆成状态码与实际状态两个指标，以及 DEBUG 诊断协议。
 不连网络、不连设备：snmpget/snmpwalk/ping 用 /bin/sh 桩替代，样例取值按 Zabbix
 「TEMP_PBC_FC_Brocade FC SNMP」模板的 OID 与 6 台真机导出时点的最新值形态构造
 （传感器状态全为 4，温度 27~58℃、风扇 7670~13775rpm，CPU 3~14%、内存 28~41%）。
@@ -266,6 +267,80 @@ class FCMonitorZabbixAlignTests(unittest.TestCase):
                 self.assertEqual(values["Power Supply"], {"m_sensor_value": 12.0, "m_sensor_status": 2.0})
         self.assertEqual(self.module["ENTITY_SENSOR_STATUS_MAP"], {1: 4, 2: 1, 3: 5, 4: 2, 5: 2})
 
+    def test_port_state_text_mapping(self):
+        """1.0.21：状态码 → 实际状态文本。按各 MIB 的枚举名；标准之外的取值记 other(<码>)；非整数不产出。"""
+        m = self.module
+        state = m["port_state_text"]
+        self.assertEqual([state(m["SW_PORT_STATE_TEXT"], code) for code in (0, 1, 2, 3, 4)],
+                         [u"unknown", u"online", u"offline", u"testing", u"faulty"])
+        self.assertEqual([state(m["IF_OPER_STATE_TEXT"], code) for code in range(1, 8)],
+                         [u"up", u"down", u"testing", u"unknown", u"dormant", u"notPresent", u"lowerLayerDown"])
+        self.assertEqual([state(m["CONN_UNIT_PORT_STATE_TEXT"], code) for code in range(1, 6)],
+                         [u"unknown", u"unused", u"ready", u"warning", u"failure"])
+        # 标准之外的取值：原样带上状态码，不猜含义
+        self.assertEqual((state(m["SW_PORT_STATE_TEXT"], 9), state(m["SW_PORT_STATE_TEXT"], -1), state(m["IF_OPER_STATE_TEXT"], 0)),
+                         (u"other(9)", u"other(-1)", u"other(0)"))
+        for bad in (None, True, 1.5, "x", float("nan")):
+            self.assertEqual(state(m["SW_PORT_STATE_TEXT"], bad), None, bad)
+        self.assertEqual(state(m["SW_PORT_STATE_TEXT"], "2"), u"offline")             # 设备返回的文本形态数字也认
+        # 写入行：有状态码才有实际状态
+        values = m["OrderedDict"]()
+        self.assertEqual((m["set_port_state"](values, m["SW_PORT_STATE_TEXT"], 1), dict(values)), (True, {"m_port_oper_state": u"online"}))
+        values = m["OrderedDict"]()
+        self.assertEqual((m["set_port_state"](values, m["IF_OPER_STATE_TEXT"], None, m["K_IF_OPER_STATE"]), dict(values)), (False, {}))
+        self.assertEqual(m["K_PORT_OPER_STATE"], "m_port_oper_state")
+        self.assertEqual(m["K_IF_OPER_STATE"], "m_if_oper_state")
+
+    def test_port_state_follows_each_vendor_mib(self):
+        """1.0.21：Cisco MDS、华为、FCMGMT 三个分支按自己的 MIB 枚举输出实际状态，与已有的状态数值同行。"""
+        m = self.module
+        to_text, ordered = m["to_text"], self.ordered
+        # Cisco MDS：ifOperStatus 1 up / 2 down / 3 testing / 7 lowerLayerDown
+        cisco = m["CiscoMDSMonitor"].__new__(m["CiscoMDSMonitor"])
+        cisco.snmp = mock.Mock()
+        cisco_oid = m["CiscoMDSMonitor"].OID
+        cisco_table = {
+            cisco_oid["if_table"] + "." + to_text(cisco_oid["if_desc"]): ordered([("1", "mgmt0"), ("2", "fc1/1"), ("3", "fc1/2"), ("4", "fc1/3"), ("5", "fc1/4")]),
+            cisco_oid["if_table"] + "." + to_text(cisco_oid["if_oper_status"]): ordered([("1", 1), ("2", 1), ("3", 2), ("4", 3), ("5", 7)]),
+        }
+        cisco.snmp.walk.side_effect = lambda oid: cisco_table.get(oid, m["OrderedDict"]())
+        self.assertEqual([(row["dims"]["port_name"], row["vals"]["m_port_oper_status"], row["vals"]["m_port_oper_state"])
+                          for row in cisco.collect_port_status("192.0.2.10")],
+                         [("fc1/1", 1.0, u"up"), ("fc1/2", 0.0, u"down"), ("fc1/3", 2.0, u"testing"), ("fc1/4", 0.0, u"lowerLayerDown")])
+        # 华为 / FCMGMT：connUnitPortStatus 1 unknown / 2 unused / 3 ready / 4 warning / 5 failure
+        for name in ["HuaweiMonitor", "FCMgmtMonitor"]:
+            with self.subTest(brand=name):
+                monitor_class = m[name]
+                monitor = monitor_class.__new__(monitor_class)
+                monitor.snmp = mock.Mock()
+                oid = monitor_class.OID
+                base = oid["fc_port_table"]
+                table = {
+                    base + "." + to_text(oid["fc_port_name"]): ordered([("%d" % i, "FC1/%d" % i) for i in range(1, 7)]),
+                    base + "." + to_text(oid["fc_port_oper_status"]): ordered(
+                        [("1", 1), ("2", 2), ("3", 3), ("4", 4), ("5", 5), ("6", 9)]),
+                }
+                monitor.snmp.walk.side_effect = lambda walked, table=table: table.get(walked, m["OrderedDict"]())
+                self.assertEqual([(row["dims"]["port_name"], row["vals"]["m_port_oper_status"], row["vals"]["m_port_oper_state"])
+                                  for row in monitor.collect_port_status("192.0.2.10")],
+                                 [("FC1/1", 0.0, u"unknown"), ("FC1/2", 0.0, u"unused"), ("FC1/3", 1.0, u"ready"),
+                                  ("FC1/4", 5.0, u"warning"), ("FC1/5", 3.0, u"failure"), ("FC1/6", 0.0, u"other(9)")])
+        # 状态列整列取不到（设备不支持该 OID）：状态与实际状态都不输出，不会只出一半
+        for name in ["HuaweiMonitor", "FCMgmtMonitor"]:
+            monitor_class = m[name]
+            monitor = monitor_class.__new__(monitor_class)
+            monitor.snmp = mock.Mock()
+            oid = monitor_class.OID
+            base = oid["fc_port_table"]
+            table = {base + "." + to_text(oid["fc_port_name"]): ordered([("1", "FC1/1")]),
+                     base + "." + to_text(oid["fc_port_speed"]): ordered([("1", 8000)])}
+            monitor.snmp.walk.side_effect = lambda walked, table=table: table.get(walked, m["OrderedDict"]())
+            rows = monitor.collect_port_status("192.0.2.10")
+            self.assertEqual((len(rows), set(rows[0]["vals"])), (1, {"m_port_speed"}), name)
+        # DEBUG 摘要里未输出原因指向端口状态
+        self.assertIn("成对输出", m["_missing_reason"]("m_port_oper_state", {}))
+        self.assertIn("IF-MIB", m["_missing_reason"]("m_if_oper_state", {}))
+
     def if_client(self):
         client = mock.Mock()
         table = self.ordered([
@@ -292,8 +367,9 @@ class FCMonitorZabbixAlignTests(unittest.TestCase):
                          [{"ip": "192.0.2.10", "if_name": "FC port 0/4"}, {"ip": "192.0.2.10", "if_name": "FC port 9"}])
         self.assertEqual(rows[0]["vals"], self.ordered([
             ("m_if_in_bytes", 1000.0), ("m_if_out_bytes", 2000.0), ("m_if_in_errors", 5.0), ("m_if_out_errors", 7.0),
-            ("m_if_in_discards", 3.0), ("m_if_out_discards", 4.0), ("m_if_speed", 16000.0), ("m_if_oper_status", 1.0)]))
-        self.assertEqual(rows[1]["vals"]["m_if_oper_status"], 2.0)
+            ("m_if_in_discards", 3.0), ("m_if_out_discards", 4.0), ("m_if_speed", 16000.0), ("m_if_oper_status", 1.0),
+            ("m_if_oper_state", u"up")]))                    # 1.0.21：状态码之后紧跟实际状态文本
+        self.assertEqual((rows[1]["vals"]["m_if_oper_status"], rows[1]["vals"]["m_if_oper_state"]), (2.0, u"down"))
         self.assertEqual(sorted(call[0][0] for call in client.walk.call_args_list), sorted([
             "1.3.6.1.2.1.31.1.1.1.1", "1.3.6.1.2.1.2.2.1.3", "1.3.6.1.2.1.2.2.1.7", "1.3.6.1.2.1.2.2.1.8",
             "1.3.6.1.2.1.31.1.1.1.15", "1.3.6.1.2.1.31.1.1.1.6", "1.3.6.1.2.1.31.1.1.1.10",
@@ -482,6 +558,16 @@ class FCMonitorZabbixAlignTests(unittest.TestCase):
         self.assertEqual(self.value_at(records, "m_port_oper_status"), ({"ip": "192.0.2.10", "port_name": "1"}, 1.0))
         origin_keys = set(item["key"] for item in json.loads((KIT / "origin_metric.json").read_text(encoding="utf-8")))
         self.assertEqual(set(key for record in records for key in record["vals"]) - origin_keys, set())
+        # 1.0.21：端口运行状态（数值）与端口实际状态（文本）按端口成对输出；桩里端口 1、2 在线、端口 3 离线
+        self.assertEqual([(r["dims"]["port_name"], r["vals"]["m_port_oper_status"], r["vals"]["m_port_oper_state"])
+                          for r in records if "m_port_oper_status" in r["vals"]],
+                         [("1", 1.0, u"online"), ("2", 1.0, u"online"), ("3", 0.0, u"offline")])
+        self.assertEqual(port["m_if_oper_state"], u"up")
+        # 全部输出里只有这两项是文本，其余仍是数值
+        self.assertEqual(set(key for record in records for key, value in record["vals"].items() if not isinstance(value, float)),
+                         {"m_port_oper_state", "m_if_oper_state"})
+        self.assertIn(b'"online"', result.stdout)             # 文本原样输出
+        self.assertIn(b'"offline"', result.stdout)
 
     def test_sfp_power_only_for_online_ports(self):
         """1.0.20：SFP 收/发光功率只对在线端口输出；温度不受影响；DEBUG 说明有多少非在线端口的读数未输出。"""
@@ -577,7 +663,8 @@ class FCMonitorZabbixAlignTests(unittest.TestCase):
         self.assertEqual([(record["dims"], sorted(record["vals"])) for record in actual],
                          [(record["dims"], sorted(record["vals"])) for record in expected])
         for key in ["m_sys_uptime", "m_sensor_temperature", "m_sensor_fan_speed", "m_sensor_status", "m_if_speed",
-                    "m_if_oper_status", "ping_available", "ping_packet_loss_pct", "ping_rtt_avg_ms", "m_snmp_available",
+                    "m_if_oper_status", "m_if_oper_state", "m_port_oper_status", "m_port_oper_state", "ping_available",
+                    "ping_packet_loss_pct", "ping_rtt_avg_ms", "m_snmp_available",
                     "m_port_crc_errors", "m_sfp_rx_power", "m_sensor_value", "m_port_speed"]:
             self.assertEqual(self.value_at(actual, key), self.value_at(expected, key), key)
         # 速率类指标取决于两次采样的实际间隔，只断言量级一致
@@ -611,9 +698,13 @@ class FCMonitorZabbixAlignTests(unittest.TestCase):
         origins = json.loads((KIT / "origin_metric.json").read_text(encoding="utf-8"))
         aliases = json.loads((KIT / "alias_metric.json").read_text(encoding="utf-8"))
         sets = json.loads((KIT / "metric_set.json").read_text(encoding="utf-8"))
-        self.assertEqual((len(origins), len(aliases), len(sets)), (51, 51, 8))
+        self.assertEqual((len(origins), len(aliases), len(sets)), (53, 53, 8))
         self.assertEqual(set(item["key"] for item in origins), set(self.module["EXPECTED_METRICS"]))
         self.assertEqual(set(item["name"] for item in aliases), set(item["key"] for item in origins))
+        # 1.0.21：只有两个实际状态指标是文本（dataType=string），其余都是数值；文本指标没有告警条件
+        self.assertEqual(set(item["key"] for item in origins if item["dataType"] == "string"), set(self.module["STRING_METRICS"]))
+        self.assertEqual(set(item["name"] for item in aliases if item["dataType"] == "string"), set(self.module["STRING_METRICS"]))
+        self.assertEqual(set(self.module["STRING_METRICS"]), {"m_port_oper_state", "m_if_oper_state"})
         self.assertIn({"name": "可达性指标"}, sets)
         self.assertIn({"name": "接口指标(IF-MIB)"}, sets)
         declared = dict((item["key"], set(tag["name"] for tag in item["tagDefine"])) for item in origins)
@@ -731,7 +822,7 @@ class FCMonitorZabbixAlignTests(unittest.TestCase):
 
     def test_package_new_params_declared_and_source_is_py2_safe(self):
         plugin = yaml.safe_load((KIT / "plugin.yaml").read_text(encoding="utf-8"))
-        self.assertEqual(plugin["version"], "1.0.20")
+        self.assertEqual(plugin["version"], "1.0.21")
         params = dict((item["name"], item) for item in plugin["paramDefine"])
         for name, default in [("pingCount", "3"), ("pingTimeout", "2"), ("sampleInterval", "10")]:
             self.assertIn(name, plugin["params"])

@@ -15,6 +15,13 @@
 1.0.20 取值规则：Brocade 分支的 SFP 接收/发送光功率只对在线端口输出——端口没起来时
 模块发光关闭或无光，读到的是底数，不是有效值；传感器温度/转速不取 65535（无传感器占位值）。
 
+1.0.21 运行状态拆成两个指标（状态码 + 实际状态文本，按端口同行输出，状态取不到时都不输出）：
+- FC 端口 m_port_oper_status（状态，数值，沿用已有映射）+ m_port_oper_state（文本）：Brocade 为 online /
+  offline / testing / faulty / unknown，Cisco MDS 为 up / down / testing / unknown …，华为与 FCMGMT 为
+  ready / warning / failure / unused / unknown；
+- IF-MIB 接口 m_if_oper_status（状态码）+ m_if_oper_state（文本，IF-MIB 枚举名）。
+这两项文本指标是套件里仅有的文本指标，告警条件继续配在状态码上。
+
 stdout 协议：
 - 正常只输出纯 JSON 数组 [{dims, vals}]。
 - SNMP 前置检查失败时仍输出纯 JSON（m_snmp_available=0 与 Ping 指标），平台据此产生告警。
@@ -47,7 +54,7 @@ except NameError:
 
 PY2 = sys.version_info[0] < 3
 LOGGER = logging.getLogger("fc_snmp_monitor")
-VERSION = "1.0.20"
+VERSION = "1.0.21"
 LOG_LEVELS = {"DEBUG": 10, "INFO": 20, "WARN": 30, "WARNING": 30, "ERROR": 40}
 
 
@@ -404,6 +411,42 @@ def set_metric(values, name, value, divisor=1.0):
         LOGGER.warning(u"[set_metric] 跳过不可用指标 %s", name)
         return
     values[name] = number / divisor
+
+
+# 1.0.21：端口/接口的运行状态拆成两个指标——m_port_oper_status / m_if_oper_status 是状态码（数值，
+# m_port_oper_status 沿用已有映射），m_port_oper_state / m_if_oper_state 是对应的实际状态文本。
+# 这两项是套件里仅有的文本指标。
+K_PORT_OPER_STATE = "m_port_oper_state"
+K_IF_OPER_STATE = "m_if_oper_state"
+STRING_METRICS = (K_PORT_OPER_STATE, K_IF_OPER_STATE)
+# 各品牌分支的原始状态码 → 实际状态文本（MIB 里的枚举名）
+IF_OPER_STATE_TEXT = {1: u"up", 2: u"down", 3: u"testing", 4: u"unknown", 5: u"dormant", 6: u"notPresent",
+                      7: u"lowerLayerDown"}                                   # IF-MIB ifOperStatus（Cisco MDS、IF-MIB 接口）
+SW_PORT_STATE_TEXT = {0: u"unknown", 1: u"online", 2: u"offline", 3: u"testing", 4: u"faulty"}   # SW-MIB swFCPortOpStatus（Brocade）
+CONN_UNIT_PORT_STATE_TEXT = {1: u"unknown", 2: u"unused", 3: u"ready", 4: u"warning", 5: u"failure"}   # connUnitPortStatus（华为、FCMGMT）
+
+
+def port_state_text(mapping, code):
+    """状态码 → 实际状态文本（1.0.21）。
+
+    mapping 是对应 MIB 的枚举表；标准之外的取值记 other(<码>)，状态码不是整数（None 等）时返回 None，
+    调用方据此不输出实际状态——它与状态码成对输出。
+    """
+    if code is None or isinstance(code, bool):
+        return None
+    number = safe_int(code)
+    if number is None:
+        return None
+    return mapping.get(number, u"other(%d)" % number)
+
+
+def set_port_state(values, mapping, code, key=K_PORT_OPER_STATE):
+    """有状态码才输出实际状态（写到 values[key]）；返回是否输出。"""
+    state = port_state_text(mapping, code)
+    if state is None:
+        return False
+    values[key] = state
+    return True
 
 
 Result = namedtuple('Result', ['success', 'data', 'error'])
@@ -809,6 +852,8 @@ class BrocadeMonitor(object):
             if idx in oper_statuses:
                 if raw_status is not None:
                     set_metric(vals, 'm_port_oper_status', self.PORT_STATUS_MAP.get(raw_status, 0))
+                    # 1.0.21：状态之外再输出实际状态文本（online / offline / testing / faulty / unknown）
+                    set_port_state(vals, SW_PORT_STATE_TEXT, raw_status)
             if idx in phy_states:
                 set_metric(vals, 'm_port_phy_state', phy_states[idx])
             if idx in link_states:
@@ -1218,6 +1263,8 @@ class CiscoMDSMonitor(object):
                     else:
                         vals['m_port_oper_status'] = 0.0
                         vals['m_port_link_state'] = 0.0
+                    # 1.0.21：状态之外再输出实际状态文本（up / down / testing / unknown …）
+                    set_port_state(vals, IF_OPER_STATE_TEXT, raw_status)
 
             if idx in if_speeds:
                 speed_bps = _safe_float(if_speeds[idx])
@@ -1416,6 +1463,8 @@ class HuaweiMonitor(object):
                         vals['m_port_oper_status'] = 3.0  # faulty
                     else:
                         vals['m_port_oper_status'] = 0.0
+                    # 1.0.21：状态之外再输出实际状态文本（ready / warning / failure / unused / unknown）
+                    set_port_state(vals, CONN_UNIT_PORT_STATE_TEXT, raw_status)
 
             if idx in port_phys:
                 set_metric(vals, 'm_port_phy_state', port_phys[idx])
@@ -1544,6 +1593,8 @@ class FCMgmtMonitor(object):
                         vals['m_port_oper_status'] = 3.0
                     else:
                         vals['m_port_oper_status'] = 0.0
+                    # 1.0.21：状态之外再输出实际状态文本（ready / warning / failure / unused / unknown）
+                    set_port_state(vals, CONN_UNIT_PORT_STATE_TEXT, raw_status)
             if idx in port_speeds:
                 set_metric(vals, 'm_port_speed', port_speeds[idx])
             if vals:
@@ -1665,6 +1716,8 @@ def collect_if_metrics(snmp_client, ip_addr, sample_interval=0, log=None):
         oper = safe_int(static['oper'].get(idx))
         if oper is not None:
             vals['m_if_oper_status'] = float(oper)
+            # 1.0.21：状态码之外再输出实际状态文本（up / down / testing / unknown …）
+            set_port_state(vals, IF_OPER_STATE_TEXT, oper, K_IF_OPER_STATE)
         if elapsed > 0:
             # 只对字节列（算利用率）和错误列（算错误率）求速率；丢包保持累计值，与指标定义一致
             for key in ('m_if_in_bytes', 'm_if_out_bytes', 'm_if_in_errors', 'm_if_out_errors'):
@@ -1966,7 +2019,7 @@ def run_ping(ip, count, timeout, log=None):
 EXPECTED_METRICS = (
     "m_cpu_usage", "m_mem_usage", "m_sys_uptime", "m_oper_status", "m_domain_id",
     "m_snmp_available", "ping_available", "ping_packet_loss_pct", "ping_rtt_avg_ms",
-    "m_port_oper_status", "m_port_phy_state", "m_port_link_state", "m_port_speed", "m_port_login_count",
+    "m_port_oper_status", "m_port_oper_state", "m_port_phy_state", "m_port_link_state", "m_port_speed", "m_port_login_count",
     "m_port_tx_words", "m_port_rx_words", "m_port_tx_frames", "m_port_rx_frames",
     "m_port_c3_discards", "m_port_no_tx_credits",
     "m_port_crc_errors", "m_port_enc_in_errors", "m_port_enc_out_errors", "m_port_trunc_frames",
@@ -1975,7 +2028,7 @@ EXPECTED_METRICS = (
     "m_sensor_value", "m_sensor_status", "m_sensor_temperature", "m_sensor_fan_speed",
     "m_sfp_temperature", "m_sfp_voltage", "m_sfp_tx_power", "m_sfp_rx_power",
     "m_if_in_bytes", "m_if_out_bytes", "m_if_in_errors", "m_if_out_errors",
-    "m_if_in_discards", "m_if_out_discards", "m_if_speed", "m_if_oper_status",
+    "m_if_in_discards", "m_if_out_discards", "m_if_speed", "m_if_oper_status", "m_if_oper_state",
     "m_if_in_utilization", "m_if_out_utilization", "m_if_in_errors_rate", "m_if_out_errors_rate",
 )
 CISCO_ONLY_METRICS = ("m_port_link_failures", "m_port_sync_losses", "m_port_sig_losses",
@@ -2069,6 +2122,8 @@ def _missing_reason(key, state):
             return u"接口速率类：sampleInterval=0，未做二次采样"
         return u"接口速率类：采样间隔内计数无有效增量、接口速率（ifHighSpeed）为 0 或接口未输出"
     if key.startswith("m_if_"):
+        if key == K_IF_OPER_STATE:
+            return u"IF-MIB：未发现 ifType=56（光纤通道）且管理状态 up 的接口，或接口运行状态取不到（实际状态与接口运行状态成对输出）"
         return u"IF-MIB：未发现 ifType=56（光纤通道）且管理状态 up 的接口，或设备不支持该 OID"
     if key in CISCO_ONLY_METRICS:
         return u"Cisco MDS 专属指标：当前品牌分支不输出"
@@ -2085,6 +2140,8 @@ def _missing_reason(key, state):
                 u"读到的是底数）；在线端口未插光模块，或该品牌没有 SFP 诊断表" % state["sfp_power_skipped"])
     if key.startswith("m_sfp_"):
         return u"SFP：设备未提供 SFP 诊断 OID（端口未插光模块或该品牌无此表）"
+    if key == K_PORT_OPER_STATE:
+        return u"FC 端口：设备未提供端口运行状态 OID，或返回的状态码不是整数（实际状态与端口运行状态成对输出）"
     if key.startswith("m_port_"):
         return u"FC 端口：设备未提供该 OID 或当前品牌分支不实现"
     return u"设备基础：设备未提供该 OID"

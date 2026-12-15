@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
-"""路由器监控 1.4.1 回归（采集脚本）：品牌探测与已有指标基线、Zabbix 对齐的新指标、可达性、
-速率二次采样、双工与光功率只对 link up 端口输出、DEBUG 诊断协议、顶层错误输出。
+"""路由器监控 1.4.2 回归（采集脚本）：品牌探测与已有指标基线、Zabbix 对齐的新指标、可达性、
+速率二次采样、双工与光功率只对 link up 端口输出、端口运行状态码与实际状态两个指标、DEBUG 诊断协议、
+顶层错误输出。
 
 全部离线：snmpget/snmpwalk/ping 是 fixtures/router 下的回放桩，不连接任何设备；
 样例应答按 Zabbix 现网模板用到的 OID 构造。
@@ -31,7 +32,7 @@ SOURCE = KIT / "src/路由器监控.orig"
 FIXTURES = BASE / "tests/monitor-kits/fixtures/router"
 PY2CHECK = BASE / "scripts/py2check.py"
 PYTHON2 = os.environ.get("KIT_TEST_PYTHON") or ""
-VERSION = "1.4.1"
+VERSION = "1.4.2"
 DEVICE_IP = "192.0.2.10"
 COMMUNITY = "S3cr3tC0mm"
 
@@ -342,7 +343,12 @@ class RouterMonitorUnitTest(unittest.TestCase):
             self.assertTrue(set(optical) <= set(m.expected_metrics(vendor)))
         for vendor in (m.VENDOR_CISCO, m.VENDOR_MAIPU, m.VENDOR_UNIS, m.VENDOR_GENERIC):
             self.assertFalse(set(optical) & set(m.expected_metrics(vendor)))
-        self.assertEqual(m.expected_metrics(m.VENDOR_GENERIC)[:4], [m.K_PORT_ADMIN, m.K_PORT_OPER, m.K_PORT_IN_B, m.K_PORT_OUT_B])
+        # 端口运行状态两个指标相邻：状态码在前、实际状态（文本）在后
+        self.assertEqual(m.expected_metrics(m.VENDOR_GENERIC)[:5],
+                         [m.K_PORT_ADMIN, m.K_PORT_OPER, m.K_PORT_OPER_STATE, m.K_PORT_IN_B, m.K_PORT_OUT_B])
+        # 只有实际状态是文本指标；数值指标不能被 sanitize 当成文本放行
+        self.assertEqual(m.STRING_METRICS, (m.K_PORT_OPER_STATE,))
+        self.assertEqual(set(m.expected_metrics(m.VENDOR_GENERIC)) & set(m.STRING_METRICS), set(m.STRING_METRICS))
 
     def test_every_expected_metric_has_missing_reason(self):
         m = self.m
@@ -351,6 +357,10 @@ class RouterMonitorUnitTest(unittest.TestCase):
                 state = {"snmp_ok": snmp_ok, "ping": {}, "sample_seconds": 0, "interface_rows": 2}
                 for key in m.expected_metrics(vendor):
                     self.assertTrue(m._missing_reason(key, state), key)
+                if snmp_ok:                      # SNMP 可达但接口表为空：两个状态指标给出的原因都要指向端口
+                    state["interface_rows"] = 0
+                    for key in (m.K_PORT_OPER_STATE, m.K_PORT_OPER):
+                        self.assertIn("端口", m._missing_reason(key, state), key)
 
     def test_base_monitor_has_no_optical_by_default(self):
         self.assertEqual(self.m.BaseMonitor.optical_pairs(None), ())
@@ -507,6 +517,79 @@ class RouterMonitorReplayTest(RouterRunMixin, unittest.TestCase):
         self.assertTrue(any("双工状态：只对 link up 的端口输出" in line and "m_port_duplex_status" in line for line in summary), summary)
         self.assertTrue(any("光功率：只对 link up 的端口输出" in line and "m_port_rx_power" in line for line in summary), summary)
         self.assertIn("2 个 link 非 up 的端口有读数但未输出", "\n".join(summary))
+
+    def test_oper_status_code_and_state_are_two_metrics(self):
+        """1.4.2：端口运行状态码（m_port_oper_status，数值）与对应的实际状态（m_port_oper_state，文本）分别采集。
+
+        两个指标按端口同行输出：有状态码的端口都有实际状态，没有状态码的端口都没有；告警规则继续用状态码。
+        """
+        records, text, result = self.run_script(h3c_device())
+        self.assertEqual(result.returncode, 0)
+        table = values(records)
+        self.assertEqual((self.port(table, "m_port_oper_status"), self.port(table, "m_port_oper_state")), (1.0, u"up"))
+        down = (("ip", DEVICE_IP), ("port_name", "GigabitEthernet1/0/2"))
+        self.assertEqual((table[("m_port_oper_status", down)], table[("m_port_oper_state", down)]), (2.0, u"down"))
+        self.assertEqual(table[("m_port_oper_state", (("ip", DEVICE_IP), ("port_name", "LoopBack0")))], u"up")
+        self.assertEqual(sorted(pick(table, "m_port_oper_state")), [u"down", u"up", u"up"])
+        self.assertEqual(set(dims for (key, dims) in table if key == "m_port_oper_state"),
+                         set(dims for (key, dims) in table if key == "m_port_oper_status"))
+        self.assertNotIn("Vlan-interface1", [dims[1][1] for (key, dims) in table if key == "m_port_oper_state"])
+        # 其它指标仍全是数值；实际状态原样输出（不转成 \uXXXX）
+        self.assertTrue(all(isinstance(value, float) for (key, _dims), value in table.items() if key != "m_port_oper_state"))
+        self.assertIn('"up"', text)
+        self.assertNotIn("COLLECT_ERROR", text)
+
+    def test_oper_state_text_mapping(self):
+        """标准枚举 1~7 各有对应的实际状态；标准之外的取值记 other(<码>)；非整数状态码不产出实际状态。"""
+        m = module()
+        self.assertEqual([m.oper_state_text(code) for code in (1, 2, 3, 4, 5, 6, 7)],
+                         [u"up", u"down", u"testing", u"unknown", u"dormant", u"notPresent", u"lowerLayerDown"])
+        self.assertEqual((m.oper_state_text(9), m.oper_state_text(0), m.oper_state_text(-1)), (u"other(9)", u"other(0)", u"other(-1)"))
+        for bad in (None, "", "x", float("nan"), float("inf"), float("-inf"), 1.5):
+            self.assertEqual(m.oper_state_text(bad), None, bad)
+        # 设备回 7（lowerLayerDown）或标准之外的值时，状态码与实际状态照常成对输出
+        device = h3c_device()
+        device["tables"][IF_OPER]["67"], device["tables"][IF_OPER]["68"] = "INTEGER: 7", "INTEGER: 42"
+        records, _text, result = self.run_script(device)
+        self.assertEqual(result.returncode, 0)
+        table = values(records)
+        self.assertEqual((self.port(table, "m_port_oper_status"), self.port(table, "m_port_oper_state")), (7.0, u"lowerLayerDown"))
+        self.assertEqual((self.port(table, "m_port_oper_status", "1/0/2"), self.port(table, "m_port_oper_state", "1/0/2")),
+                         (42.0, u"other(42)"))
+
+    def test_oper_state_absent_when_oper_status_missing(self):
+        """状态码取不到的端口不输出实际状态（两个指标必须成对），其余端口的实际状态不受影响。"""
+        device = h3c_device()
+        del device["tables"][IF_OPER]["67"]
+        records, _text, result = self.run_script(device)
+        self.assertEqual(result.returncode, 0)
+        table = values(records)
+        self.assertNotIn(("m_port_oper_status", PORT_DIMS), table)
+        self.assertNotIn(("m_port_oper_state", PORT_DIMS), table)
+        self.assertEqual(self.port(table, "m_port_oper_state", "1/0/2"), u"down")
+
+    def test_sanitize_keeps_text_only_for_string_metrics(self):
+        """输出清洗：文本指标只保留非空字符串；其它指标里的非数值照旧丢弃（不会因为放行文本而漏网）。"""
+        m = module()
+        ip = "192.0.2.10"
+        rows = [
+            {"dims": {"ip": ip, "port_name": "p1"},
+             "vals": {"m_port_oper_state": u"up", "m_port_oper_status": 2.0, "m_port_in_bytes": "12.5", "m_port_tx_power": "bad"}},
+            {"dims": {"ip": ip, "port_name": "p2"}, "vals": {"m_port_oper_state": u"   "}},     # 空白：丢弃，整行没有指标则不输出
+            {"dims": {"ip": ip, "port_name": "p3"}, "vals": {"m_port_oper_state": 3.0}},          # 非字符串：丢弃
+            {"dims": {"ip": ip, "port_name": "p4"}, "vals": {"m_port_rx_power": u"-36.95"}},     # 数值指标里的数字文本仍按数值收
+            {"dims": {"ip": ip, "port_name": "p5"}, "vals": {"m_uptime": u"abc"}},               # 数值指标里的非数字文本丢弃
+        ]
+        self.assertEqual(m.sanitize_records(rows), [
+            {"dims": {"ip": ip, "port_name": "p1"}, "vals": {"m_port_oper_status": 2.0, "m_port_in_bytes": 12.5, "m_port_oper_state": u"up"}},
+            {"dims": {"ip": ip, "port_name": "p4"}, "vals": {"m_port_rx_power": -36.95}},
+        ])
+
+    def test_debug_mentions_oper_state(self):
+        """DEBUG：状态码与实际状态同时输出时摘要不把它们列为缺失。"""
+        _records, text, result = self.run_script(h3c_device(), log_level="DEBUG")
+        self.assertEqual(result.returncode, 0)
+        self.assertIn("[SUMMARY] 未输出 0 项", text)
 
     def test_huawei_device(self):
         records, _text, _result = self.run_script(huawei_device())

@@ -12,7 +12,7 @@ class FCMonitorPackageTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         platform = Path(__file__).resolve().parents[3]
-        default = platform / "hub/monitor-kits/监控套件_光纤交换机监控_1.0.20.zip"
+        default = platform / "hub/monitor-kits/监控套件_光纤交换机监控_1.0.21.zip"
         cls.package = zipfile.ZipFile(os.environ.get("FC_MONITOR_PACKAGE", str(default)))
         cls.prefix = "光纤交换机监控/"
 
@@ -30,12 +30,12 @@ class FCMonitorPackageTests(unittest.TestCase):
             self.assertEqual(stat.S_IMODE(item.external_attr >> 16), 0o755 if item.is_dir() else 0o664)
         plugin = yaml.safe_load(self.package.read(self.prefix + "plugin.yaml"))
         self.assertEqual(plugin["name"], "光纤交换机监控")
-        self.assertEqual(plugin["version"], "1.0.20")
+        self.assertEqual(plugin["version"], "1.0.21")
         self.assertEqual(plugin["relateObjectId"], "FIBERCHANNEL_SWITCH@ONEMODEL")
         script = self.package.read(self.prefix + "src/光纤交换机监控.py")
         self.assertEqual(script, self.package.read(self.prefix + "src/光纤交换机监控.orig"))
         self.assertTrue(script.splitlines()[1].startswith(b"# -*- coding: utf-8 -*-"))
-        self.assertIn(b'VERSION = "1.0.20"', script)
+        self.assertIn(b'VERSION = "1.0.21"', script)
 
     def test_cmdb_parameters_are_dynamic_not_double_encrypted(self):
         plugin = yaml.safe_load(self.package.read(self.prefix + "plugin.yaml"))
@@ -55,12 +55,17 @@ class FCMonitorPackageTests(unittest.TestCase):
         origins = json.loads(self.package.read(self.prefix + "origin_metric.json"))
         aliases = json.loads(self.package.read(self.prefix + "alias_metric.json"))
         sets = json.loads(self.package.read(self.prefix + "metric_set.json"))
-        self.assertEqual((len(origins), len(aliases), len(sets)), (51, 51, 8))
+        self.assertEqual((len(origins), len(aliases), len(sets)), (53, 53, 8))
         keys = {item["key"] for item in origins}
         names = {item["name"] for item in aliases}
         set_names = {item["name"] for item in sets}
+        # 1.0.21：端口/接口实际状态是文本指标，别名与原始指标的数据类型一致；其余指标都是数值
+        origin_type = {item["key"]: item["dataType"] for item in origins}
+        self.assertEqual({key for key, kind in origin_type.items() if kind == "string"}, {"m_port_oper_state", "m_if_oper_state"})
+        self.assertEqual({item["name"] for item in aliases if item["dataType"] == "string"}, {"m_port_oper_state", "m_if_oper_state"})
         for alias in aliases:
             self.assertTrue(set(alias["originalMetrics"]).issubset(keys))
+            self.assertTrue(all(origin_type[key] == alias["dataType"] for key in alias["originalMetrics"]), alias["name"])
             self.assertTrue(set(alias["metricSet"]).issubset(set_names))
             self.assertEqual(alias["objectId"], "FIBERCHANNEL_SWITCH@ONEMODEL")
         rule_name = next(name for name in self.package.namelist() if name.startswith(self.prefix + "alertRule/") and name.endswith(".json"))

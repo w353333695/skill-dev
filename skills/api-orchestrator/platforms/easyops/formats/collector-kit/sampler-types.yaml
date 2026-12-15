@@ -77,7 +77,7 @@ output_protocols:
       vals:
         type: object
         required: true
-        desc: "指标值映射。⚠️所有值必须数值型（int/float），不能是字符串。"
+        desc: "指标值映射。数值指标的值必须是数值型（int/float）；文本指标（dataType=string）例外，值是字符串，见 rules。"
       time:
         type: integer
         required: false
@@ -85,10 +85,11 @@ output_protocols:
     rules:
       - "必须是 JSON 数组 [{...},...]，不是单对象 {...}"
       - "每条记录必须含 dims 和 vals"
-      - "vals 值必须数值型（绘图/告警需要）"
+      - "数值指标的值必须数值型（绘图/告警需要）；NaN/Inf/非数值直接丢弃，不补 0"
+      - "文本指标例外（2026-12-15 核实，原始指南写的是「所有值必须数值型」）：原始指标与别名指标的 dataType=string、metricType 仍为 gauge，脚本直接在 vals 里输出字符串。配置环境里 55 个脚本型套件共 140 个文本原始指标（如 TDSQL 套件的 ismaster 取 'Y'/'N'）；Hub 的 存储设备SNMP监控 0.1.10（storage_resource_value 等）、操作系统SNMP监控 0.1.13、物理服务器IPMI监控 0.1.4 都在这样用。文本指标不用于阈值告警；脚本若统一清洗数值，要按指标名单放行文本。路由器监控 1.4.2 / 光纤交换机监控 1.0.21 的「端口实际状态」是这个写法，但文本值在平台上的存储与展示尚未实测"
       - "logLevel!=DEBUG 的正常采集 stdout 输出 JSON 数组；DEBUG诊断模式按 COLLECT_ERROR/[DEBUG]/METRICS 前端协议输出，不写文件或stderr"
       - "顶层异常必须输出 COLLECT_ERROR: 与 traceback 到 stdout，并最终 exit 0，确保前端能看到错误正文；不要直接非零 exit()"
-    source: "simple-script-guide.md:146-181,401-421"
+    source: "simple-script-guide.md:146-181,401-421；文本指标例外为 2026-12-15 在配置环境与 Hub 的只读核实"
 
   # -------------------------------------------------------------------------
   # 输出协议 2：process_sampler（CMDB 采集）

@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""构建「路由器监控」监控套件 1.4.1（定义 → 告警 → 模板 → 打包 → 校验）。
+"""构建「路由器监控」监控套件 1.4.2（定义 → 告警 → 模板 → 打包 → 校验）。
 
 做什么（全部幂等，可重复执行）：
   1. 指标定义：已有 16 个指标原样保留（只补全与 tagDefine 一致的 labels，已验证套件的写法），
-     追加 16 个对齐 Zabbix 的指标到 origin_metric.json / alias_metric.json / metric_set.json；
+     追加 16 个对齐 Zabbix 的指标和 1 个文本指标（端口实际状态）到 origin_metric.json /
+     alias_metric.json / metric_set.json；
   2. 告警规则：alertRule/路由器监控.json = 已有 6 条（从文件原样载入）+ 12 条新增（只在本脚本定义一次）；
   3. 告警模板 xlsx：以 alertRule/路由器监控_告警规则模板.base.xlsx 为底，只改 X3（规则描述）和 R3（复合告警条件）；
-  4. 打包：监控套件_路由器监控_1.4.1.zip（单根目录、目录先于文件、目录 0755/文件 0664、固定时间戳）、
-     路由器监控_告警规则模板_1.4.1.xlsx 及各自 .sha256；
+  4. 打包：监控套件_路由器监控_1.4.2.zip（单根目录、目录先于文件、目录 0755/文件 0664、固定时间戳）、
+     路由器监控_告警规则模板_1.4.2.xlsx 及各自 .sha256；
   5. 校验：对套件目录和 ZIP 各跑一次 validate_monitor_kit.py。
 
 用法：
@@ -41,7 +42,7 @@ REPO_ROOT = BASE_DIR.parents[4]
 KIT = BASE_DIR / "monitor-kits/router-monitoring"
 VALIDATOR = BASE_DIR / "scripts/validate_monitor_kit.py"
 KIT_NAME = "路由器监控"
-VERSION = "1.4.1"
+VERSION = "1.4.2"
 OBJECT_ID = "ROUTER@ONEMODEL"
 ALERT_JSON = KIT / "alertRule" / (KIT_NAME + ".json")
 XLSX_BASE = KIT / "alertRule" / (KIT_NAME + "_告警规则模板.base.xlsx")
@@ -62,7 +63,9 @@ SET_STATUS = "系统状态指标"
 SET_PORT = "端口指标"
 
 # ---------------------------------------------------------------------------
-# 新增指标目录（单一事实源）：(原始指标键=别名名, 中文名, 单位, 维度, 指标集, 说明, OID 来源)
+# 新增指标目录（单一事实源）：
+#   (原始指标键=别名名, 中文名, 单位, 维度, 指标集, 说明, OID 来源[, 数据类型])
+# 第 8 项可省略，默认 double；文本指标写 string（平台别名指标的 dataType 取值：double / long / string）。
 # ---------------------------------------------------------------------------
 METRICS = (
     ("ping_available", "Ping可达", "", ("ip",), SET_REACH,
@@ -102,6 +105,11 @@ METRICS = (
     ("m_port_tx_power", "端口发送光功率", "dBm", ("ip", "port_name"), SET_PORT,
      "光模块发送光功率 dBm（原值×0.01，仅 H3C、华为品牌输出；对齐 Zabbix net.if.tx.power）",
      "H3C 25506.2.70.1.1.1.12 / 旧版 2011.10.2.70.1.1.1.12 / 华为 2011.5.25.31.1.1.3.1.9"),
+    # v1.4.2：状态码与实际状态分别采集为两个指标——m_port_oper_status 是状态码，本项是实际状态文本
+    ("m_port_oper_state", "端口实际状态", "", ("ip", "port_name"), SET_PORT,
+     "端口运行状态码对应的实际状态文本：up / down / testing / unknown / dormant / notPresent / lowerLayerDown"
+     "（状态码见「端口运行状态」；标准之外的取值记 other(<码>)）", "由 ifOperStatus 状态码 1.3.6.1.2.1.2.2.1.8 换算",
+     "string"),
 )
 NEW_METRIC_KEYS = [row[0] for row in METRICS]
 NEW_METRIC_SETS = [SET_REACH, SET_STATUS]
@@ -110,15 +118,20 @@ def alias_name(key):
     return key
 
 
-def origin_entry(key, labels, unit=""):
-    return {"agentType": "easyops", "dataType": "double", "instanceId": "", "key": key, "labels": list(labels),
+def data_type(row):
+    """METRICS 行的第 8 项：数据类型，省略时为 double。"""
+    return row[7] if len(row) > 7 else "double"
+
+
+def origin_entry(key, labels, unit="", data_type="double"):
+    return {"agentType": "easyops", "dataType": data_type, "instanceId": "", "key": key, "labels": list(labels),
             "metricType": "gauge", "tagDefine": [{"name": name, "readOnly": False} for name in labels], "unit": unit}
 
 
-def alias_entry(key, display, unit, labels, metric_set, description):
+def alias_entry(key, display, unit, labels, metric_set, description, data_type="double"):
     # 维度显示名沿用套件已有别名的写法（设备IP / 端口名称）
     dims = [(D_IP if name == "ip" else D_PORT) for name in labels]
-    return {"dataType": "double", "description": description, "dims": [dict(d) for d in dims],
+    return {"dataType": data_type, "description": description, "dims": [dict(d) for d in dims],
             "displayName": display, "expression": "", "metricSet": [metric_set], "name": alias_name(key),
             "objectId": OBJECT_ID, "originalMetrics": [key], "type": "normal", "unit": unit}
 
@@ -184,8 +197,8 @@ def sync_metrics():
     for row in origin:
         if not row.get("labels"):
             row["labels"] = [tag["name"] for tag in row.get("tagDefine", [])]
-    origin += [origin_entry(key, labels, unit) for key, _display, unit, labels, _set, _desc, _oid in METRICS]
-    alias += [alias_entry(*row[:6]) for row in METRICS]
+    origin += [origin_entry(row[0], row[3], row[2], data_type(row)) for row in METRICS]
+    alias += [alias_entry(*row[:6], data_type(row)) for row in METRICS]
     sets = load_json(KIT / "metric_set.json")
     names = [row["name"] for row in sets]
     for name in NEW_METRIC_SETS:

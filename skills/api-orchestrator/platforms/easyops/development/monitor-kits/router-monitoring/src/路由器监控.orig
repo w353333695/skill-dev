@@ -28,6 +28,10 @@ v1.4.1 取值规则：m_port_duplex_status 与 m_port_rx_power / m_port_tx_power
 （ifOperStatus=1）的端口输出。没起来的端口双工未协商、光模块发光关闭或无光，读到的是底数
 （如 -36.95 dBm），不是有效值；Zabbix 的接口发现同样只认运行状态 up 的口。其余端口指标不变。
 
+v1.4.2 端口运行状态拆成两个指标：m_port_oper_status 是状态码（数值，告警规则用的就是它），
+m_port_oper_state 是对应的实际状态文本（up / down / testing / unknown / dormant / notPresent /
+lowerLayerDown；标准之外的取值记 other(<码>)）。两者按端口同行输出，状态码取不到时都不输出。
+
 参数（环境变量 EASYOPS_COLLECTOR_*）：ip、port、version、community、username、auth_key、auth_protocol、
 priv_key、priv_protocol；v1.4.0 新增 logLevel（默认 ERROR）、sampleInterval（默认 10 秒，0 表示不做
 二次采样、不输出速率类指标）、pingCount（默认 3）、pingTimeout（默认 2 秒）。
@@ -64,7 +68,7 @@ import threading
 import time
 import traceback
 
-VERSION = "1.4.1"
+VERSION = "1.4.2"
 PY2 = sys.version_info[0] == 2
 text_type = unicode if PY2 else str
 
@@ -447,6 +451,18 @@ def walk_table(client, table_oid):
     return rows
 
 
+def oper_state_text(code):
+    """ifOperStatus 状态码 → 实际状态文本（v1.4.2）；状态码不是整数时返回 None。"""
+    try:
+        number = float(code)
+    except (TypeError, ValueError):
+        return None
+    if number != number or number in (float("inf"), float("-inf")) or number != int(number):
+        return None
+    number = int(number)
+    return IF_OPER_STATE_TEXT.get(number, u"other(%d)" % number)
+
+
 def should_filter(ifname):
     if not ifname:
         return False
@@ -573,6 +589,12 @@ K_PORT_IN_DSC_RATE = "m_port_in_discards_rate"
 K_PORT_OUT_DSC_RATE = "m_port_out_discards_rate"
 K_PORT_RX_POWER = "m_port_rx_power"
 K_PORT_TX_POWER = "m_port_tx_power"
+# ---- v1.4.2：端口运行状态拆成两个指标——状态码（m_port_oper_status，数值）与实际状态（m_port_oper_state，文本）----
+K_PORT_OPER_STATE = "m_port_oper_state"
+STRING_METRICS = (K_PORT_OPER_STATE,)
+# IF-MIB ifOperStatus 状态码 → 实际状态文本（标准枚举名）；标准之外的取值记 other(<码>)
+IF_OPER_STATE_TEXT = {1: u"up", 2: u"down", 3: u"testing", 4: u"unknown", 5: u"dormant", 6: u"notPresent",
+                      7: u"lowerLayerDown"}
 # 速率二次采样：(计数表名, 已有累计指标, 速率指标或 None, 利用率指标或 None, 采集时要用的 OID 或 None)
 # 流量两行的 OID 留空，采集时按“64 位表有数据用 64 位表，否则用 32 位回退表”填入
 RATE_SPECS = (
@@ -652,6 +674,10 @@ class BaseMonitor(object):
                 vals[K_PORT_ADMIN] = float(a)
             if o is not None:
                 vals[K_PORT_OPER] = float(o)
+                # v1.4.2：状态码之外再输出实际状态文本（up / down / testing …）
+                state_text = oper_state_text(o)
+                if state_text:
+                    vals[K_PORT_OPER_STATE] = state_text
             for key, tbl in ((K_PORT_IN_B, in_oct), (K_PORT_OUT_B, out_oct),
                              (K_PORT_IN_ERR, in_err), (K_PORT_OUT_ERR, out_err),
                              (K_PORT_IN_DSC, in_dsc), (K_PORT_OUT_DSC, out_dsc)):
@@ -1096,7 +1122,7 @@ DEVICE_METRICS = {
     VENDOR_UNIS: (K_CPU, K_MEM_UTIL, K_TEMP_V, K_FAN, K_PWR),
     VENDOR_GENERIC: (),
 }
-PORT_METRICS = (K_PORT_ADMIN, K_PORT_OPER, K_PORT_IN_B, K_PORT_OUT_B, K_PORT_IN_ERR, K_PORT_OUT_ERR,
+PORT_METRICS = (K_PORT_ADMIN, K_PORT_OPER, K_PORT_OPER_STATE, K_PORT_IN_B, K_PORT_OUT_B, K_PORT_IN_ERR, K_PORT_OUT_ERR,
                 K_PORT_IN_DSC, K_PORT_OUT_DSC, K_PORT_SPEED, K_PORT_DUPLEX, K_PORT_IN_UTIL, K_PORT_OUT_UTIL,
                 K_PORT_IN_ERR_RATE, K_PORT_OUT_ERR_RATE, K_PORT_IN_DSC_RATE, K_PORT_OUT_DSC_RATE)
 OPTICAL_METRICS = (K_PORT_RX_POWER, K_PORT_TX_POWER)
@@ -1409,11 +1435,18 @@ def _finite(value):
 
 
 def sanitize_records(records):
-    """指标值统一为有限浮点数：NaN/Inf/非数值直接丢弃，保证 JSON 可被平台解析。"""
+    """指标值统一为有限浮点数：NaN/Inf/非数值直接丢弃，保证 JSON 可被平台解析。
+
+    例外（v1.4.2）：STRING_METRICS 里的文本指标（端口实际状态）保留非空字符串，其余类型丢弃。
+    """
     out = []
     for row in records:
         vals = {}
         for key, value in row["vals"].items():
+            if key in STRING_METRICS:
+                if isinstance(value, text_type) and value.strip():
+                    vals[key] = value
+                continue
             number = _finite(value)
             if number is not None:
                 vals[key] = number

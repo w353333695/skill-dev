@@ -78,6 +78,19 @@
         "unit": ""
     },
     {
+        "dataType": "string",
+        "description": "FC端口运行状态对应的实际状态文本(Brocade:online/offline/testing/faulty/unknown;Cisco MDS:up/down/testing/unknown;华为及其它:ready/warning/failure/unused/unknown;标准之外的取值记other(<码>))",
+        "dims": [{"dimDisplayName": "设备IP", "dimName": "ip", "isArray": false, "originDimName": "ip"}, {"dimDisplayName": "端口名称", "dimName": "port_name", "isArray": false, "originDimName": "port_name"}],
+        "displayName": "端口实际状态",
+        "expression": "",
+        "metricSet": ["FC端口状态"],
+        "name": "m_port_oper_state",
+        "objectId": "FIBERCHANNEL_SWITCH@ONEMODEL",
+        "originalMetrics": ["m_port_oper_state"],
+        "type": "normal",
+        "unit": ""
+    },
+    {
         "dataType": "double",
         "description": "端口物理状态",
         "dims": [{"dimDisplayName": "设备IP", "dimName": "ip", "isArray": false, "originDimName": "ip"}, {"dimDisplayName": "端口名称", "dimName": "port_name", "isArray": false, "originDimName": "port_name"}],
@@ -607,6 +620,19 @@
         "name": "m_if_oper_status",
         "objectId": "FIBERCHANNEL_SWITCH@ONEMODEL",
         "originalMetrics": ["m_if_oper_status"],
+        "type": "normal",
+        "unit": ""
+    },
+    {
+        "dataType": "string",
+        "description": "接口运行状态码对应的实际状态文本(1=up,2=down,3=testing,4=unknown,5=dormant,6=notPresent,7=lowerLayerDown;标准之外的取值记other(<码>))",
+        "dims": [{"dimDisplayName": "设备IP", "dimName": "ip", "isArray": false, "originDimName": "ip"}, {"dimDisplayName": "接口名称", "dimName": "if_name", "isArray": false, "originDimName": "if_name"}],
+        "displayName": "接口实际状态",
+        "expression": "",
+        "metricSet": ["接口指标(IF-MIB)"],
+        "name": "m_if_oper_state",
+        "objectId": "FIBERCHANNEL_SWITCH@ONEMODEL",
+        "originalMetrics": ["m_if_oper_state"],
         "type": "normal",
         "unit": ""
     },

@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
-"""路由器监控 1.4.1 回归（定义、告警、模板与打包）：已有内容与 1.3.3 基线逐项一致，
-新增 16 个指标 / 12 条告警符合 SPEC，xlsx 与 JSON 同源，构建幂等，ZIP 结构合规。
+"""路由器监控 1.4.2 回归（定义、告警、模板与打包）：已有内容与 1.3.3 基线逐项一致，
+新增 16 个数值指标 / 12 条告警符合 SPEC，端口实际状态是文本指标（dataType=string），xlsx 与 JSON 同源，
+构建幂等，ZIP 结构合规。
 
 全部离线；1.3.3 基线快照在 fixtures/router（取自 hub 的路由器监控套件_v1.3.4.zip）。
 运行:
@@ -28,7 +29,7 @@ KIT = BASE / "monitor-kits/router-monitoring"
 FIXTURES = BASE / "tests/monitor-kits/fixtures/router"
 BUILD = BASE / "scripts/build_router_monitor_kit.py"
 VALIDATOR = BASE / "scripts/validate_monitor_kit.py"
-VERSION = "1.4.1"
+VERSION = "1.4.2"
 KIT_NAME = "路由器监控"
 ALERT_JSON = KIT / "alertRule" / (KIT_NAME + ".json")
 XLSX_BASE = KIT / "alertRule" / (KIT_NAME + "_告警规则模板.base.xlsx")
@@ -36,7 +37,8 @@ XLSX_OUT = KIT / ("%s_告警规则模板_%s.xlsx" % (KIT_NAME, VERSION))
 NEW_KEYS = ["ping_available", "ping_packet_loss_pct", "ping_rtt_avg_ms", "snmp_available", "m_uptime", "m_stp_topchanges",
             "m_port_speed_mbps", "m_port_duplex_status", "m_port_in_utilization", "m_port_out_utilization",
             "m_port_in_errors_rate", "m_port_out_errors_rate", "m_port_in_discards_rate", "m_port_out_discards_rate",
-            "m_port_rx_power", "m_port_tx_power"]
+            "m_port_rx_power", "m_port_tx_power", "m_port_oper_state"]      # 前 16 个对齐 Zabbix；最后 1 个是文本指标（1.4.2）
+STRING_KEYS = ["m_port_oper_state"]
 # (指标, 类型, 阈值, 级别, alertCount, detectWindow, recoverCount)
 NEW_ALERTS = [
     ("ping_available", "equal", 0, "critical", 3, 3, 0),
@@ -152,20 +154,48 @@ class RouterPackageTest(unittest.TestCase):
 
     def test_new_origin_metrics(self):
         self.assertEqual([row["key"] for row in self.origin[16:]], NEW_KEYS)
-        self.assertEqual(len(self.origin), 32)
+        self.assertEqual(len(self.origin), 33)
         units = dict((row["key"], row.get("unit", "")) for row in self.origin[16:])
         self.assertEqual(units, {"ping_available": "", "ping_packet_loss_pct": "percent", "ping_rtt_avg_ms": "ms", "snmp_available": "",
                                  "m_uptime": "s", "m_stp_topchanges": "次", "m_port_speed_mbps": "Mbps", "m_port_duplex_status": "",
                                  "m_port_in_utilization": "%", "m_port_out_utilization": "%", "m_port_in_errors_rate": "个/s",
                                  "m_port_out_errors_rate": "个/s", "m_port_in_discards_rate": "个/s", "m_port_out_discards_rate": "个/s",
-                                 "m_port_rx_power": "dBm", "m_port_tx_power": "dBm"})
+                                 "m_port_rx_power": "dBm", "m_port_tx_power": "dBm", "m_port_oper_state": ""})
         for row in self.origin[16:]:
             self.assertEqual(row["agentType"], "easyops")
-            self.assertEqual((row["dataType"], row["metricType"]), ("double", "gauge"))
+            # 文本指标（端口实际状态）的 dataType 是 string，其余都是 double；metricType 两者一致
+            self.assertEqual((row["dataType"], row["metricType"]), ("string" if row["key"] in STRING_KEYS else "double", "gauge"), row["key"])
             self.assertEqual(row["labels"], [tag["name"] for tag in row["tagDefine"]])
             self.assertEqual(row["labels"], ["ip"] if row["key"] in NEW_KEYS[:6] else ["ip", "port_name"])
         for name in ("snmp.netware.uptime", "snmp.netware.stp_topchanges"):
             self.assertNotIn(name, [row["key"] for row in self.origin])              # 不与通用交换机套件的同名指标撞维度
+
+    def test_oper_state_is_a_text_metric(self):
+        """1.4.2：端口运行状态码与实际状态分别采集为两个指标，定义同端口、同维度，只有实际状态是文本。"""
+        origin = dict((row["key"], row) for row in self.origin)
+        alias = dict((row["name"], row) for row in self.alias)
+        code, state = origin["m_port_oper_status"], origin["m_port_oper_state"]
+        self.assertEqual((code["dataType"], state["dataType"]), ("double", "string"))
+        self.assertEqual(state["labels"], code["labels"])
+        self.assertEqual(state["tagDefine"], code["tagDefine"])
+        self.assertEqual(state["metricType"], code["metricType"])
+        self.assertEqual(state.get("unit", ""), "")
+        row = alias["m_port_oper_state"]
+        self.assertEqual(row["originalMetrics"], ["m_port_oper_state"])
+        self.assertEqual(row["dataType"], "string")
+        self.assertEqual(row["type"], "normal")
+        self.assertEqual(row["displayName"], "端口实际状态")
+        self.assertEqual(row["objectId"], alias["m_port_oper_status"]["objectId"])
+        self.assertEqual(row["metricSet"], alias["m_port_oper_status"]["metricSet"])
+        self.assertEqual([(d["dimName"], d["originDimName"], d["dimDisplayName"]) for d in row["dims"]],
+                         [(d["dimName"], d["originDimName"], d["dimDisplayName"]) for d in alias["m_port_oper_status"]["dims"]])
+        for word in ("up", "down", "testing", "unknown", "dormant", "notPresent", "lowerLayerDown", "other("):
+            self.assertIn(word, row["description"], word)
+        # 显示名在套件内、同模型内唯一（激活时按 objectId + displayName 建唯一索引）
+        display_names = [item["displayName"] for item in self.alias]
+        self.assertEqual(len(display_names), len(set(display_names)))
+        # 文本指标没有告警条件：状态告警继续用状态码 m_port_oper_status
+        self.assertFalse(set(STRING_KEYS) & set(condition["metricName"] for condition in conditions(load_json(ALERT_JSON))))
 
     def test_new_alias_metrics(self):
         new = self.alias[16:]
@@ -271,7 +301,8 @@ class RouterPackageTest(unittest.TestCase):
 
     def test_readme(self):
         text = (KIT / "readme").read_text(encoding="utf-8")
-        for needle in ("v1.4.0", "v1.4.1", "link up", "snmpget", "ping", "logLevel", "sampleInterval", "ping_available", "m_port", "光功率",
+        for needle in ("v1.4.0", "v1.4.1", "v1.4.2", "link up", "端口实际状态", "m_port_oper_state", "snmpget", "ping", "logLevel",
+                       "sampleInterval", "ping_available", "m_port", "光功率",
                        "路由器监控_告警规则模板_%s.xlsx" % VERSION, "snmp_available=0", "net-snmp"):
             self.assertIn(needle, text)
         self.assertGreater(len(text), len((FIXTURES / "baseline_readme_v1.3.3.txt").read_text(encoding="utf-8")))
@@ -315,7 +346,7 @@ class RouterBuildTest(TempKitMixin, unittest.TestCase):
         """已经构建过的文件再构建：不会重复追加，也不会把新增项当成“已有”。"""
         self.build.sync_metrics()
         self.build.sync_alert_json()
-        self.assertEqual(len(load_json(self.kit / "origin_metric.json")), 32)
+        self.assertEqual(len(load_json(self.kit / "origin_metric.json")), 33)
         self.assertEqual(len(conditions(load_json(self.build.ALERT_JSON))), 18)
 
     def test_pack_zip_structure_and_validation(self):
