@@ -295,6 +295,7 @@ entities:
       - "不是 alertId（32 位 hex），也不是 batchId（<alertId>-<秒级 startTime>）：关闭接口只认 eventId。"
       - "关闭接口拿到非 24 位 hex 的 ID 报 HTTP 500「invalid id <id>: encoding/hex: …」（实测）；24 位 hex 但不存在时源码返回「can not find event: <id>」（internal/monitoreventop/monitor_event.go:306-308，未实测）。两种情况都是整批不生效。"
       - "回查是否已关闭要用关闭时记下的 eventId 列表（不要换成 alertId）；告警持续期间反复触发（alertCount 增长）eventId 不变（实测 alertCount=143502 的一条仍是同一 eventId）。"
+      - "手动关闭后，当前告警表里这一行会换成恢复事件的新 eventId，旧 eventId 不再出现在未恢复查询里——回查用关闭前记下的旧 eventId（objects.yaml#monitor_event_recovery.api_behavior.after_manual_close）。"
 
 transitions:
   - from: object_model.list

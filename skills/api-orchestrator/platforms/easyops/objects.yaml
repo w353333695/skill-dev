@@ -1991,7 +1991,8 @@ objects:
       alert_channel_go/internal/event/action/metricthreshold/metricthreshold.go:1127-1161（关闭原因文案）、953-963；
       alert_channel_go/internal/event/handler.go:143-164（手动恢复事件必入库）；
       alert_channel_go/internal/event/action/metricthreshold/consumer.go:61-67（平台自身调用的样例）。
-      现网实测 2026-12-15：只做了「不匹配任何事件的非法 id」探针（零副作用）——成功路径未实测。
+      现网实测：2026-12-15 做了「不匹配任何事件的非法 id」探针（零副作用）；2026-12-16 成功路径由用户在前端用工具「批量关闭告警」
+      1.0.1 的「执行」真实关闭 2 条验证（见 api_behavior.after_manual_close）。
     api: monitor_event_recovery
     fields:
       ids:         { type: array, items: string, required: true, desc: "要关闭的告警事件 ID（eventId，24 位小写 hex）列表，格式见 entities.yaml#alert_event_id。可以是普通告警或分组事件的 ID" }
@@ -2015,9 +2016,21 @@ objects:
         rule: "reason 与 message 写进恢复事件的 context（:695-696、:710-711）。告警通道消费时拼文案（metricthreshold.go:1134-1155）：reason 枚举 normal=正常关闭 / change=变更引起关闭 / alert-rule-error=告警规则有误关闭 / known=已知问题关闭 / other=其他原因关闭；normal 时内容 = 原内容 + 空格 + message，其它原因时 = 原内容 + 「 该事件由于<原因>。」+ message；reason 不在枚举内则不追加任何文案。"
       - op: monitor_event_recovery.update（与工单的关系）
         rule: "接口本身不看工单：直接手填一个已转工单告警的 eventId 也会被关闭（:652-737 没有 orders 判断）。用 search_not_recover 先查再关时查不到这类告警（见 objects.yaml#monitor_event_active.api_behavior.forced_filters），是查询侧挡住的，不是关闭侧。"
+    api_behavior:
+      after_manual_close: |
+        手动关闭后的实际状态（2026-12-16 实测，192.168.110.24；工具「批量关闭告警」1.0.1 在前端以「执行」关闭 2 条）：
+        · 关闭被受理后约 4 秒回查即确认：not_recover/_search 不再返回这两条（样本 1 次）。
+        · monitor_event_last@EASYOPS 里的行【没有被移走】：每个告警仍有一行，isRecover=true、recoverType=manual、
+          status=unsent、time=关闭时刻，eventId 换成恢复事件的新 ID（不再是关闭前的那两个 eventId）；
+          not_recover/_search 查不到它们是因为它强制 isRecover=false；POST /api/v1/monitor_event/last/_search 仍能查到。
+        · 历史表 monitor_event@EASYOPS 里关闭前的旧事件行保持 isRecover=false、recoverType=auto 不变
+          （GET /api/v1/monitor_event/<旧 eventId> 仍显示未恢复）。
+        ⚠️与 api_behavior.monitor_event.fields.表分工 里「恢复后行被移走（归档到历史表）」的说法不一致：
+        至少手动关闭后行是留在 last 表并置为已恢复的；之后是否被定期清理未观察。旧说法未改，待确认。
+        对回查的影响：按关闭前记下的 eventId 回查即可（已验证）；不要按 alertId 回查——同一 alertId 的行还在。
     constraints:
       - "权限：源码里只从上下文取 org/user，未见权限校验代码（monitor_event_service.go:653-656）。关闭操作是否受前端功能权限约束——未核实。"
-      - "【gap】关闭后指标仍越线时是否立即重新告警：未实测。按告警引擎的一般语义会作为新告警重新触发（新 alertId / startTime / eventId），待捕获一条真实关闭样例确认。"
+      - "【gap】关闭后指标仍越线时是否重新产生告警：未实测。只观察到一次样本——2026-12-16 11:08 关闭后 56 分钟内，同一告警规则下没有新的未恢复告警（期间指标是否仍越线未核对）。"
 
 api_behavior:
   pagination:
