@@ -121,8 +121,15 @@ def _normalize(item):
         if isinstance(value, (dict, list)):
             return json.dumps(value, ensure_ascii=False, sort_keys=True)
         return value
+    ctime = _pick(raw, "ctime")
+    mtime = _pick(raw, "mtime")
+    try:
+        task_elapsed = max(0, int(float(mtime)) - int(float(ctime)))
+    except (TypeError, ValueError):
+        task_elapsed = 0
     return {
         "oplog_id": str(log_id),
+        "task_elapsed_seconds": task_elapsed,
         "operation_time": text("ctime", "mtime", "time", "created_at"),
         "status": text("status", "result", "state"),
         "operator": text("operator", "user", "username"),

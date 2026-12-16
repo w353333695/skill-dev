@@ -23,6 +23,13 @@
       }
     },
     {
+      "id": "task_elapsed_seconds",
+      "name": "任务耗时（秒）",
+      "value": {
+        "type": "int"
+      }
+    },
+    {
       "id": "operation_time",
       "name": "操作时间",
       "value": {
@@ -104,11 +111,14 @@
       "operation_time",
       "operator",
       "operation_type",
-      "status"
+      "status",
+      "task_elapsed_seconds"
     ],
     "attr_order": [
+      "oplog_id",
       "jump_url",
       "operation_time",
+      "task_elapsed_seconds",
       "status",
       "operator",
       "application",
@@ -116,8 +126,7 @@
       "operation_type",
       "request_id",
       "detail",
-      "source_json",
-      "oplog_id"
+      "source_json"
     ],
     "hide_columns": [
       "oplog_id"
