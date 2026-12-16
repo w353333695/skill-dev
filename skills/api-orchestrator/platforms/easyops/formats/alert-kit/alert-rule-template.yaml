@@ -25,7 +25,7 @@ template_form:
       13=AND 告警多条件（andConditions JSON，条件关系为 and 时用）| 17=复合告警条件（multiConditions JSON——核心，见 condition_types）
       20=告警恢复个数 | 22=目标策略名称格式 | 23=规则描述 | 49=通知策略名称格式 | 55=通知策略描述
       其余：告警条件策略/分组/丰富/通知策略列，从克隆源原样保留。
-  hub_convention: "与套件 zip 同 INDEX 条目 files（参照光纤交换机条目：套件+配套告警 xlsx 两件）；每个套件一个告警模板文件"
+  hub_convention: "与套件 zip 同 INDEX 条目 files（参照光纤交换机条目：套件+配套告警 xlsx 两件）；一个模型一个告警模板文件，挂在能满足它的套件上——模板引用的指标必须由同名下的套件输出。2026-12-16 教训：模板挂在 metricbeat 型通用交换机监控名下，却引用了只有 Python 版交换机监控才输出的指标，用户核对时发现「实际套件里没有」。"
   import_usage: "管理端 → 事件中心 → 告警规则 → Excel 导入，选该 xlsx；资源模型列已锁定目标 objectId"
 
 # -----------------------------------------------------------------------------
@@ -80,14 +80,16 @@ router_example: |
   2026-12-16 起三个套件的告警都是「一条规则、多组条件策略」，每个套件一个多行模板，见下文 and_condition_strategy：
     路由器监控_告警规则模板_1.4.4.xlsx（两行：常规阈值 17 条 + 端口状态）；
     光纤交换机监控_告警规则模板_1.0.23.xlsx（三行：常规阈值 19 条 + FC 端口状态 + IF-MIB 接口状态）；
-    通用交换机监控_告警规则模板_1.2.4.xlsx（两行：常规阈值 16 条 + 端口状态）。
+    交换机监控_告警规则模板_0.1.1.xlsx（两行：常规阈值 16 条 + 端口状态；随 Python 实现的「交换机监控」交付，metricbeat 型通用交换机监控 1.2.5 起不再配套模板）。
   沿革：路由器模板自 1.4.0 到 1.4.2、光纤交换机模板自 1.0.19 到 1.0.21、通用交换机模板自 1.2.1 到 1.2.2 条件没有变过，只是文件版本号跟着套件走。
-  1.4.3 / 1.0.22 / 1.2.3 是当天的中间版本（「或」「且」拆成两条规则、同一个指标上写两条「且」条件），已被上面的版本取代。
+  1.4.3 / 1.0.22 / 1.2.3 是当天的中间版本（「或」「且」拆成两条规则、同一个指标上写两条「且」条件），已被上面的版本取代；通用交换机监控_告警规则模板_1.2.4 是同一天的另一个中间版本（条件正确，但挂错了套件），也已移除。
   「端口实际状态」「接口实际状态」（2026-12-15，路由器 1.4.2 / 光纤交换机 1.0.21 / Python 版交换机监控 0.1.0）是文本指标，
   从上面这些版本起参与告警：作为「且」条件组里的「状态不等于正常值」。
-  Python 实现的「交换机监控」0.1.0 不带告警规则和模板：它与 metricbeat 型通用交换机监控的别名同名同定义，告警规则是模型级的，
-  通用交换机监控的模板直接适用，再导一套会重复告警。模板里的端口状态这组「且」条件用到它输出的 snmp_netware_device_ifoperstate
-  （端口link实际状态）——metricbeat 版套件没有这个指标，端口状态这组条件对 metricbeat 版采集的交换机不会触发。它独有的 snmp_available 没有告警条件。
+  交换机模型（SWITCH@ONEMODEL）的告警规则由 Python 实现的「交换机监控」0.1.1 交付（2026-12-16 用户决定交换机改用它采集）：包内 alertRule/交换机监控.json
+  是一条规则两组条件策略（常规阈值 16 条 + 端口状态），配套模板「交换机监控_告警规则模板」。告警规则是模型级的，同一个模型只留这一份；
+  常规阈值对 metricbeat 型通用交换机监控采到的数据同样适用，端口状态那组用到 Python 版输出的 snmp_netware_device_ifoperstate（端口link实际状态），
+  metricbeat 版没有这个指标。16 条常规阈值的定义在 development/scripts/build_switch_monitor_kit.py（只在这一处）。snmp_available 没有告警条件。
+
   占位值（温度 65535、link 非 up 端口的光功率/双工读数）在采集侧过滤，不靠告警条件：阈值类条件都是单指标单比较，没有「大于 75 且小于 1000」这样的区间判断。
   端口状态的 diff（2026-12-14 用户定稿）在 2026-12-16 被「且」条件组取代，原因见 and_condition_strategy：
     按状态判断（equal 2 / unequal 1）会让没连线的端口从启用告警起一直告警（现网 76 台交换机 5527 条）；diff 只在状态跳变时报，
@@ -134,16 +136,25 @@ and_condition_strategy:
     - "collector_plugin_service export_import_custom/imexport_service.go checkAlertRules：一条规则的 alertConditionStrategy 是数组，每组策略 conditionsOperator=and 时 andConditions 与 multiConditions 都不能为空，alertInterval、effectiveTime 必填；同一批导入里规则名与各级策略名不能重复"
     - "collector_service internal/excel_helper/metric_export.go：and 策略的触发/解除文案；diff 的 threshold 是 [变化值, 变化率]"
     - "alert_service internal/alert_condition_util：为 and 条件生成调试数据时支持 bigger_than / smaller_than / equal / unequal / transition / diff；文本指标（dataType=string）的阈值按字符串处理"
+  verified:
+    when: "2026-12-16，配置环境 192.168.110.24 / org 1888；路由器 1.4.4、光纤交换机 1.0.23、交换机监控 0.1.1 三个套件导入并激活"
+    evidence:
+      - "套件包内规则随套件导入并激活后，平台原样存储：把套件从环境重新导出，alertRule 里的规则与上传包逐项一致——路由器两组、光纤交换机三组、
+         交换机监控两组策略；每个「且」条件组里两个不同的指标各一个条件（状态码 diff [null, null]、实际状态 unequal up / online），策略级命中 1 / 窗口 1 / 恢复 0。
+         平台接受「一条规则多组策略 + 两个指标的且条件」这种写法；会不会按预期触发是另一回事，见 unverified。"
+      - "激活（kit.activate，notRequireJob=true、needUpdateJob=false）返回 code=0/totalStatus=success，resources 是一个列表，
+         每项 name/result/count（指标集、dashboard、告警策略、采集策略、资源实例、告警规则 各一项）。"
+      - "文本指标的别名定义随激活注册到 CMDB（_COLLECTOR_ALIAS_METRIC，dataType=string）。"
+      - "平台为套件生成的 ALERT_RULE 默认 enabled=false，要在事件中心启用后才生效；同一个模型上已有的旧规则不会自动停用。"
+      - "回读规则内容的办法：重新导出套件包看 alertRule。CMDB 实例检索不能按 alertConditionStrategy 取字段（报 Can not find … relation of ALERT_RULE），
+         按 instanceId 过滤也不支持。"
+      - "这三个网络设备模型上没有采集任务，激活前后采集任务数不变（notRequireJob=true 不建任务），没有对设备发 SNMP。"
   unverified:
-    - "「状态码 diff 且 实际状态 unequal」的实际触发与恢复行为没有实测（引擎源码不在本地）。导入前先在目标环境用一个测试端口做一次
-       down / up：变成 down 报一条、保持 down 不重复报、恢复 up 不报、一直 down 的端口不报。"
+    - "「状态码 diff 且 实际状态 unequal」的实际触发与恢复行为没有实测（引擎源码不在本地，配置环境里也没有采集任务和可触发的数据）。
+       先启用规则并给一台测试设备的采集任务用新套件，把一个端口 shut down：变成 down 报一条、保持 down 不重复报、恢复 up 不报、一直 down 的端口不报。"
     - "多行 xlsx 的导入结果没有实测（导入器源码不在本地）：应导入成一条规则多组条件策略，也可能各成一条规则，或只读第一行。
-       本地 39 份告警模板在这次改动前全是单行 or 规则，没有多行、and 的样例。导入后要在规则页面核对策略组数。"
-    - "文本指标在平台上的存储与比较没有实测：状态条件依赖实际状态指标有数据。"
-    - "data_exchange/olap/alert_threshold.go 生成阈值规则时，and 策略只保留 bigger_than / smaller_than / equal（单测里把 diff 的 and 条件丢掉）；
-       同一函数对 or 策略也只保留这三种，说明它不是 diff / unequal 的求值路径，但不能据此断定引擎支持 and 里的 diff。"
-    - "recoverCount 取 0（不自动恢复，沿用状态类告警的既定口径）：按文案推断，端口恢复后原有告警不会自动关闭。
-       若改成 1，同样按文案推断，变化后的下一个采集点 diff 不再命中就会自动解除，告警变成一条瞬时通知。两者都没有实测。"
+       本地 39 份告警模板在这次改动前全是单行 or 规则，没有多行、and 的样例。套件包内的规则走套件导入，不经过 xlsx。"
+    - "文本指标的时序存储与比较没有看过：指标定义已注册，但还没有采集数据。"
   normal_values: |
     实际状态的正常值：路由器与交换机的端口 / 接口状态是 up；光纤交换机 FC 端口状态按 Brocade 取 online——Cisco MDS 分支的正常值是 up、
     华为与 FCMGMT 分支是 ready，这几个分支上「不等于 online」恒成立，端口状态这组条件退化成「变化即报」。

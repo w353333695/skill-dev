@@ -851,7 +851,7 @@
     },
     {
         "dataType": "string",
-        "description": "端口运行状态码(ifOperStatus)对应的实际状态文本：up / down / testing / unknown / dormant / notPresent / lowerLayerDown，标准之外的取值记 other(<码>)；与端口link状态（状态码）按端口同行输出，用于在视图里直接看端口是 up 还是 down，阈值类告警条件请配在端口link状态上",
+        "description": "端口运行状态码(ifOperStatus)对应的实际状态文本：up / down / testing / unknown / dormant / notPresent / lowerLayerDown，标准之外的取值记 other(<码>)；与端口link状态（状态码）按端口同行输出，用于在视图里直接看端口是 up 还是 down；阈值类告警条件配在状态码上，端口状态告警的「状态不等于 up」条件用本指标",
         "dims": [
             {
                 "dimDisplayName": "",

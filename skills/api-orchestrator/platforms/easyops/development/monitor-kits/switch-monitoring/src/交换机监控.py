@@ -47,6 +47,8 @@ stdout 协议：正常只输出纯 JSON 数组 [{dims, vals}]；SNMP 前置检�
 logLevel=DEBUG 时按 COLLECT_ERROR: 协议输出逐步诊断（[VERDICT] / [DIAGNOSIS] / [TRACE] / [OUTPUT] /
 [SUMMARY]），指标 JSON 保留在 METRICS: 之后。任何级别都不输出团体名与认证密钥；不写文件日志。
 
+0.1.1 告警：套件自带 SWITCH@ONEMODEL 的告警规则（一条规则两组条件策略）和告警模板。端口状态这组是「且」条件：端口 link 状态码发生变化，且 端口 link 实际状态（文本）不等于 up。采集逻辑与 0.1.0 相同。
+
 命令行：--version 输出版本号；-h/--help 输出本说明。两者都不采集。
 """
 import os
@@ -74,7 +76,7 @@ import sys
 import time
 import traceback
 
-VERSION = "0.1.0"
+VERSION = "0.1.1"
 PY2 = sys.version_info[0] == 2
 text_type = unicode if PY2 else str
 

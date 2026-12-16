@@ -1,0 +1,523 @@
+{
+ "name": "交换机监控默认告警模板",
+ "objectId": "SWITCH@ONEMODEL",
+ "priority": 50,
+ "_rule_name_format": "{objectName}{appSystemName}{serviceSetName}交换机告警规则",
+ "_source_template": "交换机监控_告警规则模板_0.1.1.xlsx",
+ "alertConditionStrategy": [
+  {
+   "instanceId": "alertConditions-strategy-814a48c07304",
+   "name": "交换机通用告警规则",
+   "objectId": "SWITCH@ONEMODEL",
+   "conditionType": "metricThreshold",
+   "conditionsOperator": "or",
+   "alertInterval": 60,
+   "effectiveTime": {
+    "type": "static",
+    "static": {
+     "dayStartTime": "00:00:00",
+     "dayEndTime": "23:59:59",
+     "dayOfWeek": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      0
+     ]
+    }
+   },
+   "eventFilterQuery": {
+    "type": "filter",
+    "filter": {
+     "conditionGroup": [
+      {
+       "conditionList": []
+      }
+     ]
+    }
+   },
+   "upgradeCondition": {
+    "enable": false
+   },
+   "multiConditions": [
+    {
+     "metricName": "snmp_netware_cpu_utilization",
+     "mode": "static",
+     "type": "bigger_than",
+     "threshold": 90,
+     "alertCount": 3,
+     "recoverCount": 1,
+     "detectWindow": 3,
+     "comparators": [
+      {
+       "level": "warning",
+       "threshold": 90,
+       "displayThreshold": 90,
+       "tolerance": 0,
+       "type": "bigger_than"
+      }
+     ]
+    },
+    {
+     "metricName": "snmp_netware_memory_utilization",
+     "mode": "static",
+     "type": "bigger_than",
+     "threshold": 90,
+     "alertCount": 3,
+     "recoverCount": 1,
+     "detectWindow": 3,
+     "comparators": [
+      {
+       "level": "warning",
+       "threshold": 90,
+       "displayThreshold": 90,
+       "tolerance": 0,
+       "type": "bigger_than"
+      }
+     ]
+    },
+    {
+     "metricName": "snmp_netware_temperature_val",
+     "mode": "static",
+     "type": "bigger_than",
+     "threshold": 65,
+     "alertCount": 3,
+     "recoverCount": 1,
+     "detectWindow": 3,
+     "comparators": [
+      {
+       "level": "warning",
+       "threshold": 65,
+       "displayThreshold": 65,
+       "tolerance": 0,
+       "type": "bigger_than"
+      },
+      {
+       "level": "critical",
+       "threshold": 75,
+       "displayThreshold": 75,
+       "tolerance": 0,
+       "type": "bigger_than"
+      }
+     ]
+    },
+    {
+     "alertDims": [],
+     "alertCount": 1,
+     "comparators": [
+      {
+       "level": "warning",
+       "threshold": [
+        null,
+        null
+       ],
+       "displayThreshold": [
+        null,
+        null
+       ],
+       "displayUnit": "",
+       "params": [
+        {
+         "key": "offset",
+         "value": 0
+        },
+        {
+         "key": "window",
+         "value": 8
+        }
+       ],
+       "tolerance": 0
+      }
+     ],
+     "detectWindow": 1,
+     "metricName": "snmp_netware_fan_status",
+     "mode": "static",
+     "recoverCount": 0,
+     "threshold": [
+      null,
+      null
+     ],
+     "type": "diff"
+    },
+    {
+     "alertDims": [],
+     "alertCount": 1,
+     "comparators": [
+      {
+       "level": "warning",
+       "threshold": [
+        null,
+        null
+       ],
+       "displayThreshold": [
+        null,
+        null
+       ],
+       "displayUnit": "",
+       "params": [
+        {
+         "key": "offset",
+         "value": 0
+        },
+        {
+         "key": "window",
+         "value": 8
+        }
+       ],
+       "tolerance": 0
+      }
+     ],
+     "detectWindow": 1,
+     "metricName": "snmp_netware_power_status",
+     "mode": "static",
+     "recoverCount": 0,
+     "threshold": [
+      null,
+      null
+     ],
+     "type": "diff"
+    },
+    {
+     "metricName": "snmp_netware_uptime",
+     "mode": "static",
+     "type": "smaller_than",
+     "threshold": 600,
+     "alertCount": 3,
+     "recoverCount": 1,
+     "detectWindow": 3,
+     "comparators": [
+      {
+       "level": "warning",
+       "threshold": 600,
+       "displayThreshold": 600,
+       "tolerance": 0,
+       "type": "smaller_than"
+      }
+     ]
+    },
+    {
+     "metricName": "snmp_netware_device_if_in_utilization",
+     "mode": "static",
+     "type": "bigger_than",
+     "threshold": 90,
+     "alertCount": 3,
+     "recoverCount": 1,
+     "detectWindow": 3,
+     "comparators": [
+      {
+       "level": "warning",
+       "threshold": 90,
+       "displayThreshold": 90,
+       "tolerance": 0,
+       "type": "bigger_than"
+      }
+     ]
+    },
+    {
+     "metricName": "snmp_netware_device_if_out_utilization",
+     "mode": "static",
+     "type": "bigger_than",
+     "threshold": 90,
+     "alertCount": 3,
+     "recoverCount": 1,
+     "detectWindow": 3,
+     "comparators": [
+      {
+       "level": "warning",
+       "threshold": 90,
+       "displayThreshold": 90,
+       "tolerance": 0,
+       "type": "bigger_than"
+      }
+     ]
+    },
+    {
+     "metricName": "snmp_netware_device_ifinerrors_per",
+     "mode": "static",
+     "type": "bigger_than",
+     "threshold": 2,
+     "alertCount": 3,
+     "recoverCount": 1,
+     "detectWindow": 3,
+     "comparators": [
+      {
+       "level": "warning",
+       "threshold": 2,
+       "displayThreshold": 2,
+       "tolerance": 0,
+       "type": "bigger_than"
+      }
+     ]
+    },
+    {
+     "metricName": "snmp_netware_device_ifouterrors_per",
+     "mode": "static",
+     "type": "bigger_than",
+     "threshold": 2,
+     "alertCount": 3,
+     "recoverCount": 1,
+     "detectWindow": 3,
+     "comparators": [
+      {
+       "level": "warning",
+       "threshold": 2,
+       "displayThreshold": 2,
+       "tolerance": 0,
+       "type": "bigger_than"
+      }
+     ]
+    },
+    {
+     "alertDims": [],
+     "alertCount": 1,
+     "comparators": [
+      {
+       "level": "warning",
+       "threshold": [
+        null,
+        null
+       ],
+       "displayThreshold": [
+        null,
+        null
+       ],
+       "displayUnit": "",
+       "params": [
+        {
+         "key": "offset",
+         "value": 0
+        },
+        {
+         "key": "window",
+         "value": 8
+        }
+       ],
+       "tolerance": 0
+      }
+     ],
+     "detectWindow": 1,
+     "metricName": "snmp_netware_device_ifspeed",
+     "mode": "static",
+     "recoverCount": 0,
+     "threshold": [
+      null,
+      null
+     ],
+     "type": "diff"
+    },
+    {
+     "metricName": "snmp_netware_device_ifduplexstatus",
+     "mode": "static",
+     "type": "equal",
+     "threshold": 2,
+     "alertCount": 1,
+     "recoverCount": 1,
+     "detectWindow": 1,
+     "comparators": [
+      {
+       "level": "warning",
+       "threshold": 2,
+       "displayThreshold": 2,
+       "tolerance": 0,
+       "type": "equal"
+      }
+     ]
+    },
+    {
+     "metricName": "snmp_netware_device_ifrxpower",
+     "mode": "static",
+     "type": "smaller_than",
+     "threshold": -15,
+     "alertCount": 3,
+     "recoverCount": 1,
+     "detectWindow": 3,
+     "comparators": [
+      {
+       "level": "warning",
+       "threshold": -15,
+       "displayThreshold": -15,
+       "tolerance": 0,
+       "type": "smaller_than"
+      }
+     ]
+    },
+    {
+     "metricName": "snmp_netware_device_iftxpower",
+     "mode": "static",
+     "type": "smaller_than",
+     "threshold": -15,
+     "alertCount": 3,
+     "recoverCount": 1,
+     "detectWindow": 3,
+     "comparators": [
+      {
+       "level": "warning",
+       "threshold": -15,
+       "displayThreshold": -15,
+       "tolerance": 0,
+       "type": "smaller_than"
+      }
+     ]
+    },
+    {
+     "metricName": "snmp_netware_device_ifrxpower_legacy",
+     "mode": "static",
+     "type": "smaller_than",
+     "threshold": -15,
+     "alertCount": 3,
+     "recoverCount": 1,
+     "detectWindow": 3,
+     "comparators": [
+      {
+       "level": "warning",
+       "threshold": -15,
+       "displayThreshold": -15,
+       "tolerance": 0,
+       "type": "smaller_than"
+      }
+     ]
+    },
+    {
+     "metricName": "snmp_netware_device_iftxpower_legacy",
+     "mode": "static",
+     "type": "smaller_than",
+     "threshold": -15,
+     "alertCount": 3,
+     "recoverCount": 1,
+     "detectWindow": 3,
+     "comparators": [
+      {
+       "level": "warning",
+       "threshold": -15,
+       "displayThreshold": -15,
+       "tolerance": 0,
+       "type": "smaller_than"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "instanceId": "alertConditions-strategy-7c7251fec585",
+   "name": "交换机端口状态告警策略",
+   "objectId": "SWITCH@ONEMODEL",
+   "conditionType": "metricThreshold",
+   "conditionsOperator": "and",
+   "multiConditions": [
+    {
+     "metricName": "snmp_netware_device_ifoperstatus",
+     "metricDisplayName": "端口link状态",
+     "metricUnit": "",
+     "alertDims": [],
+     "dims": [
+      {
+       "dimDisplayName": "",
+       "dimName": "snmp_netware_device_ifname",
+       "isArray": false,
+       "originDimName": "snmp.netware.device_ifname"
+      }
+     ],
+     "mode": "static"
+    },
+    {
+     "metricName": "snmp_netware_device_ifoperstate",
+     "metricDisplayName": "端口link实际状态",
+     "metricUnit": "",
+     "alertDims": [],
+     "dims": [
+      {
+       "dimDisplayName": "",
+       "dimName": "snmp_netware_device_ifname",
+       "isArray": false,
+       "originDimName": "snmp.netware.device_ifname"
+      }
+     ],
+     "mode": "static"
+    }
+   ],
+   "andConditions": [
+    {
+     "level": "warning",
+     "metrics": [
+      {
+       "name": "snmp_netware_device_ifoperstatus",
+       "comparator": "diff",
+       "threshold": [
+        null,
+        null
+       ],
+       "displayThreshold": [
+        null,
+        null
+       ],
+       "displayUnit": "",
+       "unit": "",
+       "mode": "static",
+       "tolerance": 0
+      },
+      {
+       "name": "snmp_netware_device_ifoperstate",
+       "comparator": "unequal",
+       "threshold": "up",
+       "displayThreshold": "up",
+       "displayUnit": "",
+       "unit": "",
+       "mode": "static",
+       "tolerance": 0
+      }
+     ]
+    }
+   ],
+   "granularity": null,
+   "alertCount": 1,
+   "detectWindow": 1,
+   "recoverCount": 0,
+   "effectiveTime": {
+    "type": "static",
+    "static": {
+     "dayStartTime": "00:00:00",
+     "dayEndTime": "23:59:59",
+     "dayOfWeek": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      0
+     ]
+    }
+   },
+   "alertInterval": 60,
+   "eventFilterQuery": {
+    "type": "filter",
+    "filter": {
+     "conditionGroup": [
+      {
+       "conditionList": []
+      }
+     ]
+    }
+   },
+   "upgradeCondition": {
+    "enable": false
+   }
+  }
+ ],
+ "alertGroupStrategy": null,
+ "alertMetricFillStrategy": null,
+ "alertNotifyStrategy": null,
+ "cmdbInstanceStrategy": [
+  {
+   "instanceId": "instances-strategy-dc962bb47dc9",
+   "instances": {
+    "objectId": "SWITCH@ONEMODEL",
+    "type": "all"
+   },
+   "name": "{appSystemName}{serviceSetName}目标资源",
+   "objectId": "SWITCH@ONEMODEL"
+  }
+ ]
+}

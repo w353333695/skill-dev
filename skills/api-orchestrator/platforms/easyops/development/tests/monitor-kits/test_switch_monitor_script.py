@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""交换机监控（Python 实现）0.1.0 回归（采集脚本）：品牌判断、各品牌的设备级指标、通用接口指标、
+"""交换机监控（Python 实现）0.1.1 回归（采集脚本）：品牌判断、各品牌的设备级指标、通用接口指标、
 端口link状态码与实际状态两个指标、速率二次采样、SNMP 不可达、DEBUG 诊断协议、顶层错误输出。
 
 全部离线：snmpget/snmpwalk 是 fixtures/router 下的回放桩（设备样例格式相同），不连接任何设备；
@@ -32,7 +32,7 @@ SOURCE_KIT = BASE / "monitor-kits/generic-switch-monitoring"
 FIXTURES = BASE / "tests/monitor-kits/fixtures/router"
 PY2CHECK = BASE / "scripts/py2check.py"
 PYTHON2 = os.environ.get("KIT_TEST_PYTHON") or ""
-VERSION = "0.1.0"
+VERSION = "0.1.1"
 DEVICE_IP = "192.0.2.10"
 COMMUNITY = "S3cr3tC0mm"
 UNSET = object()                      # run_script 的 brand 默认值：不传品牌参数

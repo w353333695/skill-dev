@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
-"""交换机监控（Python 实现）0.1.0 回归（定义与打包）：复用的别名指标与 metricbeat 型「通用交换机监控」逐项相同、
-脚本与指标定义互相对得上、plugin.yaml 契约、包结构（不带模型文件与告警规则）、构建幂等。
+"""交换机监控（Python 实现）0.1.1 回归（定义、告警与打包）：复用的别名指标与 metricbeat 型「通用交换机监控」逐项相同、
+脚本与指标定义互相对得上、plugin.yaml 契约、告警规则（一条规则两组条件策略；端口状态是「状态码突增突降 且
+实际状态不等于 up」，两个条件落在两个指标上）、两行告警模板、包结构（不带模型文件）、构建幂等。
 
 全部离线。运行:
   PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover \\
@@ -19,7 +20,10 @@ import zipfile
 from importlib.machinery import SourceFileLoader
 from pathlib import Path
 
+import openpyxl
 import yaml
+from openpyxl import load_workbook
+from openpyxl.utils import get_column_letter
 
 BASE = Path(__file__).resolve().parents[2]          # .../platforms/easyops/development
 REPO_ROOT = BASE.parents[4]
@@ -27,15 +31,39 @@ KIT = BASE / "monitor-kits/switch-monitoring"
 SOURCE_KIT = BASE / "monitor-kits/generic-switch-monitoring"      # 指标定义的来源（metricbeat 型）
 BUILD = BASE / "scripts/build_switch_monitor_kit.py"
 VALIDATOR = BASE / "scripts/validate_monitor_kit.py"
-VERSION = "0.1.0"
+VERSION = "0.1.1"
 KIT_NAME = "交换机监控"
 OBJECT_ID = "SWITCH@ONEMODEL"
 REUSED = 34                                           # 复用 metricbeat 型套件的别名指标数
 NEW_NAMES = ["snmp_netware_device_ifoperstate", "snmp_available"]
+XLSX_NAME = "%s_告警规则模板_%s.xlsx" % (KIT_NAME, VERSION)
 KIT_FILES = (
     "plugin.yaml", "package.conf.yaml", "origin_metric.json", "alias_metric.json", "metric_set.json", "readme",
-    "dashboard/概览.json", "dashboard/端口状态.json", "src/%s.py" % KIT_NAME, "src/%s.orig" % KIT_NAME,
+    "dashboard/概览.json", "dashboard/端口状态.json", "alertRule/%s.json" % KIT_NAME,
+    "src/%s.py" % KIT_NAME, "src/%s.orig" % KIT_NAME, XLSX_NAME,      # 告警模板放在开发目录，不进包
 )
+# 16 条常规阈值告警（条件关系「或」，不含端口 link 状态）：指标 | 类型 | 阈值 | alertCount | recoverCount | detectWindow | [(级别, 阈值)]
+EXPECTED_ALERTS = [
+    ("snmp_netware_cpu_utilization", "bigger_than", 90, 3, 1, 3, [("warning", 90)]),
+    ("snmp_netware_memory_utilization", "bigger_than", 90, 3, 1, 3, [("warning", 90)]),
+    ("snmp_netware_temperature_val", "bigger_than", 65, 3, 1, 3, [("warning", 65), ("critical", 75)]),
+    ("snmp_netware_fan_status", "diff", [None, None], 1, 0, 1, [("warning", [None, None])]),
+    ("snmp_netware_power_status", "diff", [None, None], 1, 0, 1, [("warning", [None, None])]),
+    ("snmp_netware_uptime", "smaller_than", 600, 3, 1, 3, [("warning", 600)]),
+    ("snmp_netware_device_if_in_utilization", "bigger_than", 90, 3, 1, 3, [("warning", 90)]),
+    ("snmp_netware_device_if_out_utilization", "bigger_than", 90, 3, 1, 3, [("warning", 90)]),
+    ("snmp_netware_device_ifinerrors_per", "bigger_than", 2, 3, 1, 3, [("warning", 2)]),
+    ("snmp_netware_device_ifouterrors_per", "bigger_than", 2, 3, 1, 3, [("warning", 2)]),
+    ("snmp_netware_device_ifspeed", "diff", [None, None], 1, 0, 1, [("warning", [None, None])]),
+    ("snmp_netware_device_ifduplexstatus", "equal", 2, 1, 1, 1, [("warning", 2)]),
+    ("snmp_netware_device_ifrxpower", "smaller_than", -15, 3, 1, 3, [("warning", -15)]),
+    ("snmp_netware_device_iftxpower", "smaller_than", -15, 3, 1, 3, [("warning", -15)]),
+    ("snmp_netware_device_ifrxpower_legacy", "smaller_than", -15, 3, 1, 3, [("warning", -15)]),
+    ("snmp_netware_device_iftxpower_legacy", "smaller_than", -15, 3, 1, 3, [("warning", -15)]),
+]
+PORT_STATUS_METRIC = "snmp_netware_device_ifoperstatus"
+PORT_STATE_METRIC = "snmp_netware_device_ifoperstate"
+STRATEGY_BLOCK = set("E F G H I J K L M N O P Q R S T U".split())      # xlsx 里属于条件策略组的列
 
 
 def load_module(name, path):
@@ -100,9 +128,9 @@ class SwitchPackageTest(unittest.TestCase):
     def test_kit_dir_has_exactly_the_expected_files(self):
         names = sorted(str(path.relative_to(KIT)) for path in KIT.rglob("*") if path.is_file())
         self.assertEqual(names, sorted(KIT_FILES))
-        # 包里不带模型文件与告警规则（原因见 build_switch_monitor_kit.py 的模块说明）
+        # 包里不带模型文件（原因见 build_switch_monitor_kit.py 的模块说明）；告警规则只有一个文件
         self.assertNotIn("%s.json" % OBJECT_ID, names)
-        self.assertFalse((KIT / "alertRule").exists())
+        self.assertEqual(sorted(path.name for path in (KIT / "alertRule").iterdir()), ["%s.json" % KIT_NAME])
 
     def test_reused_alias_metrics_are_identical_to_metricbeat_kit(self):
         """前 34 个别名指标与 metricbeat 型「通用交换机监控」逐字段相同：别名按「名称 + 模型」全局存储，定义必须一致。"""
@@ -194,9 +222,200 @@ class SwitchPackageTest(unittest.TestCase):
 
     def test_readme(self):
         text = (KIT / "readme").read_text(encoding="utf-8")
-        for needle in (u"同名同定义", u"同一台设备只由其中一个套件采集", u"端口link实际状态", u"SNMP可达", u"不自带告警规则",
-                       u"包里不带 SWITCH 模型文件", u"logLevel", u"sampleInterval", u"snmpget", u"link up", u"65535"):
+        for needle in (u"同名同定义", u"同一台设备只由其中一个套件采集", u"端口link实际状态", u"SNMP可达", u"告警规则由本套件交付",
+                       u"不等于 up", u"同一个指标只保留一个条件", u"须在使用前验证", u"包里不带 SWITCH 模型文件",
+                       u"logLevel", u"sampleInterval", u"snmpget", u"link up", u"65535"):
             self.assertIn(needle, text, needle)
+
+
+# ===========================================================================
+# 告警规则：一条规则两组条件策略（常规阈值「或」+ 端口状态「且」）、两行模板
+# ===========================================================================
+class SwitchAlertRuleTests(unittest.TestCase):
+    """交换机模型的告警规则随本套件交付（2026-12-16 用户决定交换机改用本套件采集）：
+    metricbeat 型「通用交换机监控」没有「端口link实际状态」指标，端口状态这组「且」条件只有本套件能满足。"""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.builder = load_module("build_switch_monitor_kit_alert", BUILD)
+        cls.rule = load_json(KIT / "alertRule" / (KIT_NAME + ".json"))
+        cls.regular, cls.status = cls.rule["alertConditionStrategy"]
+        cls.conditions = cls.builder.alert_conditions()
+        cls.alias = dict((row["name"], row) for row in load_json(KIT / "alias_metric.json"))
+        cls.origin_keys = set(row["key"] for row in load_json(KIT / "origin_metric.json"))
+
+    def test_alert_conditions_match_agreed_thresholds(self):
+        actual = [(
+            item["metricName"], item["type"], item["threshold"], item["alertCount"], item["recoverCount"],
+            item["detectWindow"], [(one["level"], one.get("threshold")) for one in item["comparators"]],
+        ) for item in self.conditions]
+        self.assertEqual(actual, EXPECTED_ALERTS)
+
+    def test_levels_and_condition_structure(self):
+        allowed = {"warning", "critical"}
+        for item in self.conditions:
+            self.assertEqual(item["mode"], "static", item["metricName"])
+            self.assertEqual({one["level"] for one in item["comparators"]} <= allowed, True, item["metricName"])
+            if item["type"] == "diff":
+                # formats/alert-kit/alert-rule-template.yaml：数组阈值、comparators 无 type、1 点即报、不自动恢复
+                self.assertEqual(item["threshold"], [None, None], item["metricName"])
+                self.assertEqual(item["alertDims"], [], item["metricName"])
+                for one in item["comparators"]:
+                    self.assertNotIn("type", one, item["metricName"])
+                    self.assertEqual(one["threshold"], [None, None], item["metricName"])
+                    self.assertEqual(one["displayThreshold"], [None, None], item["metricName"])
+                    self.assertEqual(one["params"], [{"key": "offset", "value": 0}, {"key": "window", "value": 8}], item["metricName"])
+                    self.assertEqual(one["tolerance"], 0, item["metricName"])
+            else:
+                self.assertNotIn("alertDims", item, item["metricName"])
+                if item["type"] == "equal":
+                    # 状态判定类（半双工）：单点即报，恢复正常自动恢复
+                    self.assertEqual((item["alertCount"], item["recoverCount"], item["detectWindow"]), (1, 1, 1), item["metricName"])
+                else:
+                    # 阈值类：连续 3 点命中，回落 1 点自动恢复
+                    self.assertEqual((item["alertCount"], item["recoverCount"], item["detectWindow"]), (3, 1, 3), item["metricName"])
+                for one in item["comparators"]:
+                    self.assertEqual(one["type"], item["type"], item["metricName"])
+                    self.assertEqual(one["displayThreshold"], one["threshold"], item["metricName"])
+                    self.assertEqual(one["tolerance"], 0, item["metricName"])
+                self.assertEqual(item["threshold"], min(one["threshold"] for one in item["comparators"]), item["metricName"])
+
+    def test_regular_conditions_have_no_port_status_condition(self):
+        """常规阈值这组条件（关系「或」）里没有端口 link 状态，它走「且」条件组。
+
+        沿革：12-11「等于 2」会让一直 down 的空端口持续告警（现网 76 台交换机 5527 条）；12-14 改成 diff（任意变化即报），
+        端口恢复 up 时也会报；现在是「状态码变化 且 实际状态不是 up」。
+        """
+        self.assertFalse([one for one in self.conditions if "operstatus" in one["metricName"]])
+        self.assertEqual(len(self.conditions), 16)
+
+    def test_every_alert_metric_is_a_defined_alias(self):
+        names = set(self.alias)
+        self.assertEqual([item["metricName"] for item in self.conditions], [expected[0] for expected in EXPECTED_ALERTS])
+        for item in self.conditions:
+            self.assertIn(item["metricName"], names, item["metricName"])
+            self.assertNotIn(".", item["metricName"], "告警引用的必须是下划线别名指标名")
+
+    def test_rule_is_one_rule_with_two_strategies(self):
+        """包内规则：一条规则两组条件策略——常规阈值（或）在前，端口状态（且）在后；告警规则是模型级的，一个模型只留这一份。"""
+        rule = self.rule
+        self.assertEqual((rule["name"], rule["objectId"], rule["priority"]), ("交换机监控默认告警模板", OBJECT_ID, 50))
+        self.assertEqual((rule["_rule_name_format"], rule["_source_template"]),
+                         ("{objectName}{appSystemName}{serviceSetName}交换机告警规则", XLSX_NAME))
+        strategies = rule["alertConditionStrategy"]
+        self.assertEqual([one["conditionsOperator"] for one in strategies], ["or", "and"])
+        self.assertEqual([one["name"] for one in strategies], ["交换机通用告警规则", "交换机端口状态告警策略"])
+        self.assertEqual(len(set(one["instanceId"] for one in strategies)), 2)                 # 策略名、标识都不能重复
+        for strategy in strategies:
+            self.assertEqual((strategy["objectId"], strategy["conditionType"]), (OBJECT_ID, "metricThreshold"))
+            self.assertEqual(strategy["upgradeCondition"], {"enable": False})
+            self.assertEqual((strategy["alertInterval"], strategy["effectiveTime"]),
+                             (60, self.builder.alert_status_and.EFFECTIVE_TIME))                # 平台导入校验：告警间隔、生效时间必填
+        self.assertEqual(self.regular["multiConditions"], self.conditions)
+        self.assertEqual(rule["cmdbInstanceStrategy"], [{
+            "instanceId": rule["cmdbInstanceStrategy"][0]["instanceId"],
+            "instances": {"objectId": OBJECT_ID, "type": "all"},
+            "name": "{appSystemName}{serviceSetName}目标资源", "objectId": OBJECT_ID}])
+        for key in ("alertGroupStrategy", "alertMetricFillStrategy", "alertNotifyStrategy"):
+            self.assertIsNone(rule[key], key)
+        # 包内规则就是构建脚本重新生成的那份
+        self.assertEqual(self.builder.build_rule(), rule)
+
+    def test_port_status_strategy_is_change_and_not_up_on_two_metrics(self):
+        """端口状态这组条件（关系为「且」）：状态码指标发生变化（突增突降）且 实际状态指标（文本）不等于 up。
+
+        两个条件落在两个指标上——平台「且」条件组对同一个指标只保留一个条件（2026-12-16 用户实证）。
+        """
+        strategy = self.status
+        self.assertEqual((strategy["alertCount"], strategy["detectWindow"], strategy["recoverCount"]), (1, 1, 0))   # 1 点即报、不自动恢复
+        main = strategy["multiConditions"]
+        self.assertEqual([row["metricName"] for row in main], [PORT_STATUS_METRIC, PORT_STATE_METRIC])
+        for row in main:                                                     # 主指标只列指标，不带比较器
+            self.assertEqual((row["alertDims"], row["mode"]), ([], "static"))
+            self.assertNotIn("comparators", row)
+        # 显示名、维度取自本套件的别名指标定义；状态码是数值，实际状态是文本
+        self.assertEqual([(row["metricDisplayName"], row["dims"]) for row in main],
+                         [(self.alias[name]["displayName"], self.alias[name]["dims"]) for name in (PORT_STATUS_METRIC, PORT_STATE_METRIC)])
+        self.assertEqual((self.alias[PORT_STATUS_METRIC]["dataType"], self.alias[PORT_STATE_METRIC]["dataType"]), ("double", "string"))
+        self.assertEqual(self.alias[PORT_STATE_METRIC]["displayName"], u"端口link实际状态")
+        # 两个指标都是本套件定义并输出的原始指标
+        for name in (PORT_STATUS_METRIC, PORT_STATE_METRIC):
+            self.assertIn(self.alias[name]["originalMetrics"][0], self.origin_keys, name)
+        self.assertEqual([group["level"] for group in strategy["andConditions"]], ["warning"])
+        metrics = strategy["andConditions"][0]["metrics"]
+        self.assertEqual([(one["name"], one["comparator"], one["threshold"]) for one in metrics],
+                         [(PORT_STATUS_METRIC, "diff", [None, None]), (PORT_STATE_METRIC, "unequal", "up")])
+        self.assertEqual([(one["displayThreshold"], one["displayUnit"], one["mode"], one["tolerance"]) for one in metrics],
+                         [([None, None], "", "static", 0), ("up", "", "static", 0)])
+        self.assertEqual(len(set(one["name"] for one in metrics)), 2)                        # 同一组里指标不重复
+        self.assertEqual(strategy["effectiveTime"], self.regular["effectiveTime"])
+        self.assertEqual(strategy["alertInterval"], self.regular["alertInterval"])
+
+    def test_xlsx_has_two_rows_for_one_rule(self):
+        """模板第 3 行常规阈值、第 4 行端口状态：条件关系 and，R4 是主指标，N4 是 AND 条件，规则信息各列与第 3 行相同；
+        第 3 行与已验证的底版相比只有构建脚本写过的单元格变了；每次构建字节一致。"""
+        sheet, base = load_workbook(KIT / XLSX_NAME).active, load_workbook(self.builder.BASE_XLSX).active
+        self.assertEqual((sheet.max_row, sheet.max_column, sheet.title), (4, base.max_column, base.title))
+        self.assertEqual(sheet["J3"].value, "or")
+        self.assertEqual(json.loads(sheet["R3"].value), self.conditions)
+        self.assertEqual(json.loads(sheet["N3"].value), [])                                  # 常规阈值没有 AND 条件
+        cells = self.builder.xlsx_cells()
+        for cell, value in cells.items():
+            self.assertEqual(sheet[cell].value, value, cell)
+        self.assertEqual((sheet["A3"].value, sheet["B3"].value, sheet["C3"].value),
+                         (self.rule["name"], OBJECT_ID, self.rule["_rule_name_format"]))
+        self.assertEqual(sheet["J4"].value, "and")
+        self.assertEqual(json.loads(sheet["R4"].value), self.status["multiConditions"])
+        self.assertEqual(json.loads(sheet["N4"].value), self.status["andConditions"])
+        self.assertEqual((sheet["F4"].value, sheet["K4"].value, sheet["U4"].value), (1, 1, 0))
+        self.assertEqual(sheet["E4"].value, "{objectName}端口状态告警策略")
+        self.assertIn(u"不等于 up", sheet["M4"].value)
+        self.assertIn(u"不自动恢复", sheet["M4"].value)
+        # 条件策略组（E~U）之外，第 4 行与第 3 行逐格相同：同一条规则的模板名称、规则名称格式、目标策略、通知策略
+        for column in range(1, sheet.max_column + 1):
+            letter = get_column_letter(column)
+            if letter not in STRATEGY_BLOCK:
+                self.assertEqual(sheet[letter + "4"].value, sheet[letter + "3"].value, letter)
+        self.assertNotEqual(sheet["E4"].value, sheet["E3"].value)                            # 条件策略名称格式不同（策略名不能重复）
+        # 第 3 行与底版：只有 xlsx_cells() 写过的单元格变了
+        changed = sorted(cell.coordinate for row in base.iter_rows() for cell in row if sheet[cell.coordinate].value != cell.value)
+        self.assertEqual(changed, sorted(cells))
+        root = REPO_ROOT / "tmp"
+        root.mkdir(exist_ok=True)
+        temporary = tempfile.mkdtemp(prefix="switch-alert-", dir=str(root))
+        try:
+            target = self.builder.build_xlsx(Path(temporary) / XLSX_NAME)
+            self.assertEqual(hashlib.sha256(target.read_bytes()).hexdigest(),
+                             hashlib.sha256((KIT / XLSX_NAME).read_bytes()).hexdigest())    # 每次构建字节一致，开发目录里就是构建产物
+        finally:
+            shutil.rmtree(temporary, ignore_errors=True)
+
+    def test_check_products_detects_drift_and_missing_xlsx(self):
+        """构建脚本的产物核对：模板缺失、单元格被改、第 4 行被吞掉都要能查出来。"""
+        root = REPO_ROOT / "tmp"
+        root.mkdir(exist_ok=True)
+        temporary = Path(tempfile.mkdtemp(prefix="switch-alert-check-", dir=str(root)))
+        try:
+            self.assertEqual(self.builder.check_products(temporary), [u"缺少 %s" % (temporary / XLSX_NAME)])
+            target = self.builder.build_xlsx(temporary / XLSX_NAME)
+            self.assertEqual(self.builder.check_products(temporary), [])
+            for cell in ("R3", "N4", "J4", "A4"):
+                workbook = load_workbook(target)
+                workbook.active[cell] = "[]"
+                workbook.save(target)
+                problems = self.builder.check_products(temporary)
+                self.assertEqual(len(problems), 1, (cell, problems))
+                self.assertIn(cell, problems[0])
+                self.builder.build_xlsx(target)                                             # 改回去，下一轮只留一处不一致
+            # 少了第 4 行（端口状态这组条件被吞掉）也要能查出来
+            workbook = load_workbook(target)
+            workbook.active.delete_rows(4)
+            workbook.save(target)
+            problems = self.builder.check_products(temporary)
+            self.assertEqual(len(problems), 1, problems)
+            self.assertIn(u"应有 4 行", problems[0])
+        finally:
+            shutil.rmtree(temporary, ignore_errors=True)
 
 
 # ===========================================================================
@@ -204,12 +423,15 @@ class SwitchPackageTest(unittest.TestCase):
 # ===========================================================================
 class SwitchBuildTest(TempKitMixin, unittest.TestCase):
     def definitions(self):
-        return dict((name, (self.kit / name).read_bytes()) for name in ("origin_metric.json", "alias_metric.json", "metric_set.json"))
+        names = ("origin_metric.json", "alias_metric.json", "metric_set.json", "alertRule/%s.json" % KIT_NAME)
+        return dict((name, (self.kit / name).read_bytes()) for name in names)
 
     def test_build_is_idempotent_and_matches_kit_dir(self):
         self.build.sync_definitions()
+        self.build.sync_alert_json()
         first = self.definitions()
         self.build.sync_definitions()
+        self.build.sync_alert_json()
         self.assertEqual(self.definitions(), first)                               # 再跑一遍结果不变
         for name, content in first.items():
             self.assertEqual((KIT / name).read_bytes(), content, name)            # 开发目录里的文件就是构建产物
@@ -226,16 +448,18 @@ class SwitchBuildTest(TempKitMixin, unittest.TestCase):
 
     def test_pack_zip_structure_and_validation(self):
         self.build.sync_definitions()
+        self.build.sync_alert_json()
+        self.build.build_xlsx(self.kit / XLSX_NAME)
         output = self.tmp / "out"
-        zip_path = self.build.pack(output)
-        self.assertEqual(zip_path.name, "监控套件_交换机监控_%s.zip" % VERSION)
+        zip_path, xlsx_path = self.build.pack(output)
+        self.assertEqual((zip_path.name, xlsx_path.name), ("监控套件_交换机监控_%s.zip" % VERSION, XLSX_NAME))
         with zipfile.ZipFile(str(zip_path)) as archive:
             entries = archive.infolist()
             names = [item.filename for item in entries]
             self.assertEqual({name.split("/", 1)[0] for name in names}, {KIT_NAME})            # 单根目录，且等于 plugin.yaml 的 name
             dirs = [item.filename for item in entries if item.filename.endswith("/")]
             self.assertEqual(names[:len(dirs)], dirs)                                          # 目录先于文件
-            self.assertEqual(sorted(dirs), sorted(KIT_NAME + "/" + part for part in ("", "dashboard/", "src/")))
+            self.assertEqual(sorted(dirs), sorted(KIT_NAME + "/" + part for part in ("", "alertRule/", "dashboard/", "src/")))
             dirs_so_far = set(dirs)
             for item in entries:
                 mode = stat.S_IMODE(item.external_attr >> 16)
@@ -245,25 +469,31 @@ class SwitchBuildTest(TempKitMixin, unittest.TestCase):
                     self.assertIn(item.filename.rsplit("/", 1)[0] + "/", dirs_so_far)
                     self.assertGreater(item.file_size, 0)
                 self.assertNotIn("__pycache__", item.filename)
-                self.assertFalse(item.filename.endswith((".pyc", ".xlsx")))
+                self.assertFalse(item.filename.endswith((".pyc", ".xlsx")))                   # 告警模板不进包
             files = sorted(name.split("/", 1)[1] for name in names if not name.endswith("/"))
-            self.assertEqual(files, sorted(KIT_FILES))                                         # 进包的只有清单里的文件
+            self.assertEqual(files, sorted(name for name in KIT_FILES if name != XLSX_NAME))  # 进包的只有清单里的文件
             self.assertNotIn("%s/%s.json" % (KIT_NAME, OBJECT_ID), names)                      # 不带模型文件
-            self.assertFalse([name for name in names if "/alertRule" in name])                 # 不带告警规则
+            # 包里带一条告警规则（交换机模型级），内容就是构建出来的那份
+            self.assertEqual([name for name in names if "/alertRule" in name and not name.endswith("/")],
+                             ["%s/alertRule/%s.json" % (KIT_NAME, KIT_NAME)])
+            self.assertEqual(archive.read("%s/alertRule/%s.json" % (KIT_NAME, KIT_NAME)), (KIT / "alertRule" / (KIT_NAME + ".json")).read_bytes())
             self.assertEqual(archive.read(KIT_NAME + "/src/%s.py" % KIT_NAME), archive.read(KIT_NAME + "/src/%s.orig" % KIT_NAME))
             plugin = yaml.safe_load(archive.read(KIT_NAME + "/plugin.yaml").decode("utf-8"))
             self.assertEqual(plugin["version"], VERSION)
         code, text = validate(zip_path)
         self.assertEqual(code, 0, text)
-        digest = (output / (zip_path.name + ".sha256")).read_text(encoding="utf-8").split()
-        self.assertEqual((len(digest[0]), digest[1]), (64, zip_path.name))
-        self.assertEqual(digest[0], hashlib.sha256(zip_path.read_bytes()).hexdigest())
+        self.assertEqual(xlsx_path.read_bytes(), (self.kit / XLSX_NAME).read_bytes())          # 模板随包一起交付
+        for path in (zip_path, xlsx_path):
+            digest = (output / (path.name + ".sha256")).read_text(encoding="utf-8").split()
+            self.assertEqual((len(digest[0]), digest[1]), (64, path.name))
+            self.assertEqual(digest[0], hashlib.sha256(path.read_bytes()).hexdigest())
 
     def test_pack_is_deterministic(self):
         self.build.sync_definitions()
-        first = self.build.pack(self.tmp / "one")
-        second = self.build.pack(self.tmp / "two")
-        self.assertEqual(hashlib.sha256(first.read_bytes()).hexdigest(), hashlib.sha256(second.read_bytes()).hexdigest())
+        self.build.build_xlsx(self.kit / XLSX_NAME)
+        first, second = self.build.pack(self.tmp / "one"), self.build.pack(self.tmp / "two")
+        self.assertEqual([hashlib.sha256(path.read_bytes()).hexdigest() for path in first],
+                         [hashlib.sha256(path.read_bytes()).hexdigest() for path in second])
 
     def test_build_script_help_and_check(self):
         result = subprocess.run([sys.executable, str(BUILD), "-h"], capture_output=True, text=True)
@@ -272,6 +502,7 @@ class SwitchBuildTest(TempKitMixin, unittest.TestCase):
             self.assertIn(needle, result.stdout, needle)
         self.assertIn("为什么复用同名别名", (BUILD).read_text(encoding="utf-8"))                 # 设计取舍写在脚本说明里
         self.assertIn("为什么包里不带 SWITCH@ONEMODEL.json", BUILD.read_text(encoding="utf-8"))
+        self.assertIn("为什么告警规则挂在本套件", BUILD.read_text(encoding="utf-8"))             # 告警归属的取舍也写在脚本说明里
         result = subprocess.run([sys.executable, str(BUILD), "--check"], capture_output=True, text=True)
         self.assertEqual((result.returncode, "metrics=%d" % (REUSED + len(NEW_NAMES)) in result.stdout), (0, True), result.stdout + result.stderr)
         result = subprocess.run([sys.executable, str(BUILD), "--version"], capture_output=True, text=True)
