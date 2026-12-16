@@ -22,8 +22,9 @@
 - IF-MIB 接口 m_if_oper_status（状态码）+ m_if_oper_state（文本，IF-MIB 枚举名）。
 这两项文本指标是套件里仅有的文本指标，告警条件继续配在状态码上。
 
-1.0.22 告警规则拆成三条：常规阈值（条件关系「或」，不含端口与接口的运行状态）、端口状态与接口状态
-（条件关系「且」：状态码发生变化 且 不等于 1）。采集逻辑与 1.0.21 相同。
+1.0.23 告警规则：一条规则三组条件策略——常规阈值（条件关系「或」，不含端口与接口的运行状态）、
+FC 端口状态与 IF-MIB 接口状态（条件关系「且」：状态码发生变化 且 实际状态不等于正常值，
+两个条件落在两个指标上）。采集逻辑与 1.0.21 相同。
 
 stdout 协议：
 - 正常只输出纯 JSON 数组 [{dims, vals}]。
@@ -57,7 +58,7 @@ except NameError:
 
 PY2 = sys.version_info[0] < 3
 LOGGER = logging.getLogger("fc_snmp_monitor")
-VERSION = "1.0.22"
+VERSION = "1.0.23"
 LOG_LEVELS = {"DEBUG": 10, "INFO": 20, "WARN": 30, "WARNING": 30, "ERROR": 40}
 
 

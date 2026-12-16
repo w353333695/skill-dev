@@ -70,13 +70,14 @@ items:
   - id: fc-switch-monitor-source
     name: 光纤交换机监控源码与离线回归
     category: monitor-kits
-    files: [fc-switch-monitoring/plugin.yaml, fc-switch-monitoring/src/光纤交换机监控.py, fc-switch-monitoring/src/光纤交换机监控.orig, fc-switch-monitoring/alertRule/光纤交换机监控.json, fc-switch-monitoring/alertRule/光纤交换机监控_端口状态.json, fc-switch-monitoring/alertRule/光纤交换机监控_接口状态.json, fc-switch-monitoring/build-support/告警规则模板底版_1.0.17.xlsx, scripts/alert_status_and.py]
+    files: [fc-switch-monitoring/plugin.yaml, fc-switch-monitoring/src/光纤交换机监控.py, fc-switch-monitoring/src/光纤交换机监控.orig, fc-switch-monitoring/alertRule/光纤交换机监控.json, fc-switch-monitoring/build-support/告警规则模板底版_1.0.17.xlsx, scripts/alert_status_and.py]
     history:
       - {date: "2026-11-09", change: "交付1.0.17；21项运行时测试、3项包验收测试通过；配置环境导入并导出核验"}
       - {date: "2026-12-11", change: "交付1.0.18；对齐Zabbix新增18指标与13条告警，修正Brocade传感器列号；构建脚本 scripts/build_fc_switch_monitor_kit.py（告警条件单一事实源，幂等）；43项测试通过（含真实Python 2.7回放）；配置环境升级并导出核验"}
       - {date: "2026-12-14", change: "交付1.0.19；FC端口运行状态告警由unequal 1改为diff（构建脚本 fc_port_status_condition() 原位替换）；43项测试通过（含真实Python 2.7回放）；未导入配置环境"}
       - {date: "2026-12-14", change: "交付1.0.20；Brocade分支SFP收/发光功率只对在线端口输出（collect_sfp 按 collect_port_status 缓存的端口在线状态过滤），传感器温度/转速不取65535；45项测试通过（含真实Python 2.7回放）；未导入配置环境"}
       - {date: "2026-12-16", change: "交付1.0.22；告警拆成三条规则：常规阈值（or，21→19条，去掉两条运行状态diff）、端口状态与接口状态（and：状态码发生变化且不等于1，两个指标各一条）；构建脚本 build_status_rules_json()/build_status_xlsx()，构造逻辑在 scripts/alert_status_and.py；包内alertRule JSON 1→3个；49项测试通过（含真实Python 2.7回放）；「且」规则的实际触发与Excel导入未在平台上实测，未导入配置环境"}
+      - {date: "2026-12-16", change: "交付1.0.23；告警合回一条规则（三组条件策略）、一个三行模板；两组「且」条件改成两个指标各一个条件（状态码突增突降 且 实际状态文本不等于 online / up）；包内alertRule JSON 3→1个；49项测试通过（含真实Python 2.7回放）；「且」条件的实际触发与多行xlsx导入未实测，未导入配置环境"}
       - {date: "2026-12-15", change: "交付1.0.21；运行状态拆成状态码与实际状态两个文本指标：FC端口 m_port_oper_state、IF-MIB接口 m_if_oper_state（dataType=string，port_state_text 按各MIB枚举换算，与状态数值同行输出）；47项测试通过（含真实Python 2.7回放）；未真机采集，未导入配置环境"}
     scenario: 光纤交换机监控参数、SNMP认证和异常处理维护
     notes: "成品在Hub；1.0.17的修复验收见docs/monitor-kits/光纤交换机监控修复验收_2026-11-09.md，1.0.18的改动见docs/monitor-kits/网络设备监控对齐Zabbix_2026-12-11.md，1.0.19见docs/monitor-kits/网络设备监控_端口状态告警改diff与现网告警分析_2026-12-14.md；离线测试不代表设备恢复。"
@@ -91,6 +92,7 @@ items:
       - {date: "2026-12-14", change: "交付1.2.1；端口link状态告警由equal 2改为diff；readme更正interface_names的作用范围；19项包测试通过；未导入配置环境"}
       - {date: "2026-12-14", change: "交付1.2.2；采集模板新增过滤器：温度值排除占位值65535（扩到Cisco/VRP/Huawei/锐捷/神州数码分支）、双工与光功率只保留link up端口（ifOperStatus=1）；20项包测试通过（含8个品牌Go模板渲染与过滤器逐项核对）；未在metricbeat上验证，未导入配置环境"}
       - {date: "2026-12-16", change: "交付1.2.3；告警拆成两个模板：常规阈值（条件关系or，17→16条，去掉端口link状态）与端口状态（条件关系and：状态码发生变化且不等于1，scripts/alert_status_and.py 构造）；22项包测试通过；「且」规则的实际触发与Excel导入未在平台上实测，未导入配置环境"}
+      - {date: "2026-12-16", change: "交付1.2.4；告警合回一个两行模板（一条规则两组条件策略）；端口状态这组「且」条件改成两个指标：端口link状态码突增突降 且 端口link实际状态（Python版交换机监控的文本指标）不等于up；23项包测试通过；「且」条件的实际触发与多行xlsx导入未实测，未导入配置环境"}
     scenario: 通用交换机监控维护与光纤交换机监控离线诊断
     notes: "1.1.9见 docs/monitor-kits/交换机与光纤交换机监控_2026-11-09.md，1.2.0见 docs/monitor-kits/网络设备监控对齐Zabbix_2026-12-11.md，1.2.1见 docs/monitor-kits/网络设备监控_端口状态告警改diff与现网告警分析_2026-12-14.md；测试位于 tests/monitor-kits/，成品在Hub。metricbeat 型做不了数值到文本的映射，端口实际状态另做了 Python 实现版「交换机监控」（见下一条）。"
 
@@ -106,12 +108,13 @@ items:
   - id: router-monitor-source
     name: 路由器监控源码与离线回归
     category: monitor-kits
-    files: [router-monitoring/plugin.yaml, router-monitoring/src/路由器监控.py, router-monitoring/src/路由器监控.orig, router-monitoring/alertRule/路由器监控.json, router-monitoring/alertRule/路由器监控_端口状态.json, router-monitoring/alertRule/路由器监控_告警规则模板.base.xlsx, scripts/alert_status_and.py]
+    files: [router-monitoring/plugin.yaml, router-monitoring/src/路由器监控.py, router-monitoring/src/路由器监控.orig, router-monitoring/alertRule/路由器监控.json, router-monitoring/alertRule/路由器监控_告警规则模板.base.xlsx, scripts/alert_status_and.py]
     history:
       - {date: "2026-12-11", change: "建立开发目录（取自Hub旧包，补.orig与单根目录）；交付1.4.0：对齐Zabbix新增16指标与12条告警，DEBUG升级为VERDICT/DIAGNOSIS/TRACE/OUTPUT/SUMMARY协议；构建脚本 scripts/build_router_monitor_kit.py；62项测试通过（含真实Python 2.7回放，1.3.3基线夹具在tests/monitor-kits/fixtures/router/）；配置环境升级并导出核验"}
       - {date: "2026-12-14", change: "交付1.4.1；端口双工与收/发光功率只对link up端口输出（collect_interface_extra 按 m_port_oper_status=1 过滤，DEBUG 与 [SUMMARY] 说明未输出原因）；65项测试通过（含真实Python 2.7回放）；未真机采集，未导入配置环境"}
       - {date: "2026-12-15", change: "交付1.4.2；端口运行状态拆成两个指标：状态码 m_port_oper_status（不变）+ 文本指标 m_port_oper_state「端口实际状态」（dataType=string，IF-MIB 枚举名）；构建脚本 METRICS 表支持第 8 项数据类型，输出清洗对 STRING_METRICS 放行非空字符串；71项测试通过（含真实Python 2.7回放）；未真机采集，未导入配置环境"}
       - {date: "2026-12-16", change: "交付1.4.3；告警拆成两条规则：常规阈值（or，18→17条，去掉套件原有的端口运行状态diff）与端口状态（and：状态码发生变化且不等于1，warning+critical，scripts/alert_status_and.py 构造）；构建脚本 sync_port_status_json()/build_port_status_xlsx()，包内alertRule JSON 1→2个；74项测试通过（含真实Python 2.7回放）；「且」规则的实际触发与Excel导入未在平台上实测，未导入配置环境"}
+      - {date: "2026-12-16", change: "交付1.4.4；告警合回一条规则（两组条件策略）、一个两行模板；端口状态这组「且」条件改成两个指标：m_port_oper_status突增突降 且 m_port_oper_state（文本）不等于up；包内alertRule JSON 2→1个；74项测试通过（含真实Python 2.7回放）；「且」条件的实际触发与多行xlsx导入未实测，未导入配置环境"}
     scenario: 路由器监控（ROUTER@ONEMODEL，品牌自适应SNMP）源码、告警模板与离线回归维护
     notes: "成品在Hub；改动说明见docs/monitor-kits/网络设备监控对齐Zabbix_2026-12-11.md；未真机采集，仅支持Linux执行节点。"
 

@@ -1,18 +1,19 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""生成「光纤交换机监控」套件 1.0.22 的告警规则、告警规则模板 xlsx 与成品 ZIP。
+"""生成「光纤交换机监控」套件 1.0.23 的告警规则、告警规则模板 xlsx 与成品 ZIP。
 
-共三条告警规则（2026-12-16 用户要求：常规阈值一个「或」条件，端口状态一个「且」条件）：
-  1. 常规阈值 alertRule/光纤交换机监控.json + 光纤交换机监控_告警规则模板_<版本>.xlsx：
-     条件关系「或」，任一条件命中即报；不含端口运行状态与接口运行状态。
-  2. 端口状态 alertRule/光纤交换机监控_端口状态.json + 光纤交换机监控_端口状态告警模板_<版本>.xlsx：
-     条件关系「且」——FC 端口运行状态码发生变化（突增突降）且状态码不等于 1（在线）。
-  3. 接口状态 alertRule/光纤交换机监控_接口状态.json + 光纤交换机监控_接口状态告警模板_<版本>.xlsx：
-     条件关系「且」——IF-MIB 接口运行状态码发生变化且不等于 1（up）。
-两个状态指标各一条规则：不同指标不能用「且」连在一起，否则要求它们同时变化。
+一条告警规则、三组条件策略（2026-12-16 用户要求：常规阈值一个「或」条件，端口状态一个「且」条件），
+都在 alertRule/光纤交换机监控.json，对应一个三行的告警模板 光纤交换机监控_告警规则模板_<版本>.xlsx：
+  1. 常规阈值（第 3 行）：条件关系「或」，任一条件命中即报；不含端口运行状态与接口运行状态。
+  2. FC 端口状态（第 4 行）：条件关系「且」——端口运行状态码（m_port_oper_status，数值）发生变化（突增突降），
+     且 端口实际状态（m_port_oper_state，文本）不等于 online。
+  3. IF-MIB 接口状态（第 5 行）：条件关系「且」——接口运行状态码（m_if_oper_status）发生变化，
+     且 接口实际状态（m_if_oper_state，文本）不等于 up。
+每组「且」条件落在两个指标上：平台对同一指标只保留一个条件（2026-12-16 用户在平台上实证）。
+两个状态各一组：不同指标不能用「且」连在一起，否则要求它们同时变化。
 
-「且」规则的构造在 scripts/alert_status_and.py；它的实际触发与恢复行为没法离线验证，
-导入前先在目标环境用一个测试端口验证。
+「且」条件的构造在 scripts/alert_status_and.py；它的实际触发与恢复行为、多行 xlsx 的导入行为
+都没法离线验证，导入前先在目标环境用一个测试端口验证。
 
 常规阈值规则的条件只在本脚本里定义一次（单一事实源），同时写进 JSON 和 xlsx。
 条件的来源分三类：
@@ -71,16 +72,17 @@ BASE_XLSX = KIT / "build-support/告警规则模板底版_1.0.17.xlsx"
 ALERT_JSON = KIT / "alertRule/光纤交换机监控.json"
 OBJECT_ID = "FIBERCHANNEL_SWITCH@ONEMODEL"
 
-# 状态类规则（条件关系为且）：状态码发生变化 且 不等于 1。2026-12-16 用户要求——原「值变化即报」在端口恢复时也会报，
-# 改成「变成非正常值才报」；两个指标各自一条规则（不同指标不能用「且」连在一起，否则要求它们同时变化）。
-# 每项：(指标, 级别, 规则名, 规则名称格式, 条件策略名, 模板名, 模板文件前缀, JSON 文件名)
+# 状态类条件（关系为且）：状态码发生变化 且 实际状态不等于正常值。2026-12-16 用户要求——原「值变化即报」
+# 在端口恢复时也会报，改成「变成非正常值才报」；两个条件落在两个指标上（状态码 + 实际状态文本），
+# FC 端口与 IF-MIB 接口各一组（不同指标不能用「且」连在一起，否则要求它们同时变化）。
+# 每项：(状态码指标, 实际状态指标, 实际状态的正常值, 级别, 条件策略名, 条件策略名称格式, 说明里用的名称)
+# FC 端口实际状态的正常值按 Brocade 取 online；Cisco MDS 分支的正常值是 up、华为与 FCMGMT 分支是 ready，
+# 这几个分支上「不等于 online」恒成立，端口状态这组条件退化为「变化即报」（恢复时也会报）。
 STATUS_RULES = (
-    ("m_port_oper_status", ("critical",), "光纤交换机端口状态告警规则模板",
-     "{objectName}{appSystemName}{serviceSetName}光纤交换机端口状态告警规则", "光纤交换机端口状态告警规则",
-     "光纤交换机端口状态告警规则模板", "光纤交换机监控_端口状态告警模板", "光纤交换机监控_端口状态.json", "端口"),
-    ("m_if_oper_status", ("warning",), "光纤交换机接口状态告警规则模板",
-     "{objectName}{appSystemName}{serviceSetName}光纤交换机接口状态告警规则", "光纤交换机接口状态告警规则",
-     "光纤交换机接口状态告警规则模板", "光纤交换机监控_接口状态告警模板", "光纤交换机监控_接口状态.json", "接口"),
+    ("m_port_oper_status", "m_port_oper_state", "online", ("critical",),
+     "光纤交换机端口状态告警规则", "{objectName}端口状态告警策略", u"FC 端口"),
+    ("m_if_oper_status", "m_if_oper_state", "up", ("warning",),
+     "光纤交换机接口状态告警规则", "{objectName}接口状态告警策略", u"IF-MIB 光纤通道接口"),
 )
 STATUS_METRICS = frozenset(item[0] for item in STATUS_RULES)
 
@@ -88,8 +90,6 @@ STATUS_METRICS = frozenset(item[0] for item in STATUS_RULES)
 ZIP_FILES = (
     "FIBERCHANNEL_SWITCH@ONEMODEL.json",
     "alertRule/光纤交换机监控.json",
-    "alertRule/光纤交换机监控_接口状态.json",
-    "alertRule/光纤交换机监控_端口状态.json",
     "alias_metric.json",
     "metric_set.json",
     "origin_metric.json",
@@ -181,7 +181,7 @@ def new_conditions():
                   (("warning", SENSOR_TEMP_WARN), ("critical", SENSOR_TEMP_CRIT))),
         threshold("m_sensor_temperature", "smaller_than", SENSOR_TEMP_LOW, (("warning", SENSOR_TEMP_LOW),)),
         # IF-MIB 光纤通道接口
-        # 接口运行状态不在这里：它是状态类指标，单独一条「变化 且 不等于 1」的规则（见 STATUS_RULES）。
+        # 接口运行状态不在这里：它是状态类指标，走「且」条件组（见 STATUS_RULES）。
         threshold("m_if_in_utilization", "bigger_than", IF_UTIL_WARN_PCT, (("warning", IF_UTIL_WARN_PCT),)),
         threshold("m_if_out_utilization", "bigger_than", IF_UTIL_WARN_PCT, (("warning", IF_UTIL_WARN_PCT),)),
         threshold("m_if_in_errors_rate", "bigger_than", IF_ERRORS_WARN_PER_SEC, (("warning", IF_ERRORS_WARN_PER_SEC),)),
@@ -192,12 +192,12 @@ def new_conditions():
 
 
 def alert_conditions(existing=None):
-    """常规阈值规则的条件列表（条件关系「或」）：已有的原样保留，传感器状态的替换放在原位置，新增的追加在最后。
+    """常规阈值这组条件（关系为或）的列表：已有的原样保留，传感器状态的替换放在原位置，新增的追加在最后。
 
-    端口运行状态、接口运行状态两条不在这个列表里：从 1.0.22 起它们各自是一条「变化 且 不等于 1」的规则。
+    端口运行状态、接口运行状态两条不在这个列表里：从 1.0.23 起它们是同一规则里另外两组「且」条件（见 STATUS_RULES）。
     """
     if existing is None:
-        existing = json.loads(ALERT_JSON.read_text(encoding="utf-8"))["alertConditionStrategy"][0]["multiConditions"]
+        existing = regular_strategy(json.loads(ALERT_JSON.read_text(encoding="utf-8")))["multiConditions"]
     result = []
     replaced = set()
     for condition in existing:
@@ -208,7 +208,7 @@ def alert_conditions(existing=None):
                 replaced.add("m_sensor_status")
             continue
         if metric in STATUS_METRICS:
-            continue                                # 状态类指标走单独的规则，常规规则里不留
+            continue                                # 状态类指标走「且」条件组，常规条件里不留
         if metric in MANAGED_METRICS:
             continue
         result.append(condition)
@@ -219,53 +219,48 @@ def alert_conditions(existing=None):
     return result
 
 
+def regular_strategy(rule):
+    """规则里关系为「或」的那组条件策略（常规阈值）。"""
+    return [item for item in rule["alertConditionStrategy"] if (item.get("conditionsOperator") or "or") == "or"][0]
+
+
 def status_strategies():
-    """两条状态类规则的条件策略：状态码发生变化（突增突降）且不等于 1（在线 / up）。主指标的显示名、维度取别名指标定义。"""
+    """两组「且」条件策略：状态码发生变化（突增突降）且 实际状态（文本）不等于正常值。
+
+    显示名、维度取自套件的别名指标定义；生效时间、告警间隔与常规阈值那组相同。
+    """
     alias = dict((row["name"], row) for row in json.loads((KIT / "alias_metric.json").read_text(encoding="utf-8")))
-    strategy = json.loads(ALERT_JSON.read_text(encoding="utf-8"))["alertConditionStrategy"][0]
+    regular = regular_strategy(json.loads(ALERT_JSON.read_text(encoding="utf-8")))
     return [(item, alert_status_and.status_and_strategy(
-        item[0], alias[item[0]]["displayName"], alias[item[0]]["dims"], item[1], OBJECT_ID, item[4],
-        effective_time=strategy["effectiveTime"], alert_interval=strategy["alertInterval"])) for item in STATUS_RULES]
+        item[0], alias[item[0]]["displayName"], alias[item[0]]["dims"],
+        item[1], alias[item[1]]["displayName"], alias[item[1]]["dims"], item[2], item[3], OBJECT_ID, item[4],
+        effective_time=regular["effectiveTime"], alert_interval=regular["alertInterval"])) for item in STATUS_RULES]
 
 
-def build_status_rules_json():
-    """两条状态类规则的套件包内 JSON：沿用常规规则的外壳，条件策略换成「且」。须在 build_alert_json() 之后调用。"""
-    base_rule = json.loads(ALERT_JSON.read_text(encoding="utf-8"))
-    targets = []
-    for item, strategy in status_strategies():
-        rule = alert_status_and.status_and_rule(
-            base_rule, strategy, item[2], item[3], "%s.xlsx" % item[6], "{appSystemName}{serviceSetName}%s状态目标资源" % item[8])
-        target = KIT / "alertRule" / item[7]
-        target.write_text(json.dumps(rule, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-        targets.append(target)
-    return targets
+def status_description(item):
+    return (u"光纤交换机%s状态告警（条件关系：且）：%s运行状态码（%s）发生变化（突增突降），"
+            u"且 实际状态（%s，文本）不等于 %s 时告警。只在变成非正常状态时报；一直不正常的端口不报，恢复正常也不报。"
+            u"连续 1 点命中 1 点触发；不自动恢复，须人工确认关闭。级别 %s。"
+            % (item[6], item[6], item[0], item[1], item[2], u"、".join(item[3])))
 
 
-def build_status_xlsx(output_dir, name, version):
-    """两条状态类规则的告警模板 xlsx（各一行规则，条件关系写 and）。"""
-    targets = []
-    for item, strategy in status_strategies():
-        metric_label = u"FC 端口" if item[0] == "m_port_oper_status" else u"IF-MIB 光纤通道接口"
-        cells = alert_status_and.status_and_xlsx_cells(
-            strategy, item[5], item[3], "{objectName}%s状态告警策略" % item[8],
-            "{appSystemName}{serviceSetName}%s状态目标资源" % item[8], "{objectName}%s状态通知策略" % item[8],
-            u"光纤交换机%s状态告警（%s）：%s运行状态码发生变化（突增突降）且变化后的状态码不等于 1 时告警。"
-            u"只在变成非正常状态（不在线 / down 等）时报；一直不正常的端口不报，恢复正常也不报。"
-            u"连续 1 点命中 1 点触发；不自动恢复，须人工确认关闭。级别 %s。" % (item[8], metric_label, item[8], "、".join(item[1])),
-            u"%s 模型全部实例；按%s（%s）判断，恢复后原有告警不自动关闭。" % (OBJECT_ID, item[8], metric_label),
-            None)
-        target = output_dir / ("%s_%s.xlsx" % (item[6], version))
-        targets.append(alert_status_and.write_xlsx(BASE_XLSX, target, cells))
-    return targets
+def sync_status_strategies():
+    """把两组「且」条件策略并进规则：已有的「且」策略被替换，「或」策略保留。须在 build_alert_json() 之后调用。"""
+    rule = alert_status_and.merge_into_rule(json.loads(ALERT_JSON.read_text(encoding="utf-8")),
+                                            [strategy for _item, strategy in status_strategies()])
+    ALERT_JSON.write_text(json.dumps(rule, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    return rule
 
 
 STRATEGY_DESCRIPTION = (
-    "光纤交换机通用告警规则；阈值对齐Zabbix现网：Ping连续3次不可达Critical、丢包率>20%、平均时延>800ms，"
+    "光纤交换机监控常规阈值策略（条件关系：或，任一条件命中即报；不含FC端口与IF-MIB接口的运行状态）。"
+    "阈值对齐Zabbix现网：Ping连续3次不可达Critical、丢包率>20%、平均时延>800ms，"
     "SNMP不可达，设备重启（运行时长<600秒），传感器状态=2 Critical、≠4 Warning，传感器温度>65/75℃及<5℃，"
-    "带宽利用率>90%、错误率>2个/秒、速率变化（条件关系：或，任一条件命中即报）。"
-    "FC端口运行状态与IF-MIB光纤通道接口运行状态不在本规则里，各自是单独的「状态码发生变化 且 不等于 1」规则（条件关系：且）。"
+    "带宽利用率>90%、错误率>2个/秒、速率变化。"
+    "FC端口运行状态与IF-MIB光纤通道接口运行状态是本规则的另外两组条件策略（条件关系：且）。"
     "传感器状态取Brocade swSensorStatus真实值（4=正常、2=故障），1.0.18起修正列号。"
 )
+RULE_DESCRIPTION = "%s 模型全部实例；一条规则三组条件策略：常规阈值（或）、FC 端口状态（且）、IF-MIB 接口状态（且）。" % OBJECT_ID
 
 
 def read_meta():
@@ -276,38 +271,24 @@ def read_meta():
 
 
 def build_alert_json():
+    """写常规阈值这组条件（关系为或）；先把规则里的「且」策略摘出去，重复运行时 sync_status_strategies() 总是从干净状态并入。"""
     document = json.loads(ALERT_JSON.read_text(encoding="utf-8"))
-    conditions = alert_conditions(document["alertConditionStrategy"][0]["multiConditions"])
-    document["alertConditionStrategy"][0]["multiConditions"] = conditions
+    strategy = regular_strategy(document)
+    strategy["multiConditions"] = alert_conditions(strategy["multiConditions"])
+    document["alertConditionStrategy"] = [item for item in document["alertConditionStrategy"]
+                                          if (item.get("conditionsOperator") or "or") == "or"]
     ALERT_JSON.write_text(json.dumps(document, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    return conditions
+    return strategy["multiConditions"]
 
 
-def build_xlsx(conditions, output_dir, name, version):
-    """以 1.0.17 的成品模板为底，只改「描述」(M3) 和「复合告警条件」(R3) 两格。"""
-    workbook = load_workbook(BASE_XLSX)
-    sheet = workbook.active
-    sheet["M3"] = STRATEGY_DESCRIPTION
-    sheet["R3"] = json.dumps(conditions, ensure_ascii=False)
+def build_xlsx(conditions, strategies, output_dir, name, version):
+    """告警模板：一个模板、一条规则、三行。第 3 行常规阈值（只改描述 M3 和复合告警条件 R3，另写规则描述 X3），
+    第 4、5 行是两组「且」条件策略（整行复制第 3 行后改条件策略组的列）。"""
     target = output_dir / ("%s_告警规则模板_%s.xlsx" % (name, version))
-    workbook.save(target)
-    normalize_zip_timestamps(target)
-    return target
-
-
-def normalize_zip_timestamps(path):
-    """把 xlsx 内部 zip 条目的时间戳统一成 1980-01-01（openpyxl 会写入当前时间，导致每次 sha256 不同）。"""
-    with zipfile.ZipFile(path) as source:
-        entries = [(item.filename, source.read(item.filename)) for item in sorted(source.infolist(), key=lambda i: i.filename)]
-    with zipfile.ZipFile(path, "w") as target:
-        for arcname, data in entries:
-            if arcname == "docProps/core.xml":
-                # openpyxl 的 save_workbook 会把“修改时间”强制写成当前时间，这里改回固定值
-                data = re.sub(br"(<dcterms:modified[^>]*>)[^<]*(</dcterms:modified>)",
-                              br"\g<1>1980-01-01T00:00:00Z\g<2>", data)
-            info = zipfile.ZipInfo(arcname, (1980, 1, 1, 0, 0, 0))
-            info.compress_type = zipfile.ZIP_DEFLATED
-            target.writestr(info, data)
+    return alert_status_and.write_rule_xlsx(
+        BASE_XLSX, target,
+        {"M": STRATEGY_DESCRIPTION, "X": RULE_DESCRIPTION, "R": json.dumps(conditions, ensure_ascii=False)},
+        [(strategy, item[5], status_description(item)) for item, strategy in zip(STATUS_RULES, strategies)])
 
 
 def add_entry(archive, arcname, source=None):
@@ -376,8 +357,7 @@ def main():
     args = parser.parse_args()
 
     name, version = read_meta()
-    existing = json.loads(ALERT_JSON.read_text(encoding="utf-8"))["alertConditionStrategy"][0]["multiConditions"]
-    conditions = alert_conditions(existing)
+    conditions = alert_conditions(regular_strategy(json.loads(ALERT_JSON.read_text(encoding="utf-8")))["multiConditions"])
     if args.dry_run:
         for index, condition in enumerate(conditions, 1):
             levels = ",".join("%s%s" % (item["level"], item.get("threshold")) for item in condition["comparators"])
@@ -389,14 +369,12 @@ def main():
     if REPO not in output_dir.parents:
         parser.error("产物目录必须位于本仓库工作树内: %s" % output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
-    build_alert_json()
-    status_json = build_status_rules_json()
-    xlsx = build_xlsx(conditions, output_dir, name, version)
-    print("xlsx: %s" % xlsx)
-    for target in status_json:
-        print("json: %s" % target)
-    for target in build_status_xlsx(output_dir, name, version):
-        print("xlsx: %s" % target)
+    conditions = build_alert_json()
+    rule = sync_status_strategies()
+    strategies = [item for item in rule["alertConditionStrategy"] if item["conditionsOperator"] == "and"]
+    xlsx = build_xlsx(conditions, strategies, output_dir, name, version)
+    print("json: %s（一条规则 %d 组条件策略）" % (ALERT_JSON, len(rule["alertConditionStrategy"])))
+    print("xlsx: %s（第 3 行常规阈值，第 4、5 行「且」条件策略）" % xlsx)
     package = None
     if not args.skip_zip:
         package = build_zip(output_dir, name, version)
@@ -406,8 +384,8 @@ def main():
         if validate((KIT,) if package is None else (KIT, package), output_dir):
             print("打包后校验失败，禁止交付")
             return 1
-    print("完成: name=%s version=%s alert_conditions=%d status_rules=%d out=%s"
-          % (name, version, len(conditions), len(status_json), output_dir))
+    print("完成: name=%s version=%s alert_conditions=%d status_strategies=%d out=%s"
+          % (name, version, len(conditions), len(strategies), output_dir))
     return 0
 
 

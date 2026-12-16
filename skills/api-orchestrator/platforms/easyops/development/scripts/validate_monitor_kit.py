@@ -40,12 +40,17 @@ def validate_alert(data, label, metric_keys):
         raise ValidationError("%s.alertConditionStrategy 必须是数组" % label)
     if not isinstance(data["cmdbInstanceStrategy"], list):
         raise ValidationError("%s.cmdbInstanceStrategy 必须是数组，不能是对象" % label)
+    strategy_names = set()                     # 一条规则可以有多组条件策略，但策略名不能重复（平台导入会拒绝）
     for index, strategy in enumerate(data["alertConditionStrategy"]):
         for key in ("name", "instanceId", "objectId", "conditionType", "multiConditions", "upgradeCondition"):
             if key not in strategy or strategy[key] in (None, ""):
                 raise ValidationError("%s.alertConditionStrategy[%d] 缺少 %s" % (label, index, key))
         if not isinstance(strategy["multiConditions"], list):
             raise ValidationError("%s.alertConditionStrategy[%d].multiConditions 必须是数组" % (label, index))
+        if strategy["name"] in strategy_names:
+            raise ValidationError("%s.alertConditionStrategy[%d] 条件策略名重复：%s（一条规则里策略名不能重复）"
+                                  % (label, index, strategy["name"]))
+        strategy_names.add(strategy["name"])
         for condition in strategy["multiConditions"]:
             metric = condition.get("metricName")
             if metric and metric not in metric_keys:
@@ -79,11 +84,17 @@ def validate_and_strategy(strategy, label, index):
     for group in strategy["andConditions"]:
         if not isinstance(group, dict) or not group.get("level") or not group.get("metrics"):
             raise ValidationError("%s 的 andConditions 每组要有 level 和非空 metrics" % where)
+        seen = set()
         for metric in group["metrics"]:
             if metric.get("name") not in main:
                 raise ValidationError("%s 的 AND 条件引用了主指标之外的指标 %s" % (where, metric.get("name")))
             if not metric.get("comparator"):
                 raise ValidationError("%s 的 AND 条件 %s 缺少 comparator" % (where, metric.get("name")))
+            if metric.get("name") in seen:
+                # 2026-12-16 用户在平台上实证：同一组里同一个指标写两条条件，只有一条生效
+                raise ValidationError("%s 的同一组 AND 条件里指标 %s 出现了多次：平台对同一指标只保留一个条件，"
+                                      "「状态码变化」和「状态不等于正常」要分别落在两个指标上" % (where, metric.get("name")))
+            seen.add(metric.get("name"))
     for key in ("alertCount", "detectWindow"):
         if not strategy.get(key):
             raise ValidationError("%s 缺少策略级的 %s（and 规则对所有条件统一按它判断）" % (where, key))

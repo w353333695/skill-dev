@@ -32,8 +32,8 @@ v1.4.2 端口运行状态拆成两个指标：m_port_oper_status 是状态码（
 m_port_oper_state 是对应的实际状态文本（up / down / testing / unknown / dormant / notPresent /
 lowerLayerDown；标准之外的取值记 other(<码>)）。两者按端口同行输出，状态码取不到时都不输出。
 
-v1.4.3 告警规则拆成两条：常规阈值（条件关系「或」，不含端口运行状态）和端口状态（条件关系「且」：
-端口运行状态码发生变化 且 不等于 1）。采集逻辑与 v1.4.2 相同。
+v1.4.4 告警规则：一条规则两组条件策略——常规阈值（条件关系「或」，不含端口运行状态）和端口状态
+（条件关系「且」：端口运行状态码发生变化 且 端口实际状态不等于 up，两个条件落在两个指标上）。采集逻辑与 v1.4.2 相同。
 
 参数（环境变量 EASYOPS_COLLECTOR_*）：ip、port、version、community、username、auth_key、auth_protocol、
 priv_key、priv_protocol；v1.4.0 新增 logLevel（默认 ERROR）、sampleInterval（默认 10 秒，0 表示不做
@@ -71,7 +71,7 @@ import threading
 import time
 import traceback
 
-VERSION = "1.4.3"
+VERSION = "1.4.4"
 PY2 = sys.version_info[0] == 2
 text_type = unicode if PY2 else str
 

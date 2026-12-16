@@ -220,7 +220,10 @@ class MonitorKitValidatorTests(unittest.TestCase):
     def write_and_kit(self, root, strategy):
         """脚本型套件的最小定义 + 一条 and 规则。strategy 由调用方改写以覆盖各种坏形态。"""
         (root / "plugin.yaml").write_text("name: test-kit\nversion: 1.0.0\n", encoding="utf-8")
-        (root / "origin_metric.json").write_text(json.dumps([{"key": "m_port_oper_status", "labels": ["port_name"]}]), encoding="utf-8")
+        (root / "origin_metric.json").write_text(json.dumps([
+            {"key": "m_port_oper_status", "labels": ["port_name"]},                 # 状态码（数值）
+            {"key": "m_port_oper_state", "labels": ["port_name"]},                  # 实际状态（文本）
+        ]), encoding="utf-8")
         (root / "metric_set.json").write_text(json.dumps([{"name": "端口指标"}]), encoding="utf-8")
         (root / "alias_metric.json").write_text(json.dumps([{
             "name": "m_port_oper_status", "objectId": "SWITCH@ONEMODEL", "dataType": "double", "type": "normal",
@@ -237,10 +240,11 @@ class MonitorKitValidatorTests(unittest.TestCase):
             "name": "s", "instanceId": "i", "objectId": "SWITCH@ONEMODEL", "conditionType": "metricThreshold",
             "conditionsOperator": "and", "alertCount": 1, "detectWindow": 1, "recoverCount": 0,
             "alertInterval": 60, "effectiveTime": {"type": "static"}, "upgradeCondition": {"enable": False},
-            "multiConditions": [{"metricName": "m_port_oper_status", "alertDims": [], "mode": "static"}],
+            "multiConditions": [{"metricName": "m_port_oper_status", "alertDims": [], "mode": "static"},
+                                {"metricName": "m_port_oper_state", "alertDims": [], "mode": "static"}],
             "andConditions": [{"level": "warning", "metrics": [
                 {"name": "m_port_oper_status", "comparator": "diff", "threshold": [None, None]},
-                {"name": "m_port_oper_status", "comparator": "unequal", "threshold": 1},
+                {"name": "m_port_oper_state", "comparator": "unequal", "threshold": "up"},
             ]}],
         }
 
@@ -260,8 +264,9 @@ class MonitorKitValidatorTests(unittest.TestCase):
                     module.validate_dir(root)
                 self.assertIn(message, str(context.exception))
 
-    def test_and_strategy_with_change_and_unequal_passes(self):
-        """「突增突降 + 不等于 1」的 and 策略：主指标在 multiConditions，条件在 andConditions，策略级 1 点触发、不恢复。"""
+    def test_and_strategy_with_change_and_not_normal_passes(self):
+        """「状态码指标突增突降 + 实际状态指标不等于 up」的 and 策略：主指标在 multiConditions，
+        条件在 andConditions，策略级 1 点触发、不恢复。"""
         self.check_and()
 
     def test_and_strategy_without_and_conditions_is_rejected(self):
@@ -269,6 +274,36 @@ class MonitorKitValidatorTests(unittest.TestCase):
 
     def test_and_condition_must_reference_main_metric(self):
         self.check_and(lambda s: s["andConditions"][0]["metrics"][1].__setitem__("name", "m_port_admin_status"), "主指标之外")
+
+    def test_same_metric_cannot_appear_twice_in_one_and_group(self):
+        """2026-12-16 用户在平台上实证：同一组 and 条件里同一个指标写两条（变化 且 不等于 1）只有一条生效。
+        「状态码变化」和「状态不等于正常」必须分别落在两个指标上。"""
+        def same_metric(strategy):
+            strategy["multiConditions"] = strategy["multiConditions"][:1]
+            strategy["andConditions"][0]["metrics"][1]["name"] = "m_port_oper_status"
+            strategy["andConditions"][0]["metrics"][1]["threshold"] = 1
+        self.check_and(same_metric, u"出现了多次")
+
+    def test_strategy_name_must_be_unique_in_one_rule(self):
+        """一条规则可以有多组条件策略，但策略名不能重复（平台导入会拒绝）。"""
+        module = validator()
+        strategy, second = self.and_strategy(), self.and_strategy()
+        second["conditionsOperator"] = "or"
+        second["name"] = "regular"
+        second.pop("andConditions")                                         # or 策略不带 andConditions
+        with tempfile.TemporaryDirectory(dir=WORKTREE_ROOT / ".local") as temporary:
+            root = Path(temporary) / "kit"
+            root.mkdir()
+            self.write_and_kit(root, strategy)
+            data = json.loads((root / "alertRule" / "test-kit.json").read_text(encoding="utf-8"))
+            data["alertConditionStrategy"].append(second)
+            (root / "alertRule" / "test-kit.json").write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+            self.assertIn("目录校验通过", module.validate_dir(root))             # 名字不同：两组策略可以并存
+            second["name"] = strategy["name"]
+            (root / "alertRule" / "test-kit.json").write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+            with self.assertRaises(module.ValidationError) as context:
+                module.validate_dir(root)
+            self.assertIn(u"条件策略名重复", str(context.exception))
 
     def test_and_strategy_needs_strategy_level_counts(self):
         for key in ("alertCount", "detectWindow", "recoverCount", "alertInterval", "effectiveTime"):
