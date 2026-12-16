@@ -608,6 +608,8 @@ class CliTest(unittest.TestCase):
         self.assertIn(u'无法连接告警服务', result.stdout.decode('utf-8'))
         self.assertIn(u'EASYOPS_ALERT_SERVICE_BACKEND_URL', result.stdout.decode('utf-8'))
 
+    @unittest.skipUnless(PY2CHECK.is_file(),
+                     u'本机没有 development/scripts/py2check.py（随其它提交入库），跳过 Python 2 兼容性静态检查')
     def test_passes_python2_compatibility_check(self):
         result = subprocess.run([sys.executable, '-B', str(PY2CHECK), str(SOURCE)], stdout=subprocess.PIPE,
                                 stderr=subprocess.PIPE, timeout=120)
