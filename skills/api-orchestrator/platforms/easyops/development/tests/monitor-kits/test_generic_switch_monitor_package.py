@@ -2,12 +2,13 @@
 # -*- coding: utf-8 -*-
 """通用交换机监控套件（metricbeat 型）离线测试——不连网络、不连设备。
 
-覆盖 1.2.0「对齐 Zabbix」的改动、1.2.1 把端口 link 状态告警改成 diff，以及 1.2.2 的占位值过滤：
+覆盖 1.2.0「对齐 Zabbix」的改动、1.2.1 把端口 link 状态告警改成 diff、1.2.2 的占位值过滤，
+以及 1.2.3 把告警拆成「常规阈值（或）」和「端口状态（且）」两条规则：
 - 已有定义不动：24 个旧指标、13 个旧处理器、模板旧行、关联模型文件、仪表盘、readme 旧内容；
 - 新增 10 个指标的 origin / alias / 指标集定义，以及模板里的 OID；
 - processors 覆盖丢包速率与光功率换算；
-- 17 条告警条件的阈值、级别、窗口和格式；告警模板 xlsx 的条件列表与构建脚本的定义一致；
-- 端口 link 状态告警是 diff（任意变化即报、不自动恢复），不再是「等于 2」；
+- 16 条常规阈值告警条件（不含端口 link 状态）的阈值、级别、窗口和格式；告警模板 xlsx 的条件列表与构建脚本的定义一致；
+- 端口状态规则是「状态码发生变化（突增突降）且不等于 1」，条件关系为 and，单独一个模板 xlsx；
 - 1.2.2：各品牌温度值过滤排除占位值 65535；双工与光功率只保留 link up（ifOperStatus=1）的端口；
 - 套件 ZIP 和开发目录都不带告警文件（xlsx 是唯一的告警交付格式）；
 - ZIP 结构（单根目录、目录先于文件、权限、时间戳、可重复）与校验器；
@@ -46,7 +47,7 @@ BASE_XLSX = DEVELOPMENT / "monitor-kits/host-deploy-instance-monitoring/主机�
 BUILD_TMP = REPO_ROOT / "tmp/generic-switch-monitoring-build"
 NAME = "通用交换机监控"
 OBJECT_ID = "SWITCH@ONEMODEL"
-VERSION = "1.2.2"
+VERSION = "1.2.3"
 
 IF_LABEL = "snmp.netware.device_ifname"
 
@@ -217,7 +218,7 @@ TEMPLATE_METRICS = [
 ]
 BRANDS = ["Cisco", "Huawei", "H3C", "VRP", "Gigamon", "Ruijie", "Digital China", "unknown"]
 
-# 17 条告警：指标 | 类型 | 阈值 | alertCount | recoverCount | detectWindow | [(级别, 阈值)]
+# 16 条常规阈值告警（条件关系「或」，不含端口 link 状态）：指标 | 类型 | 阈值 | alertCount | recoverCount | detectWindow | [(级别, 阈值)]
 EXPECTED_ALERTS = [
     ("snmp_netware_cpu_utilization", "bigger_than", 90, 3, 1, 3, [("warning", 90)]),
     ("snmp_netware_memory_utilization", "bigger_than", 90, 3, 1, 3, [("warning", 90)]),
@@ -225,8 +226,6 @@ EXPECTED_ALERTS = [
     ("snmp_netware_fan_status", "diff", [None, None], 1, 0, 1, [("warning", [None, None])]),
     ("snmp_netware_power_status", "diff", [None, None], 1, 0, 1, [("warning", [None, None])]),
     ("snmp_netware_uptime", "smaller_than", 600, 3, 1, 3, [("warning", 600)]),
-    # 1.2.1：端口 link 状态由「等于 2」改成 diff——一直 down 的空端口不再持续告警，只有状态跳变才报
-    ("snmp_netware_device_ifoperstatus", "diff", [None, None], 1, 0, 1, [("warning", [None, None])]),
     ("snmp_netware_device_if_in_utilization", "bigger_than", 90, 3, 1, 3, [("warning", 90)]),
     ("snmp_netware_device_if_out_utilization", "bigger_than", 90, 3, 1, 3, [("warning", 90)]),
     ("snmp_netware_device_ifinerrors_per", "bigger_than", 2, 3, 1, 3, [("warning", 2)]),
@@ -408,21 +407,13 @@ class AlertRuleTests(unittest.TestCase):
                     self.assertEqual(one["tolerance"], 0, item["metricName"])
                 self.assertEqual(item["threshold"], min(one["threshold"] for one in item["comparators"]), item["metricName"])
 
-    def test_port_link_status_alerts_on_change_not_on_state(self):
-        """1.2.1（用户 2026-12-14 决定）：端口 link 状态告警必须是 diff，不能回到「等于 2」。
+    def test_regular_rule_has_no_port_status_condition(self):
+        """1.2.3（用户 2026-12-16 要求）：常规阈值规则（条件关系「或」）里不再有端口 link 状态，它改走单独的「且」规则。
 
-        「等于 2」会让一直处于 down 的空端口持续告警；diff 只在状态跳变时报，且不自动恢复。
+        沿革：1.2.0「等于 2」会让一直 down 的空端口持续告警；1.2.1 改成 diff（任意变化即报），端口恢复 up 时也会报。
         """
-        item = [one for one in self.conditions if one["metricName"] == "snmp_netware_device_ifoperstatus"]
-        self.assertEqual(len(item), 1)
-        item = item[0]
-        self.assertEqual((item["type"], item["alertCount"], item["detectWindow"], item["recoverCount"]), ("diff", 1, 1, 0))
-        self.assertEqual(item["threshold"], [None, None])
-        self.assertEqual([(one["level"], one["params"]) for one in item["comparators"]],
-                         [("warning", [{"key": "offset", "value": 0}, {"key": "window", "value": 8}])])
-        self.assertNotIn("type", item["comparators"][0])
-        self.assertFalse([one for one in self.conditions if one["type"] == "equal" and one["threshold"] == 2
-                          and "operstatus" in one["metricName"]])
+        self.assertFalse([one for one in self.conditions if "operstatus" in one["metricName"]])
+        self.assertEqual(len(self.conditions), 16)
 
     def test_every_alert_metric_is_a_defined_alias(self):
         names = {row["name"] for row in read_json("alias_metric.json")}
@@ -444,7 +435,7 @@ class AlertRuleTests(unittest.TestCase):
             self.assertEqual(sheet.title, base.title)
             conditions = json.loads(sheet["R3"].value)
             self.assertEqual(conditions, self.conditions)
-            self.assertEqual(len(conditions), 17)
+            self.assertEqual(len(conditions), 16)
             alias_names = {row["name"] for row in read_json("alias_metric.json")}
             for item in conditions:
                 self.assertIn(item["metricName"], alias_names, item["metricName"])
@@ -465,16 +456,96 @@ class AlertRuleTests(unittest.TestCase):
         temporary = build_dir()
         try:
             out_dir = Path(temporary)
-            xlsx_name = "通用交换机监控_告警规则模板_%s.xlsx" % VERSION
-            self.assertEqual(len(self.builder.check_products(out_dir, VERSION)), 1, "xlsx 不存在时应报缺失")
+            _zip_name, xlsx_name, port_xlsx_name = self.builder.product_names(VERSION)
+            self.assertEqual(len(self.builder.check_products(out_dir, VERSION)), 2, "两个 xlsx 都不存在时应各报一处缺失")
             target = self.builder.build_xlsx(out_dir / xlsx_name)
-            self.assertEqual(self.builder.check_products(out_dir, VERSION), [])
-            workbook = load_workbook(target)
-            workbook.active["R3"] = "[]"
-            workbook.save(target)
             problems = self.builder.check_products(out_dir, VERSION)
             self.assertEqual(len(problems), 1, problems)
-            self.assertIn("R3", problems[0])
+            self.assertIn(port_xlsx_name, problems[0])
+            self.builder.build_port_status_xlsx(out_dir / port_xlsx_name)
+            self.assertEqual(self.builder.check_products(out_dir, VERSION), [])
+            for name, cell in ((xlsx_name, "R3"), (port_xlsx_name, "N3")):
+                workbook = load_workbook(out_dir / name)
+                workbook.active[cell] = "[]"
+                workbook.save(out_dir / name)
+                problems = self.builder.check_products(out_dir, VERSION)
+                self.assertEqual(len(problems), 1, problems)
+                self.assertIn(cell, problems[0])
+                # 改回去，下一轮只留一处不一致
+                if name == xlsx_name:
+                    self.builder.build_xlsx(out_dir / xlsx_name)
+                else:
+                    self.builder.build_port_status_xlsx(out_dir / port_xlsx_name)
+        finally:
+            shutil.rmtree(temporary, ignore_errors=True)
+
+
+class PortStatusRuleTests(unittest.TestCase):
+    """端口状态规则（1.2.3）：条件关系为「且」——状态码发生变化（突增突降）且状态码不等于 1（up）。"""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.builder = load_module(BUILDER, "build_generic_switch_monitor_kit_port_status")
+        cls.strategy = cls.builder.port_status_strategy()
+        cls.cells = cls.builder.port_xlsx_cells()
+        cls.metric = "snmp_netware_device_ifoperstatus"
+
+    def build_port_status_xlsx(self, target):
+        return self.builder.alert_status_and.write_xlsx(self.builder.BASE_XLSX, target, self.cells)
+
+    def test_strategy_is_and_of_change_and_not_normal(self):
+        strategy = self.strategy
+        self.assertEqual((strategy["conditionsOperator"], strategy["conditionType"], strategy["objectId"]), ("and", "metricThreshold", OBJECT_ID))
+        self.assertEqual((strategy["alertCount"], strategy["detectWindow"], strategy["recoverCount"]), (1, 1, 0))   # 1 点即报、不自动恢复
+        # 主指标只列指标，不带比较器；显示名、维度取自别名指标定义
+        main = strategy["multiConditions"]
+        self.assertEqual(len(main), 1)
+        self.assertEqual(main[0]["metricName"], self.metric)
+        self.assertEqual((main[0]["alertDims"], main[0]["mode"]), ([], "static"))
+        alias = [row for row in read_json("alias_metric.json") if row["name"] == self.metric][0]
+        self.assertEqual((main[0]["metricDisplayName"], main[0]["dims"]), (alias["displayName"], alias["dims"]))
+        self.assertNotIn("comparators", main[0])
+        # AND 条件：同一指标上「突增突降」+「不等于 1」，两个条件都要成立
+        self.assertEqual([group["level"] for group in strategy["andConditions"]], ["warning"])
+        metrics = strategy["andConditions"][0]["metrics"]
+        self.assertEqual([(one["name"], one["comparator"], one["threshold"]) for one in metrics],
+                         [(self.metric, "diff", [None, None]), (self.metric, "unequal", 1)])
+        self.assertEqual([(one["displayThreshold"], one["displayUnit"], one["mode"], one["tolerance"]) for one in metrics],
+                         [([None, None], "", "static", 0), (1, "", "static", 0)])
+        for key in ("effectiveTime", "alertInterval", "eventFilterQuery", "upgradeCondition"):
+            self.assertIn(key, strategy)
+        self.assertEqual(strategy["upgradeCondition"], {"enable": False})
+
+    def test_xlsx_row(self):
+        """模板只有一行规则：条件关系写 and，R3 是主指标，N3 是 AND 条件，策略级命中 1 点 / 窗口 1 / 恢复 0。"""
+        temporary = build_dir()
+        try:
+            name = self.builder.product_names(VERSION)[2]
+            self.assertEqual(name, "通用交换机监控_端口状态告警模板_%s.xlsx" % VERSION)
+            target = self.build_port_status_xlsx(Path(temporary) / name)
+            sheet, base = load_workbook(target).active, load_workbook(self.builder.BASE_XLSX).active
+            self.assertEqual((sheet.max_row, sheet.title), (3, base.title))
+            for cell, value in self.cells.items():
+                self.assertEqual(sheet[cell].value, value, cell)
+            # 没被改写的单元格与已验证的底版逐格一致（优先级、告警间隔、生效时间、升级条件、通知策略等）
+            for row in base.iter_rows(min_row=1, max_row=3):
+                for cell in row:
+                    if cell.coordinate not in self.cells:
+                        self.assertEqual(sheet[cell.coordinate].value, cell.value, cell.coordinate)
+            self.assertEqual(sheet["J3"].value, "and")
+            self.assertEqual(json.loads(sheet["R3"].value), self.strategy["multiConditions"])
+            self.assertEqual(json.loads(sheet["N3"].value), self.strategy["andConditions"])
+            self.assertEqual((sheet["F3"].value, sheet["K3"].value, sheet["U3"].value), (1, 1, 0))
+            self.assertEqual(sheet["B3"].value, OBJECT_ID)
+            # 名称与常规阈值模板都不同：同一环境里两条规则、各级策略不能重名
+            regular = self.builder.xlsx_cells()
+            for cell in ("A3", "C3", "E3", "W3", "AX3"):
+                self.assertNotEqual(sheet[cell].value, regular[cell], cell)
+            self.assertIn(u"不等于 1", sheet["M3"].value)
+            self.assertIn(u"不自动关闭", sheet["X3"].value)
+            # 每次构建字节一致
+            again = self.build_port_status_xlsx(Path(temporary) / "again.xlsx")
+            self.assertEqual(sha256(target.read_bytes()), sha256(again.read_bytes()))
         finally:
             shutil.rmtree(temporary, ignore_errors=True)
 
@@ -492,7 +563,7 @@ class PackageTests(unittest.TestCase):
         shutil.rmtree(self.temporary, ignore_errors=True)
 
     def test_zip_structure_content_and_reproducibility(self):
-        zip_name, _ = self.builder.product_names(VERSION)
+        zip_name = self.builder.product_names(VERSION)[0]
         first = self.builder.build_zip(Path(self.temporary) / "a" / zip_name)
         second = self.builder.build_zip(Path(self.temporary) / "b" / zip_name)
         self.assertEqual(sha256(first.read_bytes()), sha256(second.read_bytes()), "同输入重打的 ZIP 应逐字节一致")
@@ -520,7 +591,7 @@ class PackageTests(unittest.TestCase):
 
     def test_validator_passes_for_directory_and_zip(self):
         self.assertIn("version=%s" % VERSION, self.validator.validate_dir(KIT))
-        zip_name, _ = self.builder.product_names(VERSION)
+        zip_name = self.builder.product_names(VERSION)[0]
         target = self.builder.build_zip(Path(self.temporary) / zip_name)
         self.assertIn("目录校验通过", self.validator.validate_zip(target))
 
@@ -528,8 +599,8 @@ class PackageTests(unittest.TestCase):
         out_dir = Path(self.temporary)
         built = subprocess.run([sys.executable, str(BUILDER), "--out", str(out_dir)], capture_output=True, text=True)
         self.assertEqual(built.returncode, 0, built.stdout + built.stderr)
-        zip_name, xlsx_name = self.builder.product_names(VERSION)
-        for name in (zip_name, xlsx_name, zip_name + ".sha256", xlsx_name + ".sha256"):
+        zip_name, xlsx_name, port_xlsx_name = self.builder.product_names(VERSION)
+        for name in (zip_name, xlsx_name, port_xlsx_name, zip_name + ".sha256", xlsx_name + ".sha256", port_xlsx_name + ".sha256"):
             self.assertTrue((out_dir / name).exists(), name)
             self.assertNotIn("__pycache__", name)
         digest = sha256((out_dir / zip_name).read_bytes())

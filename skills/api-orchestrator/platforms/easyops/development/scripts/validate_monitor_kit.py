@@ -50,6 +50,10 @@ def validate_alert(data, label, metric_keys):
             metric = condition.get("metricName")
             if metric and metric not in metric_keys:
                 raise ValidationError("%s 引用了未定义指标 %s" % (label, metric))
+        if (strategy.get("conditionsOperator") or "or") == "and":
+            validate_and_strategy(strategy, label, index)
+        elif strategy.get("andConditions"):
+            raise ValidationError("%s.alertConditionStrategy[%d] 条件关系不是 and 却带了 andConditions" % (label, index))
     for index, strategy in enumerate(data["cmdbInstanceStrategy"]):
         if not isinstance(strategy, dict):
             raise ValidationError("%s.cmdbInstanceStrategy[%d] 必须是对象" % (label, index))
@@ -59,6 +63,34 @@ def validate_alert(data, label, metric_keys):
         instances = strategy["instances"]
         if not isinstance(instances, dict) or not instances.get("objectId") or not instances.get("type"):
             raise ValidationError("%s.cmdbInstanceStrategy[%d].instances 必须包含 objectId/type" % (label, index))
+
+
+def validate_and_strategy(strategy, label, index):
+    """条件关系为「且」的条件策略（conditionsOperator=and），按平台导入时的校验口径检查。
+
+    平台里 and 策略的结构与 or 不同：multiConditions 只列主指标（不带比较器），条件写在 andConditions 里
+    （按等级分组），命中个数 / 判断窗口 / 恢复个数是策略级的。依据见 scripts/alert_status_and.py 的模块说明：
+    collector_plugin_service checkAlertRules 要求 andConditions、multiConditions 都不能为空。
+    """
+    where = "%s.alertConditionStrategy[%d]" % (label, index)
+    if not strategy.get("andConditions") or not isinstance(strategy["andConditions"], list):
+        raise ValidationError("%s 条件关系为 and 时 andConditions 不能为空（平台导入会拒绝）" % where)
+    main = set(condition.get("metricName") for condition in strategy["multiConditions"])
+    for group in strategy["andConditions"]:
+        if not isinstance(group, dict) or not group.get("level") or not group.get("metrics"):
+            raise ValidationError("%s 的 andConditions 每组要有 level 和非空 metrics" % where)
+        for metric in group["metrics"]:
+            if metric.get("name") not in main:
+                raise ValidationError("%s 的 AND 条件引用了主指标之外的指标 %s" % (where, metric.get("name")))
+            if not metric.get("comparator"):
+                raise ValidationError("%s 的 AND 条件 %s 缺少 comparator" % (where, metric.get("name")))
+    for key in ("alertCount", "detectWindow"):
+        if not strategy.get(key):
+            raise ValidationError("%s 缺少策略级的 %s（and 规则对所有条件统一按它判断）" % (where, key))
+    if "recoverCount" not in strategy:
+        raise ValidationError("%s 缺少策略级的 recoverCount（0 表示不自动恢复）" % where)
+    if not strategy.get("alertInterval") or strategy.get("effectiveTime") is None:
+        raise ValidationError("%s 缺少 alertInterval 或 effectiveTime（平台导入会拒绝）" % where)
 
 
 def validate_dir(root, require_name_match=False):

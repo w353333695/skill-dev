@@ -1,6 +1,6 @@
 type: simple-script
 name: 路由器监控
-version: "1.4.2"
+version: "1.4.3"
 command:
     collect:
         interpreter: ""

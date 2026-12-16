@@ -116,40 +116,6 @@
         },
         {
           "alertCount": 1,
-          "alertDims": [],
-          "comparators": [
-            {
-              "displayThreshold": [
-                null,
-                null
-              ],
-              "displayUnit": "",
-              "level": "critical",
-              "params": [
-                {
-                  "key": "offset",
-                  "value": 0
-                },
-                {
-                  "key": "window",
-                  "value": 8
-                }
-              ],
-              "threshold": [
-                null,
-                null
-              ],
-              "tolerance": 0
-            }
-          ],
-          "detectWindow": 1,
-          "metricName": "m_port_oper_status",
-          "mode": "static",
-          "recoverCount": 0,
-          "type": "diff"
-        },
-        {
-          "alertCount": 1,
           "alertDims": null,
           "comparators": [
             {
@@ -366,40 +332,6 @@
           "mode": "static",
           "recoverCount": 1,
           "type": "smaller_than"
-        },
-        {
-          "alertCount": 1,
-          "alertDims": [],
-          "comparators": [
-            {
-              "displayThreshold": [
-                null,
-                null
-              ],
-              "displayUnit": "",
-              "level": "warning",
-              "params": [
-                {
-                  "key": "offset",
-                  "value": 0
-                },
-                {
-                  "key": "window",
-                  "value": 8
-                }
-              ],
-              "threshold": [
-                null,
-                null
-              ],
-              "tolerance": 0
-            }
-          ],
-          "detectWindow": 1,
-          "metricName": "m_if_oper_status",
-          "mode": "static",
-          "recoverCount": 0,
-          "type": "diff"
         },
         {
           "alertCount": 3,

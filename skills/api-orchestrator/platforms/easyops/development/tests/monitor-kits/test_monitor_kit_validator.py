@@ -216,6 +216,68 @@ class MonitorKitValidatorTests(unittest.TestCase):
                 module.validate_dir(root)
             self.assertIn("维度", str(context.exception))
 
+    # ---- 条件关系为「且」的条件策略（2026-12-16）----
+    def write_and_kit(self, root, strategy):
+        """脚本型套件的最小定义 + 一条 and 规则。strategy 由调用方改写以覆盖各种坏形态。"""
+        (root / "plugin.yaml").write_text("name: test-kit\nversion: 1.0.0\n", encoding="utf-8")
+        (root / "origin_metric.json").write_text(json.dumps([{"key": "m_port_oper_status", "labels": ["port_name"]}]), encoding="utf-8")
+        (root / "metric_set.json").write_text(json.dumps([{"name": "端口指标"}]), encoding="utf-8")
+        (root / "alias_metric.json").write_text(json.dumps([{
+            "name": "m_port_oper_status", "objectId": "SWITCH@ONEMODEL", "dataType": "double", "type": "normal",
+            "dims": [{"dimName": "port_name"}], "metricSet": ["端口指标"], "originalMetrics": ["m_port_oper_status"],
+        }]), encoding="utf-8")
+        (root / "alertRule").mkdir()
+        (root / "alertRule" / "test-kit.json").write_text(json.dumps({
+            "name": "test-kit端口状态告警模板", "objectId": "SWITCH@ONEMODEL", "priority": 50, "_rule_name_format": "test-kit",
+            "alertConditionStrategy": [strategy], "cmdbInstanceStrategy": [],
+        }, ensure_ascii=False), encoding="utf-8")
+
+    def and_strategy(self):
+        return {
+            "name": "s", "instanceId": "i", "objectId": "SWITCH@ONEMODEL", "conditionType": "metricThreshold",
+            "conditionsOperator": "and", "alertCount": 1, "detectWindow": 1, "recoverCount": 0,
+            "alertInterval": 60, "effectiveTime": {"type": "static"}, "upgradeCondition": {"enable": False},
+            "multiConditions": [{"metricName": "m_port_oper_status", "alertDims": [], "mode": "static"}],
+            "andConditions": [{"level": "warning", "metrics": [
+                {"name": "m_port_oper_status", "comparator": "diff", "threshold": [None, None]},
+                {"name": "m_port_oper_status", "comparator": "unequal", "threshold": 1},
+            ]}],
+        }
+
+    def check_and(self, mutate=None, message=None):
+        module = validator()
+        strategy = self.and_strategy()
+        if mutate:
+            mutate(strategy)
+        with tempfile.TemporaryDirectory(dir=WORKTREE_ROOT / ".local") as temporary:
+            root = Path(temporary) / "kit"
+            root.mkdir()
+            self.write_and_kit(root, strategy)
+            if message is None:
+                self.assertIn("目录校验通过", module.validate_dir(root))
+            else:
+                with self.assertRaises(module.ValidationError) as context:
+                    module.validate_dir(root)
+                self.assertIn(message, str(context.exception))
+
+    def test_and_strategy_with_change_and_unequal_passes(self):
+        """「突增突降 + 不等于 1」的 and 策略：主指标在 multiConditions，条件在 andConditions，策略级 1 点触发、不恢复。"""
+        self.check_and()
+
+    def test_and_strategy_without_and_conditions_is_rejected(self):
+        self.check_and(lambda s: s.__setitem__("andConditions", []), "andConditions 不能为空")
+
+    def test_and_condition_must_reference_main_metric(self):
+        self.check_and(lambda s: s["andConditions"][0]["metrics"][1].__setitem__("name", "m_port_admin_status"), "主指标之外")
+
+    def test_and_strategy_needs_strategy_level_counts(self):
+        for key in ("alertCount", "detectWindow", "recoverCount", "alertInterval", "effectiveTime"):
+            self.check_and(lambda s, key=key: s.pop(key), key)
+
+    def test_or_strategy_must_not_carry_and_conditions(self):
+        """or 规则的形态与 and 不同：条件带比较器、不带 andConditions；混写会被平台当成另一种形态解析错。"""
+        self.check_and(lambda s: s.__setitem__("conditionsOperator", "or"), "却带了 andConditions")
+
 
 if __name__ == "__main__":
     unittest.main()

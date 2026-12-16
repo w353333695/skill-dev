@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
-"""光纤交换机监控 1.0.21（对齐 Zabbix）离线回归。
+"""光纤交换机监控 1.0.22（对齐 Zabbix）离线回归。
 
 覆盖：Brocade 传感器列号修正、ENTITY-SENSOR 状态换算、IF-MIB 接口指标与二次采样、
-Ping、SNMP 可达性、新增任务参数、告警规则（替换 + 新增）、SFP 光功率只对在线端口输出、
+Ping、SNMP 可达性、新增任务参数、告警规则（常规阈值「或」：替换 + 新增；端口状态与接口状态「且」规则）、SFP 光功率只对在线端口输出、
 端口/接口运行状态拆成状态码与实际状态两个指标，以及 DEBUG 诊断协议。
 不连网络、不连设备：snmpget/snmpwalk/ping 用 /bin/sh 桩替代，样例取值按 Zabbix
 「TEMP_PBC_FC_Brocade FC SNMP」模板的 OID 与 6 台真机导出时点的最新值形态构造
@@ -32,6 +32,7 @@ DEVELOPMENT = HERE.parents[2]
 SOURCE = DEVELOPMENT / "monitor-kits/fc-switch-monitoring/src/光纤交换机监控.py"
 KIT = SOURCE.parents[1]
 PING_RULE = DEVELOPMENT / "monitor-kits/ping-monitoring/alertRule/主机Ping监控.json"
+PLUGIN_VERSION = "1.0.22"
 PY2CHECK = DEVELOPMENT / "scripts/py2check.py"
 
 SENSOR_TABLE = "1.3.6.1.4.1.1588.2.1.1.1.1.22.1"
@@ -732,39 +733,38 @@ class FCMonitorZabbixAlignTests(unittest.TestCase):
         counter_keys = set(item["key"] for item in origins if item["metricType"] == "counter")
         self.assertTrue({"m_if_in_bytes", "m_if_out_bytes", "m_if_in_errors", "m_if_out_errors"} <= counter_keys)
 
-    def test_alert_rule_keeps_existing_replaces_sensor_and_appends_zabbix_thresholds(self):
-        rule = json.loads((KIT / "alertRule/光纤交换机监控.json").read_text(encoding="utf-8"))
-        conditions = rule["alertConditionStrategy"][0]["multiConditions"]
+    def load_rule(self, name):
+        return json.loads((KIT / "alertRule" / name).read_text(encoding="utf-8"))
+
+    def test_regular_alert_rule_keeps_existing_replaces_sensor_and_appends_zabbix_thresholds(self):
+        """常规阈值规则（条件关系「或」）：已有条件原样保留、传感器状态替换、Zabbix 新增追加；不含两条运行状态条件。"""
+        rule = self.load_rule("光纤交换机监控.json")
+        self.assertEqual(len(rule["alertConditionStrategy"]), 1)
+        strategy = rule["alertConditionStrategy"][0]
+        self.assertEqual(strategy["conditionsOperator"], "or")
+        conditions = strategy["multiConditions"]
         base = json.loads(openpyxl.load_workbook(KIT / "build-support/告警规则模板底版_1.0.17.xlsx").active["R3"].value)
+        self.assertEqual(len(base), 7)
         # 已有条件原样保留，位置不变：CPU、内存、设备运行状态，以及后面的 SFP 两条
         self.assertEqual(conditions[:3], base[:3])
-        self.assertEqual(conditions[6:8], base[5:7])
-        self.assertNotEqual(conditions[4], base[4])
+        self.assertEqual(conditions[5:7], base[5:7])
         self.assertNotEqual(conditions[3], base[3])
-        # 1.0.19（用户确认）：FC 端口运行状态由「unequal 1 严重」改成「值变化即报（严重）」
-        # ——套件采全部 FC 端口，按状态判断会让没连线的端口持续告警
-        port_status = conditions[3]
+        # 1.0.22（用户 2026-12-16 要求）：端口运行状态、接口运行状态从常规规则里移出，各自是一条「且」规则。
+        # 底版里第 4 条是「m_port_oper_status unequal 1 严重」（1.0.19 起曾改成「值变化即报」）
         self.assertEqual((base[3]["metricName"], base[3]["type"], [(c["level"], c["threshold"]) for c in base[3]["comparators"]]),
                          ("m_port_oper_status", "unequal", [("critical", 1)]))
-        self.assertEqual((port_status["metricName"], port_status["type"], port_status["alertCount"],
-                          port_status["detectWindow"], port_status["recoverCount"], port_status["alertDims"]),
-                         ("m_port_oper_status", "diff", 1, 1, 0, []))
-        self.assertEqual([(c["level"], c["params"], c["threshold"], c["displayThreshold"], c["displayUnit"], c["tolerance"])
-                          for c in port_status["comparators"]],
-                         [("critical", [{"key": "offset", "value": 0}, {"key": "window", "value": 8}],
-                           [None, None], [None, None], "", 0)])
-        self.assertTrue(all("type" not in c for c in port_status["comparators"]))
-        self.assertNotIn("threshold", port_status)
-        self.assertFalse([c for c in conditions if c["metricName"] == "m_port_oper_status" and c["type"] == "unequal"])
+        for metric in ("m_port_oper_status", "m_if_oper_status"):
+            self.assertFalse([c for c in conditions if c["metricName"] == metric], metric)
         # 传感器状态：原「≠2 严重」换成 Zabbix 口径「=2 严重」「≠4 提示」
-        self.assertEqual((conditions[4]["metricName"], conditions[4]["type"], [(c["level"], c["threshold"]) for c in conditions[4]["comparators"]]),
+        self.assertEqual((conditions[3]["metricName"], conditions[3]["type"], [(c["level"], c["threshold"]) for c in conditions[3]["comparators"]]),
                          ("m_sensor_status", "equal", [("critical", 2)]))
-        self.assertEqual((conditions[5]["metricName"], conditions[5]["type"], [(c["level"], c["threshold"]) for c in conditions[5]["comparators"]]),
+        self.assertEqual((conditions[4]["metricName"], conditions[4]["type"], [(c["level"], c["threshold"]) for c in conditions[4]["comparators"]]),
                          ("m_sensor_status", "unequal", [("warning", 4)]))
         for condition in conditions:
             # 与 1.0.17 同一格式：没有顶层 threshold，阈值只在 comparators 里
             self.assertEqual(sorted(condition), ["alertCount", "alertDims", "comparators", "detectWindow", "metricName", "mode", "recoverCount", "type"])
-        new = conditions[8:]
+        new = conditions[7:]
+        self.assertEqual(len(conditions), 19)
         expected = {
             "ping_available": ("equal", 0, [("critical", 0)], 3, 3, 0),
             "ping_packet_loss_pct": ("bigger_than", 20, [("warning", 20)], 3, 3, 1),
@@ -779,21 +779,18 @@ class FCMonitorZabbixAlignTests(unittest.TestCase):
         temperature = [condition for condition in new if condition["metricName"] == "m_sensor_temperature"]
         self.assertEqual([(condition["type"], [(c["level"], c["threshold"]) for c in condition["comparators"]]) for condition in temperature],
                          [("bigger_than", [("warning", 65), ("critical", 75)]), ("smaller_than", [("warning", 5)])])
-        # 接口运行状态与速率都是「值变化即报」：Zabbix 只监控发现时 up 的口，链路 Down 只在跳变时报；
-        # 脚本无状态、采所有管理 up 的光纤通道口，用 equal 2 会对没连线的口持续告警（编排方确认改 diff）
-        for metric in ("m_if_oper_status", "m_if_speed"):
-            changed = [condition for condition in new if condition["metricName"] == metric][0]
-            self.assertEqual((changed["type"], changed["alertCount"], changed["detectWindow"], changed["recoverCount"], changed["alertDims"],
-                              [(c["level"], c["params"], c["threshold"], c["displayThreshold"], c["displayUnit"], c["tolerance"])
-                               for c in changed["comparators"]]),
-                             ("diff", 1, 1, 0, [],
-                              [("warning", [{"key": "offset", "value": 0}, {"key": "window", "value": 8}],
-                                [None, None], [None, None], "", 0)]), metric)
-            self.assertNotIn("threshold", changed)
-        self.assertFalse([c for c in conditions if c["metricName"] == "m_if_oper_status" and c["type"] == "equal"])
+        # 接口速率为「值变化即报」（Zabbix：ifHighSpeed 下降）；接口运行状态走单独的「且」规则
+        changed = [condition for condition in new if condition["metricName"] == "m_if_speed"][0]
+        self.assertEqual((changed["type"], changed["alertCount"], changed["detectWindow"], changed["recoverCount"], changed["alertDims"],
+                          [(c["level"], c["params"], c["threshold"], c["displayThreshold"], c["displayUnit"], c["tolerance"])
+                           for c in changed["comparators"]]),
+                         ("diff", 1, 1, 0, [],
+                          [("warning", [{"key": "offset", "value": 0}, {"key": "window", "value": 8}],
+                            [None, None], [None, None], "", 0)]))
+        self.assertNotIn("threshold", changed)
         self.assertEqual([condition["metricName"] for condition in new],
                          ["ping_available", "ping_packet_loss_pct", "ping_rtt_avg_ms", "m_snmp_available", "m_sys_uptime",
-                          "m_sensor_temperature", "m_sensor_temperature", "m_if_oper_status", "m_if_in_utilization",
+                          "m_sensor_temperature", "m_sensor_temperature", "m_if_in_utilization",
                           "m_if_out_utilization", "m_if_in_errors_rate", "m_if_out_errors_rate", "m_if_speed"])
         for metric, (ctype, threshold, levels, alert_count, window, recover) in expected.items():
             condition = [item for item in new if item["metricName"] == metric][0]
@@ -805,7 +802,7 @@ class FCMonitorZabbixAlignTests(unittest.TestCase):
         for condition in conditions:
             self.assertIn(condition["metricName"], origins)
         # 新增与替换的条件只用平台已验证的 warning/critical
-        self.assertTrue(set(comparator["level"] for condition in conditions[4:] for comparator in condition["comparators"]) <= {"warning", "critical"})
+        self.assertTrue(set(comparator["level"] for condition in conditions[3:] for comparator in condition["comparators"]) <= {"warning", "critical"})
         # Ping 可达性与 Hub「主机Ping监控」已验证契约同构
         ping_available = json.loads(PING_RULE.read_text(encoding="utf-8"))["alertConditionStrategy"][0]["multiConditions"][0]
         self.assertEqual(new[0], ping_available)
@@ -814,15 +811,94 @@ class FCMonitorZabbixAlignTests(unittest.TestCase):
         try:
             import build_fc_switch_monitor_kit as build
             self.assertEqual(build.alert_conditions(), conditions)
+            self.assertEqual([item[0] for item in build.STATUS_RULES], ["m_port_oper_status", "m_if_oper_status"])
         finally:
             sys.path.pop(0)
         xlsx = os.environ.get("FC_ALERT_XLSX")
         if xlsx:
             self.assertEqual(json.loads(openpyxl.load_workbook(xlsx).active["R3"].value), conditions)
 
+    def test_status_rules_are_and_of_change_and_not_normal(self):
+        """1.0.22：端口状态、接口状态各一条规则，条件关系「且」——状态码发生变化（突增突降）且不等于 1。"""
+        regular = self.load_rule("光纤交换机监控.json")
+        alias = dict((row["name"], row) for row in json.loads((KIT / "alias_metric.json").read_text(encoding="utf-8")))
+        # (规则文件, 指标, 级别, 规则名)
+        expected = [("光纤交换机监控_端口状态.json", "m_port_oper_status", "critical", "光纤交换机端口状态告警规则模板"),
+                    ("光纤交换机监控_接口状态.json", "m_if_oper_status", "warning", "光纤交换机接口状态告警规则模板")]
+        names = set()
+        for file_name, metric, level, rule_name in expected:
+            rule = self.load_rule(file_name)
+            self.assertEqual(rule["name"], rule_name)
+            self.assertEqual(len(rule["alertConditionStrategy"]), 1)
+            strategy = rule["alertConditionStrategy"][0]
+            self.assertEqual((strategy["conditionsOperator"], strategy["conditionType"], strategy["objectId"]),
+                             ("and", "metricThreshold", "FIBERCHANNEL_SWITCH@ONEMODEL"))
+            self.assertEqual((strategy["alertCount"], strategy["detectWindow"], strategy["recoverCount"]), (1, 1, 0))
+            self.assertEqual(strategy["upgradeCondition"], {"enable": False})
+            self.assertEqual((strategy["effectiveTime"], strategy["alertInterval"]),
+                             (regular["alertConditionStrategy"][0]["effectiveTime"],
+                              regular["alertConditionStrategy"][0]["alertInterval"]))
+            # 主指标只列指标，不带比较器；显示名、维度取自别名指标定义
+            main = strategy["multiConditions"]
+            self.assertEqual([row["metricName"] for row in main], [metric])
+            self.assertNotIn("comparators", main[0])
+            self.assertEqual((main[0]["metricDisplayName"], main[0]["dims"], main[0]["alertDims"], main[0]["mode"]),
+                             (alias[metric]["displayName"], alias[metric]["dims"], [], "static"))
+            # AND 条件：同一指标上「突增突降」+「不等于 1」，沿用原条件的级别
+            self.assertEqual([group["level"] for group in strategy["andConditions"]], [level])
+            self.assertEqual([(one["name"], one["comparator"], one["threshold"]) for one in strategy["andConditions"][0]["metrics"]],
+                             [(metric, "diff", [None, None]), (metric, "unequal", 1)])
+            # 外壳沿用常规规则；同一批导入里名称不能重复
+            self.assertEqual((rule["objectId"], rule["priority"]), (regular["objectId"], regular["priority"]))
+            self.assertEqual(rule["cmdbInstanceStrategy"][0]["instances"], regular["cmdbInstanceStrategy"][0]["instances"])
+            names.update([rule["name"], rule["_rule_name_format"], strategy["instanceId"], strategy["name"],
+                          rule["cmdbInstanceStrategy"][0]["instanceId"], rule["cmdbInstanceStrategy"][0]["name"]])
+        self.assertEqual(len(names), 12)
+        for key in ("name", "_rule_name_format"):
+            self.assertNotIn(regular[key], names)
+        regular_strategy = regular["alertConditionStrategy"][0]
+        self.assertNotIn(regular_strategy["instanceId"], names)
+        self.assertNotIn(regular["cmdbInstanceStrategy"][0]["name"], names)
+        # 构建脚本重新生成，结果与文件一致
+        sys.path.insert(0, str(DEVELOPMENT / "scripts"))
+        try:
+            import build_fc_switch_monitor_kit as build
+            for (item, _strategy), (file_name, _metric, _level, _rule_name) in zip(build.status_strategies(), expected):
+                self.assertEqual(json.loads((KIT / "alertRule" / file_name).read_text(encoding="utf-8"))["alertConditionStrategy"][0], _strategy)
+                self.assertEqual(item[0], _metric)
+        finally:
+            sys.path.pop(0)
+
+    def test_status_xlsx_rows(self):
+        """端口状态、接口状态模板：单行规则，条件关系 and，R3 是主指标，N3 是 AND 条件；其余单元格与底版一致。"""
+        base = openpyxl.load_workbook(KIT / "build-support/告警规则模板底版_1.0.17.xlsx").active
+        folder = os.environ.get("FC_ALERT_XLSX_DIR") or str(DEVELOPMENT.parents[4] / "tmp" / "fc-switch-monitoring-build")
+        if not os.path.isdir(folder):
+            self.skipTest("没有构建产物目录 %s，跳过端口/接口状态模板核对（先运行构建脚本）" % folder)
+        written = set("A3 B3 C3 E3 F3 G3 J3 K3 L3 M3 N3 R3 U3 W3 X3 AX3 BD3".split())
+        for stem, file_name in (("光纤交换机监控_端口状态告警模板", "光纤交换机监控_端口状态.json"),
+                                ("光纤交换机监控_接口状态告警模板", "光纤交换机监控_接口状态.json")):
+            path = Path(folder) / ("%s_%s.xlsx" % (stem, PLUGIN_VERSION))
+            sheet = openpyxl.load_workbook(path).active
+            rule = self.load_rule(file_name)
+            strategy = rule["alertConditionStrategy"][0]
+            self.assertEqual((sheet.max_row, sheet.title), (3, base.title))
+            self.assertEqual(sheet["J3"].value, "and")
+            self.assertEqual((sheet["F3"].value, sheet["K3"].value, sheet["U3"].value, sheet["G3"].value),
+                             (1, 1, 0, strategy["alertInterval"]))
+            self.assertEqual(json.loads(sheet["R3"].value), strategy["multiConditions"])
+            self.assertEqual(json.loads(sheet["N3"].value), strategy["andConditions"])
+            self.assertEqual((sheet["A3"].value, sheet["B3"].value, sheet["C3"].value, sheet["W3"].value),
+                             (rule["name"], rule["objectId"], rule["_rule_name_format"], rule["cmdbInstanceStrategy"][0]["name"]))
+            self.assertIn(u"不等于 1", sheet["M3"].value)
+            for row in base.iter_rows(max_row=3):
+                for cell in row:
+                    if cell.coordinate not in written:
+                        self.assertEqual(sheet[cell.coordinate].value, cell.value, cell.coordinate)
+
     def test_package_new_params_declared_and_source_is_py2_safe(self):
         plugin = yaml.safe_load((KIT / "plugin.yaml").read_text(encoding="utf-8"))
-        self.assertEqual(plugin["version"], "1.0.21")
+        self.assertEqual(plugin["version"], "1.0.22")
         params = dict((item["name"], item) for item in plugin["paramDefine"])
         for name, default in [("pingCount", "3"), ("pingTimeout", "2"), ("sampleInterval", "10")]:
             self.assertIn(name, plugin["params"])

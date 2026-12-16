@@ -7,10 +7,17 @@
 通用交换机监控是 metricbeat 型套件：采集靠 config.template.yaml（Go text/template 渲染的
 metricbeat snmp 配置）和 plugin.yaml 里的 processors，没有采集脚本。本脚本只做两件事：
 
-1. 告警条件「单一事实源」。alert_conditions() 在这里只定义一次，只写出一份告警产物：
-   告警规则模板 xlsx（Hub 配套交付物，在「事件中心 → 告警规则 → Excel 导入」使用）。
+1. 告警条件「单一事实源」，写出两份告警模板 xlsx（Hub 配套交付物，在「事件中心 → 告警规则 → Excel 导入」
+   使用；2026-12-16 用户要求拆成两个条件）：
+   · 通用交换机监控_告警规则模板_<版本>.xlsx：常规阈值，条件关系「或」（任一条件命中即报），
+     不含端口 link 状态；条件只在 alert_conditions() 里定义一次。
+   · 通用交换机监控_端口状态告警模板_<版本>.xlsx：端口状态，条件关系「且」——端口 link 状态码发生变化
+     （突增突降）且状态码不等于 1（up）。只在端口变成非正常状态时报；一直 down 的端口不报，恢复 up 也不报。
+     构造逻辑在同目录的 alert_status_and.py；实际触发与恢复行为没法离线验证，导入前先在目标环境
+     用一个测试端口验证。
    xlsx 以已验证可导入的「主机部署实例监控」模板为底，只改模板名、资源模型、名称格式、
-   描述和「复合告警条件」几格，其余单元格原样保留。
+   描述和「复合告警条件」几格，其余单元格原样保留（端口状态模板另改条件关系、主指标、AND 多条件
+   和策略级的命中/窗口/恢复个数）。
    xlsx 是唯一的告警交付格式：套件 ZIP 和开发目录里都不放 alertRule JSON（工作区 README 的
    规定，也是 vCenter、Oracle 等已导入并激活验证过的套件的做法）。
 2. 打包 ZIP。单根目录 = plugin.yaml 的 name；条目顺序是根目录 → 子目录 → 文件
@@ -80,7 +87,10 @@ import sys
 import zipfile
 from pathlib import Path
 
-SCRIPT_VERSION = "1.0.0"
+sys.path.insert(0, str(Path(__file__).resolve().parent))      # 让构建脚本能 import 同目录的 alert_status_and
+import alert_status_and
+
+SCRIPT_VERSION = "1.1.0"
 
 REPO_ROOT = Path(__file__).resolve().parents[6]
 DEVELOPMENT = Path(__file__).resolve().parents[1]
@@ -98,12 +108,31 @@ STRATEGY_NAME = "交换机通用告警规则"
 TARGET_NAME_FORMAT = "{appSystemName}{serviceSetName}目标资源"
 NOTIFY_NAME_FORMAT = "{objectName}交换机通知策略"
 STRATEGY_DESCRIPTION = (
-    "交换机 SNMP 通用告警；阈值对齐现网 Zabbix（华为/Brocade 口径）：CPU/内存 90%、温度 65/75℃、"
-    "运行时长<600 秒、端口带宽利用率 90%、端口错误率 2 个/秒、半双工、光功率<-15 dBm；"
-    "风扇/电源状态、端口 link 状态、端口速率为 diff（任意变化即报，不自动恢复）。级别仅 warning/critical。"
+    "交换机常规阈值告警（条件关系：或，任一条件命中即报；不含端口 link 状态）；阈值对齐现网 Zabbix"
+    "（华为/Brocade 口径）：CPU/内存 90%、温度 65/75℃、运行时长<600 秒、端口带宽利用率 90%、"
+    "端口错误率 2 个/秒、半双工、光功率<-15 dBm；风扇/电源状态、端口速率为 diff（任意变化即报，不自动恢复）。"
+    "级别仅 warning/critical。端口 link 状态的变化告警在另一条规则「交换机端口状态告警规则」里（条件关系：且）。"
 )
-RULE_DESCRIPTION = "交换机 CPU、内存、温度、风扇、电源、运行时长、端口状态、带宽利用率、错误率、双工和光功率默认告警。"
+RULE_DESCRIPTION = "交换机 CPU、内存、温度、风扇、电源、运行时长、带宽利用率、错误率、双工和光功率默认告警（不含端口 link 状态）。"
 TARGET_DESCRIPTION = "%s 模型全部实例；端口类告警作用于任务采集到的接口。" % OBJECT_ID
+
+# 端口状态规则（条件关系为且）：状态码发生变化 且 不等于 1（up）。单独一个模板文件——xlsx 一行是一条规则，
+# 两种条件关系不能放在同一条规则里；不做成多行文件是因为本地没有多行导入的验证样例。
+PORT_STATUS_METRIC = "snmp_netware_device_ifoperstatus"
+PORT_STATUS_LEVELS = ("warning",)                      # 沿用原「端口 link 状态」diff 条件的级别
+PORT_TEMPLATE_NAME = "%s端口状态告警模板" % NAME
+PORT_RULE_NAME_FORMAT = "{objectName}{appSystemName}{serviceSetName}交换机端口状态告警规则"
+PORT_STRATEGY_NAME = "交换机端口状态告警规则"
+PORT_STRATEGY_NAME_FORMAT = "{objectName}端口状态告警策略"
+PORT_TARGET_NAME_FORMAT = "{appSystemName}{serviceSetName}端口状态目标资源"
+PORT_NOTIFY_NAME_FORMAT = "{objectName}交换机端口状态通知策略"
+PORT_STRATEGY_DESCRIPTION = (
+    "交换机端口状态告警：端口 link 状态码发生变化（突增突降）且变化后的状态码不等于 1（up）时告警。"
+    "只在端口变成非正常状态时报；一直 down 的端口不报，端口恢复 up 也不报。"
+    "连续 1 点命中 1 点触发；不自动恢复，须人工确认关闭。级别 warning。"
+)
+PORT_RULE_DESCRIPTION = "%s 模型全部实例；按端口（接口名称）判断，恢复后原有告警不自动关闭。" % OBJECT_ID
+PORT_NOTIFY_DESCRIPTION = "交换机端口 link 状态变成非 up 时的通知。"
 
 # ZIP 条目，与 1.1.9 成品完全一致：目录在前，文件顺序不变；包内不带告警文件。
 ZIP_DIRECTORIES = ("%s/" % NAME, "%s/dashboard/" % NAME)
@@ -184,11 +213,9 @@ def alert_conditions():
         # Huawei / Brocade: last(system.uptime)<10m 且 max(15m)<497 天（防计数器回绕）
         threshold_rule("snmp_netware_uptime", "smaller_than", 600, (("warning", 600),)),
         # ---- 端口级 ----
-        # 端口 link 状态：按值变化告警（用户 2026-12-14 决定，与路由器套件同口径）。
-        # Zabbix 的 Link down 只对发现时处于 up 的接口、由 up 变 down 时报；本套件采全部接口，
-        # 1.2.0 用「等于 2」会让每个没连线的空端口持续告警（现网 76 台交换机 5527 条），
-        # 改成 diff 后只有状态跳变才报，一直 down 的端口不再告警。
-        diff_rule("snmp_netware_device_ifoperstatus"),
+        # 端口 link 状态不在这里（2026-12-16）：它是状态类指标，单独一条「状态码发生变化 且 不等于 1」的规则，
+        # 见 port_status_strategy()。沿革：1.2.0 用「等于 2」会让每个没连线的空端口持续告警（现网 76 台交换机
+        # 5527 条）；1.2.1 改成 diff（值变化即报），端口恢复 up 时也会报；现在只在变成非 up 时报。
         # Huawei / Brocade: avg(bits,15m) > {$IF.UTIL.MAX}=90% × 速率（H3C 现网为 99%，取严）
         threshold_rule("snmp_netware_device_if_in_utilization", "bigger_than", 90, (("warning", 90),)),
         threshold_rule("snmp_netware_device_if_out_utilization", "bigger_than", 90, (("warning", 90),)),
@@ -207,8 +234,24 @@ def alert_conditions():
     ]
 
 
+def port_status_strategy():
+    """端口状态规则的条件策略：状态码发生变化 且 不等于 1（up）。主指标的显示名、维度取自套件的别名指标定义。"""
+    alias = [row for row in json.loads((KIT / "alias_metric.json").read_text(encoding="utf-8")) if row["name"] == PORT_STATUS_METRIC]
+    if not alias:
+        raise RuntimeError("alias_metric.json 里找不到端口 link 状态指标 %s" % PORT_STATUS_METRIC)
+    return alert_status_and.status_and_strategy(
+        PORT_STATUS_METRIC, alias[0]["displayName"], alias[0]["dims"], PORT_STATUS_LEVELS, OBJECT_ID, PORT_STRATEGY_NAME)
+
+
+def port_xlsx_cells():
+    """端口状态告警模板 xlsx 第 3 行要写的单元格：名称类各格 + 条件关系（and）+ 主指标 + AND 告警多条件。"""
+    return alert_status_and.status_and_xlsx_cells(
+        port_status_strategy(), PORT_TEMPLATE_NAME, PORT_RULE_NAME_FORMAT, PORT_STRATEGY_NAME_FORMAT, PORT_TARGET_NAME_FORMAT,
+        PORT_NOTIFY_NAME_FORMAT, PORT_STRATEGY_DESCRIPTION, PORT_RULE_DESCRIPTION, PORT_NOTIFY_DESCRIPTION)
+
+
 def xlsx_cells():
-    """要写进告警模板 xlsx 第 3 行的单元格（列位置见底版两行表头）。
+    """要写进常规阈值告警模板 xlsx 第 3 行的单元格（列位置见底版两行表头）。
 
     R3「复合告警条件」= alert_conditions() 的 JSON；其余几格是模板名、资源模型、各级名称格式和描述。
     """
@@ -227,15 +270,17 @@ def xlsx_cells():
 
 
 def product_names(version):
-    return "监控套件_%s_%s.zip" % (NAME, version), "%s_告警规则模板_%s.xlsx" % (NAME, version)
+    """(套件 ZIP, 常规阈值模板, 端口状态模板)。"""
+    return ("监控套件_%s_%s.zip" % (NAME, version), "%s_告警规则模板_%s.xlsx" % (NAME, version),
+            "%s_端口状态告警模板_%s.xlsx" % (NAME, version))
 
 
-def build_xlsx(target):
+def build_xlsx(target, cells=None):
     from openpyxl import load_workbook
 
     workbook = load_workbook(BASE_XLSX)
     sheet = workbook.active
-    for cell, value in xlsx_cells().items():
+    for cell, value in (xlsx_cells() if cells is None else cells).items():
         sheet[cell] = value
     workbook.save(target)
     return target
@@ -251,6 +296,11 @@ def zip_entry(archive, arcname, data=None):
         return
     info.external_attr = (stat.S_IFREG | 0o664) << 16
     archive.writestr(info, data, compress_type=zipfile.ZIP_DEFLATED)
+
+
+def build_port_status_xlsx(target):
+    """端口状态告警模板：以同一底版为底，写 AND 规则那一行（内部时间戳归一，保证每次构建字节一致）。"""
+    return alert_status_and.write_xlsx(BASE_XLSX, target, port_xlsx_cells())
 
 
 def build_zip(target):
@@ -278,15 +328,16 @@ def check_products(out_dir, version):
     """核对磁盘上的告警模板与定义是否一致。返回不一致说明列表（空 = 一致）。"""
     from openpyxl import load_workbook
 
-    xlsx_path = out_dir / product_names(version)[1]
-    if not xlsx_path.exists():
-        return ["缺少 %s" % xlsx_path]
-    sheet = load_workbook(xlsx_path).active
-    return [
-        "%s 的 %s 与定义不一致" % (xlsx_path.name, cell)
-        for cell, value in xlsx_cells().items()
-        if sheet[cell].value != value
-    ]
+    problems = []
+    _zip_name, xlsx_name, port_xlsx_name = product_names(version)
+    for name, cells in ((xlsx_name, xlsx_cells()), (port_xlsx_name, port_xlsx_cells())):
+        path = out_dir / name
+        if not path.exists():
+            problems.append("缺少 %s" % path)
+            continue
+        sheet = load_workbook(path).active
+        problems.extend("%s 的 %s 与定义不一致" % (path.name, cell) for cell, value in cells.items() if sheet[cell].value != value)
+    return problems
 
 
 def main():
@@ -314,7 +365,7 @@ def main():
         print("plugin.yaml 的 name 是 %s，与本脚本针对的套件 %s 不一致" % (name, NAME), file=sys.stderr)
         return 2
     out_dir = Path(args.out)
-    zip_name, xlsx_name = product_names(version)
+    zip_name, xlsx_name, port_xlsx_name = product_names(version)
 
     if args.check:
         problems = check_products(out_dir, version)
@@ -323,12 +374,14 @@ def main():
         if problems:
             print("核对失败：请不带 --check 重新生成后再核对")
             return 1
-        print("核对通过: %s %s 的 %s 与定义一致" % (name, version, xlsx_name))
+        print("核对通过: %s %s 的 %s、%s 与定义一致" % (name, version, xlsx_name, port_xlsx_name))
         return 0
 
     out_dir.mkdir(parents=True, exist_ok=True)
     xlsx_path = build_xlsx(out_dir / xlsx_name)
     print("written: %s  sha256=%s" % (xlsx_path, write_sha256(xlsx_path)))
+    port_xlsx_path = build_port_status_xlsx(out_dir / port_xlsx_name)
+    print("written: %s  sha256=%s" % (port_xlsx_path, write_sha256(port_xlsx_path)))
     if not args.skip_zip:
         zip_path = build_zip(out_dir / zip_name)
         print("written: %s  sha256=%s" % (zip_path, write_sha256(zip_path)))

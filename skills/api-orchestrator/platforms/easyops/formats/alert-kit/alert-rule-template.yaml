@@ -16,10 +16,13 @@
 template_form:
   desc: |
     监控套件配套告警规则模板 = hub/monitor-kits/<套件名>_告警规则模板_<版本>.xlsx（2026-09-17 起带版本号；个别旧模板仍是无版本名）。
-    结构：两行表头 + 一行规则数据（克隆光纤交换机监控告警规则模板实测结构，hub 现为 光纤交换机监控_告警规则模板_1.0.18.xlsx）。
+    结构：两行表头 + 一行规则数据（克隆光纤交换机监控告警规则模板实测结构）。一行 = 一条告警规则（含一个告警条件策略），
+    所以「一个规则要两种条件关系」只能拆成两个模板文件；本地没有多行模板导入的验证样例，不做成多行。
     关键列（0 起）：
-      0=模板名称 | 1=资源模型(objectId) | 2=规则名称格式 | 3=优先级
-      17=复合告警条件（multiConditions JSON——核心，见 condition_types）
+      0=模板名称 | 1=资源模型(objectId) | 2=规则名称格式 | 3=优先级 | 4=条件策略名称格式
+      5=告警命中个数 | 6=告警间隔 | 9=复合条件关系（or / and）| 10=告警判断窗口 | 11=粒度 | 12=描述
+      13=AND 告警多条件（andConditions JSON，条件关系为 and 时用）| 17=复合告警条件（multiConditions JSON——核心，见 condition_types）
+      20=告警恢复个数 | 22=目标策略名称格式 | 23=规则描述 | 49=通知策略名称格式 | 55=通知策略描述
       其余：告警条件策略/分组/丰富/通知策略列，从克隆源原样保留。
   hub_convention: "与套件 zip 同 INDEX 条目 files（参照光纤交换机条目：套件+配套告警 xlsx 两件）"
   import_usage: "管理端 → 事件中心 → 告警规则 → Excel 导入，选该 xlsx；资源模型列已锁定目标 objectId"
@@ -72,11 +75,54 @@ router_example: |
     m_port_duplex_status             equal 2                warning    1/1 恢复 1
     m_port_rx/tx_power               smaller_than -15        warning
   取舍与同名别名避让（m_uptime 而非 snmp_netware_uptime 等）见 development/docs/monitor-kits/网络设备监控对齐Zabbix_2026-12-11.md。
-  同一批还落位了 光纤交换机监控_告警规则模板_1.0.21.xlsx（21 条）和 通用交换机监控_告警规则模板_1.2.2.xlsx（17 条，metricbeat 型套件首次带告警模板，metricName 用下划线别名）。
-  路由器模板自 1.4.0、光纤交换机模板自 1.0.19、通用交换机模板自 1.2.1 起条件没有再变，之后的版本只是文件版本号跟着套件走。
+  同一批还落位了 通用交换机监控_告警规则模板（16 条，metricbeat 型套件首次带告警模板，metricName 用下划线别名）。
+  2026-12-16 起三个套件的告警都拆成「常规阈值（或）」+「端口状态（且）」两类规则，见下文 and_condition_strategy：
+    路由器监控_告警规则模板_1.4.3.xlsx（17 条）+ 路由器监控_端口状态告警模板_1.4.3.xlsx；
+    光纤交换机监控_告警规则模板_1.0.22.xlsx（19 条）+ 光纤交换机监控_端口状态告警模板_1.0.22.xlsx + 光纤交换机监控_接口状态告警模板_1.0.22.xlsx；
+    通用交换机监控_告警规则模板_1.2.3.xlsx（16 条）+ 通用交换机监控_端口状态告警模板_1.2.3.xlsx。
+  拆分之前的沿革：路由器模板自 1.4.0 到 1.4.2、光纤交换机模板自 1.0.19 到 1.0.21、通用交换机模板自 1.2.1 到 1.2.2 条件没有变过，只是文件版本号跟着套件走。
   「端口实际状态」「接口实际状态」（2026-12-15，路由器 1.4.2 / 光纤交换机 1.0.21）是文本指标，没有告警条件；状态告警继续配在状态码 m_port_oper_status / m_if_oper_status 上。
-  Python 实现的「交换机监控」0.1.0 不带告警规则和模板：它与 metricbeat 型通用交换机监控的别名同名同定义，告警规则是模型级的，上面这份通用交换机监控模板直接适用，再导一套会重复告警。它独有的 snmp_netware_device_ifoperstate（文本）和 snmp_available 没有告警条件。
-  占位值（温度 65535、link 非 up 端口的光功率/双工读数）在采集侧过滤，不靠告警条件：上面这些条件类型都是单指标单比较，没有「大于 75 且小于 1000」这样的区间判断。
-  端口状态告警三个模板一律 diff（2026-12-14 用户定稿）：snmp_netware_device_ifoperstatus、m_port_oper_status（交换机 warning；光纤交换机 FC 端口 critical）、m_if_oper_status。
-    按状态判断（equal 2 / unequal 1）会让没连线的端口从启用告警起一直告警；diff 只在状态跳变时报，不自动恢复。
-    现网教训与「只监控标记端口」为何不可行见 development/docs/monitor-kits/网络设备监控_端口状态告警改diff与现网告警分析_2026-12-14.md。
+  Python 实现的「交换机监控」0.1.0 不带告警规则和模板：它与 metricbeat 型通用交换机监控的别名同名同定义，告警规则是模型级的，通用交换机监控的两个模板直接适用，再导一套会重复告警。它独有的 snmp_netware_device_ifoperstate（文本）和 snmp_available 没有告警条件。
+  占位值（温度 65535、link 非 up 端口的光功率/双工读数）在采集侧过滤，不靠告警条件：阈值类条件都是单指标单比较，没有「大于 75 且小于 1000」这样的区间判断。
+  端口状态的 diff（2026-12-14 用户定稿）在 2026-12-16 被「且」规则取代，原因见 and_condition_strategy：
+    按状态判断（equal 2 / unequal 1）会让没连线的端口从启用告警起一直告警（现网 76 台交换机 5527 条）；diff 只在状态跳变时报，
+    但端口恢复 up 时也会报一条。现网教训与「只监控标记端口」为何不可行见 development/docs/monitor-kits/网络设备监控_端口状态告警改diff与现网告警分析_2026-12-14.md。
+
+# -----------------------------------------------------------------------------
+# 四、条件关系为「且」的条件策略（conditionsOperator=and）
+# -----------------------------------------------------------------------------
+and_condition_strategy:
+  why: |
+    用户 2026-12-16 要求：常规阈值一个「或」条件（不含端口状态）；端口状态一个「且」条件——端口运行状态码突增突降 且 状态不等于正常。
+    效果是只在端口「变成非正常值」时报：一直 down 的端口不报，恢复 up 也不报。
+  structure: |
+    一条规则 = 一个 alertConditionStrategy；and 策略与 or 策略不是同一种结构（包内 JSON 与 xlsx 同形）：
+      "conditionsOperator": "and",
+      "multiConditions":  [ {metricName, metricDisplayName, metricUnit, alertDims: [], dims, mode: "static"} ]      # 只列主指标，不带比较器
+      "andConditions":    [ {level, metrics: [ {name, comparator, threshold, displayThreshold, displayUnit, unit, mode, tolerance} ]} ]  # 按等级分组，组内全部成立才报
+      "alertCount": 1, "detectWindow": 1, "recoverCount": 0,        # 策略级：所有指标统一按它判断
+      "granularity": null, "effectiveTime": {...}, "alertInterval": 60, "eventFilterQuery": {...}, "upgradeCondition": {"enable": false}
+    端口状态的 andConditions（每个等级一组）：[{name: 端口状态指标, comparator: diff, threshold: [null, null]},
+                                             {name: 端口状态指标, comparator: unequal, threshold: 1}]
+    xlsx 一行：9 列写 and，13 列写 andConditions JSON，17 列写主指标 multiConditions JSON，
+    5 / 10 / 20 列写策略级的 alertCount / detectWindow / recoverCount；名称类单元格都要与常规模板不同。
+  semantics: |
+    触发：所有指标连续 detectWindow 点命中 alertCount 点（导出文案 "触发判断: 所有指标连续N点命中M点"）。
+    自动解除：任一指标持续 recoverCount 点不满足（"自动解除: 任一指标持续N点不满足阈值"）；recoverCount=0 不自动恢复。
+    推断（未实测）：状态码变化只在变化的那一点命中 diff，所以 alertCount / detectWindow 取 1；写成 3 就要求连续 3 点都在变化，不会报。
+  evidence:
+    - "前端 events/Functions/formatThresholdStrategyFormValueV2.yaml：条件关系为且时提交 multiMetrics（→multiConditions）、granularity、alertCount、detectWindow、recoverCount、andConditions"
+    - "collector_plugin_service export_import_custom/imexport_service.go checkAlertRules：conditionsOperator=and 时 andConditions 与 multiConditions 都不能为空，alertInterval、effectiveTime 必填；同一批导入里规则名与各级策略名不能重复（所以端口状态规则的名字、目标策略名、通知策略名都与常规规则不同）"
+    - "collector_service internal/excel_helper/metric_export.go：and 策略的触发/解除文案；diff 的 threshold 是 [变化值, 变化率]"
+    - "alert_service internal/alert_condition_util：为 and 条件生成调试数据时支持 bigger_than / smaller_than / equal / unequal / transition / diff"
+  unverified:
+    - "告警引擎对「同一指标上突增突降 + 不等于 1」的实际触发与恢复行为没有实测（引擎源码不在本地）。导入前先在目标环境
+       用一个测试端口做一次 down / up：变成 down 报一条、保持 down 不重复报、恢复 up 不报、一直 down 的端口不报。"
+    - "Excel 导入对条件关系为 and 的行的解析没有实测（导入器源码不在本地）；本地 39 份告警模板全是单行 or 规则，没有 and 样例。"
+    - "data_exchange/olap/alert_threshold.go 生成阈值规则时，and 策略只保留 bigger_than / smaller_than / equal（单测里把 diff 的 and 条件丢掉）；
+       同一函数对 or 策略也只保留这三种，说明它不是 diff / unequal 的求值路径，但不能据此断定引擎支持 and 里的 diff。"
+    - "recoverCount 取 0（不自动恢复，沿用状态类告警的既定口径）：按文案推断，端口恢复后原有告警不会自动关闭。
+       若改成 1，同样按文案推断，变化后的下一个采集点 diff 不再命中就会自动解除，告警变成一条瞬时通知。两者都没有实测。"
+  different_metrics: "不同指标不能用「且」连在一起（要求它们同时变化）：光纤交换机的 FC 端口状态与 IF-MIB 接口状态各一条规则。"
+  builder: "development/scripts/alert_status_and.py：三个套件的构建脚本共用，生成 and 策略、包内规则 JSON 与 xlsx 那一行。"
+  doc: "development/docs/monitor-kits/告警规则拆分_常规阈值与端口状态_2026-12-16.md"

@@ -1,16 +1,25 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""构建「路由器监控」监控套件 1.4.2（定义 → 告警 → 模板 → 打包 → 校验）。
+"""构建「路由器监控」监控套件 1.4.3（定义 → 告警 → 模板 → 打包 → 校验）。
 
 做什么（全部幂等，可重复执行）：
   1. 指标定义：已有 16 个指标原样保留（只补全与 tagDefine 一致的 labels，已验证套件的写法），
      追加 16 个对齐 Zabbix 的指标和 1 个文本指标（端口实际状态）到 origin_metric.json /
      alias_metric.json / metric_set.json；
-  2. 告警规则：alertRule/路由器监控.json = 已有 6 条（从文件原样载入）+ 12 条新增（只在本脚本定义一次）；
-  3. 告警模板 xlsx：以 alertRule/路由器监控_告警规则模板.base.xlsx 为底，只改 X3（规则描述）和 R3（复合告警条件）；
-  4. 打包：监控套件_路由器监控_1.4.2.zip（单根目录、目录先于文件、目录 0755/文件 0664、固定时间戳）、
-     路由器监控_告警规则模板_1.4.2.xlsx 及各自 .sha256；
+  2. 告警规则（两条规则，2026-12-16 用户要求拆成两个条件）：
+     · alertRule/路由器监控.json：常规阈值，条件关系「或」= 套件原有的 5 条（CPU、内存、温度、风扇、电源；
+       原有的「端口运行状态变化」已移到下一条）+ 12 条对齐 Zabbix 的新增（只在本脚本定义一次）；
+     · alertRule/路由器监控_端口状态.json：端口状态，条件关系「且」= 端口运行状态码发生变化（突增突降）
+       且状态码不等于 1（up）——只在端口变成非正常状态时报，一直 down 的端口不报，恢复 up 也不报
+       （构造逻辑在 scripts/alert_status_and.py）；
+  3. 告警模板 xlsx（各一行规则）：以 alertRule/路由器监控_告警规则模板.base.xlsx 为底。常规模板只改 X3、R3；
+     端口状态模板另改名称、条件关系（and）、主指标、AND 告警多条件与策略级的命中/窗口/恢复个数；
+  4. 打包：监控套件_路由器监控_1.4.3.zip（单根目录、目录先于文件、目录 0755/文件 0664、固定时间戳）、
+     路由器监控_告警规则模板_1.4.3.xlsx、路由器监控_端口状态告警模板_1.4.3.xlsx 及各自 .sha256；
   5. 校验：对套件目录和 ZIP 各跑一次 validate_monitor_kit.py。
+
+端口状态规则（条件关系为且）的实际触发与恢复行为没法离线验证，导入前先在目标环境用一个测试端口验证
+（见 scripts/alert_status_and.py 的模块说明）。
 
 用法：
   python3 build_router_monitor_kit.py                      # 1~5 全做，产物输出到仓库 tmp/router-monitoring-build/
@@ -37,22 +46,42 @@ try:
 except ImportError:  # pragma: no cover
     load_workbook = None
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))      # 让构建脚本能 import 同目录的 alert_status_and
+import alert_status_and
+
 BASE_DIR = Path(__file__).resolve().parents[1]          # .../platforms/easyops/development
 REPO_ROOT = BASE_DIR.parents[4]
 KIT = BASE_DIR / "monitor-kits/router-monitoring"
 VALIDATOR = BASE_DIR / "scripts/validate_monitor_kit.py"
 KIT_NAME = "路由器监控"
-VERSION = "1.4.2"
+VERSION = "1.4.3"
 OBJECT_ID = "ROUTER@ONEMODEL"
 ALERT_JSON = KIT / "alertRule" / (KIT_NAME + ".json")
 XLSX_BASE = KIT / "alertRule" / (KIT_NAME + "_告警规则模板.base.xlsx")
 XLSX_OUT = KIT / ("%s_告警规则模板_%s.xlsx" % (KIT_NAME, VERSION))
+# 端口状态规则（条件关系为且）：单独一条规则、单独一个模板
+PORT_STATUS_METRIC = "m_port_oper_status"
+PORT_STATUS_LEVELS = ("warning", "critical")              # 沿用原「端口运行状态变化」条件的级别
+PORT_STATUS_JSON = KIT / "alertRule" / (KIT_NAME + "_端口状态.json")
+PORT_XLSX_OUT = KIT / ("%s_端口状态告警模板_%s.xlsx" % (KIT_NAME, VERSION))
+PORT_RULE_NAME = "路由器端口状态告警规则模板"
+PORT_RULE_NAME_FORMAT = "{objectName}{appSystemName}{serviceSetName}路由器端口状态告警规则"
+PORT_STRATEGY_NAME = "路由器端口状态告警规则"
+PORT_STRATEGY_NAME_FORMAT = "{objectName}端口状态告警策略"
+PORT_TARGET_NAME_FORMAT = "{appSystemName}{serviceSetName}端口状态目标资源"
+PORT_NOTIFY_NAME_FORMAT = "{objectName}端口状态通知策略"
+PORT_STRATEGY_DESCRIPTION = (
+    "路由器端口状态告警：端口运行状态码发生变化（突增突降）且变化后的状态码不等于 1（up）时告警。"
+    "只在端口变成非正常状态时报；一直 down 的端口不报，端口恢复 up 也不报。连续 1 点命中 1 点触发；不自动恢复，须人工确认关闭。"
+)
+PORT_RULE_DESCRIPTION = "%s 模型全部实例；按端口（设备IP + 端口名称）判断，恢复后原有告警不自动关闭。" % OBJECT_ID
 DEFAULT_OUTPUT = REPO_ROOT / "tmp" / "router-monitoring-build"
 # 进包文件（显式清单：开发目录里的 xlsx、缓存等不会被打进包）
 PACKAGE_FILES = (
     "plugin.yaml", "package.conf.yaml", "origin_metric.json", "alias_metric.json", "metric_set.json",
     "readme", "resource_discovery_define.json", "ROUTER@ONEMODEL.json",
-    "alertRule/%s.json" % KIT_NAME, "dashboard/概览.json", "dashboard/端口状态.json",
+    "alertRule/%s.json" % KIT_NAME, "alertRule/%s_端口状态.json" % KIT_NAME,
+    "dashboard/概览.json", "dashboard/端口状态.json",
     "src/%s.py" % KIT_NAME, "src/%s.orig" % KIT_NAME,
 )
 PACKAGE_DIRS = ("", "alertRule", "dashboard", "src")
@@ -171,10 +200,12 @@ def new_conditions():
 
 NEW_ALERT_NAMES = [condition["metricName"] for condition, _source in new_conditions()]
 XLSX_DESCRIPTION = (
-    "路由器监控默认告警。前 6 条为套件原有条件（CPU 60/70/90、内存 70/80/90、温度 60/75、风扇/电源/端口运行状态变化），"
+    "路由器监控常规阈值告警（条件关系：或，任一条件命中即报；不含端口运行状态）。"
+    "前 5 条为套件原有条件（CPU 60/70/90、内存 70/80/90、温度 60/75、风扇/电源状态变化），"
     "后 12 条对齐 Zabbix 现网模板（华为/Brocade 口径）：Ping 连续 3 次不可达严重、丢包率>20%、平均往返时延>500ms；"
     "SNMP 连续 3 点不可达；运行时长<600 秒（重启）；端口入/出带宽利用率>90%、入/出错误率>2 个/秒；端口半双工；"
     "接收/发送光功率<-15dBm。阈值类均为连续 3 点触发、1 点恢复。"
+    "端口运行状态的变化告警在另一条规则「路由器端口状态告警规则」里（条件关系：且）。"
 )
 
 
@@ -211,13 +242,48 @@ def sync_metrics():
 
 
 def sync_alert_json():
+    """常规阈值规则（条件关系：或）：套件原有条件去掉端口运行状态，再追加对齐 Zabbix 的 12 条。
+
+    端口运行状态的变化告警从 1.4.3 起移到单独的规则里（条件关系：且），见 sync_port_status_json()。
+    """
     data = load_json(ALERT_JSON)
     strategy = data["alertConditionStrategy"][0]
-    existing = [row for row in strategy["multiConditions"] if row.get("metricName") not in NEW_ALERT_NAMES]
+    existing = [row for row in strategy["multiConditions"]
+                if row.get("metricName") not in NEW_ALERT_NAMES and row.get("metricName") != PORT_STATUS_METRIC]
     conditions = existing + [condition for condition, _source in new_conditions()]
     strategy["multiConditions"] = conditions
     ALERT_JSON.write_text(json.dumps(data, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     return len(existing), len(conditions)
+
+
+def port_status_strategy():
+    """端口状态规则的条件策略：状态码发生变化 且 不等于 1（up）。主指标的显示名、维度取自套件的别名指标定义。"""
+    alias = [row for row in load_json(KIT / "alias_metric.json") if row["name"] == PORT_STATUS_METRIC]
+    if not alias:
+        raise SystemExit("alias_metric.json 里找不到端口运行状态指标 %s" % PORT_STATUS_METRIC)
+    strategy = load_json(ALERT_JSON)["alertConditionStrategy"][0]
+    return alert_status_and.status_and_strategy(
+        PORT_STATUS_METRIC, alias[0]["displayName"], alias[0]["dims"], PORT_STATUS_LEVELS, OBJECT_ID, PORT_STRATEGY_NAME,
+        effective_time=strategy["effectiveTime"], alert_interval=strategy["alertInterval"])
+
+
+def sync_port_status_json():
+    """端口状态规则 JSON：沿用常规规则的外壳，条件策略换成「且」。须在 sync_alert_json() 之后调用。"""
+    rule = alert_status_and.status_and_rule(
+        load_json(ALERT_JSON), port_status_strategy(), PORT_RULE_NAME, PORT_RULE_NAME_FORMAT,
+        "路由器监控_端口状态告警模板.xlsx", PORT_TARGET_NAME_FORMAT)
+    PORT_STATUS_JSON.write_text(json.dumps(rule, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    return rule
+
+
+def build_port_status_xlsx(strategy):
+    """端口状态告警模板：以同一底版为底，写 AND 规则那一行。"""
+    if load_workbook is None:
+        raise SystemExit("缺少 openpyxl：pip install -i https://pypi.tuna.tsinghua.edu.cn/simple openpyxl")
+    cells = alert_status_and.status_and_xlsx_cells(
+        strategy, "路由器端口状态告警规则模板", PORT_RULE_NAME_FORMAT, PORT_STRATEGY_NAME_FORMAT, PORT_TARGET_NAME_FORMAT,
+        PORT_NOTIFY_NAME_FORMAT, PORT_STRATEGY_DESCRIPTION, PORT_RULE_DESCRIPTION, None)
+    return alert_status_and.write_xlsx(XLSX_BASE, PORT_XLSX_OUT, cells)
 
 
 def build_xlsx(conditions):
@@ -236,6 +302,7 @@ def pack(output_dir):
     output_dir.mkdir(parents=True, exist_ok=True)
     zip_path = output_dir / ("监控套件_%s_%s.zip" % (KIT_NAME, VERSION))
     xlsx_path = output_dir / ("%s_告警规则模板_%s.xlsx" % (KIT_NAME, VERSION))
+    port_xlsx_path = output_dir / ("%s_端口状态告警模板_%s.xlsx" % (KIT_NAME, VERSION))
     tmp_path = zip_path.with_suffix(".zip.part")
     with zipfile.ZipFile(str(tmp_path), "w", zipfile.ZIP_DEFLATED) as archive:
         for folder in PACKAGE_DIRS:
@@ -251,9 +318,10 @@ def pack(output_dir):
             archive.writestr(info, (KIT / rel).read_bytes())
     os.replace(str(tmp_path), str(zip_path))
     shutil.copyfile(str(XLSX_OUT), str(xlsx_path))
-    for path in (zip_path, xlsx_path):
+    shutil.copyfile(str(PORT_XLSX_OUT), str(port_xlsx_path))
+    for path in (zip_path, xlsx_path, port_xlsx_path):
         (output_dir / (path.name + ".sha256")).write_text("%s  %s\n" % (sha256_of(path), path.name), encoding="utf-8")
-    return zip_path, xlsx_path
+    return zip_path, xlsx_path, port_xlsx_path
 
 
 def validate(target):
@@ -291,10 +359,15 @@ def main(argv=None):
     origin_count, alias_count, set_count = sync_metrics()
     existing, total = sync_alert_json()
     conditions = load_json(ALERT_JSON)["alertConditionStrategy"][0]["multiConditions"]
+    port_rule = sync_port_status_json()
     xlsx = build_xlsx(conditions)
+    port_xlsx = build_port_status_xlsx(port_rule["alertConditionStrategy"][0])
     print("指标: origin=%d alias=%d metricSets=%d（新增 %d）" % (origin_count, alias_count, set_count, len(METRICS)))
-    print("告警: 已有 %d 条保持不变，新增 %d 条，合计 %d 条 → %s" % (existing, total - existing, total, ALERT_JSON))
+    print("告警: 常规阈值 %d 条（套件原有 %d 条 + 对齐 Zabbix 新增 %d 条，条件关系「或」）→ %s"
+          % (total, existing, total - existing, ALERT_JSON))
+    print("告警: 端口状态 1 条规则（状态码发生变化 且 不等于 1，条件关系「且」）→ %s" % PORT_STATUS_JSON)
     print("模板: %s" % xlsx)
+    print("模板: %s" % port_xlsx)
     code, text = validate(KIT)
     print(text)
     if code != 0:
@@ -302,12 +375,12 @@ def main(argv=None):
     if args.definitions_only:
         return 0
     output_dir = Path(args.output_dir)
-    zip_path, xlsx_path = pack(output_dir)
+    zip_path, xlsx_path, port_xlsx_path = pack(output_dir)
     code, text = validate(zip_path)
     print(text)
     if code != 0:
         return 1
-    for path in (zip_path, xlsx_path):
+    for path in (zip_path, xlsx_path, port_xlsx_path):
         print("%s  %s  (%d bytes)" % (sha256_of(path), path, path.stat().st_size))
     return 0
 
