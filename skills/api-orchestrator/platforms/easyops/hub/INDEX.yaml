@@ -948,3 +948,26 @@ items:
     notes: "成品包见 batch-close-alerts-tool；导入说明、构建脚本、离线回归与 Python 2 冒烟在 ../development（INDEX id: batch-close-alerts-source）。改这份源码后必须重新构建并让离线回归通过，再更新成品包版本。"
     based_on: batch-close-alerts-tool
     added: "2026-12-15"
+  - id: event-notify-tool
+    name: 消息订阅通知
+    category: tools
+    files: [工具_消息订阅通知_1.0.1.tool.tar.gz]
+    version: "1.0.1"
+    history:
+      - {ver: "1.0.0", date: "2026-12-17", change: "初版：解析订阅传来的事件内容（msginfo，py2 repr / JSON 均可），匹配 CMDB 实例编辑事件（event_v2.instance.modify.<模型ID>），生成带变更明细的通知，按通知方式（notify_method）发给通知人（receivers）；发送前核对通知方式与通知人；疑似凭证打码；动作可选 发送 / 预览；沙箱运行。已导入 192.168.110.24（开发版本，未发布），沙箱预览通过"}
+      - {ver: "1.0.1", date: "2026-12-17", change: "通知里的实例详情页链接改用 agent 配置文件里的平台主机：沙箱实测平台注入的 EASYOPS_CONSOLE_URL 是 http://127.0.0.1，收通知的人点不开；回环地址不拼链接。功能不变。已导入 192.168.110.24 并发布为生产版本，按事件总线的请求形态真实发送验证通过"}
+    scenario: 消息订阅（事件总线）把事件内容作为入参 msginfo 传给工具，工具整理成通知后按指定的通知方式发给指定通知人——现在只处理 CMDB 实例编辑事件；发送前核对通知方式与通知人，疑似凭证打码；沙箱运行
+    notes: "工具 ID（packageId）=4ca3519e6139637037b7931a49ebf0d4，分类 CMDB.监控，sandboxRun=true，超时 300 秒。192.168.110.24 / org 1888：线上版本 1.0.1（vId=177dc9d6013f04443c855c8be87dbcb0，生产，2026-12-17 导入并发布）与 1.0.0（vId=823fa15d7879a5dae9cb70e61e4c735c，开发版本，未发布，只做过预览）；线上脚本与包内脚本逐字节一致。入参：msginfo（必填，多行文本）/ notify_method（必填，通知方式名，可多个）/ receivers（必填，CMDB 用户名，可多个；group:组名、mail:邮箱）/ action（发送|预览，默认发送）/ log_level（隐藏）/ max_chars（隐藏，默认 0 不截断）/ mask_sensitive（隐藏，默认是）。事件匹配：只处理 topic 为 event(_v2).instance.modify.<模型ID> 的事件，其余不发、退出码 0。接口（内部 API）：msgsender:8095 GET /api/v1/message_sender/method（核对通知方式）、POST /api/v1/message_sender/send_message（发送）；CMDB:8079 GET /object/<模型ID>（取字段中文显示名）、POST /v3/object/USER/instance/_search（核对通知人）。【事件总线调工具的方式，notify 源码 worker_eventbus/sender/tool_sender 的结论】工具目标参数 toolId / value / execUser / agents；传给工具的 inputs = 规则渲染后的 data + agents 选择器的键（agentType、cmdbInstanceType、cmdbInstanceFilterForm，平台保留键，不注入脚本）；固定执行 $latest_production，以 defaultUser 发起；只有发起执行失败才重试。所以绑订阅的工具必须发布生产版本：本环境 org 未开审批，POST /tools/{toolId}/changeEnvType，body {toolId, vId, checkType: approved} 直接置为 production（实测 code=0）。平台把字符串入参转义（反斜杠、双引号、单引号前加反斜杠）后以三引号字符串拼进脚本头，脚本拿到的 msginfo 与原文逐字一致，用 ast.literal_eval 解析 py2 repr；脚本头两行必须是 shebang 与 utf-8 编码声明。【沙箱实测，agent 192.168.110.24，nobody，Python 2.7.5】注入的 EASYOPS_CONSOLE_URL 是 http://127.0.0.1，不能用来拼前端链接，1.0.1 改用 agent 配置里的平台主机；通知服务与 CMDB 在沙箱里可直连；沙箱里没有 msgsender 的专用注入变量，地址 = agent 配置里的平台主机 + 8095。发送接口在通知人一个都解析不到时照常 code=0，只是 data 里没有该方式，所以工具发送前自查通知人（CMDB USER、state=valid）。验证：预览 1 次（1.0.0）；真实发送 1 次（1.0.1，按事件总线的请求形态：vId=$latest_production + cmdbInstanceFilterForm 选择器，easyops_site_message 发给 wwh，通知服务返回 easyops_site_message=[wwh]，exitStatus=0）；验证用的执行设了不通知，不在平台执行历史里。未验证：订阅真实触发的那一跳（事件总线到工具）与 defaultUser 的执行权限；通知人无效、发送失败等异常分支只有离线回归覆盖。导入说明、构建脚本、离线回归与 Python 2 冒烟在 ../development（INDEX id: event-notify-source）。包的 sha256：dc2deaad966d34342436940e29c8f1c72fedc9bbdc7abd6b9d64bf6048c2eada"
+    added: "2026-12-17"
+  - id: event-notify-tool-source
+    name: 消息订阅通知工具源码
+    category: scripts
+    files: [EasyOps开发脚本合集/tools/event_notify.py]
+    version: "1.0.1"
+    history:
+      - {ver: "1.0.0", date: "2026-12-17", change: "初版归档：与成品包内的 script 逐字节一致（构建脚本自检保证）"}
+      - {ver: "1.0.1", date: "2026-12-17", change: "通知里的实例详情页链接改用 agent 配置文件里的平台主机：沙箱实测平台注入的 EASYOPS_CONSOLE_URL 是 http://127.0.0.1，收通知的人点不开；回环地址不拼链接。功能不变。已导入 192.168.110.24 并发布为生产版本，按事件总线的请求形态真实发送验证通过"}
+    scenario: 消息订阅通知工具的已验证源码（py2/py3 兼容、自包含、只用标准库）——构建脚本从这里取脚本正文打进工具包；排障或改造时读这份
+    notes: "成品包见 event-notify-tool；导入说明、构建脚本、离线回归与 Python 2 冒烟在 ../development（INDEX id: event-notify-source）。改这份源码后必须重新构建并让离线回归通过，再更新成品包版本。"
+    based_on: event-notify-tool
+    added: "2026-12-17"
