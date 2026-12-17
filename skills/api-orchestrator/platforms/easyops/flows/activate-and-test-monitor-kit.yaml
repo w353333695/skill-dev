@@ -1,6 +1,6 @@
 name: activate-and-test-monitor-kit
 intent: 监控套件启用、运行任务查重与创建、配置同步及立即采集验收
-trigger: ["启用监控套件", "立即同步配置", "立即采集", "监控任务invalidVersion"]
+trigger: ["启用监控套件", "立即同步配置", "立即采集", "监控任务invalidVersion", "采集成功失败无数据都是0", "采集任务不报错"]
 guard: 规划挡（写；确认目标与影响范围后执行）
 reference: "systems.yaml#collector_service.runtime.gateway_monitor_lifecycle"
 prerequisites:
@@ -24,8 +24,8 @@ steps:
   - n: 4
     op: resource_monitor_job.create
     args: ["--endpoint frontend"]
-    desc: "仅在v2确认任务不存在时创建；已有则复用。指标集、pluginId来自真实套件；过滤仅含授权目标。重试前查重。"
-    expect: "保存data.id为configId；回读enabled、interval、参数与目标"
+    desc: "仅在v2确认任务不存在时创建；已有则复用。指标集、pluginId来自真实套件；过滤仅含授权目标。重试前查重。collectorJob 里带 statusMetricName: metric_status（上报采集状态），不带的话 agent 不上报任务状态。"
+    expect: "保存data.id为configId；回读enabled、interval、参数、目标与statusMetric（应为 metric_status；_COLLECTOR_JOB 实例的 statusMetric.name）"
   - n: 5
     desc: "从该任务ListJobInstances明细获取executionHosts.uuid，不用套件ID、目标实例ID或其他主机UUID猜测"
     expect: "任务及执行主机对应一致且具备采集条件"
@@ -45,5 +45,6 @@ steps:
 error_handling:
   invalidVersion: "先核对configId/执行主机并同步复测；不是已证实软件过低，不反复发版或批量启停"
   backend_404: "后端404或contract not found不证明前端能力不存在；检查入口及完整路由"
+  all_zero_status: "任务的采集成功/失败/无数据全是0、任何日志级别都不显示错误：先查任务有没有状态指标（statusMetric 应为 metric_status）。没有它 agent 不上报任务状态，脚本输出什么平台都不显示，改套件、改 logLevel 都没用。其次查任务是否下发到执行主机（enableAgentJob、执行主机在线、已同步配置）。机制见 systems.yaml#collector_service.runtime.gateway_monitor_lifecycle.job_status_reporting"
 side_effects: "启用会刷新监控资源；needUpdateJob=true才更新已有任务；创建新增任务；GET同步有副作用；reportMetric=true写入指标。"
 acceptance: "2026-11-11用户确认同步及立即采集成功；未提供原始返回和五项时序值。"

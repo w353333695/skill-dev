@@ -875,7 +875,7 @@
     },
     {
         "dataType": "double",
-        "description": "sysDescr 前置检查结果：1 可达，0 不可达（SNMP 不可达时本轮只输出这一项）",
+        "description": "sysDescr 前置检查结果：1 可达，0 不可达（SNMP 不可达时本轮只输出这一项，其余指标为空）；等于 0 时触发「SNMP可达」告警",
         "dims": [
             {
                 "dimDisplayName": "设备IP",

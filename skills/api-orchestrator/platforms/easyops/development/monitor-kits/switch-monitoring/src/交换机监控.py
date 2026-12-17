@@ -43,11 +43,22 @@ priv_key、priv_protocol、context_name、security_level、brand、logLevel（�
 sampleInterval（默认 10 秒，0 关闭）。
 
 stdout 协议：正常只输出纯 JSON 数组 [{dims, vals}]；SNMP 前置检查失败时输出 snmp_available=0（仍是纯 JSON，
-供「SNMP 不可达」告警使用）；无法进入采集的异常输出 COLLECT_ERROR: + traceback，退出码 0。
+供「SNMP 可达 = 0」告警使用）；无法进入采集的异常输出 COLLECT_ERROR: + traceback，退出码 0。
 logLevel=DEBUG 时按 COLLECT_ERROR: 协议输出逐步诊断（[VERDICT] / [DIAGNOSIS] / [TRACE] / [OUTPUT] /
-[SUMMARY]），指标 JSON 保留在 METRICS: 之后。任何级别都不输出团体名与认证密钥；不写文件日志。
+[SUMMARY]），指标 JSON 保留在 METRICS: 之后。任何级别都不输出团体名与认证密钥；不写文件日志（logging 模块的
+少量日志进 stderr，采集器不读 stderr）。
 
-0.1.1 告警：套件自带 SWITCH@ONEMODEL 的告警规则（一条规则两组条件策略）和告警模板。端口状态这组是「且」条件：端口 link 状态码发生变化，且 端口 link 实际状态（文本）不等于 up。采集逻辑与 0.1.0 相同。
+问题怎么暴露出来：采集器只取 stdout。stdout 不是合法 JSON 时按采集失败处理，正文作为任务的错误信息——
+但任务必须开启「上报采集状态」（状态指标 metric_status）平台才记录和显示采集成功/失败/无数据与错误信息；
+没开启的任务这三项全是 0，脚本输出什么都不会显示，与 logLevel 无关。排查步骤：
+  ① 设备 SNMP 不通 → 告警「SNMP 可达 = 0」（此时该设备其余指标为空）；
+  ② 看原因 → 把任务参数 logLevel 改成 DEBUG 重新采集，任务显示失败，错误正文里有 [VERDICT] / [DIAGNOSIS]；
+  ③ 处理完把 logLevel 改回 ERROR（DEBUG 输出不是纯 JSON，任务会一直显示失败，指标不入库）。
+任务超时时间要大于「二次采样间隔（默认 10 秒）+ 设备 SNMP 读取时间」，端口多的设备建议 120 秒；
+超时的表现是任务失败、错误信息为 run timeout，不会有任何指标。
+
+0.1.1 告警：套件自带 SWITCH@ONEMODEL 的告警规则（一条规则两组条件策略）和告警模板。端口状态这组是「且」条件：端口 link 状态码发生变化，且 端口 link 实际状态（文本）不等于 up。
+0.1.2 告警：常规阈值补「SNMP 可达 = 0」一条（共 17 条），SNMP 不通时有告警。采集逻辑与 0.1.0 相同。
 
 命令行：--version 输出版本号；-h/--help 输出本说明。两者都不采集。
 """
@@ -76,7 +87,7 @@ import sys
 import time
 import traceback
 
-VERSION = "0.1.1"
+VERSION = "0.1.2"
 PY2 = sys.version_info[0] == 2
 text_type = unicode if PY2 else str
 

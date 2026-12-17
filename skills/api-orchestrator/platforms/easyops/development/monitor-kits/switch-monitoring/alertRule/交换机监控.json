@@ -3,7 +3,7 @@
  "objectId": "SWITCH@ONEMODEL",
  "priority": 50,
  "_rule_name_format": "{objectName}{appSystemName}{serviceSetName}交换机告警规则",
- "_source_template": "交换机监控_告警规则模板_0.1.1.xlsx",
+ "_source_template": "交换机监控_告警规则模板_0.1.2.xlsx",
  "alertConditionStrategy": [
   {
    "instanceId": "alertConditions-strategy-814a48c07304",
@@ -42,6 +42,24 @@
     "enable": false
    },
    "multiConditions": [
+    {
+     "metricName": "snmp_available",
+     "mode": "static",
+     "type": "equal",
+     "threshold": 0,
+     "alertCount": 3,
+     "recoverCount": 1,
+     "detectWindow": 3,
+     "comparators": [
+      {
+       "level": "warning",
+       "threshold": 0,
+       "displayThreshold": 0,
+       "tolerance": 0,
+       "type": "equal"
+      }
+     ]
+    },
     {
      "metricName": "snmp_netware_cpu_utilization",
      "mode": "static",

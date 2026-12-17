@@ -263,4 +263,5 @@ collector_diagnostic_logging:
   levels: "缺失OID、空响应、解析不出值、组件缺值及未采到的最终指标记录WARN，继续其他指标。ERROR默认会过滤WARN，说明中应告知切换WARNING/DEBUG；基础前置条件失败/全无指标记录ERROR并raise，不能仅输出空数组冒充成功。"
   debug: "DEBUG按套件能力记录排障证据，例如运行ID、请求序号、脱敏命令参数数组、耗时、退出码、原始或摘要响应、解析行和类型转换、候选回退、逐条指标和最终输出。存在HTTP API调用的脚本应记录脱敏请求上下文与响应状态；没有API的套件不要声称记录了API响应。日志量大，调试结束恢复ERROR。"
   safety: "监控metric_sampler诊断日志统一走前端可见stdout协议：DEBUG事件先内存缓冲，结束后输出COLLECT_ERROR:、[DEBUG] JSON行、METRICS:和指标JSON；失败时输出缓冲事件与[ERROR]致命事件。禁止写主机侧日志文件或stderr。严禁输出环境变量全集、完整认证header或明文凭证；命令-c/-A/-X对应值、原始响应和traceback中的已知密钥都要脱敏。except错误日志带函数名和traceback，用户分享日志前仍检查资产信息。"
+  visibility: "这些 stdout 协议（COLLECT_ERROR、DEBUG 诊断）只在采集任务开启了「上报采集状态」（状态指标 metric_status）时平台才显示：agent 把不是合法 JSON 的 stdout 当作采集失败，错误正文里带 stdout 全文；没有状态指标的任务 agent 不上报状态，平台上采集成功/失败/无数据全是 0，也不显示任何错误，与 logLevel 无关。所以套件还要有不依赖任务状态的暴露手段：采不到数据的情况要落一个可告警的数据点（如 SNMP 不可达输出 snmp_available=0，并在告警规则里配「等于 0」）。机制见 systems.yaml#collector_service.runtime.gateway_monitor_lifecycle.job_status_reporting。"
   regression: "回归验证默认ERROR与DEBUG切换、缺失指标WARN且部分结果不中断、原始响应不截断、命令/响应/异常均脱敏；非DEBUG成功stdout为采样器JSON，DEBUG stdout为COLLECT_ERROR诊断协议且METRICS:后JSON可解析，stderr始终为空。"

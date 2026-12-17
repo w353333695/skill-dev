@@ -137,11 +137,15 @@ resources:
       前端可见的资源监控任务创建入口。必须通过网关/正式 v2 contract 调用，
       不要用 legacy POST /api/v1/collector_job 代替，否则可能缺少 collectTime、
       enableAgentJob 等字段，任务不会出现在前端列表。
+      🔴任务不带状态指标（statusMetricName: metric_status）时，agent 不上报它的采集状态：
+      平台上采集成功/失败/无数据全是 0，也不显示脚本的错误输出（COLLECT_ERROR、DEBUG 诊断），与 logLevel 无关
+      （2026-12-17 源码与配置环境任务数据核实，机制见 systems.yaml#collector_service.runtime.gateway_monitor_lifecycle.job_status_reporting）。
+      通过接口建的任务要显式带上；建完回读任务的 statusMetric。
     path: ""
     operations:
       create:
         method: POST
-        description: "必须--endpoint frontend；先查重；返回data.id为configId，重试前查询避免重复创建。"
+        description: "必须--endpoint frontend；先查重；返回data.id为configId，重试前查询避免重复创建。collectorJob 里带 statusMetricName: metric_status，否则任务不采集状态、不显示错误。"
         path: /easyops.api.collector_service_v2.job.CreateResourceMonitorJob@1.0.23/api/v1/create-resource-monitor-job
         body:
           type: object
@@ -163,10 +167,11 @@ resources:
                 collectTime: { type: object, description: "兼容旧字段，含 startTime/endTime" }
                 effectiveTime: { type: object, description: "新任务时间策略，static/calendar 结构" }
                 interval: { type: integer }
-                timeout: { type: integer }
+                timeout: { type: integer, description: "执行超时（秒）。要大于脚本一次采集的耗时（含二次采样间隔）；超时那次采集失败、没有任何指标" }
                 enabled: { type: boolean }
                 centralizedEnable: { type: boolean }
                 collectAgent: { type: string }
+                statusMetricName: { type: string, description: "上报采集状态：填 metric_status（平台内置的任务状态指标）。不填则任务不记录采集成功/失败/无数据，也不显示错误信息。字段名与旧接口 CreateCollectorJob 相同；v2 接口上未实测，建完回读 statusMetric" }
         response: { type: object, additional_properties: true }
 
       sync_now:

@@ -31,7 +31,7 @@ KIT = BASE / "monitor-kits/switch-monitoring"
 SOURCE_KIT = BASE / "monitor-kits/generic-switch-monitoring"      # 指标定义的来源（metricbeat 型）
 BUILD = BASE / "scripts/build_switch_monitor_kit.py"
 VALIDATOR = BASE / "scripts/validate_monitor_kit.py"
-VERSION = "0.1.1"
+VERSION = "0.1.2"
 KIT_NAME = "交换机监控"
 OBJECT_ID = "SWITCH@ONEMODEL"
 REUSED = 34                                           # 复用 metricbeat 型套件的别名指标数
@@ -42,8 +42,9 @@ KIT_FILES = (
     "dashboard/概览.json", "dashboard/端口状态.json", "alertRule/%s.json" % KIT_NAME,
     "src/%s.py" % KIT_NAME, "src/%s.orig" % KIT_NAME, XLSX_NAME,      # 告警模板放在开发目录，不进包
 )
-# 16 条常规阈值告警（条件关系「或」，不含端口 link 状态）：指标 | 类型 | 阈值 | alertCount | recoverCount | detectWindow | [(级别, 阈值)]
+# 17 条常规阈值告警（条件关系「或」，不含端口 link 状态）：指标 | 类型 | 阈值 | alertCount | recoverCount | detectWindow | [(级别, 阈值)]
 EXPECTED_ALERTS = [
+    ("snmp_available", "equal", 0, 3, 1, 3, [("warning", 0)]),          # 0.1.2：SNMP 不可达要有告警
     ("snmp_netware_cpu_utilization", "bigger_than", 90, 3, 1, 3, [("warning", 90)]),
     ("snmp_netware_memory_utilization", "bigger_than", 90, 3, 1, 3, [("warning", 90)]),
     ("snmp_netware_temperature_val", "bigger_than", 65, 3, 1, 3, [("warning", 65), ("critical", 75)]),
@@ -224,6 +225,7 @@ class SwitchPackageTest(unittest.TestCase):
         text = (KIT / "readme").read_text(encoding="utf-8")
         for needle in (u"同名同定义", u"同一台设备只由其中一个套件采集", u"端口link实际状态", u"SNMP可达", u"告警规则由本套件交付",
                        u"不等于 up", u"同一个指标只保留一个条件", u"须在使用前验证", u"包里不带 SWITCH 模型文件",
+               u"上报采集状态", u"SNMP可达 = 0", u"run timeout",
                        u"logLevel", u"sampleInterval", u"snmpget", u"link up", u"65535"):
             self.assertIn(needle, text, needle)
 
@@ -268,11 +270,11 @@ class SwitchAlertRuleTests(unittest.TestCase):
                     self.assertEqual(one["tolerance"], 0, item["metricName"])
             else:
                 self.assertNotIn("alertDims", item, item["metricName"])
-                if item["type"] == "equal":
+                if item["type"] == "equal" and item["metricName"] != "snmp_available":
                     # 状态判定类（半双工）：单点即报，恢复正常自动恢复
                     self.assertEqual((item["alertCount"], item["recoverCount"], item["detectWindow"]), (1, 1, 1), item["metricName"])
                 else:
-                    # 阈值类：连续 3 点命中，回落 1 点自动恢复
+                    # 阈值类与 SNMP 不可达：连续 3 点命中，回落 1 点自动恢复
                     self.assertEqual((item["alertCount"], item["recoverCount"], item["detectWindow"]), (3, 1, 3), item["metricName"])
                 for one in item["comparators"]:
                     self.assertEqual(one["type"], item["type"], item["metricName"])
@@ -287,7 +289,17 @@ class SwitchAlertRuleTests(unittest.TestCase):
         端口恢复 up 时也会报；现在是「状态码变化 且 实际状态不是 up」。
         """
         self.assertFalse([one for one in self.conditions if "operstatus" in one["metricName"]])
-        self.assertEqual(len(self.conditions), 16)
+        self.assertEqual(len(self.conditions), 17)
+
+    def test_snmp_unreachable_raises_an_alert(self):
+        """SNMP 不通时脚本只落一个 snmp_available=0 的数据点、退出码是 0，采集任务不会显示失败——
+        所以规则里必须有「SNMP可达 = 0」的告警条件（2026-12-17 用户要求有问题要主动暴露）。与路由器、光纤交换机套件一致。"""
+        item = self.conditions[0]
+        self.assertEqual((item["metricName"], item["type"], item["threshold"]), ("snmp_available", "equal", 0))
+        self.assertEqual([(one["level"], one["threshold"]) for one in item["comparators"]], [("warning", 0)])
+        self.assertEqual((item["alertCount"], item["recoverCount"], item["detectWindow"]), (3, 1, 3))   # 连续 3 点命中，恢复 1 点后自动解除
+        self.assertEqual(self.alias["snmp_available"]["dataType"], "double")
+        self.assertNotIn("snmp_available", [one["metricName"] for one in self.conditions[1:]])        # 只有一条
 
     def test_every_alert_metric_is_a_defined_alias(self):
         names = set(self.alias)

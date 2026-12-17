@@ -1582,8 +1582,13 @@ objects:
       plugins: { type: array, items: object, desc: "关联套件[{instanceId,...}]。AssignJobs 取 Plugins[0].InstanceId 作 kitId" }
       collectorParams: { type: array, items: object, desc: "采集器参数[{key,value,paramType:const|cmdb}]" }
       params: { type: array, items: object, desc: "采集参数[{key,value,paramType}]" }
+      enableAgentJob: { type: bool, desc: "是否 5.0 监控任务（false 是 3.0 监控）。AssignJobs 前置：false 则不下发给 agent" }
+      statusMetric: { type: relation, desc: "任务的状态指标（关系，指向 _COLLECTOR_ALIAS_METRIC）。通常是平台内置的 metric_status。创建/更新时用 statusMetricName: metric_status 指定，服务端按名称查别名指标后写入" }
+      timeout: { type: integer, desc: "执行超时（秒）。agent 用它给脚本执行设超时，超时即杀进程、这次采集失败且没有任何指标" }
     constraints:
       - "AssignJobs 前置三件：EnableAgentJob=true、Plugins 非空、Enabled=true（任一不满足静默失败）"
+      - "🔴没有状态指标的任务不上报采集状态：agent 只在策略配置的 statusMetric.instanceId 非空时记录并上报任务状态（成功/失败/无数据与错误正文）。这样的任务在平台上三项全是 0，脚本的 COLLECT_ERROR、DEBUG 诊断都不显示，与 logLevel 无关（2026-12-17 核实，机制见 systems.yaml#collector_service.runtime.gateway_monitor_lifecycle.job_status_reporting）"
+      - "timeout 要大于脚本一次采集的耗时（含二次采样间隔）；agent 超时返回 run timeout"
       - "paramType 铁律：value 以 $. 开头必须 paramType=cmdb，否则 const（详见 formats/collector-kit/param-mechanism.yaml）"
     side_effects:
       - op: kit.activate

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""构建「交换机监控」（Python 实现）套件 0.1.1（指标定义 → 告警规则 → 打包 → 校验）。
+"""构建「交换机监控」（Python 实现）套件 0.1.2（指标定义 → 告警规则 → 打包 → 校验）。
 
 做什么（全部幂等，可重复执行）：
   1. 指标定义：从 metricbeat 型「通用交换机监控」的开发目录读取 34 个别名指标，原样复用
@@ -8,7 +8,8 @@
        snmp.netware.device_ifoperstate「端口link实际状态」（文本）、snmp_available「SNMP可达」；
      原始指标由别名定义推出：键不变，agentType 改为 easyops，labels 取别名维度的 originDimName；
   2. 告警规则（SWITCH@ONEMODEL 模型级：一条规则、两组条件策略，2026-12-16 用户要求）：
-       · alertRule/交换机监控.json：第 1 组常规阈值（条件关系「或」，16 条，不含端口 link 状态）；
+       · alertRule/交换机监控.json：第 1 组常规阈值（条件关系「或」，17 条：SNMP 不可达 1 条 + 阈值 16 条，
+         不含端口 link 状态）；
          第 2 组端口状态（条件关系「且」）——端口 link 状态码（snmp_netware_device_ifoperstatus）
          发生变化（突增突降），且 端口 link 实际状态（snmp_netware_device_ifoperstate）不等于 up；
        · 交换机监控_告警规则模板_<版本>.xlsx：一个模板、一条规则、两行——第 3 行常规阈值，第 4 行端口状态；
@@ -29,6 +30,10 @@
 
 「且」条件的两个条件必须落在两个指标上：平台的「且」条件组对同一个指标只保留一个条件（2026-12-16 用户在
 平台上实证）。
+
+脚本输出的错误正文（COLLECT_ERROR、DEBUG 诊断）只有在采集任务开启了「上报采集状态」（状态指标 metric_status）
+时平台才显示；没开启的任务采集成功/失败/无数据全是 0，也不显示任何错误，与 logLevel 无关。所以 SNMP 不可达
+除了落 snmp_available=0 的数据点，还要有告警条件（2026-12-17 用户要求「有问题要主动暴露问题」）。
 
 为什么包里不带 SWITCH@ONEMODEL.json：套件包里带模型文件时，导入会按它更新目标环境的 CMDB 模型
 （collector_plugin_service 的 importRelateObject → object.ImportV3）。交换机模型在各环境都已存在且有
@@ -68,7 +73,7 @@ VALIDATOR = BASE_DIR / "scripts/validate_monitor_kit.py"
 # 已验证可导入的告警模板底版（主机部署实例监控 0.1.23，hub 同一文件）
 BASE_XLSX = BASE_DIR / "monitor-kits/host-deploy-instance-monitoring/主机部署实例监控_告警规则模板.xlsx"
 KIT_NAME = "交换机监控"
-VERSION = "0.1.1"
+VERSION = "0.1.2"
 OBJECT_ID = "SWITCH@ONEMODEL"
 DEFAULT_OUTPUT = REPO_ROOT / "tmp" / "switch-monitoring-build"
 XLSX_NAME = "%s_告警规则模板_%s.xlsx" % (KIT_NAME, VERSION)
@@ -92,7 +97,7 @@ NEW_METRICS = (
      "lowerLayerDown，标准之外的取值记 other(<码>)；与端口link状态（状态码）按端口同行输出，用于在视图里直接看"
      "端口是 up 还是 down；阈值类告警条件配在状态码上，端口状态告警的「状态不等于 up」条件用本指标"),
     ("snmp_available", "SNMP可达", "double", ("ip",), "netware", "",
-     "sysDescr 前置检查结果：1 可达，0 不可达（SNMP 不可达时本轮只输出这一项）"),
+     "sysDescr 前置检查结果：1 可达，0 不可达（SNMP 不可达时本轮只输出这一项，其余指标为空）；等于 0 时触发「SNMP可达」告警"),
 )
 # 维度显示名：ip 用「设备IP」（与路由器套件、光纤交换机套件的 ip 维度一致），其余沿用 metricbeat 型套件的写法（留空）
 DIM_DISPLAY = {"ip": "设备IP"}
@@ -106,12 +111,14 @@ STRATEGY_NAME = "交换机通用告警规则"
 TARGET_NAME_FORMAT = "{appSystemName}{serviceSetName}目标资源"
 NOTIFY_NAME_FORMAT = "{objectName}交换机通知策略"
 STRATEGY_DESCRIPTION = (
-    "交换机常规阈值策略（条件关系：或，任一条件命中即报；不含端口 link 状态）；阈值对齐现网 Zabbix"
-    "（华为/Brocade 口径）：CPU/内存 90%、温度 65/75℃、运行时长<600 秒、端口带宽利用率 90%、"
+    "交换机常规阈值策略（条件关系：或，任一条件命中即报；不含端口 link 状态），共 17 条："
+    "SNMP 不可达（SNMP可达 snmp_available = 0，连续 3 点命中、恢复 1 点自动解除）——IP/端口/团体名或认证参数不对、"
+    "设备未放行执行节点、执行节点缺少 snmp 命令时都会报，此时该设备其余指标为空；"
+    "阈值对齐现网 Zabbix（华为/Brocade 口径）：CPU/内存 90%、温度 65/75℃、运行时长<600 秒、端口带宽利用率 90%、"
     "端口错误率 2 个/秒、半双工、光功率<-15 dBm；风扇/电源状态、端口速率为 diff（任意变化即报，不自动恢复）。"
     "级别仅 warning/critical。端口 link 状态的变化告警是本规则的另一组条件策略「交换机端口状态告警策略」（条件关系：且）。"
 )
-RULE_DESCRIPTION = "交换机 CPU、内存、温度、风扇、电源、运行时长、带宽利用率、错误率、双工和光功率默认告警，以及端口 link 状态变成非 up 时的告警。"
+RULE_DESCRIPTION = "交换机 SNMP 不可达，CPU、内存、温度、风扇、电源、运行时长、带宽利用率、错误率、双工和光功率默认告警，以及端口 link 状态变成非 up 时的告警。"
 TARGET_DESCRIPTION = (
     "%s 模型全部实例；一条规则两组条件策略：常规阈值（或）与端口状态（且）。端口类告警作用于任务采集到的接口。" % OBJECT_ID
 )
@@ -228,6 +235,10 @@ def diff_rule(metric, level="warning"):
 def alert_conditions():
     """常规阈值这组条件的唯一定义。每条后面的注释是对应的 Zabbix 触发器及其现网宏值。"""
     return [
+        # ---- 可达性 ----
+        # SNMP 不可达：sysDescr 前置检查失败时脚本只落一个 snmp_available=0 的数据点、退出码是 0，任务本身不会显示失败。
+        # 2026-12-17 用户要求「有问题要主动暴露问题」：与路由器、光纤交换机套件的规则一致，补上这条告警。
+        threshold_rule("snmp_available", "equal", 0, (("warning", 0),)),
         # ---- 设备级 ----
         # Huawei: min(system.cpu.util,5m)>{$CPU.UTIL.CRIT}=90；Brocade 同为 90
         threshold_rule("snmp_netware_cpu_utilization", "bigger_than", 90, (("warning", 90),)),
