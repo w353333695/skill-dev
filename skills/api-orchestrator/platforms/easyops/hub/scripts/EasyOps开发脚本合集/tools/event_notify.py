@@ -221,8 +221,8 @@ def _exception_text(error):
 
 
 def _json_text(value):
-    """紧凑、保留中文、键排序（py2 的字典没有稳定顺序）的 JSON 文本。"""
-    return _text(json.dumps(value, ensure_ascii=False, sort_keys=True))
+    """紧凑（不带空格）、保留中文、键排序（py2 的字典没有稳定顺序）的 JSON 文本。"""
+    return _text(json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(',', ':')))
 
 
 def _json_bytes(value):
@@ -339,7 +339,7 @@ def _mask_tree(value, path, masked, sensitive_fields=()):
             child = u'%s.%s' % (path, _text(key)) if path else _text(key)
             item = value[key]
             if _is_sensitive(key) or _text(key) in sensitive_fields:
-                if item not in (None, u'', ''):
+                if item not in (None, u'', '') and child not in masked:
                     masked.append(child)
                 result[key] = MASK
             else:
@@ -889,8 +889,9 @@ def build_cmdb_instance_edit(data, object_id, topic, names, mask, console_url):
         if mask and field in sensitive:
             if old not in (None, u'', '') or new not in (None, u'', ''):
                 masked.append(field)
-            old, new = MASK, MASK
-        elif mask:
+            changes.append(u'  · %s：%s → %s' % (label, MASK, MASK))
+            continue
+        if mask:
             old = _mask_tree(old, field, masked)
             new = _mask_tree(new, field, masked)
         changes.append(u'  · %s：%s → %s' % (label, _fmt_value(old), _fmt_value(new)))
@@ -1213,6 +1214,8 @@ def main():
         ctx['org'] = _org()
         _check_methods(backend, methods)
         ctx['invalid_users'], ctx['check_note'] = _check_users(cmdb_backend, receivers)
+        if ctx['check_note']:
+            ctx['notes'].append(ctx['check_note'])
         users = [item['user'] for item in receivers if item.get('user')]
         if users and len(ctx['invalid_users']) == len(users):
             raise GuardError(u'通知人全部无效：%s（CMDB 的 USER 模型里不存在，或状态不是 valid）。没有发出任何通知。'
