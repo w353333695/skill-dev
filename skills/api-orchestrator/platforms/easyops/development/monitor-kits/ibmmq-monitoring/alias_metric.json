@@ -1572,7 +1572,7 @@
   {
     "agentType": "easyops",
     "dataType": "double",
-    "description": "通道状态；1 Running，0.5 Starting，0.25 Paused，0异常",
+    "description": "MQSC返回的通道状态文本",
     "dims": [
       {
         "dimDisplayName": "ibmmqInstanceId",
@@ -1620,6 +1620,61 @@
     "objectId": "IBMMQ@ONEMODEL",
     "originalMetrics": [
       "ibmmq_channel_status"
+    ],
+    "type": "normal",
+    "unit": ""
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "description": "归一化通道状态，用于数值告警",
+    "dims": [
+      {
+        "dimDisplayName": "ibmmqInstanceId",
+        "dimName": "ibmmqInstanceId",
+        "isArray": false,
+        "originDimName": "ibmmqInstanceId"
+      },
+      {
+        "dimDisplayName": "qmgrName",
+        "dimName": "qmgrName",
+        "isArray": false,
+        "originDimName": "qmgrName"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      },
+      {
+        "dimDisplayName": "installPath",
+        "dimName": "installPath",
+        "isArray": false,
+        "originDimName": "installPath"
+      },
+      {
+        "dimDisplayName": "channelName",
+        "dimName": "channelName",
+        "isArray": false,
+        "originDimName": "channelName"
+      },
+      {
+        "dimDisplayName": "channelType",
+        "dimName": "channelType",
+        "isArray": false,
+        "originDimName": "channelType"
+      }
+    ],
+    "displayName": "通道健康状态",
+    "expression": "",
+    "metricSet": [
+      "通道明细"
+    ],
+    "name": "ibmmq_channel_health",
+    "objectId": "IBMMQ@ONEMODEL",
+    "originalMetrics": [
+      "ibmmq_channel_health"
     ],
     "type": "normal",
     "unit": ""

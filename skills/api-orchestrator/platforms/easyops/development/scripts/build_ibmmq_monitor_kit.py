@@ -61,7 +61,8 @@ METRICS = (
     ("ibmmq_channel_total", "通道状态记录数量", "个", "通道", BASE_DIMS),
     ("ibmmq_channel_running_count", "Running状态通道数量", "个", "通道", BASE_DIMS),
     ("ibmmq_channel_retrying_count", "Retrying状态通道数量", "个", "通道", BASE_DIMS),
-    ("ibmmq_channel_status", "通道状态；1 Running，0.5 Starting，0.25 Paused，0异常", "", "通道明细", CHANNEL_DIMS),
+    ("ibmmq_channel_status", "MQSC返回的通道状态文本", "", "通道明细", CHANNEL_DIMS),
+    ("ibmmq_channel_health", "归一化通道状态，用于数值告警", "", "通道明细", CHANNEL_DIMS),
     ("ibmmq_channel_messages", "通道发送或接收消息计数", "条", "通道明细", CHANNEL_DIMS),
     ("ibmmq_channel_bytes", "通道发送或接收字节数", "B", "通道明细", CHANNEL_DIMS),
     ("ibmmq_channel_bytes_received", "通道接收字节数", "B", "通道明细", CHANNEL_DIMS),
@@ -115,6 +116,7 @@ METRIC_DISPLAY_NAMES = {
     "ibmmq_channel_running_count": "运行中通道数量",
     "ibmmq_channel_retrying_count": "重试通道数量",
     "ibmmq_channel_status": "通道状态",
+    "ibmmq_channel_health": "通道健康状态",
     "ibmmq_channel_messages": "通道消息数",
     "ibmmq_channel_bytes": "通道字节数",
     "ibmmq_channel_bytes_received": "通道接收字节数",
@@ -159,8 +161,9 @@ def write_definitions():
     origins = []
     aliases = []
     for key, description, unit, metric_set, dims in METRICS:
+        data_type = "string" if key == "ibmmq_channel_status" else "double"
         origins.append({
-            "agentType": "easyops", "dataType": "double", "instanceId": "", "key": key,
+            "agentType": "easyops", "dataType": data_type, "instanceId": "", "key": key,
             "labels": list(dims), "metricType": "gauge",
             "tagDefine": [{"name": name, "readOnly": False} for name in dims],
         })
@@ -275,7 +278,7 @@ def alert_conditions():
         ("ibmmq_sc_command_success", "equal", 0, 1, 1, 1, (("warning", 0),)),
         ("ibmmq_process_alive", "equal", 0, 3, 1, 3, (("critical", 0),)),
         ("ibmmq_listener_status", "equal", 0, 1, 1, 1, (("warning", 0), ("critical", 0))),
-        ("ibmmq_channel_status", "equal", 0, 3, 1, 3, (("warning", 0),)),
+        ("ibmmq_channel_health", "equal", 0, 3, 1, 3, (("warning", 0),)),
         ("ibmmq_channel_retrying_count", "bigger_than", 0, 3, 1, 3, (("warning", 0),)),
         ("ibmmq_queue_current_depth", "bigger_than", 1000, 3, 1, 3, (("warning", 1000), ("critical", 5000))),
         ("ibmmq_queue_usage_percent", "bigger_than", 80, 3, 1, 3, (("warning", 80), ("critical", 90))),

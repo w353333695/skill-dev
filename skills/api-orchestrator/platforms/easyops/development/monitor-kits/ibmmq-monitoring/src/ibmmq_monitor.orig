@@ -26,6 +26,11 @@ CHANNEL_COMMAND = "DISPLAY CHSTATUS(*) CHLTYPE STATUS MSGS BYTSRCVD BYTSSENT"
 LISTENER_COMMAND = "DISPLAY LSSTATUS(*) PORT STATUS"
 LOG_LEVELS = ("DEBUG", "INFO", "WARN", "ERROR")
 LOGGER = logging.getLogger("ibmmq_monitor")
+CHANNEL_STATUS_CODES = {
+    "NOTFOUND": 0, "BINDING": 1, "STARTING": 2, "INITIALIZING": 3,
+    "RUNNING": 4, "RETRYING": 5, "STOPPED": 6, "STOPPING": 7,
+    "PAUSED": 8, "REQUESTING": 9,
+}
 EXPECTED_METRICS = (
     "ibmmq_collect_success", "ibmmq_discovery_success", "ibmmq_qmgr_count", "ibmmq_qmgr_status",
     "ibmmq_sc_command_success", "ibmmq_queue_total", "ibmmq_queue_depth_total", "ibmmq_queue_max_depth",
@@ -38,7 +43,7 @@ EXPECTED_METRICS = (
     "ibmmq_dlq_max_depth", "ibmmq_dlq_usage_percent", "ibmmq_dlq_get_enabled", "ibmmq_dlq_put_enabled",
     "ibmmq_listener_total", "ibmmq_listener_running_count", "ibmmq_listener_status",
     "ibmmq_channel_total", "ibmmq_channel_running_count", "ibmmq_channel_retrying_count",
-    "ibmmq_channel_status", "ibmmq_channel_messages", "ibmmq_channel_bytes",
+    "ibmmq_channel_status", "ibmmq_channel_health", "ibmmq_channel_status_code", "ibmmq_channel_messages", "ibmmq_channel_bytes",
     "ibmmq_channel_bytes_received", "ibmmq_channel_bytes_sent", "ibmmq_process_alive",
     "ibmmq_process_count", "ibmmq_process_cpu_percent", "ibmmq_process_memory_bytes",
     "ibmmq_process_thread_count", "ibmmq_process_fd_count",
@@ -932,10 +937,14 @@ def collect_qmgr(qmgr, mq_bin, settings):
         rows.append(dict(dims=dims, vals=vals))
     for row in channels:
         channel_values = {
-            "ibmmq_channel_status": normalize_status(row["status"]),
+            "ibmmq_channel_status": row["status"],
+            "ibmmq_channel_health": normalize_status(row["status"]),
             "ibmmq_channel_messages": row["messages"],
             "ibmmq_channel_bytes": row["bytes"],
         }
+        status_code = CHANNEL_STATUS_CODES.get(row["status"].strip().upper())
+        if status_code is not None:
+            channel_values["ibmmq_channel_status_code"] = status_code
         if "bytesReceived" in row:
             channel_values["ibmmq_channel_bytes_received"] = row["bytesReceived"]
         if "bytesSent" in row:

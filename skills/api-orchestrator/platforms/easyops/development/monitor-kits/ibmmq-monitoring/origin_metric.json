@@ -1145,9 +1145,50 @@
   },
   {
     "agentType": "easyops",
-    "dataType": "double",
+    "dataType": "string",
     "instanceId": "",
     "key": "ibmmq_channel_status",
+    "labels": [
+      "ibmmqInstanceId",
+      "qmgrName",
+      "hostIp",
+      "installPath",
+      "channelName",
+      "channelType"
+    ],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "ibmmqInstanceId",
+        "readOnly": false
+      },
+      {
+        "name": "qmgrName",
+        "readOnly": false
+      },
+      {
+        "name": "hostIp",
+        "readOnly": false
+      },
+      {
+        "name": "installPath",
+        "readOnly": false
+      },
+      {
+        "name": "channelName",
+        "readOnly": false
+      },
+      {
+        "name": "channelType",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "ibmmq_channel_health",
     "labels": [
       "ibmmqInstanceId",
       "qmgrName",
