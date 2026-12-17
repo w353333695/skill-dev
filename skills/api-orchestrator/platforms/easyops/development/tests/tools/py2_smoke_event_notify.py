@@ -184,7 +184,7 @@ with open(event_file, 'wb') as f:
     f.write(MSGINFO.encode('ascii'))
 try:
     rc, out, err = cli([u'-h']); assert rc == 0 and u'退出码'.encode('utf-8') in out, (rc, err[-300:])
-    rc, out, err = cli([u'--version']); assert (rc, out.strip()) == (0, u'消息订阅通知 1.0.0'.encode('utf-8')), (rc, out)
+    rc, out, err = cli([u'--version']); assert (rc, out.strip()) == (0, u'消息订阅通知 1.0.1'.encode('utf-8')), (rc, out)
     base = [u'--msginfo-file', event_file.decode('utf-8'), u'--notify-method', u'easyops_site_message', u'--receivers', u'wwh']
     rc, out, err = cli(base + [u'--action', u'预览', u'--base-url', u'http://127.0.0.1:1', u'--cmdb-url', u'http://127.0.0.1:1',
                                u'--log-level', u'DEBUG'])

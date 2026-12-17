@@ -698,10 +698,10 @@ class CliTests(unittest.TestCase):
     def test_help_and_version(self):
         code, out, _err = self.cli(['-h'])
         self.assertEqual(code, 0)
-        for needle in (u'消息订阅通知', u'退出码', u'--msginfo-file', u'mask_sensitive', u'示例', u'版本：消息订阅通知 1.0.0'):
+        for needle in (u'消息订阅通知', u'退出码', u'--msginfo-file', u'mask_sensitive', u'示例', u'版本：消息订阅通知 1.0.1'):
             self.assertIn(needle, out)
         code, out, _err = self.cli(['--version'])
-        self.assertEqual((code, out.strip()), (0, u'消息订阅通知 1.0.0'))
+        self.assertEqual((code, out.strip()), (0, u'消息订阅通知 1.0.1'))
 
     def test_msginfo_file(self):
         scratch = SCRATCH_ROOT / 'cli'
@@ -749,10 +749,10 @@ class PackageTests(unittest.TestCase):
         scratch.mkdir(parents=True, exist_ok=True)
         built = []
         for index in range(2):
-            members, stamp = builder.build('1.0.0', builder.DEFAULT_VDESC, None, 1797500000)
+            members, stamp = builder.build('1.0.1', builder.DEFAULT_VDESC, None, 1797500000)
             path = scratch / ('pkg%d.tool.tar.gz' % index)
             builder.write_package(str(path), members, stamp)
-            self.assertEqual(builder.check(str(path), '1.0.0'), [])
+            self.assertEqual(builder.check(str(path), '1.0.1'), [])
             built.append(path.read_bytes())
         self.assertEqual(built[0], built[1])
         with tarfile.open(str(scratch / 'pkg0.tool.tar.gz'), 'r:gz') as archive:
@@ -768,17 +768,17 @@ class PackageTests(unittest.TestCase):
     def test_check_reports_drift(self):
         scratch = SCRATCH_ROOT / 'package'
         scratch.mkdir(parents=True, exist_ok=True)
-        members, stamp = builder.build('1.0.1', builder.DEFAULT_VDESC, None, 1797500000)   # 版本名与脚本里的 1.0.0 不一致
+        members, stamp = builder.build('1.0.2', builder.DEFAULT_VDESC, None, 1797500000)   # 版本名与脚本里的 1.0.1 不一致
         path = scratch / 'drift.tool.tar.gz'
         builder.write_package(str(path), members, stamp)
-        problems = builder.check(str(path), '1.0.1')
-        self.assertEqual(problems, [u'script 的 TOOL_VERSION=1.0.0 与 config.vName=1.0.1 不一致'])
+        problems = builder.check(str(path), '1.0.2')
+        self.assertEqual(problems, [u'script 的 TOOL_VERSION=1.0.1 与 config.vName=1.0.2 不一致'])
 
     def test_hub_product_matches_source(self):
-        package = PLATFORMS_DIR / 'hub' / 'tools' / u'工具_消息订阅通知_1.0.0.tool.tar.gz'
+        package = PLATFORMS_DIR / 'hub' / 'tools' / u'工具_消息订阅通知_1.0.1.tool.tar.gz'
         if not package.exists():
             self.skipTest(u'Hub 里还没有成品包')
-        self.assertEqual(builder.check(str(package), '1.0.0'), [])
+        self.assertEqual(builder.check(str(package), '1.0.1'), [])
 
 if __name__ == '__main__':
     unittest.main()
