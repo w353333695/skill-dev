@@ -101,7 +101,7 @@ items:
   - id: switch-monitor-py-source
     name: 交换机监控(Python实现)源码与离线回归
     category: monitor-kits
-    files: [switch-monitoring/plugin.yaml, switch-monitoring/src/交换机监控.py, switch-monitoring/src/交换机监控.orig, switch-monitoring/alias_metric.json, switch-monitoring/origin_metric.json, switch-monitoring/alertRule/交换机监控.json, switch-monitoring/交换机监控_告警规则模板_0.1.4.xlsx, scripts/build_switch_monitor_kit.py, tests/monitor-kits/fixtures/switch/huawei_s5755h_vrp5.json]
+    files: [switch-monitoring/plugin.yaml, switch-monitoring/src/交换机监控.py, switch-monitoring/src/交换机监控.orig, switch-monitoring/alias_metric.json, switch-monitoring/origin_metric.json, switch-monitoring/alertRule/交换机监控.json, switch-monitoring/交换机监控_告警规则模板_0.1.4.xlsx, scripts/build_switch_monitor_kit.py, scripts/optical_state.py, tests/monitor-kits/fixtures/switch/huawei_s5755h_vrp5.json]
     history:
       - {date: "2026-12-15", change: "首版0.1.0：通用交换机SNMP监控的Python脚本实现，34个别名指标从 metricbeat 型「通用交换机监控」的开发目录原样复用（构建脚本 build_switch_monitor_kit.py 生成定义），新增端口link实际状态（文本）与SNMP可达；品牌按sysDescr判断（设备优先于brand参数）、华为新旧OID树自动回退、速率二次采样、32位计数回退；65项测试通过（含真实Python 2.7回放）；未导入、未激活、未真机采集"}
       - {date: "2026-12-16", change: "交付0.1.1：带交换机模型的告警规则（包内alertRule/交换机监控.json，一条规则两组条件策略：常规阈值「或」17条（0.1.2 起含 SNMP可达 = 0）+ 端口状态「且」两个指标各一个条件）和两行告警模板；告警条件的定义从通用交换机监控的构建脚本搬到这里，只定义一次；73项测试通过（含真实Python 2.7回放）；已导入配置环境192.168.110.24并激活（instanceId=662bcc38d9199，totalStatus=success），生成的告警规则662bcca507889默认未启用"}
@@ -114,7 +114,7 @@ items:
   - id: router-monitor-source
     name: 路由器监控源码与离线回归
     category: monitor-kits
-    files: [router-monitoring/plugin.yaml, router-monitoring/src/路由器监控.py, router-monitoring/src/路由器监控.orig, router-monitoring/alertRule/路由器监控.json, router-monitoring/alertRule/路由器监控_告警规则模板.base.xlsx, scripts/alert_status_and.py]
+    files: [router-monitoring/plugin.yaml, router-monitoring/src/路由器监控.py, router-monitoring/src/路由器监控.orig, router-monitoring/alertRule/路由器监控.json, router-monitoring/alertRule/路由器监控_告警规则模板.base.xlsx, scripts/build_router_monitor_kit.py, scripts/alert_status_and.py, scripts/optical_state.py]
     history:
       - {date: "2026-12-11", change: "建立开发目录（取自Hub旧包，补.orig与单根目录）；交付1.4.0：对齐Zabbix新增16指标与12条告警，DEBUG升级为VERDICT/DIAGNOSIS/TRACE/OUTPUT/SUMMARY协议；构建脚本 scripts/build_router_monitor_kit.py；62项测试通过（含真实Python 2.7回放，1.3.3基线夹具在tests/monitor-kits/fixtures/router/）；配置环境升级并导出核验"}
       - {date: "2026-12-14", change: "交付1.4.1；端口双工与收/发光功率只对link up端口输出（collect_interface_extra 按 m_port_oper_status=1 过滤，DEBUG 与 [SUMMARY] 说明未输出原因）；65项测试通过（含真实Python 2.7回放）；未真机采集，未导入配置环境"}
@@ -122,6 +122,7 @@ items:
       - {date: "2026-12-16", change: "交付1.4.3；告警拆成两条规则：常规阈值（or，18→17条，去掉套件原有的端口运行状态diff）与端口状态（and：状态码发生变化且不等于1，warning+critical，scripts/alert_status_and.py 构造）；构建脚本 sync_port_status_json()/build_port_status_xlsx()，包内alertRule JSON 1→2个；74项测试通过（含真实Python 2.7回放）；「且」规则的实际触发与Excel导入未在平台上实测，未导入配置环境"}
       - {date: "2026-12-16", change: "交付1.4.4；告警合回一条规则（两组条件策略）、一个两行模板；端口状态这组「且」条件改成两个指标：m_port_oper_status突增突降 且 m_port_oper_state（文本）不等于up；包内alertRule JSON 2→1个；74项测试通过（含真实Python 2.7回放）；「且」条件的实际触发与多行xlsx导入未实测，未导入配置环境"}
       - {date: "2026-12-16", change: "1.4.4按用户指令导入配置环境192.168.110.24并激活：import_update code=0，kit.activate totalStatus=success（指标集33、告警规则1）；重新导出后包内规则与上传包逐项一致；生成的告警规则662bcc9a5d5b9默认未启用，未建采集任务；「且」条件的实际触发未验证"}
+      - {date: "2026-12-17", change: "交付1.4.5：用户要求路由器监控也加上字符型的光功率状态指标：新增文本指标 m_port_power_state「端口光功率状态」（别名 33 → 34），由同一行的收、发光功率算出，档位、门限与交换机监控 0.1.4 的同一指标一字不差（共用的参考定义 scripts/optical_state.py）。为了让状态算得对，同时改了两处：光功率表的索引不是接口索引时（部分华为机型按端口实体编号）经「实体索引 → 实体名 → 接口名」对应到接口，之前这类设备一行都对不上；华为光功率表里 -1（未插光模块）的行不输出，之前 link up 的端口会输出 -0.01 dBm。有端口不在正常范围时 DEBUG 的 [DIAGNOSIS] 登记一条 [WARN] OPTICAL_ABNORMAL。告警规则、仪表盘没有改（光功率仍是数值条件 < -15 dBm）。路由器脚本测试 58 项、包测试 23 项通过（含真实 Python 2.7 回放）；未导入配置环境"}
     scenario: 路由器监控（ROUTER@ONEMODEL，品牌自适应SNMP）源码、告警模板与离线回归维护
     notes: "成品在Hub；改动说明见docs/monitor-kits/网络设备监控对齐Zabbix_2026-12-11.md；未真机采集，仅支持Linux执行节点。"
 

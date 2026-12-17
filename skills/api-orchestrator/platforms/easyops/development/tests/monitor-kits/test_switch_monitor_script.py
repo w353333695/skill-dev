@@ -1131,6 +1131,22 @@ class SwitchRealDeviceReplayTest(SwitchRunMixin, unittest.TestCase):
             self.assertIn(needle, alias[0]["description"])
         self.assertEqual((m.OPTICAL_LOW_ALARM, m.OPTICAL_LOW_WARNING, m.OPTICAL_HIGH_WARNING, m.OPTICAL_HIGH_ALARM), (-15.0, -12.0, 3.0, 5.0))
 
+    def test_optical_state_matches_shared_reference(self):
+        """交换机脚本内嵌的门限、分档函数与共用的参考定义 scripts/optical_state.py 一致——路由器监控 1.4.5 的同一指标
+        用的是这份参考定义，两个套件的光功率状态必须同义。"""
+        m = module()
+        reference = load_module("optical_state_reference", BASE / "scripts/optical_state.py")
+        self.assertEqual(reference.THRESHOLDS, {"low_alarm": m.OPTICAL_LOW_ALARM, "low_warning": m.OPTICAL_LOW_WARNING,
+                                                "high_warning": m.OPTICAL_HIGH_WARNING, "high_alarm": m.OPTICAL_HIGH_ALARM})
+        self.assertEqual((reference.ORDER, reference.TEXT), (m.OPTICAL_STATE_ORDER, m.OPTICAL_STATE_TEXT))
+        grid = [None] + [round(-45 + 0.25 * step, 2) for step in range(0, 241)]          # -45 到 +15，步长 0.25
+        for rx in grid:
+            self.assertEqual(m.optical_level(rx), reference.level(rx), rx)
+            for tx in grid[::8]:
+                self.assertEqual(m.optical_state(rx, tx), reference.state(rx, tx), (rx, tx))
+        alias = [row for row in json.loads((KIT / "alias_metric.json").read_text(encoding="utf-8")) if row["name"] == "snmp_netware_device_ifpower_state"][0]
+        self.assertEqual(alias["description"], reference.description())
+
     @unittest.skipUnless(PYTHON2, "没有设置 KIT_TEST_PYTHON（真实 Python 2.7），跳过 py2 回放")
     def test_python2_replay_matches(self):
         device = s5755_device()

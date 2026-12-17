@@ -63,8 +63,9 @@ import sys
 import zipfile
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))      # 让构建脚本能 import 同目录的 alert_status_and
+sys.path.insert(0, str(Path(__file__).resolve().parent))      # 让构建脚本能 import 同目录的 alert_status_and、optical_state
 import alert_status_and
+import optical_state
 
 BASE_DIR = Path(__file__).resolve().parents[1]          # .../platforms/easyops/development
 REPO_ROOT = BASE_DIR.parents[4]
@@ -91,23 +92,6 @@ GENERATED_FILES = ("origin_metric.json", "alias_metric.json", "metric_set.json",
 SCRIPT_ORIG = KIT / "src" / (KIT_NAME + ".orig")
 SCRIPT_PY = KIT / "src" / (KIT_NAME + ".py")
 
-# 端口光功率状态的门限（dBm，对收、发两个方向相同）。-15 与现网 Zabbix 触发器「光口收发光功率异常(<-15dBm)」、
-# 本套件原来的光功率告警条件同一口径；偏低档取距告警线 3 dB（光功率余量的经验值）。必须与采集脚本里的同名常量一致，测试会核对。
-OPTICAL_THRESHOLDS = {"low_alarm": -15.0, "low_warning": -12.0, "high_warning": 3.0, "high_alarm": 5.0}
-
-
-def optical_state_description():
-    """「端口光功率状态」别名指标的说明，门限值从 OPTICAL_THRESHOLDS 生成（说明里不手写数字）。"""
-    low_alarm, low_warning = OPTICAL_THRESHOLDS["low_alarm"], OPTICAL_THRESHOLDS["low_warning"]
-    high_warning, high_alarm = OPTICAL_THRESHOLDS["high_warning"], OPTICAL_THRESHOLDS["high_alarm"]
-    return (
-        u"按端口收、发光功率计算，取两个方向里最差的一档：normal 正常；low_warning 偏低（预警，低于 %g dBm）；"
-        u"low_alarm 过低（告警，低于 %g dBm）；high_warning 偏高（预警，高于 %+g dBm）；high_alarm 过高（告警，高于 %+g dBm）。"
-        u"只对 link up 且有光功率读数的端口输出。门限对收、发两个方向相同，是通用值，不读取光模块自身的门限；"
-        u"百兆光模块的发光功率本身就低（约 -19 到 -14 dBm），会被判成偏低或过低"
-        % (low_warning, low_alarm, high_warning, high_alarm))
-
-
 # 本套件独有的指标：(原始指标键=别名名, 显示名, 数据类型, 维度 originDimName, 指标集, 单位, 说明)
 NEW_METRICS = (
     ("snmp.netware.device_ifoperstate", "端口link实际状态", "string", ("snmp.netware.device_ifname",), "netware", "",
@@ -115,7 +99,7 @@ NEW_METRICS = (
      "lowerLayerDown，标准之外的取值记 other(<码>)；与端口link状态（状态码）按端口同行输出，用于在视图里直接看"
      "端口是 up 还是 down；阈值类告警条件配在状态码上，端口状态告警的「状态不等于 up」条件用本指标"),
     ("snmp.netware.device_ifpower_state", "端口光功率状态", "string", ("snmp.netware.device_ifname",), "netware", "",
-     optical_state_description()),
+     optical_state.description()),                 # 档位、门限与路由器监控共用一份参考定义
     ("snmp_available", "SNMP可达", "double", ("ip",), "netware", "",
      "sysDescr 前置检查结果：1 可达，0 不可达（SNMP 不可达时本轮只输出这一项，其余指标为空）；等于 0 时触发「SNMP可达」告警"),
 )
