@@ -622,6 +622,23 @@
     },
     {
         "agentType": "easyops",
+        "dataType": "string",
+        "instanceId": "",
+        "key": "snmp.netware.device_ifpower_state",
+        "labels": [
+            "snmp.netware.device_ifname"
+        ],
+        "metricType": "gauge",
+        "tagDefine": [
+            {
+                "name": "snmp.netware.device_ifname",
+                "readOnly": false
+            }
+        ],
+        "unit": ""
+    },
+    {
+        "agentType": "easyops",
         "dataType": "double",
         "instanceId": "",
         "key": "snmp_available",

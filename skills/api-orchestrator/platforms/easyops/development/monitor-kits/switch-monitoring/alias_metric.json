@@ -874,6 +874,30 @@
         "unit": ""
     },
     {
+        "dataType": "string",
+        "description": "按端口收、发光功率计算，取两个方向里最差的一档：normal 正常；low_warning 偏低（预警，低于 -12 dBm）；low_alarm 过低（告警，低于 -15 dBm）；high_warning 偏高（预警，高于 +3 dBm）；high_alarm 过高（告警，高于 +5 dBm）。只对 link up 且有光功率读数的端口输出。门限对收、发两个方向相同，是通用值，不读取光模块自身的门限；百兆光模块的发光功率本身就低（约 -19 到 -14 dBm），会被判成偏低或过低",
+        "dims": [
+            {
+                "dimDisplayName": "",
+                "dimName": "snmp_netware_device_ifname",
+                "isArray": false,
+                "originDimName": "snmp.netware.device_ifname"
+            }
+        ],
+        "displayName": "端口光功率状态",
+        "expression": "",
+        "metricSet": [
+            "netware"
+        ],
+        "name": "snmp_netware_device_ifpower_state",
+        "objectId": "SWITCH@ONEMODEL",
+        "originalMetrics": [
+            "snmp.netware.device_ifpower_state"
+        ],
+        "type": "normal",
+        "unit": ""
+    },
+    {
         "dataType": "double",
         "description": "sysDescr 前置检查结果：1 可达，0 不可达（SNMP 不可达时本轮只输出这一项，其余指标为空）；等于 0 时触发「SNMP可达」告警",
         "dims": [

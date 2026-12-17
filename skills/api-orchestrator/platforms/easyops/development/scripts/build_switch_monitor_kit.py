@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""构建「交换机监控」（Python 实现）套件 0.1.3（指标定义 → 告警规则 → 打包 → 校验）。
+"""构建「交换机监控」（Python 实现）套件 0.1.4（指标定义 → 告警规则 → 打包 → 校验）。
 
 做什么（全部幂等，可重复执行）：
   1. 指标定义：从 metricbeat 型「通用交换机监控」的开发目录读取 34 个别名指标，原样复用
-     （名称、显示名、维度、单位、指标集都不改），再追加本套件独有的 2 个指标：
-       snmp.netware.device_ifoperstate「端口link实际状态」（文本）、snmp_available「SNMP可达」；
+     （名称、显示名、维度、单位、指标集都不改），再追加本套件独有的 3 个指标：
+       snmp.netware.device_ifoperstate「端口link实际状态」（文本）、snmp.netware.device_ifpower_state「端口光功率状态」（文本）、
+       snmp_available「SNMP可达」；
      原始指标由别名定义推出：键不变，agentType 改为 easyops，labels 取别名维度的 originDimName；
   2. 告警规则（SWITCH@ONEMODEL 模型级：一条规则、两组条件策略，2026-12-16 用户要求）：
        · alertRule/交换机监控.json：第 1 组常规阈值（条件关系「或」，17 条：SNMP 不可达 1 条 + 阈值 16 条，
@@ -73,7 +74,7 @@ VALIDATOR = BASE_DIR / "scripts/validate_monitor_kit.py"
 # 已验证可导入的告警模板底版（主机部署实例监控 0.1.23，hub 同一文件）
 BASE_XLSX = BASE_DIR / "monitor-kits/host-deploy-instance-monitoring/主机部署实例监控_告警规则模板.xlsx"
 KIT_NAME = "交换机监控"
-VERSION = "0.1.3"
+VERSION = "0.1.4"
 OBJECT_ID = "SWITCH@ONEMODEL"
 DEFAULT_OUTPUT = REPO_ROOT / "tmp" / "switch-monitoring-build"
 XLSX_NAME = "%s_告警规则模板_%s.xlsx" % (KIT_NAME, VERSION)
@@ -90,12 +91,31 @@ GENERATED_FILES = ("origin_metric.json", "alias_metric.json", "metric_set.json",
 SCRIPT_ORIG = KIT / "src" / (KIT_NAME + ".orig")
 SCRIPT_PY = KIT / "src" / (KIT_NAME + ".py")
 
+# 端口光功率状态的门限（dBm，对收、发两个方向相同）。-15 与现网 Zabbix 触发器「光口收发光功率异常(<-15dBm)」、
+# 本套件原来的光功率告警条件同一口径；偏低档取距告警线 3 dB（光功率余量的经验值）。必须与采集脚本里的同名常量一致，测试会核对。
+OPTICAL_THRESHOLDS = {"low_alarm": -15.0, "low_warning": -12.0, "high_warning": 3.0, "high_alarm": 5.0}
+
+
+def optical_state_description():
+    """「端口光功率状态」别名指标的说明，门限值从 OPTICAL_THRESHOLDS 生成（说明里不手写数字）。"""
+    low_alarm, low_warning = OPTICAL_THRESHOLDS["low_alarm"], OPTICAL_THRESHOLDS["low_warning"]
+    high_warning, high_alarm = OPTICAL_THRESHOLDS["high_warning"], OPTICAL_THRESHOLDS["high_alarm"]
+    return (
+        u"按端口收、发光功率计算，取两个方向里最差的一档：normal 正常；low_warning 偏低（预警，低于 %g dBm）；"
+        u"low_alarm 过低（告警，低于 %g dBm）；high_warning 偏高（预警，高于 %+g dBm）；high_alarm 过高（告警，高于 %+g dBm）。"
+        u"只对 link up 且有光功率读数的端口输出。门限对收、发两个方向相同，是通用值，不读取光模块自身的门限；"
+        u"百兆光模块的发光功率本身就低（约 -19 到 -14 dBm），会被判成偏低或过低"
+        % (low_warning, low_alarm, high_warning, high_alarm))
+
+
 # 本套件独有的指标：(原始指标键=别名名, 显示名, 数据类型, 维度 originDimName, 指标集, 单位, 说明)
 NEW_METRICS = (
     ("snmp.netware.device_ifoperstate", "端口link实际状态", "string", ("snmp.netware.device_ifname",), "netware", "",
      "端口运行状态码(ifOperStatus)对应的实际状态文本：up / down / testing / unknown / dormant / notPresent / "
      "lowerLayerDown，标准之外的取值记 other(<码>)；与端口link状态（状态码）按端口同行输出，用于在视图里直接看"
      "端口是 up 还是 down；阈值类告警条件配在状态码上，端口状态告警的「状态不等于 up」条件用本指标"),
+    ("snmp.netware.device_ifpower_state", "端口光功率状态", "string", ("snmp.netware.device_ifname",), "netware", "",
+     optical_state_description()),
     ("snmp_available", "SNMP可达", "double", ("ip",), "netware", "",
      "sysDescr 前置检查结果：1 可达，0 不可达（SNMP 不可达时本轮只输出这一项，其余指标为空）；等于 0 时触发「SNMP可达」告警"),
 )

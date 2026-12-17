@@ -19,10 +19,13 @@
   接口级  snmp.netware.device_ifname 维度下的 ifspeed / ifadminstatus / ifoperstatus / ifhcinoctets /
           ifhcoutoctets / ifinerrors / ifouterrors / ifindiscards / ifoutdiscards 及每秒速率、带宽利用率、
           ifduplexstatus、ifrxpower / iftxpower（H3C 另有旧版本 OID 两组）
-本版新增两项指标：
+本版新增三项指标：
   snmp.netware.device_ifoperstate  端口link实际状态（文本：up / down / testing / unknown / dormant /
                                    notPresent / lowerLayerDown，标准之外的取值记 other(<码>)），与端口link状态
                                    （状态码）按端口同行输出
+  snmp.netware.device_ifpower_state 端口光功率状态（文本：normal 正常 / low_warning 偏低 / low_alarm 过低 /
+                                   high_warning 偏高 / high_alarm 过高）：按端口收、发光功率所在的区间分档，
+                                   取两个方向里最差的一档
   snmp_available                   SNMP可达（维度 ip：1 可达，0 不可达）
 
 取值规则：
@@ -62,6 +65,10 @@ logLevel=DEBUG 时按 COLLECT_ERROR: 协议输出逐步诊断（[VERDICT] / [DIA
 0.1.1 告警：套件自带 SWITCH@ONEMODEL 的告警规则（一条规则两组条件策略）和告警模板。端口状态这组是「且」条件：端口 link 状态码发生变化，且 端口 link 实际状态（文本）不等于 up。
 0.1.2 告警：常规阈值补「SNMP 可达 = 0」一条（共 17 条），SNMP 不通时有告警。采集逻辑与 0.1.0 相同。
 0.1.3 光功率：部分华为机型（如 CloudEngine S5755-H）的光功率表索引是端口实体的索引，不是接口索引，原来一行都对不上；现在对不上时经「实体索引 → 实体名 → 接口名」对应。华为光功率表里读数 -1（未插光模块、该端口不支持）不输出。应输出的指标没有全部输出时，DEBUG 的 [DIAGNOSIS] 会逐项列出（原来写「未发现问题」）。
+0.1.4 新增文本指标「端口光功率状态」（snmp.netware.device_ifpower_state）：按收、发光功率分五档，取两个方向里最差的一档。
+  门限（dBm，对收、发两个方向相同）：低于 -15 过低（告警）；-15 到 -12 偏低（预警，距告警线不足 3 dB）；
+  -12 到 +3 正常；+3 到 +5 偏高（预警）；高于 +5 过高（告警）。-15 与现网 Zabbix 的「光口收发光功率异常」同一口径。
+  只对 link up 且有光功率读数的端口输出；有端口落在非正常档时 DEBUG 的 [DIAGNOSIS] 会列出（[WARN] OPTICAL_ABNORMAL）。
 
 命令行：--version 输出版本号；-h/--help 输出本说明。两者都不采集。
 """
@@ -90,7 +97,7 @@ import sys
 import time
 import traceback
 
-VERSION = "0.1.3"
+VERSION = "0.1.4"
 PY2 = sys.version_info[0] == 2
 text_type = unicode if PY2 else str
 
@@ -548,6 +555,7 @@ K_IF_SPEED = P + "device_ifspeed"
 K_IF_ADMIN = P + "device_ifadminstatus"
 K_IF_OPER = P + "device_ifoperstatus"
 K_IF_OPER_STATE = P + "device_ifoperstate"
+K_IF_POWER_STATE = P + "device_ifpower_state"      # 端口光功率状态（文本，由收、发光功率算出）
 K_IF_IN = P + "device_ifhcinoctets"
 K_IF_OUT = P + "device_ifhcoutoctets"
 K_IF_IN_PER = P + "device_ifhcinoctets_per"
@@ -568,7 +576,7 @@ K_IF_TX = P + "device_iftxpower"
 K_IF_RX_OLD = P + "device_ifrxpower_legacy"
 K_IF_TX_OLD = P + "device_iftxpower_legacy"
 # 端口link状态拆成两个指标：状态码（device_ifoperstatus，数值）与实际状态（device_ifoperstate，文本）
-STRING_METRICS = (K_IF_OPER_STATE,)
+STRING_METRICS = (K_IF_OPER_STATE, K_IF_POWER_STATE)
 # IF-MIB ifOperStatus 状态码 → 实际状态文本（标准枚举名）；标准之外的取值记 other(<码>)
 IF_OPER_STATE_TEXT = {1: u"up", 2: u"down", 3: u"testing", 4: u"unknown", 5: u"dormant", 6: u"notPresent",
                       7: u"lowerLayerDown"}
@@ -1187,6 +1195,41 @@ def optical_to_interfaces(client, state, if_names, readings):
     return mapping, stat
 
 
+# 端口光功率状态：按收、发光功率所在的区间分档，档位名称沿用光模块数字诊断（SFF-8472 DOM）的叫法——
+# 预警（warning）提醒余量不足，告警（alarm）表示已经超出可用范围。
+OPTICAL_LOW_ALARM = -15.0          # dBm：低于它为「过低」。与现网 Zabbix 触发器「光口收发光功率异常(<-15dBm)」、本套件原来的光功率告警条件同一口径
+OPTICAL_LOW_WARNING = -12.0        # dBm：低于它为「偏低」。距告警线不足 3 dB——光功率余量的经验值
+OPTICAL_HIGH_WARNING = 3.0         # dBm：高于它为「偏高」
+OPTICAL_HIGH_ALARM = 5.0           # dBm：高于它为「过高」
+OPTICAL_STATE_TEXT = {u"normal": u"正常", u"low_warning": u"偏低", u"low_alarm": u"过低",
+                      u"high_warning": u"偏高", u"high_alarm": u"过高"}
+OPTICAL_STATE_RANK = {u"normal": 0, u"low_warning": 1, u"high_warning": 1, u"low_alarm": 2, u"high_alarm": 2}
+OPTICAL_STATE_ORDER = (u"normal", u"low_warning", u"low_alarm", u"high_warning", u"high_alarm")     # 叙述顺序：轻到重
+
+
+def optical_level(power):
+    """一个方向的光功率（dBm）→ 档位：normal / low_warning / low_alarm / high_warning / high_alarm；没有读数返回 None。"""
+    if power is None:
+        return None
+    if power < OPTICAL_LOW_ALARM:
+        return u"low_alarm"
+    if power < OPTICAL_LOW_WARNING:
+        return u"low_warning"
+    if power > OPTICAL_HIGH_ALARM:
+        return u"high_alarm"
+    if power > OPTICAL_HIGH_WARNING:
+        return u"high_warning"
+    return u"normal"
+
+
+def optical_state(rx, tx):
+    """端口光功率状态：收、发两个方向里最差的一档；两个方向都没有读数返回 None（不输出这项指标）。"""
+    levels = [level for level in (optical_level(rx), optical_level(tx)) if level is not None]
+    if not levels:
+        return None
+    return max(levels, key=lambda level: OPTICAL_STATE_RANK[level])
+
+
 def collect_ports(client, log, state, sample_seconds):
     """接口指标：采集设备的全部接口，每个接口一行（维度 device_ifname）。
 
@@ -1230,6 +1273,7 @@ def collect_ports(client, log, state, sample_seconds):
                 elapsed[oid] = finished - started
     rows, link_up, rate_rows = [], 0, 0
     gate = {"up": 0, "not_up": 0, "duplex_skipped": 0, "optical_skipped": 0}
+    optical_states, abnormal = {}, []
     for idx in sorted(names, key=numeric_key):
         values = {}
         if idx in speed:
@@ -1273,6 +1317,15 @@ def collect_ports(client, log, state, sample_seconds):
                     if index in table:
                         values[key] = round(table[index] * OPTICAL_SCALE, 2)   # 原值单位 0.01 dBm；保留两位小数，去掉浮点尾数
                         break
+            # 光功率状态：由这一行的收、发光功率算出（新旧两组 OID 都看，各有读数时以新的一组为准）
+            power_state = optical_state(values.get(K_IF_RX, values.get(K_IF_RX_OLD)), values.get(K_IF_TX, values.get(K_IF_TX_OLD)))
+            if power_state is not None:
+                values[K_IF_POWER_STATE] = power_state
+                optical_states[power_state] = optical_states.get(power_state, 0) + 1
+                if power_state != u"normal" and len(abnormal) < 8:
+                    abnormal.append(u"%s（%s；收 %s、发 %s dBm）" % (
+                        names[idx], OPTICAL_STATE_TEXT[power_state],
+                        values.get(K_IF_RX, values.get(K_IF_RX_OLD)), values.get(K_IF_TX, values.get(K_IF_TX_OLD))))
         else:
             gate["duplex_skipped"] += 1 if idx in duplex else 0
             gate["optical_skipped"] += sum(1 for _key, table, _oid in optical for index in optical_by_if.get(idx, ()) if index in table)
@@ -1280,6 +1333,22 @@ def collect_ports(client, log, state, sample_seconds):
             rows.append({"dims": {D_IFNAME: names[idx]}, "vals": values})
     fallback_used = [used for index, used in enumerate(source) if used != COUNTER_SPECS[index][0] and first[index]]
     state["optical_stat"] = dict((key, value) for key, value in optical_stat.items() if key != "examples")
+    state["optical_states"] = dict(optical_states)
+    if optical_states:
+        total_abnormal = sum(number for name, number in optical_states.items() if name != u"normal")
+        log.event("WARN" if total_abnormal else "DEBUG", "optical.state",
+                  note=(u"光功率状态：%d 个 link up 的端口有读数——%s" % (
+                      sum(optical_states.values()), u"、".join(u"%s %d 个" % (OPTICAL_STATE_TEXT[name], optical_states[name]) for name in OPTICAL_STATE_ORDER if name in optical_states))),
+                  states=dict(optical_states))
+        if total_abnormal:
+            log.problem("OPTICAL_ABNORMAL",
+                        u"%d 个 link up 的端口光功率不在正常范围：%s%s" % (total_abnormal, u"；".join(abnormal), u"…" if total_abnormal > len(abnormal) else u""),
+                        u"收、发光功率落在偏低 / 过低 / 偏高 / 过高区间（门限：低于 %g 过低、低于 %g 偏低、高于 %+g 偏高、高于 %+g 过高，dBm）"
+                        % (OPTICAL_LOW_ALARM, OPTICAL_LOW_WARNING, OPTICAL_HIGH_WARNING, OPTICAL_HIGH_ALARM),
+                        u"偏低、过低：清洁或更换光纤跳线和光模块，检查法兰、连接是否松动；发送功率过低多为光模块故障，"
+                        u"接收功率过低多为对端发送弱、线路衰减大或跳线污损；偏高、过高：核对光模块型号与对端是否匹配。"
+                        u"百兆光模块的发光功率本身就低（约 -19 到 -14 dBm），被判成偏低、过低时按实际型号看待",
+                        level="WARN")
     if optical:
         log.event("WARN" if optical_stat["unmapped"] else "DEBUG", "optical.map",
                   note=(u"光功率表共 %d 行有效读数：表索引直接是接口索引的 %d 行，经实体名对应到接口的 %d 行，对不到接口的 %d 行%s"
@@ -1331,7 +1400,7 @@ def _finite(value):
 def sanitize_records(records):
     """指标值统一为有限浮点数：NaN/Inf/非数值直接丢弃，保证 JSON 可被平台解析。
 
-    例外：STRING_METRICS 里的文本指标（端口link实际状态）保留非空字符串，其余类型丢弃；没有维度值的维度不输出。
+    例外：STRING_METRICS 里的文本指标（端口link实际状态、端口光功率状态）保留非空字符串，其余类型丢弃；没有维度值的维度不输出。
     """
     out = []
     for row in records:
@@ -1352,8 +1421,8 @@ def sanitize_records(records):
 
 DEVICE_METRICS = {
     BRAND_CISCO: (K_CPU, K_MEM_USED, K_MEM_FREE, K_MEM_UTIL, K_TEMP_STATUS, K_TEMP_VAL, K_FAN, K_PWR),
-    BRAND_H3C: (K_CPU, K_MEM_UTIL, K_TEMP_VAL, K_FAN, K_PWR, K_IF_RX, K_IF_TX, K_IF_RX_OLD, K_IF_TX_OLD),
-    BRAND_HUAWEI: (K_CPU, K_MEM_UTIL, K_TEMP_VAL, K_TEMP_HIGH, K_FAN, K_PWR, K_PWR_PRESENT, K_IF_RX, K_IF_TX),
+    BRAND_H3C: (K_CPU, K_MEM_UTIL, K_TEMP_VAL, K_FAN, K_PWR, K_IF_RX, K_IF_TX, K_IF_RX_OLD, K_IF_TX_OLD, K_IF_POWER_STATE),
+    BRAND_HUAWEI: (K_CPU, K_MEM_UTIL, K_TEMP_VAL, K_TEMP_HIGH, K_FAN, K_PWR, K_PWR_PRESENT, K_IF_RX, K_IF_TX, K_IF_POWER_STATE),
     BRAND_VRP: (K_CPU, K_MEM_UTIL, K_TEMP_VAL, K_TEMP_HIGH, K_FAN, K_PWR),
     BRAND_RUIJIE: (K_CPU, K_MEM_UTIL, K_TEMP_VAL, K_TEMP_HIGH, K_FAN, K_PWR),
     BRAND_DC: (K_CPU, K_MEM_UTIL, K_TEMP_VAL, K_FAN, K_PWR),
@@ -1403,7 +1472,7 @@ def _missing_reason(key, state):
         return u"SNMP 不可达，本轮未进入业务采集，见 [VERDICT]/[DIAGNOSIS]"
     brand_name = state.get("brand")
     gate = state.get("link_gate") or {}
-    if key in OPTICAL_KEYS:
+    if key in OPTICAL_KEYS or key == K_IF_POWER_STATE:
         if brand_name not in (BRAND_H3C, BRAND_HUAWEI):
             return u"光功率：该品牌没有光功率 OID（只有 H3C、华为输出）"
         if not gate:
