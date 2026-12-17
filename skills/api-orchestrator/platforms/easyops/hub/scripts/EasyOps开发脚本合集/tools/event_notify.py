@@ -58,7 +58,7 @@ _HELP_TEXT = u"""EasyOps 工具：消息订阅通知。
         POST /v3/object/USER/instance/_search      核对通知人（查不到时跳过核对，照常发送）
     地址取 agent 配置文件 conf.yaml 里的平台主机，读不到时取环境变量 EASYOPS_MSGSENDER_BACKEND_URL /
     EASYOPS_CMDB_BACKEND_URL；组织号取同一配置文件的 base.client_id，读不到时取 EASYOPS_ORG，
-    都没有就报错，不会去连 127.0.0.1。实例详情页链接取平台注入的 EASYOPS_CONSOLE_URL，没有就不带链接。
+    都没有就报错，不会去连 127.0.0.1。实例详情页链接用 agent 配置文件里的平台主机拼，拿不到就不带链接。
 
 命令行（本地调试用；平台执行时不经过这里）：
     python event_notify.py [选项] [名称=值 ...]
@@ -131,7 +131,7 @@ else:
     _NUMBER_TYPES = (int, float)
 
 TOOL_NAME = u'消息订阅通知'
-TOOL_VERSION = '1.0.0'
+TOOL_VERSION = '1.0.1'
 METHOD_PATH = '/api/v1/message_sender/method'            # 启用中的通知方式
 SEND_PATH = '/api/v1/message_sender/send_message'        # 发送通知
 USER_SEARCH_PATH = '/v3/object/USER/instance/_search'    # 核对通知人
@@ -656,10 +656,20 @@ def _cmdb_backend():
 
 
 def _console_url():
-    """平台访问地址（平台注入的 EASYOPS_CONSOLE_URL），用来拼实例详情页链接；没有就返回空。"""
+    """平台访问地址，用来拼实例详情页链接；拿不到就返回空（通知里不带链接）。
+
+    取 agent 配置文件里的平台主机（与通知服务、CMDB 用的是同一个地址）；读不到时取平台注入的
+    EASYOPS_CONSOLE_URL。回环地址（127.0.0.1、localhost）对收通知的人没有意义，不用——
+    实测沙箱里注入的 EASYOPS_CONSOLE_URL 就是 http://127.0.0.1。
+    """
+    agent_host, _agent_org = _agent_config_host_org()
+    if agent_host:
+        return 'http://%s' % _host(agent_host)
     value = _env_url('EASYOPS_CONSOLE_URL').rstrip('/')
     if value and not re.match(r'^https?://', value, re.I):
         value = 'http://' + value
+    if re.match(r'^https?://(127[.]|localhost|\[::1\])', value, re.I):
+        return u''
     return value
 
 

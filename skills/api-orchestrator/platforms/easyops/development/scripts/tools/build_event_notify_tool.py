@@ -2,12 +2,12 @@
 u"""构建「消息订阅通知」工具的离线导入包（.tool.tar.gz）。
 
 用法:
-  python3 build_event_notify_tool.py [--version 1.0.0] [--vdesc 说明] [--stamp 时间戳] [--version-id <32位hex>] [--output <包路径>]
-  python3 build_event_notify_tool.py --version 1.0.0 --check-only [--output <包路径>]   # 只自检已有包，不构建
+  python3 build_event_notify_tool.py [--version 1.0.1] [--vdesc 说明] [--stamp 时间戳] [--version-id <32位hex>] [--output <包路径>]
+  python3 build_event_notify_tool.py --version 1.0.1 --check-only [--output <包路径>]   # 只自检已有包，不构建
   python3 build_event_notify_tool.py --precheck [--precheck-only]                        # 用平台的导入预检接口核对
 
 选项:
-  --version       版本名（写入 config.vName），默认 1.0.0；须与脚本里的 TOOL_VERSION 一致
+  --version       版本名（写入 config.vName），默认 1.0.1；须与脚本里的 TOOL_VERSION 一致
   --vdesc         版本说明（写入 config.vDesc，前端版本列表里显示）；不传用内置说明
   --version-id    32 位小写 hex 的版本 ID；不传则按 md5(用途-版本-时间戳) 生成
   --stamp         构建时间戳（dat.version.name 与 tar 成员时间）；不传取当前时间。
@@ -41,14 +41,14 @@ EASYOPS_AUTOOPS_BACKEND_URL / EASYOPS_ORG / EASYOPS_USER。
 退出码: 0 成功；1 参数错误、自检失败或平台预检未通过。
 
 示例:
-  # 构建并自检（默认版本 1.0.0，输出到 Hub）
+  # 构建并自检（默认版本 1.0.1，输出到 Hub）
   python3 build_event_notify_tool.py
 
   # 可复现构建：固定时间戳，重跑得到相同的包
   python3 build_event_notify_tool.py --stamp 1797500000
 
   # 构建到指定位置并用平台预检核对（不导入）
-  python3 build_event_notify_tool.py --output ../../../../../tmp/工具_消息订阅通知_1.0.0.tool.tar.gz --precheck
+  python3 build_event_notify_tool.py --output ../../../../../tmp/工具_消息订阅通知_1.0.1.tool.tar.gz --precheck
 """
 import argparse
 import gzip
@@ -70,7 +70,7 @@ TOOL_NAME = u'消息订阅通知'
 TOOL_ID = '4ca3519e6139637037b7931a49ebf0d4'          # 工具的 toolId（= packageId），首次导入后不可变
 TOOL_CATEGORY = 'CMDB.监控'                           # 环境里已有的工具分类（与「批量关闭告警」同组）
 MEMBERS = ['._easyPackageConfig.dat', 'config', 'script']
-DEFAULT_VERSION = '1.0.0'
+DEFAULT_VERSION = '1.0.1'
 INPUT_NAMES = ['msginfo', 'notify_method', 'receivers', 'action', 'log_level', 'max_chars', 'mask_sensitive']
 OUTPUT_IDS = ['summary', 'report', 'notice']
 METHOD_PATH = '/api/v1/message_sender/method'
@@ -106,7 +106,9 @@ PACKAGE_MEMO = (
 DEFAULT_VDESC = (
     u'初版：解析订阅传来的事件内容（msginfo），匹配 CMDB 实例编辑事件（event_v2.instance.modify.<模型ID>），'
     u'生成带变更明细的通知，按通知方式（notify_method）发给通知人（receivers）；发送前核对通知方式与通知人，'
-    u'疑似凭证打码；动作可选 发送 / 预览。')
+    u'疑似凭证打码；动作可选 发送 / 预览。',
+    u'1.0.1：通知里的实例详情页链接改用 agent 配置文件里的平台主机'
+    u'（此前取到的平台控制台地址是 127.0.0.1，收通知的人点不开）。')
 
 
 def text_input(name, label, memo, default='', required=False, hidden=False):
