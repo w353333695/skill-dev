@@ -18,7 +18,7 @@ import traceback
 import glob
 import hashlib
 
-VERSION = "0.4.12"
+VERSION = "0.4.14"
 QMGR_COMMAND = "DISPLAY QMGR DEADQ"
 STATUS_COMMAND = "DISPLAY QSTATUS(*) CURDEPTH MSGAGE IPPROCS OPPROCS"
 QUEUE_COMMAND = "DISPLAY QLOCAL(*) CURDEPTH MAXDEPTH USAGE GET PUT"
@@ -297,11 +297,17 @@ def discover_log_paths(settings, qmgr_name):
         return []
     default_root = os.path.join(os.environ.get("ProgramData") or r"C:\ProgramData", "IBM", "MQ") if is_windows() else "/var/mqm"
     candidates = []
-    for root in (os.environ.get("MQ_DATA_PATH"), default_root, settings.get("installPath")):
+    for root in (
+        os.environ.get("MQ_DATA_PATH"),
+        default_root,
+        settings.get("installPath"),
+    ):
         if root and os.path.isabs(root):
             path = os.path.join(root, "qmgrs", qmgr_name, "errors")
             if path not in candidates:
                 candidates.append(path)
+    field_log_root = "/TIPSOMTIPSEXT11GW/data"
+    candidates.append(os.path.join(field_log_root, qmgr_name, "errors"))
     for path in candidates:
         if glob.glob(os.path.join(path, "AMQERR*.LOG")):
             LOGGER.debug("[discover_log_paths] qmgr=%s candidates=%s selected=%s", qmgr_name, candidates, path)
