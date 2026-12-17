@@ -18,7 +18,7 @@ import traceback
 import glob
 import hashlib
 
-VERSION = "0.4.14"
+VERSION = "0.4.15"
 QMGR_COMMAND = "DISPLAY QMGR DEADQ"
 STATUS_COMMAND = "DISPLAY QSTATUS(*) CURDEPTH MSGAGE IPPROCS OPPROCS"
 QUEUE_COMMAND = "DISPLAY QLOCAL(*) CURDEPTH MAXDEPTH USAGE GET PUT"
@@ -306,7 +306,7 @@ def discover_log_paths(settings, qmgr_name):
             path = os.path.join(root, "qmgrs", qmgr_name, "errors")
             if path not in candidates:
                 candidates.append(path)
-    field_log_root = "/TIPSOMTIPSEXT11GW/data"
+    field_log_root = "/TIPSQM/TIPSEXT11GW/data"
     candidates.append(os.path.join(field_log_root, qmgr_name, "errors"))
     for path in candidates:
         if glob.glob(os.path.join(path, "AMQERR*.LOG")):
