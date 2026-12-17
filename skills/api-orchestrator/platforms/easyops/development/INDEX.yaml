@@ -354,3 +354,14 @@ items:
     scenario: EasyOps 监控套件打包前离线契约校验，拦截 importOther 的数组/对象结构错误
     notes: "仅依赖 Python 标准库；当前环境导入仍需按 monitor-kits README 做真实 API 和附属资源验收"
     added: "2026-11-06"
+  - id: event-notify-source
+    name: 消息订阅通知工具源码、构建与离线回归
+    category: scripts
+    files: [scripts/tools/build_event_notify_tool.py, scripts/tools/event_notify.导入说明.md, scripts/tools/tests/test_event_notify.py, tests/tools/py2_smoke_event_notify.py]
+    version: "1.0.1"
+    history:
+      - {ver: "1.0.0", date: "2026-12-17", change: "初版开发：构建脚本（gzip + PAX tar、versionId 双写、自检、平台导入预检）、导入说明、离线回归（msginfo 的几种形态与平台注入形态、事件匹配、通知内容、发送前核对、发送结果四种形态、真实回环 HTTP、命令行入口、构建脚本）与 Python 2 冒烟（按平台注入形态执行）"}
+      - {ver: "1.0.1", date: "2026-12-17", change: "实例链接改用 agent 配置里的平台主机；版本号同步到 1.0.1"}
+    scenario: 消息订阅通知工具的开发材料——脚本源码在 ../hub/scripts/EasyOps开发脚本合集/tools/event_notify.py，成品在 ../hub/tools/工具_消息订阅通知_1.0.1.tool.tar.gz
+    notes: "构建：python3 scripts/tools/build_event_notify_tool.py --precheck（自检 + 平台导入预检，只检查不导入，需 API_CLI_DEPLOYMENT_ROOT 指向部署根）。回归：PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest discover -s <本目录的绝对路径>/scripts/tools/tests -p test_event_notify.py（36 项，约 1 秒；Hub 目录里不能出现 __pycache__）。Python 2 冒烟：pypy tests/tools/py2_smoke_event_notify.py（本机包在 /workspace/tmp/pypy2-dl/，解压到项目内 tmp 下）。已在 192.168.110.24 的 agent 沙箱验证 1.0.0 预览与 1.0.1 真实发送（生产版本）。"
+    added: "2026-12-17"
