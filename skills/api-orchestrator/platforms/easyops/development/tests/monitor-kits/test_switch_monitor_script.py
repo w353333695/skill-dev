@@ -1,9 +1,9 @@
 # -*- coding: utf-8 -*-
-"""交换机监控（Python 实现）0.1.1 回归（采集脚本）：品牌判断、各品牌的设备级指标、通用接口指标、
+"""交换机监控（Python 实现）0.1.3 回归（采集脚本）：品牌判断、各品牌的设备级指标、通用接口指标、
 端口link状态码与实际状态两个指标、速率二次采样、SNMP 不可达、DEBUG 诊断协议、顶层错误输出。
 
 全部离线：snmpget/snmpwalk 是 fixtures/router 下的回放桩（设备样例格式相同），不连接任何设备；
-样例应答按 metricbeat 型「通用交换机监控」采集模板里的 OID 构造。
+样例应答按 metricbeat 型「通用交换机监控」采集模板里的 OID 构造；另有一份真机样例在 fixtures/switch/（见文末的真机用例）。
 
 运行（任意目录）:
   PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover \\
@@ -32,7 +32,7 @@ SOURCE_KIT = BASE / "monitor-kits/generic-switch-monitoring"
 FIXTURES = BASE / "tests/monitor-kits/fixtures/router"
 PY2CHECK = BASE / "scripts/py2check.py"
 PYTHON2 = os.environ.get("KIT_TEST_PYTHON") or ""
-VERSION = "0.1.2"
+VERSION = "0.1.3"
 DEVICE_IP = "192.0.2.10"
 COMMUNITY = "S3cr3tC0mm"
 UNSET = object()                      # run_script 的 brand 默认值：不传品牌参数
@@ -499,9 +499,13 @@ class SwitchMonitorUnitTest(unittest.TestCase):
         self.assertEqual((state["snmp_ok"], state["brand"]), (True, "Cisco"))
         self.assertEqual(records, [{"dims": {"ip": DEVICE_IP}, "vals": {m.K_SNMP_AVAILABLE: 1.0}}])
         diagnosis = dict((item["code"], item) for item in log.problems)
-        self.assertEqual(sorted(diagnosis), ["SNMP_COMMAND_FAILED"])            # 接口一步被替换掉了，只看命令失败的汇总
+        # 接口一步被替换掉了：除了命令失败的汇总，还应输出却没有输出的指标也要登记成诊断（0.1.3 起）
+        self.assertEqual(sorted(diagnosis), ["METRICS_MISSING", "SNMP_COMMAND_FAILED"])
         self.assertIn(u"1 条 SNMP 命令返回非 0", diagnosis["SNMP_COMMAND_FAILED"]["symptom"])
+        self.assertEqual((diagnosis["METRICS_MISSING"]["level"], diagnosis["SNMP_COMMAND_FAILED"]["level"]), ("WARN", "WARN"))
+        self.assertIn(u"项没有输出：", diagnosis["METRICS_MISSING"]["symptom"])
         self.assertTrue(any(line.startswith(u"[DIAGNOSIS] ") and u"[WARN] SNMP_COMMAND_FAILED" in line for line in log.diagnosis_lines()))
+        self.assertTrue(any(line.startswith(u"[DIAGNOSIS] ") and u"[WARN] METRICS_MISSING" in line for line in log.diagnosis_lines()))
 
     def test_device_oids_match_the_metricbeat_template(self):
         """脚本用到的每个 OID 都在 metricbeat 型套件的采集模板里；与模板不同的只有下面列出的几处，都是有意的。"""
@@ -946,6 +950,118 @@ class SwitchPython2ReplayTest(SwitchRunMixin, unittest.TestCase):
         named = [row for row in py2 if D_IF in row["dims"]]
         self.assertEqual(named[0]["dims"], {D_IF: u"GigabitEthernet1/0/中文"})         # 非 ASCII 接口名不乱码
         self.assertNotIn(b"\\ufffd", result.stdout)
+
+
+# ===========================================================================
+# 真机样例：华为 CloudEngine S5755-H（云山 OS，VRP v5 一代的 OID 树）
+# 样例来自 2026-12-17 用户提供的一台真机 DEBUG 日志（fixtures/switch/huawei_s5755h_vrp5.json）。
+# 这台设备暴露了两个问题：光功率表的索引是端口实体的索引而不是接口索引（原来一行都对不上）；
+# 双工、STP 用标准 OID 设备回 No Such Object（设备不支持，属预期，但要在诊断里说清楚）。
+# ===========================================================================
+S5755 = BASE / "tests/monitor-kits/fixtures/switch/huawei_s5755h_vrp5.json"
+S5755_UP_25G = ("25GE1/0/2", "25GE1/0/3", "25GE1/0/4", "25GE2/0/2", "25GE2/0/3", "25GE2/0/4")
+# 各端口的光功率（dBm），与设备原始读数（单位 0.01 dBm）逐个对应：25GE1/0/2 的表索引 16850691，接收 -182、发送 -250
+S5755_POWER = {"25GE1/0/2": (-1.82, -2.5), "25GE1/0/3": (-2.74, -3.1), "25GE1/0/4": (-1.96, -2.92),
+               "25GE2/0/2": (-3.48, -2.0), "25GE2/0/3": (-3.41, -1.82), "25GE2/0/4": (-3.04, -2.94)}
+
+
+def s5755_device():
+    return json.loads(S5755.read_text(encoding="utf-8"))
+
+
+def s5755_ifindex(device, name):
+    """接口名 → 接口索引（ifName 表的键）。这台设备的 ifName 不带引号（STRING: 100GE1/0/1），有的设备带引号。"""
+    for index, raw in device["tables"][IF_NAME].items():
+        if raw in ('STRING: %s' % name, 'STRING: "%s"' % name):
+            return index
+    raise AssertionError("样例里没有接口 %s" % name)
+
+
+class SwitchRealDeviceReplayTest(SwitchRunMixin, unittest.TestCase):
+    def test_optical_power_is_mapped_through_entity_names(self):
+        """光功率表的索引是端口实体的索引（16850691 是 25GE1/0/2），与接口索引是两套编号：
+        要经「实体索引 → 实体名 → 接口名」对应到接口，6 个 link up 的 25GE 口输出收、发光功率。"""
+        records, _text, _result = self.run_script(s5755_device(), brand="HUAWEI")
+        table = values(records)
+        for name, (rx, tx) in sorted(S5755_POWER.items()):
+            self.assertEqual((at(table, P + "device_ifrxpower", **{D_IF: name}), at(table, P + "device_iftxpower", **{D_IF: name})), (rx, tx), name)
+        self.assertEqual((len(pick(table, P + "device_ifrxpower")), len(pick(table, P + "device_iftxpower"))), (6, 6))
+        self.assertEqual(sorted(name for name, _value in series(table, P + "device_ifrxpower", D_IF)), sorted(S5755_UP_25G))   # 只有这 6 个 link up 的光口
+        # 实体名表在采设备级指标时已经读过，对应光功率时复用，不多发命令（真机日志里这台设备一共 32 条命令）
+        self.assertEqual((len(self.calls()), len(self.calls(oid=ENT_NAME))), (32, 1))
+
+    def test_link_up_port_without_module_reports_no_optical_power(self):
+        """华为光功率表里 -1 是「未插光模块 / 该端口不支持」：即使端口 link up 也不输出，不能变成 -0.01 dBm。"""
+        device = s5755_device()
+        name = "100GE1/0/1"
+        device["tables"][IF_OPER][s5755_ifindex(device, name)] = "INTEGER: 1"
+        entity = [index for index, raw in device["tables"][ENT_NAME].items() if raw.split(":", 1)[1].strip().strip('"') == name][0]
+        self.assertEqual((device["tables"][HW_RX][entity], device["tables"][HW_TX][entity]), ("INTEGER: -1", "INTEGER: -1"))   # 前提：这个口的光功率读数是 -1
+        records, _text, _result = self.run_script(device, brand="HUAWEI")
+        table = values(records)
+        self.assertEqual(at(table, P + "device_ifoperstatus", **{D_IF: name}), 1.0)
+        self.assertNotIn((P + "device_ifrxpower", port(name)), table)
+        self.assertNotIn((P + "device_iftxpower", port(name)), table)
+        self.assertEqual(len(pick(table, P + "device_ifrxpower")), 6)                # 其余 6 个口不受影响
+
+    def test_unsupported_columns_are_reported_as_missing(self):
+        """双工、STP：设备回 No Such Object。应输出的 31 项里输出 29 项；DEBUG 的 [DIAGNOSIS] 逐项说明，不能写「未发现问题」。"""
+        records, text, result = self.run_script(s5755_device(), brand="HUAWEI", log_level="DEBUG")
+        self.assertEqual((result.returncode, result.stderr.decode()), (0, ""), result.stderr)
+        self.assertIsNotNone(records)
+        emitted = set(key for row in records for key in row["vals"])
+        self.assertEqual(len(emitted), 29)
+        self.assertFalse(emitted & set([P + "device_ifduplexstatus", P + "stp_topchanges"]))
+        self.assertIn(u"[SUMMARY] version=%s" % VERSION, text)
+        self.assertIn(u"metrics=29/31 missing=2 problems=1", text)
+        self.assertIn(u"[DIAGNOSIS] 1. [WARN] METRICS_MISSING", text)
+        self.assertIn(u"应输出 31 项指标，有 2 项没有输出：%sdevice_ifduplexstatus、%sstp_topchanges" % (P, P), text)
+        self.assertIn(u"缺 EtherLike-MIB dot3StatsDuplexStatus", text)
+        self.assertIn(u"未输出 2 项：%sdevice_ifduplexstatus、%sstp_topchanges——原因见 [DIAGNOSIS] 与 [SUMMARY]" % (P, P), text)
+        self.assertIn(u"经实体名对应到接口的 7 行，对不到接口的 0 行", text)
+        self.assertIn(u"光功率表里 42 行读数是 -1", text)                          # 28 行里 22 行是 -1，收、发两张表
+        self.assertNotIn(u"未发现问题", text)
+        # 非 DEBUG：stdout 仍是纯 JSON，指标相同（设备不支持的指标为空属预期，不让任务失败）
+        plain, plain_text, plain_result = self.run_script(s5755_device(), brand="HUAWEI")
+        self.assertEqual((plain_result.returncode, plain_result.stderr.decode()), (0, ""), plain_result.stderr)
+        self.assertEqual(strip_rates(plain), strip_rates(records))
+        self.assertNotIn("\nMETRICS:\n", plain_text)
+
+    def test_optical_rows_that_match_no_interface_are_reported(self):
+        """光功率表有读数、但在实体名表里对不上任何接口（脚本还不认识的索引方式）：不输出，并在 DEBUG 里说明对不到几行。"""
+        device = s5755_device()
+        for index in device["tables"][HW_RX]:
+            old_name = device["tables"][ENT_NAME][index].split(":", 1)[1].strip().strip('"')
+            device["tables"][ENT_NAME][index] = u'STRING: %s-x' % old_name       # 实体名 25GE1/0/2 → 25GE1/0/2-x，与任何 ifName 都不同
+        records, text, _result = self.run_script(device, brand="HUAWEI", log_level="DEBUG")
+        table = values(records)
+        self.assertEqual((len(pick(table, P + "device_ifrxpower")), len(pick(table, P + "device_iftxpower"))), (0, 0))
+        self.assertIn(u"对不到接口的 7 行", text)
+        self.assertIn(u"光模块表有 7 行读数，但都对不到接口上", text)
+        self.assertIn(u"metrics=27/31 missing=4", text)
+
+    @unittest.skipUnless(PYTHON2, "没有设置 KIT_TEST_PYTHON（真实 Python 2.7），跳过 py2 回放")
+    def test_python2_replay_matches(self):
+        device = s5755_device()
+        py3, _text, _result = self.run_script(device, brand="HUAWEI", log_level="DEBUG")
+        py2, text, result = self.run_script(device, brand="HUAWEI", log_level="DEBUG", interpreter=PYTHON2)
+        self.assertEqual((result.returncode, result.stderr.decode()), (0, ""), result.stderr)
+        self.assertIn(u"python=2.", text)
+        self.assertEqual(strip_rates(py2), strip_rates(py3))
+
+    def test_index_helpers(self):
+        """同一个实体索引，设备可能打印成一个整数，也可能按字节打印成点分形式。"""
+        m = module()
+        self.assertTrue(m.same_index("16850691", "1.1.31.3"))
+        self.assertTrue(m.same_index("285347871", "17.2.16.31"))
+        self.assertTrue(m.same_index("67108873", "4.0.0.9"))
+        self.assertTrue(m.same_index("2", "2"))
+        self.assertTrue(m.same_index("abc", "abc"))
+        self.assertFalse(m.same_index("16850691", "16850692"))
+        self.assertFalse(m.same_index("16850691", "1.1.31.4"))
+        self.assertFalse(m.same_index("2", "1.0.0.2"))                           # 258 ≠ 2：不把小整数硬拼成 4 字节
+        self.assertEqual((m.canonical_index("01.1.0.2"), m.canonical_index("0.0.2"), m.canonical_index("16850434")),
+                         ("1.1.0.2", "2", "16850434"))
 
 
 if __name__ == "__main__":

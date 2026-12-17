@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""构建「交换机监控」（Python 实现）套件 0.1.2（指标定义 → 告警规则 → 打包 → 校验）。
+"""构建「交换机监控」（Python 实现）套件 0.1.3（指标定义 → 告警规则 → 打包 → 校验）。
 
 做什么（全部幂等，可重复执行）：
   1. 指标定义：从 metricbeat 型「通用交换机监控」的开发目录读取 34 个别名指标，原样复用
@@ -73,7 +73,7 @@ VALIDATOR = BASE_DIR / "scripts/validate_monitor_kit.py"
 # 已验证可导入的告警模板底版（主机部署实例监控 0.1.23，hub 同一文件）
 BASE_XLSX = BASE_DIR / "monitor-kits/host-deploy-instance-monitoring/主机部署实例监控_告警规则模板.xlsx"
 KIT_NAME = "交换机监控"
-VERSION = "0.1.2"
+VERSION = "0.1.3"
 OBJECT_ID = "SWITCH@ONEMODEL"
 DEFAULT_OUTPUT = REPO_ROOT / "tmp" / "switch-monitoring-build"
 XLSX_NAME = "%s_告警规则模板_%s.xlsx" % (KIT_NAME, VERSION)

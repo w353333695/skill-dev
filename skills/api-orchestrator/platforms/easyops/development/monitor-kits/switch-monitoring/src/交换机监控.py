@@ -37,6 +37,8 @@
     指标）。计数器回绕、Δ秒≤0、端口速率为 0 时不输出，不补 0。
   - 64 位字节计数表没有数据时回退用 32 位计数表（部分设备不支持 64 位计数）。
   - 设备没有的部件不输出对应指标，不补 0。
+  - 光功率（H3C、华为）：表索引是接口索引时直接对应；部分华为机型的表索引是端口实体的索引（entPhysicalIndex），
+    经「实体索引 → 实体名 → 接口名」对应到接口。对不到接口的读数不输出，并在 DEBUG 里说明。
 
 参数（环境变量 EASYOPS_COLLECTOR_*）：ip、port、version、community、username、auth_key、auth_protocol、
 priv_key、priv_protocol、context_name、security_level、brand、logLevel（默认 ERROR）、
@@ -59,6 +61,7 @@ logLevel=DEBUG 时按 COLLECT_ERROR: 协议输出逐步诊断（[VERDICT] / [DIA
 
 0.1.1 告警：套件自带 SWITCH@ONEMODEL 的告警规则（一条规则两组条件策略）和告警模板。端口状态这组是「且」条件：端口 link 状态码发生变化，且 端口 link 实际状态（文本）不等于 up。
 0.1.2 告警：常规阈值补「SNMP 可达 = 0」一条（共 17 条），SNMP 不通时有告警。采集逻辑与 0.1.0 相同。
+0.1.3 光功率：部分华为机型（如 CloudEngine S5755-H）的光功率表索引是端口实体的索引，不是接口索引，原来一行都对不上；现在对不上时经「实体索引 → 实体名 → 接口名」对应。华为光功率表里读数 -1（未插光模块、该端口不支持）不输出。应输出的指标没有全部输出时，DEBUG 的 [DIAGNOSIS] 会逐项列出（原来写「未发现问题」）。
 
 命令行：--version 输出版本号；-h/--help 输出本说明。两者都不采集。
 """
@@ -87,7 +90,7 @@ import sys
 import time
 import traceback
 
-VERSION = "0.1.2"
+VERSION = "0.1.3"
 PY2 = sys.version_info[0] == 2
 text_type = unicode if PY2 else str
 
@@ -822,6 +825,7 @@ def collect_entity_brand(client, log, state, brand_name):
             cpu, mem, temp = other_cpu, other_mem, other_temp
     high = walk_numbers(client, col["high"]) if col["high"] else {}
     names = walk_texts(client, OID_ENT_NAME)
+    state["entity_names"] = names          # 光功率表按实体名对应接口时复用，见 optical_to_interfaces()
     classes = walk_numbers(client, OID_ENT_CLASS)
     kept, skipped = [], {"class": 0, "card": 0, "cpu": 0, "name": 0}
     indexes = sorted(set(cpu) | set(mem) | set(temp), key=numeric_key)
@@ -1085,6 +1089,104 @@ def collect_scalars(client, log):
     return values
 
 
+OPTICAL_NO_READING = {BRAND_HUAWEI: (-1,)}      # 光功率表里「未插光模块 / 该端口不支持」的读数（华为云山 OS 的 S5755-H 实测为 -1）
+
+
+def canonical_index(index):
+    """表索引的规范形式：按点分段、每段去掉前导零、去掉开头的前导零段。不是数字索引时原样返回。"""
+    parts = safe_text(index).split(".")
+    try:
+        numbers = [str(int(part)) for part in parts]
+    except ValueError:
+        return safe_text(index)
+    while len(numbers) > 1 and numbers[0] == "0":
+        numbers.pop(0)
+    return ".".join(numbers)
+
+
+def same_index(left, right):
+    """两个表索引是不是同一个实体：点分形式相同；或者其中一个是另一个按 4 字节大端拼成的单个整数。
+
+    同一个实体索引，设备可能打印成一个整数（16850434），也可能按字节打印成点分形式（1.1.30.2）。
+    """
+    one, other = canonical_index(left), canonical_index(right)
+    if one == other:
+        return True
+    for single, dotted in ((one, other), (other, one)):
+        digits = dotted.replace(".", "")
+        if "." in single or not digits.isdigit():
+            continue
+        try:
+            number = int(single)
+        except ValueError:
+            continue
+        if number > 0xFFFFFFFF:
+            continue
+        packed = [(number >> shift) & 0xFF for shift in (24, 16, 8, 0)]
+        while len(packed) > 1 and packed[0] == 0:
+            packed.pop(0)
+        if ".".join(str(part) for part in packed) == dotted:
+            return True
+    return False
+
+
+def optical_readings(client, log, state):
+    """读光功率表并去掉无效读数：[(指标, {表索引: 原始值}, 表 OID)]；没有光功率表的品牌返回 []。"""
+    invalid = OPTICAL_NO_READING.get(state.get("brand"), ())
+    out, dropped = [], 0
+    for key, oid in optical_tables(state.get("brand")):
+        table = walk_numbers(client, oid)
+        for index in [one for one, value in table.items() if value in invalid]:
+            del table[index]
+            dropped += 1
+        out.append((key, table, oid))
+    if dropped:
+        log.event("INFO", "optical.invalid",
+                  note=u"光功率表里 %d 行读数是 %s（未插光模块或该端口不支持），不输出" % (dropped, u"、".join(str(one) for one in invalid)),
+                  dropped=dropped)
+    return out
+
+
+def optical_to_interfaces(client, state, if_names, readings):
+    """光功率表的索引 → 接口索引（ifName 表的键）。返回 ({表索引: 接口索引}, 统计)。
+
+    老设备的表索引就是接口索引。部分华为机型（CloudEngine S5755-H，云山 OS，2026-12-17 真机日志实证）的表索引是端口实体的
+    索引（entPhysicalIndex），与接口索引是两套编号（如 25GE1/0/2 的表索引是 16850691、接口索引是个小整数），一行都对不上；
+    这类设备经「实体索引 → 实体名（entPhysicalName）→ 接口名（ifName）」对应到接口。
+    """
+    stat = {"direct": 0, "entity": 0, "unmapped": 0, "examples": []}
+    mapping, pending = {}, []
+    for index in sorted(set(one for _key, table, _oid in readings for one in table), key=numeric_key):
+        if index in if_names:
+            mapping[index] = index
+            stat["direct"] += 1
+        else:
+            pending.append(index)
+    if pending:
+        entity_names = state.get("entity_names")
+        if entity_names is None:
+            entity_names = walk_texts(client, OID_ENT_NAME)
+            state["entity_names"] = entity_names
+        by_name = {}
+        for if_index, name in if_names.items():
+            by_name.setdefault(name, []).append(if_index)
+        for index in pending:
+            entity = None
+            for entity_index, name in entity_names.items():
+                if same_index(index, entity_index):
+                    entity = name
+                    break
+            targets = by_name.get(entity) if entity else None
+            if targets and len(targets) == 1:
+                mapping[index] = targets[0]
+                stat["entity"] += 1
+            else:
+                stat["unmapped"] += 1
+                if len(stat["examples"]) < 5:
+                    stat["examples"].append(u"%s（%s）" % (index, entity if entity else u"实体表里没有这个索引"))
+    return mapping, stat
+
+
 def collect_ports(client, log, state, sample_seconds):
     """接口指标：采集设备的全部接口，每个接口一行（维度 device_ifname）。
 
@@ -1102,7 +1204,11 @@ def collect_ports(client, log, state, sample_seconds):
     admin = walk_numbers(client, OID_IF_ADMIN)
     oper = walk_numbers(client, OID_IF_OPER)
     duplex = walk_numbers(client, OID_DUPLEX)
-    optical = [(key, walk_numbers(client, oid), oid) for key, oid in optical_tables(state.get("brand"))]
+    optical = optical_readings(client, log, state)
+    optical_map, optical_stat = optical_to_interfaces(client, state, names, optical)
+    optical_by_if = {}
+    for index, target in optical_map.items():
+        optical_by_if.setdefault(target, []).append(index)
     first, source = [], []
     for primary, fallback, _counter, _rate, _util in COUNTER_SPECS:
         values = walk_numbers(client, primary)
@@ -1163,14 +1269,24 @@ def collect_ports(client, log, state, sample_seconds):
             if idx in duplex:
                 values[K_IF_DUPLEX] = duplex[idx]
             for key, table, _oid in optical:
-                if idx in table:
-                    values[key] = round(table[idx] * OPTICAL_SCALE, 2)      # 原值单位 0.01 dBm；保留两位小数，去掉浮点尾数
+                for index in optical_by_if.get(idx, ()):
+                    if index in table:
+                        values[key] = round(table[index] * OPTICAL_SCALE, 2)   # 原值单位 0.01 dBm；保留两位小数，去掉浮点尾数
+                        break
         else:
             gate["duplex_skipped"] += 1 if idx in duplex else 0
-            gate["optical_skipped"] += sum(1 for _key, table, _oid in optical if idx in table)
+            gate["optical_skipped"] += sum(1 for _key, table, _oid in optical for index in optical_by_if.get(idx, ()) if index in table)
         if values:
             rows.append({"dims": {D_IFNAME: names[idx]}, "vals": values})
     fallback_used = [used for index, used in enumerate(source) if used != COUNTER_SPECS[index][0] and first[index]]
+    state["optical_stat"] = dict((key, value) for key, value in optical_stat.items() if key != "examples")
+    if optical:
+        log.event("WARN" if optical_stat["unmapped"] else "DEBUG", "optical.map",
+                  note=(u"光功率表共 %d 行有效读数：表索引直接是接口索引的 %d 行，经实体名对应到接口的 %d 行，对不到接口的 %d 行%s"
+                        % (sum(len(table) for _key, table, _oid in optical), optical_stat["direct"], optical_stat["entity"],
+                           optical_stat["unmapped"], (u"（如 %s）" % u"、".join(optical_stat["examples"])) if optical_stat["unmapped"] else u"")),
+                  direct=optical_stat["direct"], entity=optical_stat["entity"], unmapped=optical_stat["unmapped"],
+                  examples=list(optical_stat["examples"]))
     log.event("DEBUG", "if.metrics",
               note=u"接口：发现 %d 个，输出 %d 行；link up %d 个、非 up %d 个；%d 行输出速率类指标；双工与光功率只对 link up 的端口输出："
               u"%d 个非 up 端口的双工、%d 个非 up 端口的光功率读数未输出（未协商/无光时的底数，不是有效值）%s"
@@ -1270,11 +1386,14 @@ def verdict_lines(state, records):
         second += (u" 双工与光功率只对 link up 的端口输出：%d 个非 up 端口的双工、%d 个非 up 端口的光功率读数未输出（没起来的端口读到的不是有效值）。" % (
             gate.get("duplex_skipped", 0), gate.get("optical_skipped", 0)))
     elapsed = state.get("elapsed")
-    third = u"[VERDICT] 运行时长 %s；STP 累计拓扑变化 %s；二次采样间隔 %g 秒；耗时 %s。未输出项及原因见 [SUMMARY]。" % (
+    missing = state.get("missing") or []
+    tail = (u"应输出的指标全部输出。" if not missing else
+            u"未输出 %d 项：%s——原因见 [DIAGNOSIS] 与 [SUMMARY]。" % (len(missing), u"、".join(missing)))
+    third = u"[VERDICT] 运行时长 %s；STP 累计拓扑变化 %s；二次采样间隔 %g 秒；耗时 %s。%s" % (
         (u"%s 秒" % state["uptime"]) if state.get("uptime") is not None else u"取不到",
         state.get("stp") if state.get("stp") is not None else u"取不到",
         state.get("sample_seconds") or 0,
-        (u"%.1f 秒" % elapsed) if elapsed is not None else u"-")
+        (u"%.1f 秒" % elapsed) if elapsed is not None else u"-", tail)
     return [head, second, third]
 
 
@@ -1289,6 +1408,10 @@ def _missing_reason(key, state):
             return u"光功率：该品牌没有光功率 OID（只有 H3C、华为输出）"
         if not gate:
             return u"光功率：接口表没有数据"
+        optical_stat = state.get("optical_stat") or {}
+        if optical_stat.get("unmapped") and not (optical_stat.get("direct") or optical_stat.get("entity")):
+            return (u"光功率：光模块表有 %d 行读数，但都对不到接口上（表索引既不是接口索引，在实体名表里也找不到能对应上的端口）——"
+                    u"该型号的索引方式脚本还不认识，把 [OUTPUT] 里光功率表与实体名表（1.3.6.1.2.1.47.1.1.1.1.7）的输出发给开发人员" % optical_stat["unmapped"])
         if gate.get("optical_skipped"):
             return (u"光功率：只对 link up 的端口输出；%d 个 link 非 up 的端口在光模块表里有读数但未输出"
                     u"（无光时的底数，不是有效值），link up 的端口在表里没有数据（未插光模块、不是光口，或该型号用的是另一组 OID）" % gate["optical_skipped"])
@@ -1479,6 +1602,23 @@ def run_collection(client, log, state, sample_seconds):
                     level="WARN")
     log.event("DEBUG", "collect.start", note=u"开始采集：设备 %s（品牌 %s）" % (state["ip"], BRAND_LABEL.get(brand_name, brand_name)))
     records = collect_all(client, log, state, sample_seconds)
+    # 应输出的指标没有全部输出：登记成一条诊断（DEBUG 的 [DIAGNOSIS] 逐项说明原因），不能只写在 [SUMMARY] 里、上面却写「未发现问题」
+    expected = expected_metrics(brand_name)
+    emitted = set(key for row in records for key in row["vals"])
+    missing = [key for key in expected if key not in emitted]
+    state["missing"] = missing
+    if missing:
+        groups = {}
+        for key in missing:
+            groups.setdefault(_missing_reason(key, state), []).append(key)
+        log.problem("METRICS_MISSING",
+                    u"应输出 %d 项指标，有 %d 项没有输出：%s" % (len(expected), len(missing), u"、".join(missing)),
+                    u"；".join(u"%s（%s）" % (reason, u"、".join(names)) for reason, names in sorted(groups.items())),
+                    u"逐项判断：设备没有这个部件、没启用对应功能、或不支持这个标准 OID 时属预期，不需要处理；"
+                    u"接口指标缺失时先确认对应端口是否 link up（双工、光功率只对 link up 的端口输出）；"
+                    u"光功率表有读数却对不到接口，或同一型号的设备用别的方式能取到时，把 logLevel 设为 DEBUG 重新采集，"
+                    u"把 [DIAGNOSIS]、[SUMMARY] 和对应 [OUTPUT] 段发给开发人员",
+                    level="WARN")
     for row in records:
         if K_UPTIME in row["vals"]:
             state["uptime"] = row["vals"][K_UPTIME]
