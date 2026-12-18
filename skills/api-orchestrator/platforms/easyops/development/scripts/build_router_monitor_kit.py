@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""构建「路由器监控」监控套件 1.4.5（定义 → 告警 → 模板 → 打包 → 校验）。
+"""构建「路由器监控」监控套件 1.4.6（定义 → 告警 → 模板 → 打包 → 校验）。
 
 做什么（全部幂等，可重复执行）：
   1. 指标定义：已有 16 个指标原样保留（只补全与 tagDefine 一致的 labels，已验证套件的写法），
-     追加 16 个对齐 Zabbix 的指标和 2 个文本指标（端口实际状态、端口光功率状态）到 origin_metric.json /
-     alias_metric.json / metric_set.json；「端口光功率状态」的说明（档位与门限）取自共用的参考定义 scripts/optical_state.py；
+     追加 16 个对齐 Zabbix 的指标和 3 个文本指标（端口实际状态、端口接收光功率状态、端口发送光功率状态）到 origin_metric.json /
+     alias_metric.json / metric_set.json；光功率状态的说明（档位与门限）取自共用的参考定义 scripts/optical_state.py；
   2. 告警规则（一条规则、两组条件策略，2026-12-16 用户要求），都在 alertRule/路由器监控.json：
      · 常规阈值（条件关系「或」）= 套件原有的 5 条（CPU、内存、温度、风扇、电源；原有的「端口运行状态变化」
        已移到下一组）+ 12 条对齐 Zabbix 的新增（只在本脚本定义一次）；
@@ -14,8 +14,8 @@
        恢复 up 也不报。两个条件必须是两个指标：平台对同一指标只保留一个条件（构造逻辑在 scripts/alert_status_and.py）；
   3. 告警模板 xlsx（一个模板、一条规则、两行）：以 alertRule/路由器监控_告警规则模板.base.xlsx 为底，
      第 3 行是常规阈值策略（只改 X3、R3），第 4 行是端口状态策略（整行复制第 3 行后改条件策略组的列）；
-  4. 打包：监控套件_路由器监控_1.4.5.zip（单根目录、目录先于文件、目录 0755/文件 0664、固定时间戳）、
-     路由器监控_告警规则模板_1.4.5.xlsx 及各自 .sha256；
+  4. 打包：监控套件_路由器监控_1.4.6.zip（单根目录、目录先于文件、目录 0755/文件 0664、固定时间戳）、
+     路由器监控_告警规则模板_1.4.6.xlsx 及各自 .sha256；
   5. 校验：对套件目录和 ZIP 各跑一次 validate_monitor_kit.py。
 
 端口状态这组条件（关系为且）的实际触发与恢复行为、多行 xlsx 的导入行为都没法离线验证，
@@ -55,7 +55,7 @@ REPO_ROOT = BASE_DIR.parents[4]
 KIT = BASE_DIR / "monitor-kits/router-monitoring"
 VALIDATOR = BASE_DIR / "scripts/validate_monitor_kit.py"
 KIT_NAME = "路由器监控"
-VERSION = "1.4.5"
+VERSION = "1.4.6"
 OBJECT_ID = "ROUTER@ONEMODEL"
 ALERT_JSON = KIT / "alertRule" / (KIT_NAME + ".json")
 XLSX_BASE = KIT / "alertRule" / (KIT_NAME + "_告警规则模板.base.xlsx")
@@ -135,13 +135,19 @@ METRICS = (
      "端口运行状态码对应的实际状态文本：up / down / testing / unknown / dormant / notPresent / lowerLayerDown"
      "（状态码见「端口运行状态」；标准之外的取值记 other(<码>)）", "由 ifOperStatus 状态码 1.3.6.1.2.1.2.2.1.8 换算",
      "string"),
-    # v1.4.5：端口光功率状态（文本），由 m_port_rx_power / m_port_tx_power 算出；档位、门限与交换机监控共用一份参考定义
-    ("m_port_power_state", "端口光功率状态", "", ("ip", "port_name"), SET_PORT,
-     optical_state.description(),
-     "由光模块收、发光功率换算（H3C 25506.2.70.1.1.1 / 华为 2011.5.25.31.1.1.3.1 的收、发光功率）", "string"),
+    # v1.4.6：光功率状态（文本）拆成接收、发送两个，各由同一行的光功率算出；说明取自共用的参考定义 scripts/optical_state.py
+    ("m_port_rxpower_state", "端口接收光功率状态", "", ("ip", "port_name"), SET_PORT,
+     optical_state.description("rx", u"端口接收光功率"),
+     "由光模块接收光功率 m_port_rx_power 换算（H3C 25506.2.70.1.1.1 / 华为 2011.5.25.31.1.1.3.1）", "string"),
+    ("m_port_txpower_state", "端口发送光功率状态", "", ("ip", "port_name"), SET_PORT,
+     optical_state.description("tx", u"端口发送光功率"),
+     "由光模块发送光功率 m_port_tx_power 换算（H3C 25506.2.70.1.1.1 / 华为 2011.5.25.31.1.1.3.1）", "string"),
 )
 NEW_METRIC_KEYS = [row[0] for row in METRICS]
 NEW_METRIC_SETS = [SET_REACH, SET_STATUS]
+# 已停用、曾经由本脚本写入定义文件的指标：构建时从 origin_metric.json / alias_metric.json 里去掉。
+# sync_metrics() 只替换「现在清单里」的指标，从 METRICS 里删掉的指标不会被自动清出去，会残留在包里。
+RETIRED_METRIC_KEYS = ("m_port_power_state",)      # 1.4.5 合在一起的端口光功率状态（未部署）→ 1.4.6 拆成接收、发送两个
 def alias_name(key):
     """新增指标的原始指标键就是别名指标名（与光纤交换机、主机Ping等已验证套件一致）。"""
     return key
@@ -227,8 +233,9 @@ def sha256_of(path):
 
 
 def sync_metrics():
-    origin = [row for row in load_json(KIT / "origin_metric.json") if row.get("key") not in NEW_METRIC_KEYS]
-    alias = [row for row in load_json(KIT / "alias_metric.json") if row.get("name") not in [alias_name(k) for k in NEW_METRIC_KEYS]]
+    managed = list(NEW_METRIC_KEYS) + list(RETIRED_METRIC_KEYS)      # 现在的清单 + 已停用的：都由本脚本管理，先摘出去再按清单写回
+    origin = [row for row in load_json(KIT / "origin_metric.json") if row.get("key") not in managed]
+    alias = [row for row in load_json(KIT / "alias_metric.json") if row.get("name") not in [alias_name(k) for k in managed]]
     for row in origin:
         if not row.get("labels"):
             row["labels"] = [tag["name"] for tag in row.get("tagDefine", [])]

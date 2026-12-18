@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""构建「交换机监控」（Python 实现）套件 0.1.4（指标定义 → 告警规则 → 打包 → 校验）。
+"""构建「交换机监控」（Python 实现）套件 0.1.5（指标定义 → 告警规则 → 打包 → 校验）。
 
 做什么（全部幂等，可重复执行）：
   1. 指标定义：从 metricbeat 型「通用交换机监控」的开发目录读取 34 个别名指标，原样复用
-     （名称、显示名、维度、单位、指标集都不改），再追加本套件独有的 3 个指标：
-       snmp.netware.device_ifoperstate「端口link实际状态」（文本）、snmp.netware.device_ifpower_state「端口光功率状态」（文本）、
-       snmp_available「SNMP可达」；
+     （名称、显示名、维度、单位、指标集都不改），再追加本套件独有的 4 个指标：
+       snmp.netware.device_ifoperstate「端口link实际状态」（文本）、
+       snmp.netware.device_ifrxpower_state「接口接收光功率状态」、snmp.netware.device_iftxpower_state「接口发送光功率状态」（文本，
+       说明由 scripts/optical_state.py 生成）、snmp_available「SNMP可达」；
      原始指标由别名定义推出：键不变，agentType 改为 easyops，labels 取别名维度的 originDimName；
   2. 告警规则（SWITCH@ONEMODEL 模型级：一条规则、两组条件策略，2026-12-16 用户要求）：
        · alertRule/交换机监控.json：第 1 组常规阈值（条件关系「或」，17 条：SNMP 不可达 1 条 + 阈值 16 条，
@@ -75,7 +76,7 @@ VALIDATOR = BASE_DIR / "scripts/validate_monitor_kit.py"
 # 已验证可导入的告警模板底版（主机部署实例监控 0.1.23，hub 同一文件）
 BASE_XLSX = BASE_DIR / "monitor-kits/host-deploy-instance-monitoring/主机部署实例监控_告警规则模板.xlsx"
 KIT_NAME = "交换机监控"
-VERSION = "0.1.4"
+VERSION = "0.1.5"
 OBJECT_ID = "SWITCH@ONEMODEL"
 DEFAULT_OUTPUT = REPO_ROOT / "tmp" / "switch-monitoring-build"
 XLSX_NAME = "%s_告警规则模板_%s.xlsx" % (KIT_NAME, VERSION)
@@ -98,8 +99,10 @@ NEW_METRICS = (
      "端口运行状态码(ifOperStatus)对应的实际状态文本：up / down / testing / unknown / dormant / notPresent / "
      "lowerLayerDown，标准之外的取值记 other(<码>)；与端口link状态（状态码）按端口同行输出，用于在视图里直接看"
      "端口是 up 还是 down；阈值类告警条件配在状态码上，端口状态告警的「状态不等于 up」条件用本指标"),
-    ("snmp.netware.device_ifpower_state", "端口光功率状态", "string", ("snmp.netware.device_ifname",), "netware", "",
-     optical_state.description()),                 # 档位、门限与路由器监控共用一份参考定义
+    ("snmp.netware.device_ifrxpower_state", "接口接收光功率状态", "string", ("snmp.netware.device_ifname",), "netware", "",
+     optical_state.description("rx", u"接口接收光功率")),      # 档位、门限与路由器监控共用一份参考定义
+    ("snmp.netware.device_iftxpower_state", "接口发送光功率状态", "string", ("snmp.netware.device_ifname",), "netware", "",
+     optical_state.description("tx", u"接口发送光功率")),
     ("snmp_available", "SNMP可达", "double", ("ip",), "netware", "",
      "sysDescr 前置检查结果：1 可达，0 不可达（SNMP 不可达时本轮只输出这一项，其余指标为空）；等于 0 时触发「SNMP可达」告警"),
 )

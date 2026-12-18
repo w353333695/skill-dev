@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
-"""路由器监控 1.4.5 回归（采集脚本）：品牌探测与已有指标基线、Zabbix 对齐的新指标、可达性、
-速率二次采样、双工与光功率只对 link up 端口输出、端口运行状态码与实际状态两个指标、端口光功率状态
+"""路由器监控 1.4.6 回归（采集脚本）：品牌探测与已有指标基线、Zabbix 对齐的新指标、可达性、
+速率二次采样、双工与光功率只对 link up 端口输出、端口运行状态码与实际状态两个指标、接收与发送光功率状态两个指标
 （由收、发光功率算出的文本指标）、光功率表按端口实体编号时经实体名对应到接口、DEBUG 诊断协议、顶层错误输出。
 
 全部离线：snmpget/snmpwalk/ping 是 fixtures/router 下的回放桩，不连接任何设备；
@@ -32,7 +32,7 @@ SOURCE = KIT / "src/路由器监控.orig"
 FIXTURES = BASE / "tests/monitor-kits/fixtures/router"
 PY2CHECK = BASE / "scripts/py2check.py"
 PYTHON2 = os.environ.get("KIT_TEST_PYTHON") or ""
-VERSION = "1.4.5"
+VERSION = "1.4.6"
 DEVICE_IP = "192.0.2.10"
 COMMUNITY = "S3cr3tC0mm"
 
@@ -339,19 +339,19 @@ class RouterMonitorUnitTest(unittest.TestCase):
             self.assertEqual(len(expected), len(set(expected)))
             for key in (m.K_SNMP_AVAILABLE, m.K_UPTIME, m.K_STP, m.K_PING_AVAILABLE, m.K_PORT_SPEED, m.K_PORT_IN_UTIL, m.K_PORT_DUPLEX):
                 self.assertIn(key, expected, vendor)
-        optical = (m.K_PORT_RX_POWER, m.K_PORT_TX_POWER, m.K_PORT_POWER_STATE)      # v1.4.5：光功率状态随光功率
+        optical = (m.K_PORT_RX_POWER, m.K_PORT_TX_POWER, m.K_PORT_RX_POWER_STATE, m.K_PORT_TX_POWER_STATE)   # 光功率及其状态随光功率
         for vendor in (m.VENDOR_H3C, m.VENDOR_HUAWEI):
             self.assertTrue(set(optical) <= set(m.expected_metrics(vendor)))
-            # 比通用回退多出：该品牌的设备级指标 + 光功率三项（接收、发送、光功率状态）
+            # 比通用回退多出：该品牌的设备级指标 + 光功率四项（接收、发送、接收状态、发送状态）
             self.assertEqual(len(m.expected_metrics(vendor)),
-                             len(m.expected_metrics(m.VENDOR_GENERIC)) + len(m.DEVICE_METRICS[vendor]) + 3)
+                             len(m.expected_metrics(m.VENDOR_GENERIC)) + len(m.DEVICE_METRICS[vendor]) + 4)
         for vendor in (m.VENDOR_CISCO, m.VENDOR_MAIPU, m.VENDOR_UNIS, m.VENDOR_GENERIC):
             self.assertFalse(set(optical) & set(m.expected_metrics(vendor)), vendor)
         # 端口运行状态两个指标相邻：状态码在前、实际状态（文本）在后
         self.assertEqual(m.expected_metrics(m.VENDOR_GENERIC)[:5],
                          [m.K_PORT_ADMIN, m.K_PORT_OPER, m.K_PORT_OPER_STATE, m.K_PORT_IN_B, m.K_PORT_OUT_B])
-        # 两个文本指标：实际状态（所有品牌）、光功率状态（v1.4.5，只有 H3C、华为）；数值指标不能被 sanitize 当成文本放行
-        self.assertEqual(m.STRING_METRICS, (m.K_PORT_OPER_STATE, m.K_PORT_POWER_STATE))
+        # 三个文本指标：实际状态（所有品牌）、接收与发送光功率状态（v1.4.6，只有 H3C、华为）；数值指标不能被 sanitize 当成文本放行
+        self.assertEqual(m.STRING_METRICS, (m.K_PORT_OPER_STATE, m.K_PORT_RX_POWER_STATE, m.K_PORT_TX_POWER_STATE))
         self.assertEqual(set(m.expected_metrics(m.VENDOR_GENERIC)) & set(m.STRING_METRICS), set([m.K_PORT_OPER_STATE]))
 
     def test_every_expected_metric_has_missing_reason(self):
@@ -538,10 +538,10 @@ class RouterMonitorReplayTest(RouterRunMixin, unittest.TestCase):
         self.assertEqual(set(dims for (key, dims) in table if key == "m_port_oper_state"),
                          set(dims for (key, dims) in table if key == "m_port_oper_status"))
         self.assertNotIn("Vlan-interface1", [dims[1][1] for (key, dims) in table if key == "m_port_oper_state"])
-        # 两个文本指标之外全是数值；实际状态原样输出（不转成 \uXXXX）
+        # 三个文本指标之外全是数值；实际状态原样输出（不转成 \uXXXX）
         self.assertTrue(all(isinstance(value, float) for (key, _dims), value in table.items()
-                            if key not in ("m_port_oper_state", "m_port_power_state")))
-        self.assertEqual(self.port(table, "m_port_power_state"), u"normal")          # 收 -5.2、发 -4.8 dBm 都在正常范围
+                            if key not in ("m_port_oper_state", "m_port_rxpower_state", "m_port_txpower_state")))
+        self.assertEqual((self.port(table, "m_port_rxpower_state"), self.port(table, "m_port_txpower_state")), (u"normal", u"normal"))   # 收 -5.2、发 -4.8 dBm 都在正常范围
         self.assertIn('"up"', text)
         self.assertNotIn("COLLECT_ERROR", text)
 
@@ -581,7 +581,7 @@ class RouterMonitorReplayTest(RouterRunMixin, unittest.TestCase):
         rows = [
             {"dims": {"ip": ip, "port_name": "p1"},
              "vals": {"m_port_oper_state": u"up", "m_port_oper_status": 2.0, "m_port_in_bytes": "12.5", "m_port_tx_power": "bad",
-                      "m_port_power_state": u"low_warning"}},                                 # v1.4.5：光功率状态也是文本指标
+                      "m_port_rxpower_state": u"low_warning", "m_port_txpower_state": u"normal"}},                                 # v1.4.5：光功率状态也是文本指标
             {"dims": {"ip": ip, "port_name": "p2"}, "vals": {"m_port_oper_state": u"   "}},     # 空白：丢弃，整行没有指标则不输出
             {"dims": {"ip": ip, "port_name": "p3"}, "vals": {"m_port_oper_state": 3.0}},          # 非字符串：丢弃
             {"dims": {"ip": ip, "port_name": "p4"}, "vals": {"m_port_rx_power": u"-36.95"}},     # 数值指标里的数字文本仍按数值收
@@ -589,7 +589,7 @@ class RouterMonitorReplayTest(RouterRunMixin, unittest.TestCase):
         ]
         self.assertEqual(m.sanitize_records(rows), [
             {"dims": {"ip": ip, "port_name": "p1"}, "vals": {"m_port_oper_status": 2.0, "m_port_in_bytes": 12.5, "m_port_oper_state": u"up",
-                                                               "m_port_power_state": u"low_warning"}},
+                                                               "m_port_rxpower_state": u"low_warning", "m_port_txpower_state": u"normal"}},
             {"dims": {"ip": ip, "port_name": "p4"}, "vals": {"m_port_rx_power": -36.95}},
         ])
 
@@ -610,7 +610,7 @@ class RouterMonitorReplayTest(RouterRunMixin, unittest.TestCase):
         self.assertEqual(pick(table, "snmp.netware.power_status"), [1.0])
         self.assertEqual(self.port(table, "m_port_rx_power"), 2.5)
         self.assertEqual(self.port(table, "m_port_tx_power"), 2.45)
-        self.assertEqual(self.port(table, "m_port_power_state"), u"normal")
+        self.assertEqual((self.port(table, "m_port_rxpower_state"), self.port(table, "m_port_txpower_state")), (u"normal", u"normal"))
         self.assertTrue(self.port(table, "m_port_in_utilization") > 0)
 
     def test_generic_device_uses_32bit_counters(self):
@@ -800,12 +800,17 @@ class RouterMonitorDebugProtocolTest(RouterRunMixin, unittest.TestCase):
         self.assertEqual(values(records)[("snmp_available", IP_DIMS)], 1.0)
 
 
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""路由器脚本测试里光功率状态的那组用例（v1.4.6：接收、发送各一个状态）。由 splice 脚本插到 test_router_monitor_script.py 的 py2 回放类之前。"""
+
 # ===========================================================================
-# v1.4.5：端口光功率状态（文本指标，由收、发光功率算出）、光功率表按端口实体编号时经实体名对应到接口、
+# v1.4.6：光功率状态拆成接收、发送两个文本指标（各由同一行的光功率算出）、光功率表按端口实体编号时经实体名对应到接口、
 # 华为表里 -1（未插光模块）的读数不输出
 # ===========================================================================
 POWER_DIMS_DOWN = (("ip", DEVICE_IP), ("port_name", "GigabitEthernet1/0/2"))
 RATE_KEYS = set([key for _n, _c, rate, util, _f in module().RATE_SPECS for key in (rate, util) if key])
+RX_STATE, TX_STATE = "m_port_rxpower_state", "m_port_txpower_state"
 
 
 class RouterOpticalStateTest(RouterRunMixin, unittest.TestCase):
@@ -820,19 +825,23 @@ class RouterOpticalStateTest(RouterRunMixin, unittest.TestCase):
         return device
 
     def test_optical_state_follows_optical_power(self):
-        """端口光功率状态由同一行的收、发光功率算出；只对 link up 且有读数的端口输出。"""
-        for rx, tx, expected in ((-1600, -1300, u"low_alarm"), (-1300, -200, u"low_warning"), (-520, -480, u"normal"),
-                                 (320, -200, u"high_warning"), (600, -200, u"high_alarm"), (-1600, None, u"low_alarm"), (None, 600, u"high_alarm")):
+        """接收、发送光功率状态各由同一行的接收、发送光功率算出，互不影响；只对 link up 且该方向有读数的端口输出。"""
+        for rx, tx, rx_state, tx_state in ((-1600, -1300, u"low_alarm", u"low_warning"), (-1300, -200, u"low_warning", u"normal"),
+                                          (-520, -480, u"normal", u"normal"), (320, -200, u"high_warning", u"normal"),
+                                          (600, -200, u"high_alarm", u"normal"), (-1600, None, u"low_alarm", None), (None, 600, None, u"high_alarm")):
             records, text, result = self.run_script(self.optical_device(rx, tx))
             self.assertEqual((result.returncode, result.stderr.decode()), (0, ""), result.stderr)
             table = values(records)
-            self.assertEqual(table.get(("m_port_power_state", PORT_DIMS)), expected, (rx, tx))
-            self.assertEqual(pick(table, "m_port_power_state"), [expected], (rx, tx))           # 只有一个端口有状态
-            self.assertNotIn(("m_port_power_state", POWER_DIMS_DOWN), table)                     # 1/0/2 是 down 口
+            self.assertEqual(table.get((RX_STATE, PORT_DIMS)), rx_state, (rx, tx))      # 没有读数的方向没有状态（get 返回 None）
+            self.assertEqual(table.get((TX_STATE, PORT_DIMS)), tx_state, (rx, tx))
+            for key, expected in ((RX_STATE, rx_state), (TX_STATE, tx_state)):
+                self.assertEqual(pick(table, key), [expected] if expected else [], (rx, tx))   # 只有一个端口有状态
+                self.assertNotIn((key, POWER_DIMS_DOWN), table)                     # 1/0/2 是 down 口：有读数也不输出状态
             self.assertNotIn("COLLECT_ERROR", text)
         # 没有光功率读数：没有光功率状态这项指标
         table = values(self.run_script(h3c_device("none"))[0])
-        self.assertNotIn("m_port_power_state", [key for key, _dims in table])
+        self.assertNotIn(RX_STATE, [key for key, _dims in table])
+        self.assertNotIn(TX_STATE, [key for key, _dims in table])
 
     def test_optical_state_levels_and_reference(self):
         """分档边界；脚本内嵌的门限、分档函数与共用的参考定义 scripts/optical_state.py 一致。"""
@@ -842,26 +851,24 @@ class RouterOpticalStateTest(RouterRunMixin, unittest.TestCase):
                          [u"low_alarm", u"low_alarm", u"low_warning", u"low_warning", u"normal", u"normal", u"normal",
                           u"high_warning", u"high_warning", u"high_alarm"])
         self.assertIsNone(level(None))
-        state = m.optical_state
-        self.assertIsNone(state(None, None))
-        self.assertEqual(state(-15.0, None), u"low_warning")               # 只有一个方向有读数时按它算
-        self.assertEqual(state(-13.0, -16.0), u"low_alarm")                # 过低比偏低严重
-        self.assertEqual(state(-13.0, 3.5), u"low_warning")                # 偏低、偏高同为预警级，取先出现的方向（接收）
+        self.assertEqual(m.state_counts_text({}), u"")
+        self.assertEqual(m.state_counts_text({"low_alarm": 1, "normal": 5}), u"正常 5 个、过低 1 个")      # 轻到重
+        self.assertFalse(hasattr(m, "optical_state"))                      # 1.4.5 合在一起、取最差一档的状态函数已去掉
         reference = load_module("optical_state_reference", BASE / "scripts/optical_state.py")
         self.assertEqual((m.OPTICAL_LOW_ALARM, m.OPTICAL_LOW_WARNING, m.OPTICAL_HIGH_WARNING, m.OPTICAL_HIGH_ALARM),
                          (-15.0, -12.0, 3.0, 5.0))
         self.assertEqual(reference.THRESHOLDS, {"low_alarm": m.OPTICAL_LOW_ALARM, "low_warning": m.OPTICAL_LOW_WARNING,
-                                                "high_warning": m.OPTICAL_HIGH_WARNING, "high_alarm": m.OPTICAL_HIGH_ALARM})
+                                            "high_warning": m.OPTICAL_HIGH_WARNING, "high_alarm": m.OPTICAL_HIGH_ALARM})
         self.assertEqual((reference.ORDER, reference.TEXT), (m.OPTICAL_STATE_ORDER, m.OPTICAL_STATE_TEXT))
         grid = [None] + [round(-45 + 0.25 * step, 2) for step in range(0, 241)]          # -45 到 +15，步长 0.25
         for rx in grid:
             self.assertEqual(level(rx), reference.level(rx), rx)
             for tx in grid[::8]:
-                self.assertEqual(state(rx, tx), reference.state(rx, tx), (rx, tx))
+                self.assertEqual((level(rx), level(tx)), reference.states(rx, tx), (rx, tx))
 
     def test_entity_indexed_optical_table_is_mapped_by_port_name(self):
         """部分华为机型光功率表的索引是端口实体的索引（16850691 = 25GE1/0/2），与接口索引是两套编号：
-        经「实体索引 → 实体名 → 接口名」对应到接口；实体名表只在有读数对不上接口索引时才多读一次。"""
+        经「实体索引 → 实体名 → 接口名」对应到接口；实体名表只在有读数对不上时才多读一次。"""
         device = self.optical_device(None, None)
         device["tables"][H3C_RX] = {"16850691": "Gauge32: -182", "285347871": "Gauge32: -4000"}     # 后一个是 down 口
         device["tables"][H3C_TX] = {"16850691": "Gauge32: -250", "285347871": "Gauge32: -2215"}
@@ -870,8 +877,8 @@ class RouterOpticalStateTest(RouterRunMixin, unittest.TestCase):
         records, text, result = self.run_script(device, log_level="DEBUG")
         self.assertEqual((result.returncode, result.stderr.decode()), (0, ""), result.stderr)
         table = values(records)
-        self.assertEqual((self.port(table, "m_port_rx_power"), self.port(table, "m_port_tx_power"), self.port(table, "m_port_power_state")),
-                         (-1.82, -2.5, u"normal"))
+        self.assertEqual((self.port(table, "m_port_rx_power"), self.port(table, "m_port_tx_power"),
+                        self.port(table, RX_STATE), self.port(table, TX_STATE)), (-1.82, -2.5, u"normal", u"normal"))
         self.assertNotIn(("m_port_rx_power", POWER_DIMS_DOWN), table)                         # 非 up 端口不输出
         self.assertEqual(len(self.calls("snmpwalk", ENT_NAME)), 3)                            # 设备级、风扇电源各一次 + 对应光功率一次
         self.assertIn(u"2 行光功率读数的表索引不是接口索引，经实体名对应到接口", text)
@@ -883,7 +890,7 @@ class RouterOpticalStateTest(RouterRunMixin, unittest.TestCase):
         device["tables"][ENT_NAME]["285347871"] = 'STRING: "XGigabitEthernet0/0/10"'
         records, text, _result = self.run_script(device, log_level="DEBUG")
         table = values(records)
-        for key in ("m_port_rx_power", "m_port_tx_power", "m_port_power_state"):
+        for key in ("m_port_rx_power", "m_port_tx_power", RX_STATE, TX_STATE):
             self.assertNotIn(key, [one for one, _dims in table], key)
         self.assertIn(u"2 行光功率读数对不到接口上", text)
         self.assertIn(u"光模块表有 2 行读数，但都对不到接口上", text)
@@ -896,26 +903,26 @@ class RouterOpticalStateTest(RouterRunMixin, unittest.TestCase):
         records, text, result = self.run_script(device, log_level="DEBUG")
         self.assertEqual((result.returncode, result.stderr.decode()), (0, ""), result.stderr)
         table = values(records)
-        for key in ("m_port_rx_power", "m_port_tx_power", "m_port_power_state"):
+        for key in ("m_port_rx_power", "m_port_tx_power", RX_STATE, TX_STATE):
             self.assertNotIn(key, [one for one, _dims in table], key)
         self.assertNotIn("-0.01", text)
         self.assertIn(u"光功率表里 2 行读数是未插光模块的占位值，不输出", text)
-        # 同一张表里有效的读数照常输出（发送方向仍只有 -1：按接收方向算状态）
+        # 同一张表里有效的读数照常输出（发送方向仍只有 -1：按接收方向算状态，没有发送状态）
         device["tables"][HW_RX]["67"] = "Gauge32: -520"
         table = values(self.run_script(device)[0])
-        self.assertEqual((self.port(table, "m_port_rx_power"), self.port(table, "m_port_power_state")), (-5.2, u"normal"))
+        self.assertEqual((self.port(table, "m_port_rx_power"), self.port(table, RX_STATE), table.get((TX_STATE, PORT_DIMS))), (-5.2, u"normal", None))
 
     def test_abnormal_optical_power_is_reported_in_debug(self):
-        """有端口光功率不在正常范围：DEBUG 的 [DIAGNOSIS] 列出端口、档位、收发读数和处理建议；非 DEBUG 时 stdout 仍是纯 JSON。"""
+        """有光功率读数不在正常范围：DEBUG 的 [DIAGNOSIS] 逐项列出端口、哪个方向、档位、读数和处理建议；非 DEBUG 时 stdout 仍是纯 JSON。"""
         records, text, _result = self.run_script(self.optical_device(-1600, -1300), log_level="DEBUG")
         self.assertIn(u"[DIAGNOSIS] 1. [WARN] OPTICAL_ABNORMAL", text)
-        self.assertIn(u"症状: 1 个 link up 的端口光功率不在正常范围：GigabitEthernet1/0/1（过低；收 -16.0、发 -13.0 dBm）", text)
+        self.assertIn(u"症状: 2 项光功率读数不在正常范围：GigabitEthernet1/0/1接收过低（-16.0 dBm）；GigabitEthernet1/0/1发送偏低（-13.0 dBm）", text)
         self.assertIn(u"门限：低于 -15 过低、低于 -12 偏低、高于 +3 偏高、高于 +5 过高，dBm", text)
         self.assertIn(u"清洁或更换光纤跳线和光模块", text)
         verdict = [line for line in text.splitlines() if line.startswith("[VERDICT]")]
         self.assertEqual(len(verdict), 3)
-        self.assertIn(u"光功率状态：过低 1 个。", verdict[1])
-        self.assertIn(u"光功率状态：1 个 link up 的端口有读数——过低 1 个", text)
+        self.assertIn(u"光功率状态：接收——过低 1 个；发送——偏低 1 个。", verdict[1])
+        self.assertIn(u"光功率状态：接收——过低 1 个；发送——偏低 1 个", text)
         summary = [line for line in text.splitlines() if line.startswith(u"[SUMMARY] version=")][0]
         self.assertIn(u"problems=1", summary)                                  # H3C 样例指标全部输出，诊断只有光功率异常这一条
         entries = [line for line in text.splitlines() if line.startswith(u"[DIAGNOSIS] ") and (u"[WARN] " in line or u"[ERROR] " in line)]
@@ -924,9 +931,9 @@ class RouterOpticalStateTest(RouterRunMixin, unittest.TestCase):
         self.assertEqual((result.returncode, result.stderr.decode()), (0, ""), result.stderr)
         self.assertEqual(strip_rates(plain, RATE_KEYS), strip_rates(records, RATE_KEYS))
         self.assertNotIn(u"OPTICAL_ABNORMAL", plain_text)
-        # 都在正常范围时：结论行写各档端口数，诊断里没有光功率异常
+        # 都在正常范围时：结论行写接收、发送各档的端口数，诊断里没有光功率异常
         _records, text, _result = self.run_script(h3c_device(), log_level="DEBUG")
-        self.assertIn(u"光功率状态：正常 1 个。", [line for line in text.splitlines() if line.startswith("[VERDICT]")][1])
+        self.assertIn(u"光功率状态：接收——正常 1 个；发送——正常 1 个。", [line for line in text.splitlines() if line.startswith("[VERDICT]")][1])
         self.assertNotIn(u"OPTICAL_ABNORMAL", text)
 
     @unittest.skipUnless(PYTHON2, "未设置 KIT_TEST_PYTHON：跳过真实 Python 2.7 回放")
@@ -942,154 +949,7 @@ class RouterOpticalStateTest(RouterRunMixin, unittest.TestCase):
         self.assertEqual((result.returncode, result.stderr.decode()), (0, ""), result.stderr)
         self.assertIn(u"python=2.", text)
         self.assertEqual(strip_rates(py2, RATE_KEYS), strip_rates(py3, RATE_KEYS))
-        self.assertEqual(values(py2)[("m_port_power_state", PORT_DIMS)], u"normal")
-
-
-
-# ===========================================================================
-# v1.4.5：端口光功率状态（文本指标，由收、发光功率算出）、光功率表按端口实体编号时经实体名对应到接口、
-# 华为表里 -1（未插光模块）的读数不输出
-# ===========================================================================
-POWER_DIMS_DOWN = (("ip", DEVICE_IP), ("port_name", "GigabitEthernet1/0/2"))
-RATE_KEYS = set([key for _n, _c, rate, util, _f in module().RATE_SPECS for key in (rate, util) if key])
-
-
-class RouterOpticalStateTest(RouterRunMixin, unittest.TestCase):
-    def optical_device(self, rx, tx):
-        """H3C 样例，1/0/1（up）的光功率改成指定的原始读数（单位 0.01 dBm）；None 表示这张表里没有这个口。"""
-        device = h3c_device()
-        for oid, raw in ((H3C_RX, rx), (H3C_TX, tx)):
-            table = {}
-            if raw is not None:
-                table["67"] = "Gauge32: %d" % raw
-            device["tables"][oid] = table
-        return device
-
-    def test_optical_state_follows_optical_power(self):
-        """端口光功率状态由同一行的收、发光功率算出；只对 link up 且有读数的端口输出。"""
-        for rx, tx, expected in ((-1600, -1300, u"low_alarm"), (-1300, -200, u"low_warning"), (-520, -480, u"normal"),
-                                 (320, -200, u"high_warning"), (600, -200, u"high_alarm"), (-1600, None, u"low_alarm"), (None, 600, u"high_alarm")):
-            records, text, result = self.run_script(self.optical_device(rx, tx))
-            self.assertEqual((result.returncode, result.stderr.decode()), (0, ""), result.stderr)
-            table = values(records)
-            self.assertEqual(table.get(("m_port_power_state", PORT_DIMS)), expected, (rx, tx))
-            self.assertEqual(pick(table, "m_port_power_state"), [expected], (rx, tx))           # 只有一个端口有状态
-            self.assertNotIn(("m_port_power_state", POWER_DIMS_DOWN), table)                     # 1/0/2 是 down 口
-            self.assertNotIn("COLLECT_ERROR", text)
-        # 没有光功率读数：没有光功率状态这项指标
-        table = values(self.run_script(h3c_device("none"))[0])
-        self.assertNotIn("m_port_power_state", [key for key, _dims in table])
-
-    def test_optical_state_levels_and_reference(self):
-        """分档边界；脚本内嵌的门限、分档函数与共用的参考定义 scripts/optical_state.py 一致。"""
-        m = module()
-        level = m.optical_level
-        self.assertEqual([level(value) for value in (-40.0, -15.01, -15.0, -12.01, -12.0, 0.0, 3.0, 3.01, 5.0, 5.01)],
-                         [u"low_alarm", u"low_alarm", u"low_warning", u"low_warning", u"normal", u"normal", u"normal",
-                          u"high_warning", u"high_warning", u"high_alarm"])
-        self.assertIsNone(level(None))
-        state = m.optical_state
-        self.assertIsNone(state(None, None))
-        self.assertEqual(state(-15.0, None), u"low_warning")               # 只有一个方向有读数时按它算
-        self.assertEqual(state(-13.0, -16.0), u"low_alarm")                # 过低比偏低严重
-        self.assertEqual(state(-13.0, 3.5), u"low_warning")                # 偏低、偏高同为预警级，取先出现的方向（接收）
-        reference = load_module("optical_state_reference", BASE / "scripts/optical_state.py")
-        self.assertEqual((m.OPTICAL_LOW_ALARM, m.OPTICAL_LOW_WARNING, m.OPTICAL_HIGH_WARNING, m.OPTICAL_HIGH_ALARM),
-                         (-15.0, -12.0, 3.0, 5.0))
-        self.assertEqual(reference.THRESHOLDS, {"low_alarm": m.OPTICAL_LOW_ALARM, "low_warning": m.OPTICAL_LOW_WARNING,
-                                                "high_warning": m.OPTICAL_HIGH_WARNING, "high_alarm": m.OPTICAL_HIGH_ALARM})
-        self.assertEqual((reference.ORDER, reference.TEXT), (m.OPTICAL_STATE_ORDER, m.OPTICAL_STATE_TEXT))
-        grid = [None] + [round(-45 + 0.25 * step, 2) for step in range(0, 241)]          # -45 到 +15，步长 0.25
-        for rx in grid:
-            self.assertEqual(level(rx), reference.level(rx), rx)
-            for tx in grid[::8]:
-                self.assertEqual(state(rx, tx), reference.state(rx, tx), (rx, tx))
-
-    def test_entity_indexed_optical_table_is_mapped_by_port_name(self):
-        """部分华为机型光功率表的索引是端口实体的索引（16850691 = 25GE1/0/2），与接口索引是两套编号：
-        经「实体索引 → 实体名 → 接口名」对应到接口；实体名表只在有读数对不上接口索引时才多读一次。"""
-        device = self.optical_device(None, None)
-        device["tables"][H3C_RX] = {"16850691": "Gauge32: -182", "285347871": "Gauge32: -4000"}     # 后一个是 down 口
-        device["tables"][H3C_TX] = {"16850691": "Gauge32: -250", "285347871": "Gauge32: -2215"}
-        device["tables"][ENT_NAME]["16850691"] = 'STRING: "GigabitEthernet1/0/1"'
-        device["tables"][ENT_NAME]["285347871"] = 'STRING: "GigabitEthernet1/0/2"'
-        records, text, result = self.run_script(device, log_level="DEBUG")
-        self.assertEqual((result.returncode, result.stderr.decode()), (0, ""), result.stderr)
-        table = values(records)
-        self.assertEqual((self.port(table, "m_port_rx_power"), self.port(table, "m_port_tx_power"), self.port(table, "m_port_power_state")),
-                         (-1.82, -2.5, u"normal"))
-        self.assertNotIn(("m_port_rx_power", POWER_DIMS_DOWN), table)                         # 非 up 端口不输出
-        self.assertEqual(len(self.calls("snmpwalk", ENT_NAME)), 3)                            # 设备级、风扇电源各一次 + 对应光功率一次
-        self.assertIn(u"2 行光功率读数的表索引不是接口索引，经实体名对应到接口", text)
-        # 表索引就是接口索引的设备：不多读实体名表
-        self.run_script(h3c_device())
-        self.assertEqual(len(self.calls("snmpwalk", ENT_NAME)), 2)
-        # 实体名在接口表里找不到对应端口：读数不输出，并说明对不到几行
-        device["tables"][ENT_NAME]["16850691"] = 'STRING: "XGigabitEthernet0/0/9"'
-        device["tables"][ENT_NAME]["285347871"] = 'STRING: "XGigabitEthernet0/0/10"'
-        records, text, _result = self.run_script(device, log_level="DEBUG")
-        table = values(records)
-        for key in ("m_port_rx_power", "m_port_tx_power", "m_port_power_state"):
-            self.assertNotIn(key, [one for one, _dims in table], key)
-        self.assertIn(u"2 行光功率读数对不到接口上", text)
-        self.assertIn(u"光模块表有 2 行读数，但都对不到接口上", text)
-
-    def test_huawei_minus_one_rows_are_not_optical_power(self):
-        """华为光功率表里 -1 是「未插光模块 / 该端口不支持」：即使端口 link up 也不输出 -0.01 dBm，也不算状态。"""
-        device = huawei_device()
-        device["tables"][HW_RX] = {"67": "Gauge32: -1"}
-        device["tables"][HW_TX] = {"67": "Gauge32: -1"}
-        records, text, result = self.run_script(device, log_level="DEBUG")
-        self.assertEqual((result.returncode, result.stderr.decode()), (0, ""), result.stderr)
-        table = values(records)
-        for key in ("m_port_rx_power", "m_port_tx_power", "m_port_power_state"):
-            self.assertNotIn(key, [one for one, _dims in table], key)
-        self.assertNotIn("-0.01", text)
-        self.assertIn(u"光功率表里 2 行读数是未插光模块的占位值，不输出", text)
-        # 同一张表里有效的读数照常输出（发送方向仍只有 -1：按接收方向算状态）
-        device["tables"][HW_RX]["67"] = "Gauge32: -520"
-        table = values(self.run_script(device)[0])
-        self.assertEqual((self.port(table, "m_port_rx_power"), self.port(table, "m_port_power_state")), (-5.2, u"normal"))
-
-    def test_abnormal_optical_power_is_reported_in_debug(self):
-        """有端口光功率不在正常范围：DEBUG 的 [DIAGNOSIS] 列出端口、档位、收发读数和处理建议；非 DEBUG 时 stdout 仍是纯 JSON。"""
-        records, text, _result = self.run_script(self.optical_device(-1600, -1300), log_level="DEBUG")
-        self.assertIn(u"[DIAGNOSIS] 1. [WARN] OPTICAL_ABNORMAL", text)
-        self.assertIn(u"症状: 1 个 link up 的端口光功率不在正常范围：GigabitEthernet1/0/1（过低；收 -16.0、发 -13.0 dBm）", text)
-        self.assertIn(u"门限：低于 -15 过低、低于 -12 偏低、高于 +3 偏高、高于 +5 过高，dBm", text)
-        self.assertIn(u"清洁或更换光纤跳线和光模块", text)
-        verdict = [line for line in text.splitlines() if line.startswith("[VERDICT]")]
-        self.assertEqual(len(verdict), 3)
-        self.assertIn(u"光功率状态：过低 1 个。", verdict[1])
-        self.assertIn(u"光功率状态：1 个 link up 的端口有读数——过低 1 个", text)
-        summary = [line for line in text.splitlines() if line.startswith(u"[SUMMARY] version=")][0]
-        self.assertIn(u"problems=1", summary)                                  # H3C 样例指标全部输出，诊断只有光功率异常这一条
-        entries = [line for line in text.splitlines() if line.startswith(u"[DIAGNOSIS] ") and (u"[WARN] " in line or u"[ERROR] " in line)]
-        self.assertEqual(entries, [u"[DIAGNOSIS] 1. [WARN] OPTICAL_ABNORMAL"])
-        plain, plain_text, result = self.run_script(self.optical_device(-1600, -1300))
-        self.assertEqual((result.returncode, result.stderr.decode()), (0, ""), result.stderr)
-        self.assertEqual(strip_rates(plain, RATE_KEYS), strip_rates(records, RATE_KEYS))
-        self.assertNotIn(u"OPTICAL_ABNORMAL", plain_text)
-        # 都在正常范围时：结论行写各档端口数，诊断里没有光功率异常
-        _records, text, _result = self.run_script(h3c_device(), log_level="DEBUG")
-        self.assertIn(u"光功率状态：正常 1 个。", [line for line in text.splitlines() if line.startswith("[VERDICT]")][1])
-        self.assertNotIn(u"OPTICAL_ABNORMAL", text)
-
-    @unittest.skipUnless(PYTHON2, "未设置 KIT_TEST_PYTHON：跳过真实 Python 2.7 回放")
-    def test_python2_replay_matches(self):
-        """光功率状态、按端口名对应光功率表在真实 Python 2.7 下与 py3 输出一致。"""
-        device = self.optical_device(None, None)
-        device["tables"][H3C_RX] = {"16850691": "Gauge32: -182", "285347871": "Gauge32: -4000"}
-        device["tables"][H3C_TX] = {"16850691": "Gauge32: -250", "285347871": "Gauge32: -2215"}
-        device["tables"][ENT_NAME]["16850691"] = 'STRING: "GigabitEthernet1/0/1"'
-        device["tables"][ENT_NAME]["285347871"] = 'STRING: "GigabitEthernet1/0/2"'
-        py3, _text, _result = self.run_script(device, log_level="DEBUG", interpreter=sys.executable)
-        py2, text, result = self.run_script(device, log_level="DEBUG")
-        self.assertEqual((result.returncode, result.stderr.decode()), (0, ""), result.stderr)
-        self.assertIn(u"python=2.", text)
-        self.assertEqual(strip_rates(py2, RATE_KEYS), strip_rates(py3, RATE_KEYS))
-        self.assertEqual(values(py2)[("m_port_power_state", PORT_DIMS)], u"normal")
-
+        self.assertEqual((values(py2)[(RX_STATE, PORT_DIMS)], values(py2)[(TX_STATE, PORT_DIMS)]), (u"normal", u"normal"))
 
 
 @unittest.skipUnless(PYTHON2, "未设置 KIT_TEST_PYTHON：跳过真实 Python 2.7 回放")

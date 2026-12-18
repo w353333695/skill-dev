@@ -307,6 +307,24 @@
     },
     {
         "agentType": "easyops",
+        "dataType": "string",
+        "instanceId": "",
+        "key": "m_sfp_rxpower_state",
+        "labels": [],
+        "metricType": "gauge",
+        "tagDefine": [{"name": "ip", "readOnly": false}, {"name": "port_name", "readOnly": false}]
+    },
+    {
+        "agentType": "easyops",
+        "dataType": "string",
+        "instanceId": "",
+        "key": "m_sfp_txpower_state",
+        "labels": [],
+        "metricType": "gauge",
+        "tagDefine": [{"name": "ip", "readOnly": false}, {"name": "port_name", "readOnly": false}]
+    },
+    {
+        "agentType": "easyops",
         "dataType": "double",
         "instanceId": "",
         "key": "ping_available",

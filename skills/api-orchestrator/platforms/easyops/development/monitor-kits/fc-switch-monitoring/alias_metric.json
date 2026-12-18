@@ -442,6 +442,32 @@
         "unit": "dBm"
     },
     {
+        "dataType": "string",
+        "description": "按接收光功率所在区间分档：normal 正常；low_warning 偏低（预警，低于 -10 dBm）；low_alarm 过低（告警，低于 -15 dBm）；high_warning 偏高（预警，高于 +3 dBm）；high_alarm 过高（告警，高于 +5 dBm）。只对在线端口、有接收读数的端口输出。门限是通用值，不读取光模块自身的门限；长距模块（LWL、ELWL）的接收灵敏度可能低于 -15 dBm，正常的接收读数也会被判成过低",
+        "dims": [{"dimDisplayName": "设备IP", "dimName": "ip", "isArray": false, "originDimName": "ip"}, {"dimDisplayName": "端口名称", "dimName": "port_name", "isArray": false, "originDimName": "port_name"}],
+        "displayName": "接收光功率状态",
+        "expression": "",
+        "metricSet": ["SFP光模块"],
+        "name": "m_sfp_rxpower_state",
+        "objectId": "FIBERCHANNEL_SWITCH@ONEMODEL",
+        "originalMetrics": ["m_sfp_rxpower_state"],
+        "type": "normal",
+        "unit": ""
+    },
+    {
+        "dataType": "string",
+        "description": "按发射光功率所在区间分档：normal 正常；low_warning 偏低（预警，低于 -10 dBm）；low_alarm 过低（告警，低于 -15 dBm）；high_warning 偏高（预警，高于 +3 dBm）；high_alarm 过高（告警，高于 +5 dBm）。只对在线端口、有发送读数的端口输出。门限是通用值，不读取光模块自身的门限；偏高、过高的门限没有实测依据，被判成偏高、过高时按光模块规格书核对",
+        "dims": [{"dimDisplayName": "设备IP", "dimName": "ip", "isArray": false, "originDimName": "ip"}, {"dimDisplayName": "端口名称", "dimName": "port_name", "isArray": false, "originDimName": "port_name"}],
+        "displayName": "发射光功率状态",
+        "expression": "",
+        "metricSet": ["SFP光模块"],
+        "name": "m_sfp_txpower_state",
+        "objectId": "FIBERCHANNEL_SWITCH@ONEMODEL",
+        "originalMetrics": ["m_sfp_txpower_state"],
+        "type": "normal",
+        "unit": ""
+    },
+    {
         "dataType": "double",
         "description": "ICMP Ping可达性(1=可达,0=不可达)",
         "dims": [{"dimDisplayName": "设备IP", "dimName": "ip", "isArray": false, "originDimName": "ip"}],

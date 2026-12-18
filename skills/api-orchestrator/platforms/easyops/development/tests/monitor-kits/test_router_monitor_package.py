@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
-"""路由器监控 1.4.5 回归（定义、告警、模板与打包）：已有内容与 1.3.3 基线逐项一致，
-新增 16 个数值指标 / 12 条告警符合 SPEC，端口实际状态、端口光功率状态是文本指标（dataType=string），xlsx 与 JSON 同源，
+"""路由器监控 1.4.6 回归（定义、告警、模板与打包）：已有内容与 1.3.3 基线逐项一致，
+新增 16 个数值指标 / 12 条告警符合 SPEC，端口实际状态、端口接收光功率状态、端口发送光功率状态是文本指标（dataType=string），xlsx 与 JSON 同源，
 构建幂等，ZIP 结构合规。
 
 告警从 1.4.4 起是一条规则、两组条件策略（同一个包内 JSON、同一个两行的告警模板 xlsx）：
@@ -34,7 +34,7 @@ KIT = BASE / "monitor-kits/router-monitoring"
 FIXTURES = BASE / "tests/monitor-kits/fixtures/router"
 BUILD = BASE / "scripts/build_router_monitor_kit.py"
 VALIDATOR = BASE / "scripts/validate_monitor_kit.py"
-VERSION = "1.4.5"
+VERSION = "1.4.6"
 KIT_NAME = "路由器监控"
 ALERT_JSON = KIT / "alertRule" / (KIT_NAME + ".json")
 PORT_STATUS_METRIC = "m_port_oper_status"                      # 状态码（数值）
@@ -45,8 +45,8 @@ XLSX_OUT = KIT / ("%s_告警规则模板_%s.xlsx" % (KIT_NAME, VERSION))
 NEW_KEYS = ["ping_available", "ping_packet_loss_pct", "ping_rtt_avg_ms", "snmp_available", "m_uptime", "m_stp_topchanges",
             "m_port_speed_mbps", "m_port_duplex_status", "m_port_in_utilization", "m_port_out_utilization",
             "m_port_in_errors_rate", "m_port_out_errors_rate", "m_port_in_discards_rate", "m_port_out_discards_rate",
-            "m_port_rx_power", "m_port_tx_power", "m_port_oper_state", "m_port_power_state"]      # 前 16 个对齐 Zabbix；后 2 个是文本指标（1.4.2、1.4.5）
-STRING_KEYS = ["m_port_oper_state", "m_port_power_state"]
+            "m_port_rx_power", "m_port_tx_power", "m_port_oper_state", "m_port_rxpower_state", "m_port_txpower_state"]      # 前 16 个对齐 Zabbix；后 3 个是文本指标（1.4.2、1.4.6）
+STRING_KEYS = ["m_port_oper_state", "m_port_rxpower_state", "m_port_txpower_state"]
 # (指标, 类型, 阈值, 级别, alertCount, detectWindow, recoverCount)
 NEW_ALERTS = [
     ("ping_available", "equal", 0, "critical", 3, 3, 0),
@@ -163,13 +163,13 @@ class RouterPackageTest(unittest.TestCase):
 
     def test_new_origin_metrics(self):
         self.assertEqual([row["key"] for row in self.origin[16:]], NEW_KEYS)
-        self.assertEqual(len(self.origin), 34)
+        self.assertEqual(len(self.origin), 35)
         units = dict((row["key"], row.get("unit", "")) for row in self.origin[16:])
         self.assertEqual(units, {"ping_available": "", "ping_packet_loss_pct": "percent", "ping_rtt_avg_ms": "ms", "snmp_available": "",
                                  "m_uptime": "s", "m_stp_topchanges": "次", "m_port_speed_mbps": "Mbps", "m_port_duplex_status": "",
                                  "m_port_in_utilization": "%", "m_port_out_utilization": "%", "m_port_in_errors_rate": "个/s",
                                  "m_port_out_errors_rate": "个/s", "m_port_in_discards_rate": "个/s", "m_port_out_discards_rate": "个/s",
-                                 "m_port_rx_power": "dBm", "m_port_tx_power": "dBm", "m_port_oper_state": "", "m_port_power_state": ""})
+                                 "m_port_rx_power": "dBm", "m_port_tx_power": "dBm", "m_port_oper_state": "", "m_port_rxpower_state": "", "m_port_txpower_state": ""})
         for row in self.origin[16:]:
             self.assertEqual(row["agentType"], "easyops")
             # 文本指标（端口实际状态）的 dataType 是 string，其余都是 double；metricType 两者一致
@@ -207,23 +207,29 @@ class RouterPackageTest(unittest.TestCase):
         self.assertFalse(set(STRING_KEYS) & set(condition["metricName"] for condition in conditions(load_json(ALERT_JSON))))
 
 
-    def test_power_state_is_a_text_metric(self):
-        """1.4.5：端口光功率状态是文本指标，与收、发光功率同维度、同指标集；说明里的档位、门限取自共用的参考定义
+    def test_power_states_are_text_metrics(self):
+        """1.4.6：光功率状态是接收、发送两个文本指标，各与对应的光功率同维度、同指标集；说明里的档位、门限取自共用的参考定义
         scripts/optical_state.py，与交换机监控的同一指标一字不差。"""
         origin = dict((row["key"], row) for row in self.origin)
         alias = dict((row["name"], row) for row in self.alias)
-        state, power = origin["m_port_power_state"], origin["m_port_rx_power"]
-        self.assertEqual((state["dataType"], state["labels"], state["tagDefine"], state.get("unit", "")),
-                         ("string", power["labels"], power["tagDefine"], ""))
-        row = alias["m_port_power_state"]
-        self.assertEqual((row["dataType"], row["displayName"], row["originalMetrics"], row["type"], row["unit"]),
-                         ("string", u"端口光功率状态", ["m_port_power_state"], "normal", ""))
-        self.assertEqual((row["objectId"], row["metricSet"], row["dims"]),
-                         (alias["m_port_rx_power"]["objectId"], alias["m_port_rx_power"]["metricSet"], alias["m_port_rx_power"]["dims"]))
-        reference = load_module("optical_state_reference", BASE / "scripts/optical_state.py")
-        self.assertEqual(row["description"], reference.description())
-        for needle in (u"normal 正常", u"low_warning 偏低", u"low_alarm 过低", u"high_warning 偏高", u"high_alarm 过高", u"只对 link up"):
-            self.assertIn(needle, row["description"], needle)
+        self.assertNotIn("m_port_power_state", origin)                              # 1.4.5 合在一起的那个指标已去掉
+        for key, display, power_key, kind in (("m_port_rxpower_state", u"端口接收光功率状态", "m_port_rx_power", u"接收"),
+                                           ("m_port_txpower_state", u"端口发送光功率状态", "m_port_tx_power", u"发送")):
+            state, power = origin[key], origin[power_key]
+            self.assertEqual((state["dataType"], state["labels"], state["tagDefine"], state.get("unit", "")),
+                             ("string", power["labels"], power["tagDefine"], ""))
+            row = alias[key]
+            self.assertEqual((row["dataType"], row["displayName"], row["originalMetrics"], row["type"], row["unit"]),
+                             ("string", display, [key], "normal", ""))
+            self.assertEqual((row["objectId"], row["metricSet"], row["dims"]),
+                             (alias[power_key]["objectId"], alias[power_key]["metricSet"], alias[power_key]["dims"]))
+            reference = load_module("optical_state_reference", BASE / "scripts/optical_state.py")
+            self.assertEqual(row["description"], reference.description("rx" if kind == u"接收" else "tx", u"端口%s光功率" % kind))
+            self.assertIn(u"有%s读数的端口输出" % kind, row["description"])
+        self.assertNotEqual(alias["m_port_rxpower_state"]["description"], alias["m_port_txpower_state"]["description"])   # 接收、发送的说明各说各的
+        for key in ("m_port_rxpower_state", "m_port_txpower_state"):
+            for needle in (u"normal 正常", u"low_warning 偏低", u"low_alarm 过低", u"high_warning 偏高", u"high_alarm 过高", u"只对 link up"):
+                self.assertIn(needle, alias[key]["description"], (key, needle))
         # 显示名在套件内唯一（激活时按 objectId + displayName 建唯一索引）
         display_names = [item["displayName"] for item in self.alias]
         self.assertEqual(len(display_names), len(set(display_names)))
@@ -405,8 +411,8 @@ class RouterPackageTest(unittest.TestCase):
 
     def test_readme(self):
         text = (KIT / "readme").read_text(encoding="utf-8")
-        for needle in ("v1.4.0", "v1.4.1", "v1.4.2", "v1.4.4", "v1.4.5", "link up", "端口实际状态", "m_port_oper_state", "snmpget", "ping",
-                       "端口光功率状态", "m_port_power_state",
+        for needle in ("v1.4.0", "v1.4.1", "v1.4.2", "v1.4.4", "v1.4.6", "link up", "端口实际状态", "m_port_oper_state", "snmpget", "ping",
+                       "端口接收光功率状态", "端口发送光功率状态", "m_port_rxpower_state", "m_port_txpower_state",
                        "logLevel", "sampleInterval", "ping_available", "m_port", "光功率", u"条件关系", u"不等于 up",
                        "路由器监控_告警规则模板_%s.xlsx" % VERSION, u"须在使用前验证", "snmp_available=0", "net-snmp"):
             self.assertIn(needle, text)
@@ -454,7 +460,12 @@ class RouterBuildTest(TempKitMixin, unittest.TestCase):
     def test_rebuild_from_generated_files_does_not_duplicate(self):
         """已经构建过的文件再构建：不会重复追加，也不会把新增项当成“已有”。"""
         rule = self.build_all()
-        self.assertEqual(len(load_json(self.kit / "origin_metric.json")), 34)
+        rebuilt = load_json(self.kit / "origin_metric.json")
+        self.assertEqual(len(rebuilt), 35)
+        # 从 METRICS 里删掉的指标不能残留：sync_metrics() 只替换现在的清单，已停用的要靠 RETIRED_METRIC_KEYS 清出去
+        self.assertNotIn("m_port_power_state", [row["key"] for row in rebuilt])
+        self.assertEqual(self.build.RETIRED_METRIC_KEYS, ("m_port_power_state",))
+        self.assertNotIn("m_port_power_state", [row["name"] for row in load_json(self.kit / "alias_metric.json")])
         self.assertEqual(len(conditions(load_json(self.build.ALERT_JSON))), 17)
         self.assertEqual([item["name"] for item in rule["alertConditionStrategy"]],
                          [u"光纤交换机通用告警规则", "路由器端口状态告警规则"])

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""生成「光纤交换机监控」套件 1.0.23 的告警规则、告警规则模板 xlsx 与成品 ZIP。
+"""生成「光纤交换机监控」套件 1.0.24 的指标定义（SFP 光功率状态）、告警规则、告警规则模板 xlsx 与成品 ZIP。
 
 一条告警规则、三组条件策略（2026-12-16 用户要求：常规阈值一个「或」条件，端口状态一个「且」条件），
 都在 alertRule/光纤交换机监控.json，对应一个三行的告警模板 光纤交换机监控_告警规则模板_<版本>.xlsx：
@@ -22,6 +22,12 @@
   - 新增：对齐 Zabbix「TEMP_PBC_FC_Brocade FC SNMP」模板的条件，追加在最后。
 端口运行状态、接口运行状态的原条件（1.0.19 起为「值变化即报」）从常规规则里移除。
 重复运行是幂等的：新增与替换的条件每次由本脚本重新生成，已有的原样保留。
+
+1.0.24 的两个文本指标 m_sfp_rxpower_state（接收光功率状态）、m_sfp_txpower_state（发射光功率状态）的定义
+也由本脚本写进 origin_metric.json / alias_metric.json（紧跟在 m_sfp_rx_power 之后，见 SFP_STATE_METRICS）；
+说明里的档位、门限取自共用的参考定义 scripts/optical_state.py（FC_THRESHOLDS，偏低 -10、过低 -15 dBm，
+与包内「SFP 接收光功率」告警条件对齐）。脚本里其余指标的定义是套件目录里的现成文件，本脚本不改。
+文本指标不进告警条件：光功率告警继续用 m_sfp_rx_power 的数值条件。
 
 成品 ZIP 的结构规则（见 development/docs/common/套件开发_导入权限与打包规范.md）：
   - 只有一个顶层目录，且与 plugin.yaml 的 name 完全一致；
@@ -49,6 +55,7 @@
 产物只写到 --out 指定的目录（默认仓库根的 tmp/），不会写 hub/。
 """
 import argparse
+import copy
 import hashlib
 import json
 import re
@@ -64,6 +71,7 @@ from openpyxl import load_workbook
 SCRIPT = Path(__file__).resolve()
 sys.path.insert(0, str(SCRIPT.parent))            # 让构建脚本能 import 同目录的 alert_status_and
 import alert_status_and
+import optical_state
 DEVELOPMENT = SCRIPT.parents[1]
 REPO = SCRIPT.parents[6]
 KIT = DEVELOPMENT / "monitor-kits/fc-switch-monitoring"
@@ -120,6 +128,19 @@ MANAGED_METRICS = frozenset((
     "m_sys_uptime", "m_sensor_temperature", "m_port_oper_status", "m_if_oper_status", "m_if_in_utilization",
     "m_if_out_utilization", "m_if_in_errors_rate", "m_if_out_errors_rate", "m_if_speed",
 ))
+
+# 1.0.24：SFP 光功率状态（文本，接收、发射各一个）。这两项的指标定义由本脚本写进 origin_metric.json /
+# alias_metric.json，放在 m_sfp_rx_power（接收光功率）之后；维度、指标集与接收光功率相同。
+# 项：(指标键, 显示名, 方向, 说明里对光功率的叫法, 这个方向容易被误判的提示)
+SFP_STATE_METRICS = (
+    ("m_sfp_rxpower_state", "接收光功率状态", "rx", u"接收光功率",
+     u"长距模块（LWL、ELWL）的接收灵敏度可能低于 -15 dBm，正常的接收读数也会被判成过低"),
+    ("m_sfp_txpower_state", "发射光功率状态", "tx", u"发射光功率",
+     u"偏高、过高的门限没有实测依据，被判成偏高、过高时按光模块规格书核对"),
+)
+SFP_STATE_SCOPE = u"在线端口"           # 说明里的输出范围：Brocade 分支的光功率只对在线端口输出
+SFP_STATE_ANCHOR = "m_sfp_rx_power"      # 新指标插在它的后面
+METRIC_FILES = ("origin_metric.json", "alias_metric.json")
 
 
 def threshold(metric, condition_type, threshold_value, levels, alert_count=3, recover_count=1, window=3):
@@ -263,6 +284,53 @@ STRATEGY_DESCRIPTION = (
 RULE_DESCRIPTION = "%s 模型全部实例；一条规则三组条件策略：常规阈值（或）、FC 端口状态（且）、IF-MIB 接口状态（且）。" % OBJECT_ID
 
 
+def load_metric_file(name):
+    return json.loads((KIT / name).read_text(encoding="utf-8"))
+
+
+def dump_metric_file(rows):
+    """origin_metric.json / alias_metric.json 的原样格式：顶层每条一项、缩进 4 格，条目内每个键一行（按字母序），值保持单行。
+    按这个格式写回，追加指标时其它行的字节不变。"""
+    return "[\n" + ",\n".join(_metric_entry(row) for row in rows) + "\n]\n" if rows else "[]\n"
+
+
+def _metric_entry(row):
+    lines = []
+    for key in sorted(row):
+        lines.append("        %s: %s" % (json.dumps(key, ensure_ascii=False), json.dumps(row[key], ensure_ascii=False, sort_keys=True)))
+    return "    {\n" + ",\n".join(lines) + "\n    }"
+
+
+def sync_sfp_state_metrics():
+    """把 SFP 光功率状态两个指标写进 origin_metric.json / alias_metric.json，紧跟在 m_sfp_rx_power 之后。
+    先摘掉这两个指标现有的条目再按 SFP_STATE_METRICS 写回，重复运行不会重复追加。返回 (origin 条数, alias 条数)。"""
+    keys = [item[0] for item in SFP_STATE_METRICS]
+    files = dict((name, [row for row in load_metric_file(name) if row.get("key", row.get("name")) not in keys])
+                 for name in METRIC_FILES)
+    origin, alias = files["origin_metric.json"], files["alias_metric.json"]
+    origin_rows, alias_rows = [], []
+    for key, display, direction, label, caveat in SFP_STATE_METRICS:
+        # 原始指标：与接收光功率同一张表、同样的维度（设备IP + 端口名称），只是数据类型是字符串
+        row = copy.deepcopy([item for item in origin if item["key"] == SFP_STATE_ANCHOR][0])
+        row["key"] = key
+        row["dataType"] = "string"
+        origin_rows.append(row)
+        # 别名指标：维度、指标集（SFP光模块）、对象与接收光功率相同；说明里的档位、门限取自共用的参考定义
+        row = copy.deepcopy([item for item in alias if item["name"] == SFP_STATE_ANCHOR][0])
+        row.update({"name": key, "originalMetrics": [key], "displayName": display, "dataType": "string", "unit": "",
+                    "description": optical_state.description(direction, label, optical_state.FC_THRESHOLDS,
+                                                             scope=SFP_STATE_SCOPE, caveat=caveat)})
+        alias_rows.append(row)
+    # 在接收光功率（锚点）之后插入；切片赋值 [n:n] 只插入、不改动前后的条目
+    origin_at = [index for index, item in enumerate(origin) if item["key"] == SFP_STATE_ANCHOR][0] + 1
+    alias_at = [index for index, item in enumerate(alias) if item["name"] == SFP_STATE_ANCHOR][0] + 1
+    origin[origin_at:origin_at] = origin_rows
+    alias[alias_at:alias_at] = alias_rows
+    for name in METRIC_FILES:
+        (KIT / name).write_text(dump_metric_file(files[name]), encoding="utf-8")
+    return len(origin), len(alias)
+
+
 def read_meta():
     text = (KIT / "plugin.yaml").read_text(encoding="utf-8")
     name = re.search(r"(?m)^name:\s*(.+?)\s*$", text).group(1).strip()
@@ -346,12 +414,13 @@ def validate(packages, output_dir):
 
 def main():
     parser = argparse.ArgumentParser(
-        description="生成光纤交换机监控套件的告警规则 JSON、告警规则模板 xlsx 与成品 ZIP",
+        description="生成光纤交换机监控套件的指标定义（SFP 光功率状态）、告警规则 JSON、告警规则模板 xlsx 与成品 ZIP",
         epilog=__doc__.split("用法:")[1].split("退出码:")[0],
         formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("-o", "--out", default=None,
                         help="产物目录（默认 <仓库根>/tmp/fc-switch-monitoring-build；必须在本仓库工作树内，不写 hub/）")
-    parser.add_argument("--skip-zip", action="store_true", help="只生成 alertRule JSON 与 xlsx，不打包 ZIP")
+    parser.add_argument("--skip-zip", action="store_true",
+                        help="只生成指标定义、alertRule JSON 与 xlsx，不打包 ZIP")
     parser.add_argument("--skip-validate", action="store_true", help="跳过打包后的 validate_monitor_kit 校验（仅调试用）")
     parser.add_argument("-n", "--dry-run", action="store_true", help="只打印将生成的告警条件，不写任何文件")
     args = parser.parse_args()
@@ -369,6 +438,9 @@ def main():
     if REPO not in output_dir.parents:
         parser.error("产物目录必须位于本仓库工作树内: %s" % output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
+    origin_count, alias_count = sync_sfp_state_metrics()
+    print("metrics: origin=%d alias=%d（其中 SFP 光功率状态 %d 项：%s）"
+          % (origin_count, alias_count, len(SFP_STATE_METRICS), "、".join(item[0] for item in SFP_STATE_METRICS)))
     conditions = build_alert_json()
     rule = sync_status_strategies()
     strategies = [item for item in rule["alertConditionStrategy"] if item["conditionsOperator"] == "and"]

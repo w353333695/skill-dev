@@ -20,11 +20,17 @@
   offline / testing / faulty / unknown，Cisco MDS 为 up / down / testing / unknown …，华为与 FCMGMT 为
   ready / warning / failure / unused / unknown；
 - IF-MIB 接口 m_if_oper_status（状态码）+ m_if_oper_state（文本，IF-MIB 枚举名）。
-这两项文本指标是套件里仅有的文本指标，告警条件继续配在状态码上。
+运行状态这两项文本指标的告警条件继续配在状态码上。
 
 1.0.23 告警规则：一条规则三组条件策略——常规阈值（条件关系「或」，不含端口与接口的运行状态）、
 FC 端口状态与 IF-MIB 接口状态（条件关系「且」：状态码发生变化 且 实际状态不等于正常值，
 两个条件落在两个指标上）。采集逻辑与 1.0.21 相同。
+
+1.0.24 SFP 光功率状态（文本，接收、发射各一个）：m_sfp_rxpower_state / m_sfp_txpower_state，由 Brocade 分支的
+SFP 接收、发射光功率（原值单位 0.1 dBm）各算各的，分 normal 正常 / low_warning 偏低（预警）/ low_alarm 过低
+（告警）/ high_warning 偏高（预警）/ high_alarm 过高（告警）五档。偏低线 -10 dBm、过底线 -15 dBm 与包内
+「SFP 接收光功率」告警条件对齐。只在 Brocade 分支输出：Cisco MDS 分支光功率读数的单位没有验证，不算状态。
+告警规则与 1.0.23 相同。
 
 stdout 协议：
 - 正常只输出纯 JSON 数组 [{dims, vals}]。
@@ -58,7 +64,7 @@ except NameError:
 
 PY2 = sys.version_info[0] < 3
 LOGGER = logging.getLogger("fc_snmp_monitor")
-VERSION = "1.0.23"
+VERSION = "1.0.24"
 LOG_LEVELS = {"DEBUG": 10, "INFO": 20, "WARN": 30, "WARNING": 30, "ERROR": 40}
 
 
@@ -419,10 +425,47 @@ def set_metric(values, name, value, divisor=1.0):
 
 # 1.0.21：端口/接口的运行状态拆成两个指标——m_port_oper_status / m_if_oper_status 是状态码（数值，
 # m_port_oper_status 沿用已有映射），m_port_oper_state / m_if_oper_state 是对应的实际状态文本。
-# 这两项是套件里仅有的文本指标。
 K_PORT_OPER_STATE = "m_port_oper_state"
 K_IF_OPER_STATE = "m_if_oper_state"
-STRING_METRICS = (K_PORT_OPER_STATE, K_IF_OPER_STATE)
+# 1.0.24：SFP 光功率状态（文本），接收、发射各一个，见 optical_level()。只在 Brocade 分支输出。
+K_SFP_RX_POWER_STATE = "m_sfp_rxpower_state"
+K_SFP_TX_POWER_STATE = "m_sfp_txpower_state"
+# 套件里的全部文本指标（取值是字符串，不是数值）
+STRING_METRICS = (K_PORT_OPER_STATE, K_IF_OPER_STATE, K_SFP_RX_POWER_STATE, K_SFP_TX_POWER_STATE)
+# 1.0.24：SFP 光功率状态——按光功率所在的区间分档，接收、发射各算一个；档位名称沿用光模块数字诊断
+# （SFF-8472 DOM）的叫法：预警（warning）提醒余量不足，告警（alarm）表示已经超出可用范围。
+# 门限是通用值（dBm），不读取光模块自身的门限：偏低 -10、过低 -15 与包内「SFP 接收光功率」告警条件
+# （原值 < -100 提示、< -150 严重，原值单位 0.1 dBm）对齐；偏高 +3、过高 +5 没有实测依据。
+# 长距模块（LWL、ELWL）的接收灵敏度可能低于 -15 dBm，正常的接收读数也会被判成过低。
+# 参考定义在开发目录 scripts/optical_state.py（FC_THRESHOLDS），测试核对两处一致。
+SFP_POWER_SCALE = 0.1               # Brocade swSfpRxPower / swSfpTxPower 的原值单位是 0.1 dBm
+OPTICAL_LOW_ALARM = -15.0
+OPTICAL_LOW_WARNING = -10.0
+OPTICAL_HIGH_WARNING = 3.0
+OPTICAL_HIGH_ALARM = 5.0
+OPTICAL_STATE_ORDER = ("normal", "low_warning", "low_alarm", "high_warning", "high_alarm")     # 叙述顺序：轻到重
+OPTICAL_STATE_TEXT = {"normal": u"正常", "low_warning": u"偏低", "low_alarm": u"过低",
+                      "high_warning": u"偏高", "high_alarm": u"过高"}
+
+
+def optical_level(power):
+    """光功率（dBm）→ 档位；没有读数（None）返回 None。等于门限归较高的那一档（等于 -15 是偏低，等于 -10 是正常）。"""
+    if power is None:
+        return None
+    if power < OPTICAL_LOW_ALARM:
+        return "low_alarm"
+    if power < OPTICAL_LOW_WARNING:
+        return "low_warning"
+    if power > OPTICAL_HIGH_ALARM:
+        return "high_alarm"
+    if power > OPTICAL_HIGH_WARNING:
+        return "high_warning"
+    return "normal"
+
+
+def state_counts_text(counts):
+    """把 {档位: 端口数} 写成「正常 6 个、偏低 1 个」，按轻到重；没有读数返回空串。"""
+    return u"、".join(u"%s %d 个" % (OPTICAL_STATE_TEXT[name], counts[name]) for name in OPTICAL_STATE_ORDER if counts.get(name))
 # 各品牌分支的原始状态码 → 实际状态文本（MIB 里的枚举名）
 IF_OPER_STATE_TEXT = {1: u"up", 2: u"down", 3: u"testing", 4: u"unknown", 5: u"dormant", 6: u"notPresent",
                       7: u"lowerLayerDown"}                                   # IF-MIB ifOperStatus（Cisco MDS、IF-MIB 接口）
@@ -1017,6 +1060,8 @@ class BrocadeMonitor(object):
         1.0.20 起，接收/发送光功率只对在线端口输出：端口没起来时模块发光关闭或无光，
         读到的是底数，不是有效值，会被「SFP 接收光功率 < -10 dBm」判成告警。
         温度和电压不受影响。
+        1.0.24 起，接收、发射光功率状态（文本）各由同一行的光功率算出，原值单位 0.1 dBm，
+        换算成 dBm 后按 optical_level() 分档；同样只对在线端口输出。
         """
         sfp_temps = self.snmp.walk(self.OID['sfp_table'] + '.' + to_text(self.OID['sfp_temperature']))
         sfp_voltages = self.snmp.walk(self.OID['sfp_table'] + '.' + to_text(self.OID['sfp_voltage']))
@@ -1030,6 +1075,8 @@ class BrocadeMonitor(object):
         results = []
         power_skipped = 0
         power_unknown = 0
+        power_states = {u"接收": {}, u"发射": {}}
+        abnormal = []
         for idx in sfp_temps:
             # SFP 索引格式为 <WWN(16字节)>.<portIndex>，取末段端口号匹配端口名
             port_idx = idx.rsplit('.', 1)[-1] if '.' in idx else idx
@@ -1045,19 +1092,32 @@ class BrocadeMonitor(object):
                     vals['m_sfp_voltage'] = v
             # None = 端口状态表里找不到这个端口：无法判断是否在线，按原样输出
             is_online = self._port_is_online(online, idx)
+            rx_power = tx_power = None
             if idx in sfp_rx_powers and is_online is not False:
                 v = _safe_float(sfp_rx_powers[idx])
                 if v is not None:
                     vals['m_sfp_rx_power'] = v
+                    rx_power = v
             if idx in sfp_tx_powers and is_online is not False:
                 v = _safe_float(sfp_tx_powers[idx])
                 if v is not None:
                     vals['m_sfp_tx_power'] = v
+                    tx_power = v
             if idx in sfp_rx_powers or idx in sfp_tx_powers:
                 if is_online is False:
                     power_skipped += 1
                 elif is_online is None:
                     power_unknown += 1
+            # 1.0.24：接收、发射光功率状态各算一个；哪个方向有读数就输出哪个方向的状态
+            for direction, power, key in ((u"接收", rx_power, K_SFP_RX_POWER_STATE), (u"发射", tx_power, K_SFP_TX_POWER_STATE)):
+                dbm = None if power is None else power * SFP_POWER_SCALE
+                level = optical_level(dbm)
+                if level is None:
+                    continue
+                vals[key] = level
+                power_states[direction][level] = power_states[direction].get(level, 0) + 1
+                if level != u"normal" and len(abnormal) < 8:
+                    abnormal.append(u"%s%s%s（%g dBm）" % (port_name, direction, OPTICAL_STATE_TEXT[level], dbm))
 
             if vals:
                 results.append({
@@ -1068,9 +1128,28 @@ class BrocadeMonitor(object):
         note = u"Brocade SFP：%d 行；收/发光功率只对在线端口输出，%d 个非在线端口的光功率读数未输出" % (len(results), power_skipped)
         if power_unknown:
             note += u"；%d 个端口在端口状态表里找不到，无法判断是否在线，光功率按原样输出" % power_unknown
-        log.event("DEBUG", "sfp.brocade", note=note, rows=len(results),
-                  power_skipped_offline=power_skipped, power_port_unknown=power_unknown)
+        total_abnormal = 0
+        if power_states[u"接收"] or power_states[u"发射"]:
+            note += u"；光功率状态：接收——%s；发射——%s" % (
+                state_counts_text(power_states[u"接收"]) or u"无读数",
+                state_counts_text(power_states[u"发射"]) or u"无读数")
+            total_abnormal = sum(number for counts in power_states.values() for name, number in counts.items() if name != u"normal")
+            note_state(log, "sfp_power_states", dict((direction, dict(counts)) for direction, counts in power_states.items()))
+        log.event("WARN" if total_abnormal else "DEBUG", "sfp.brocade", note=note, rows=len(results),
+                  power_skipped_offline=power_skipped, power_port_unknown=power_unknown,
+                  rx_states=dict(power_states[u"接收"]), tx_states=dict(power_states[u"发射"]))
         note_state(log, "sfp_power_skipped", power_skipped)
+        if total_abnormal:
+            log.problem("SFP_POWER_ABNORMAL",
+                        u"%d 项 SFP 光功率读数不在正常范围：%s%s" % (
+                            total_abnormal, u"；".join(abnormal), u"…" if total_abnormal > len(abnormal) else u""),
+                        u"SFP 收、发光功率落在偏低 / 过低 / 偏高 / 过高区间（门限：低于 %g 过低、低于 %g 偏低、"
+                        u"高于 %+g 偏高、高于 %+g 过高，dBm）"
+                        % (OPTICAL_LOW_ALARM, OPTICAL_LOW_WARNING, OPTICAL_HIGH_WARNING, OPTICAL_HIGH_ALARM),
+                        u"偏低、过低：清洁或更换光纤跳线和光模块，检查连接是否松动；接收功率低多为对端发送弱或线路衰减大，"
+                        u"发射功率低多为本端光模块老化或故障；偏高、过高：核对光模块型号与对端是否匹配。"
+                        u"长距模块的接收灵敏度可能低于 %g dBm，被判成过低时按实际型号看待" % OPTICAL_LOW_ALARM,
+                        level="WARN")
         return results
 
 
@@ -2031,6 +2110,7 @@ EXPECTED_METRICS = (
     "m_port_sig_losses", "m_port_credit_loss", "m_port_fec_uncorrected",
     "m_sensor_value", "m_sensor_status", "m_sensor_temperature", "m_sensor_fan_speed",
     "m_sfp_temperature", "m_sfp_voltage", "m_sfp_tx_power", "m_sfp_rx_power",
+    "m_sfp_rxpower_state", "m_sfp_txpower_state",
     "m_if_in_bytes", "m_if_out_bytes", "m_if_in_errors", "m_if_out_errors",
     "m_if_in_discards", "m_if_out_discards", "m_if_speed", "m_if_oper_status", "m_if_oper_state",
     "m_if_in_utilization", "m_if_out_utilization", "m_if_in_errors_rate", "m_if_out_errors_rate",
@@ -2103,6 +2183,11 @@ def verdict_lines(records, state, missing):
     if state.get("sfp_power_skipped"):
         lines.append(u"[VERDICT] SFP 收/发光功率只对在线端口输出：%d 个非在线端口的读数未输出（端口没起来时模块无光，"
                      u"读到的是底数，不是有效值）。" % state["sfp_power_skipped"])
+    power_states = state.get("sfp_power_states") or {}
+    parts = [u"%s——%s" % (direction, state_counts_text(power_states[direction]))
+             for direction in (u"接收", u"发射") if power_states.get(direction)]
+    if parts:
+        lines.append(u"[VERDICT] SFP 光功率状态：%s。" % u"；".join(parts))
     return lines
 
 
@@ -2139,6 +2224,9 @@ def _missing_reason(key, state):
         return u"传感器：设备没有风扇类传感器"
     if key in ("m_sensor_value", "m_sensor_status"):
         return u"传感器：设备未提供传感器表"
+    if key in (K_SFP_RX_POWER_STATE, K_SFP_TX_POWER_STATE):
+        return (u"SFP 光功率状态：只在 Brocade 分支计算（Cisco MDS 分支光功率读数的单位没有验证，不算状态）；"
+                u"Brocade 的非在线端口不输出，在线端口未插光模块时没有读数、也没有状态")
     if key in ("m_sfp_rx_power", "m_sfp_tx_power") and state.get("sfp_power_skipped"):
         return (u"SFP 光功率：只对在线端口输出；%d 个非在线端口有读数但未输出（端口没起来时模块无光，"
                 u"读到的是底数）；在线端口未插光模块，或该品牌没有 SFP 诊断表" % state["sfp_power_skipped"])

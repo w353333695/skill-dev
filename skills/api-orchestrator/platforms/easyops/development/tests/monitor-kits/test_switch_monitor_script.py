@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
-"""交换机监控（Python 实现）0.1.3 回归（采集脚本）：品牌判断、各品牌的设备级指标、通用接口指标、
-端口link状态码与实际状态两个指标、速率二次采样、SNMP 不可达、DEBUG 诊断协议、顶层错误输出。
+"""交换机监控（Python 实现）0.1.5 回归（采集脚本）：品牌判断、各品牌的设备级指标、通用接口指标、
+端口link状态码与实际状态两个指标、接收与发送光功率状态两个指标、速率二次采样、SNMP 不可达、DEBUG 诊断协议、顶层错误输出。
 
 全部离线：snmpget/snmpwalk 是 fixtures/router 下的回放桩（设备样例格式相同），不连接任何设备；
 样例应答按 metricbeat 型「通用交换机监控」采集模板里的 OID 构造；另有一份真机样例在 fixtures/switch/（见文末的真机用例）。
@@ -32,7 +32,7 @@ SOURCE_KIT = BASE / "monitor-kits/generic-switch-monitoring"
 FIXTURES = BASE / "tests/monitor-kits/fixtures/router"
 PY2CHECK = BASE / "scripts/py2check.py"
 PYTHON2 = os.environ.get("KIT_TEST_PYTHON") or ""
-VERSION = "0.1.4"
+VERSION = "0.1.5"
 DEVICE_IP = "192.0.2.10"
 COMMUNITY = "S3cr3tC0mm"
 UNSET = object()                      # run_script 的 brand 默认值：不传品牌参数
@@ -70,6 +70,8 @@ GIGAMON_PWR, GIGAMON_CPU, GIGAMON_MEM = "1.3.6.1.4.1.26866.2.16", "1.3.6.1.4.1.2
 # 每次调用的计数增量：间隔 1 秒时 1000M 口入方向约 50%、出方向约 25%
 STEPS = {HC_IN: 62500000, HC_OUT: 31250000, IN_ERR: 4, OUT_ERR: 2, IN_DSC: 1, OUT_DSC: 1, IN32: 12500000, OUT32: 6250000}
 P = "snmp.netware."
+RX_STATE = "device_ifrxpower_state"                          # 接收光功率状态（文本，0.1.5 起）
+TX_STATE = "device_iftxpower_state"                          # 发送光功率状态（文本，0.1.5 起）
 D_IF, D_CPU_N, D_CPU_I = "snmp.netware.device_ifname", "snmp.netware.cpu_name", "snmp.netware.cpu_index"
 RATE_KEYS = ("device_ifhcinoctets_per", "device_ifhcoutoctets_per", "device_ifinerrors_per", "device_ifouterrors_per",
              "device_ifindiscards_per", "device_ifoutdiscards_per", "device_if_in_utilization", "device_if_out_utilization")
@@ -476,10 +478,10 @@ class SwitchMonitorUnitTest(unittest.TestCase):
             union |= set(expected)
         self.assertEqual(union, defined)                       # 每个已定义指标都有某个品牌会输出
         self.assertEqual(m.DEVICE_METRICS[m.BRAND_GENERIC], ())
-        self.assertEqual(m.STRING_METRICS, (m.K_IF_OPER_STATE, m.K_IF_POWER_STATE))
-        # 两个文本指标都是所有品牌里带光功率的那两个（H3C、华为）才会输出的
-        self.assertEqual(len(m.expected_metrics("H3C")), 32)
-        self.assertEqual(len(m.expected_metrics("Huawei")), 32)
+        self.assertEqual(m.STRING_METRICS, (m.K_IF_OPER_STATE, m.K_IF_RX_POWER_STATE, m.K_IF_TX_POWER_STATE))
+        # 文本指标：实际状态所有品牌都输出；接收、发送光功率状态只有带光功率的那两个品牌（H3C、华为）才输出
+        self.assertEqual(len(m.expected_metrics("H3C")), 33)
+        self.assertEqual(len(m.expected_metrics("Huawei")), 33)
         self.assertEqual(len(m.expected_metrics("Cisco")), 30)                    # 光功率及其状态只有 H3C、华为输出
 
     def test_failed_snmp_commands_are_summarized(self):
@@ -581,18 +583,19 @@ class SwitchReplayTest(SwitchRunMixin, unittest.TestCase):
                          set(dims for (key, dims) in table if key == P + "device_ifoperstatus"))
         self.assertEqual(table[(P + "device_ifspeed", UP)], 1000.0)
         self.assertEqual(table[(P + "device_ifadminstatus", UP)], 1.0)
-        # 除两个文本指标（实际状态、光功率状态）外全部是数值；文本原样输出
+        # 除三个文本指标（实际状态、接收光功率状态、发送光功率状态）外全部是数值；文本原样输出
         self.assertTrue(all(isinstance(value, float) for (key, _dims), value in table.items()
-                            if key not in (P + "device_ifoperstate", P + "device_ifpower_state")))
-        self.assertIsInstance(table[(P + "device_ifpower_state", UP)], str)
+                            if key not in (P + "device_ifoperstate", P + "device_ifrxpower_state", P + "device_iftxpower_state")))
+        self.assertIsInstance(table[(P + "device_ifrxpower_state", UP)], str)
+        self.assertIsInstance(table[(P + "device_iftxpower_state", UP)], str)
         self.assertIn('"up"', text)
 
     def test_duplex_and_optical_only_for_link_up_ports(self):
         """接口双工状态与光功率只对 link up 的端口输出；没起来的端口读到的是无光时的底数（-36.95 dBm）。"""
         table = values(self.run_script(h3c_device())[0])
-        for key in ("device_ifduplexstatus", "device_ifrxpower", "device_iftxpower", "device_ifpower_state"):
+        for key in ("device_ifduplexstatus", "device_ifrxpower", "device_iftxpower", "device_ifrxpower_state", "device_iftxpower_state"):
             self.assertNotIn((P + key, DOWN), table, key)
-        self.assertEqual(table[(P + "device_ifpower_state", UP)], u"normal")                       # 收 -5.2、发 -4.8 dBm 都在正常范围
+        self.assertEqual((table[(P + "device_ifrxpower_state", UP)], table[(P + "device_iftxpower_state", UP)]), (u"normal", u"normal"))   # 收 -5.2、发 -4.8 dBm 都在正常范围
         self.assertEqual(table[(P + "device_ifduplexstatus", UP)], 3.0)
         self.assertEqual((table[(P + "device_ifrxpower", UP)], table[(P + "device_iftxpower", UP)]), (-5.2, -4.8))   # × 0.01，两位小数
         # down 口的其余指标照常
@@ -604,9 +607,9 @@ class SwitchReplayTest(SwitchRunMixin, unittest.TestCase):
         for variant, expected in (("legacy", {"device_ifrxpower_legacy", "device_iftxpower_legacy"}),
                                   ("both", {"device_ifrxpower", "device_iftxpower", "device_ifrxpower_legacy", "device_iftxpower_legacy"})):
             table = values(self.run_script(h3c_device(variant))[0])
-            self.assertEqual(set(key.replace(P, "") for (key, _dims) in table if key.replace(P, "").startswith("device_if") and "power" in key) - {"device_ifpower_state"},
+            self.assertEqual(set(key.replace(P, "") for (key, _dims) in table if key.replace(P, "").startswith("device_if") and "power" in key) - {"device_ifrxpower_state", "device_iftxpower_state"},
                              expected, variant)
-            self.assertEqual(table[(P + "device_ifpower_state", UP)], u"normal")
+            self.assertEqual((table[(P + "device_ifrxpower_state", UP)], table[(P + "device_iftxpower_state", UP)]), (u"normal", u"normal"))
             self.assertEqual(table[(P + "device_ifrxpower_legacy", UP)], -5.2)
         self.assertFalse([key for (key, _dims) in values(self.run_script(h3c_device("none"))[0]) if "rxpower" in key or "txpower" in key])
 
@@ -816,8 +819,8 @@ class SwitchDebugProtocolTest(SwitchRunMixin, unittest.TestCase):
         summary = [line for line in text.splitlines() if line.startswith("[SUMMARY]")]
         self.assertTrue(summary[0].startswith("[SUMMARY] version=%s " % VERSION))
         self.assertIn("brand=H3C snmp=ok ", summary[0])
-        self.assertIn("metrics=32/32 missing=0 ", summary[0])
-        self.assertIn(u"[SUMMARY] 未输出 0 项：应输出的 32 项指标全部输出", summary[1])
+        self.assertIn("metrics=33/33 missing=0 ", summary[0])
+        self.assertIn(u"[SUMMARY] 未输出 0 项：应输出的 33 项指标全部输出", summary[1])
 
     def test_debug_explains_missing_metrics(self):
         """没输出的指标逐项给出原因：光模块表没有数据、sampleInterval=0。"""
@@ -828,8 +831,9 @@ class SwitchDebugProtocolTest(SwitchRunMixin, unittest.TestCase):
         for oid in (HW_RX, HW_TX):
             del device["tables"][oid]
         _records, text, _result = self.run_script(device, log_level="DEBUG")
-        self.assertTrue(any(line.startswith(u"[SUMMARY] 未输出 3 项（光功率：link up 的端口在光模块表里没有数据")
-                            and u"device_ifpower_state" in line for line in text.splitlines()),               # 接收、发送、光功率状态三项
+        self.assertTrue(any(line.startswith(u"[SUMMARY] 未输出 4 项（光功率：link up 的端口在光模块表里没有数据")
+                            and u"device_ifrxpower_state" in line and u"device_iftxpower_state" in line
+                            for line in text.splitlines()),                                            # 接收、发送、接收状态、发送状态四项
                         text[-800:])
         _records, text, _result = self.run_script(huawei_device(), log_level="DEBUG", sampleInterval="0")
         self.assertTrue(any(line.startswith(u"[SUMMARY] 未输出 8 项（速率类：sampleInterval=0，未做二次采样）") for line in text.splitlines()))
@@ -985,22 +989,16 @@ def s5755_ifindex(device, name):
     raise AssertionError("样例里没有接口 %s" % name)
 
     def test_optical_state_levels(self):
-        """端口光功率状态按收、发光功率所在区间分五档（门限对收、发相同），取两个方向里最差的一档。"""
+        """光功率状态按各自的光功率所在区间分五档（门限对收、发相同）；接收、发送各算一个，互不影响。"""
         m = self.m
         level = m.optical_level
         self.assertEqual([level(value) for value in (-40.0, -15.01, -15.0, -12.01, -12.0, 0.0, 3.0, 3.01, 5.0, 5.01)],
                          [u"low_alarm", u"low_alarm", u"low_warning", u"low_warning", u"normal", u"normal", u"normal",
                           u"high_warning", u"high_warning", u"high_alarm"])
         self.assertIsNone(level(None))
-        state = m.optical_state
-        self.assertIsNone(state(None, None))
-        self.assertEqual(state(-15.0, None), u"low_warning")               # 只有一个方向有读数时按它算
-        self.assertEqual(state(None, 6.0), u"high_alarm")
-        self.assertEqual(state(-5.2, -4.8), u"normal")
-        self.assertEqual(state(-13.0, -16.0), u"low_alarm")                # 过低比偏低严重
-        self.assertEqual(state(-13.0, 3.5), u"low_warning")                # 偏低、偏高同为预警级，先出现的是接收方向
-        self.assertEqual(state(-5.0, 3.5), u"high_warning")
-        self.assertEqual(state(-16.0, 6.0), u"low_alarm")                  # 告警级里先出现的方向（接收）
+        self.assertEqual(m.state_counts_text({}), u"")
+        self.assertEqual(m.state_counts_text({"low_alarm": 1, "normal": 5}), u"正常 5 个、过低 1 个")      # 轻到重
+        self.assertFalse(hasattr(m, "optical_state"))                      # 0.1.4 合在一起的状态函数已去掉：没有「取最差一档」
         self.assertEqual(set(m.OPTICAL_STATE_TEXT), set(m.OPTICAL_STATE_ORDER))
         for name in m.OPTICAL_STATE_ORDER:
             self.assertTrue(name.isascii() if hasattr(str, "isascii") else all(ord(char) < 128 for char in name), name)   # 取值是纯 ASCII，平台与 py2/py3 都稳妥
@@ -1016,7 +1014,8 @@ class SwitchRealDeviceReplayTest(SwitchRunMixin, unittest.TestCase):
             self.assertEqual((at(table, P + "device_ifrxpower", **{D_IF: name}), at(table, P + "device_iftxpower", **{D_IF: name})), (rx, tx), name)
         self.assertEqual((len(pick(table, P + "device_ifrxpower")), len(pick(table, P + "device_iftxpower"))), (6, 6))
         self.assertEqual(sorted(name for name, _value in series(table, P + "device_ifrxpower", D_IF)), sorted(S5755_UP_25G))   # 只有这 6 个 link up 的光口
-        self.assertEqual(series(table, P + "device_ifpower_state", D_IF), [(name, u"normal") for name in sorted(S5755_UP_25G)])   # 现网读数都在正常范围
+        for key in (RX_STATE, TX_STATE):                                                                                 # 现网读数都在正常范围
+            self.assertEqual(series(table, P + key, D_IF), [(name, u"normal") for name in sorted(S5755_UP_25G)])
         # 实体名表在采设备级指标时已经读过，对应光功率时复用，不多发命令（真机日志里这台设备一共 32 条命令）
         self.assertEqual((len(self.calls()), len(self.calls(oid=ENT_NAME))), (32, 1))
 
@@ -1040,17 +1039,17 @@ class SwitchRealDeviceReplayTest(SwitchRunMixin, unittest.TestCase):
         self.assertEqual((result.returncode, result.stderr.decode()), (0, ""), result.stderr)
         self.assertIsNotNone(records)
         emitted = set(key for row in records for key in row["vals"])
-        self.assertEqual(len(emitted), 30)
+        self.assertEqual(len(emitted), 31)
         self.assertFalse(emitted & set([P + "device_ifduplexstatus", P + "stp_topchanges"]))
         self.assertIn(u"[SUMMARY] version=%s" % VERSION, text)
-        self.assertIn(u"metrics=30/32 missing=2 problems=1", text)
+        self.assertIn(u"metrics=31/33 missing=2 problems=1", text)
         self.assertIn(u"[DIAGNOSIS] 1. [WARN] METRICS_MISSING", text)
-        self.assertIn(u"应输出 32 项指标，有 2 项没有输出：%sdevice_ifduplexstatus、%sstp_topchanges" % (P, P), text)
+        self.assertIn(u"应输出 33 项指标，有 2 项没有输出：%sdevice_ifduplexstatus、%sstp_topchanges" % (P, P), text)
         self.assertIn(u"缺 EtherLike-MIB dot3StatsDuplexStatus", text)
         self.assertIn(u"未输出 2 项：%sdevice_ifduplexstatus、%sstp_topchanges——原因见 [DIAGNOSIS] 与 [SUMMARY]" % (P, P), text)
         self.assertIn(u"经实体名对应到接口的 7 行，对不到接口的 0 行", text)
         self.assertIn(u"光功率表里 42 行读数是 -1", text)                          # 28 行里 22 行是 -1，收、发两张表
-        self.assertIn(u"光功率状态：6 个 link up 的端口有读数——正常 6 个", text)
+        self.assertIn(u"光功率状态：接收——正常 6 个；发送——正常 6 个", text)
         self.assertNotIn(u"OPTICAL_ABNORMAL", text)                              # 都在正常范围：不登记光功率异常
         self.assertNotIn(u"未发现问题", text)
         # 非 DEBUG：stdout 仍是纯 JSON，指标相同（设备不支持的指标为空属预期，不让任务失败）
@@ -1070,7 +1069,7 @@ class SwitchRealDeviceReplayTest(SwitchRunMixin, unittest.TestCase):
         self.assertEqual((len(pick(table, P + "device_ifrxpower")), len(pick(table, P + "device_iftxpower"))), (0, 0))
         self.assertIn(u"对不到接口的 7 行", text)
         self.assertIn(u"光模块表有 7 行读数，但都对不到接口上", text)
-        self.assertIn(u"metrics=27/32 missing=5", text)
+        self.assertIn(u"metrics=27/33 missing=6", text)
 
 
     def optical_device(self, rx, tx):
@@ -1085,32 +1084,36 @@ class SwitchRealDeviceReplayTest(SwitchRunMixin, unittest.TestCase):
         return device
 
     def test_optical_state_follows_optical_power(self):
-        """端口光功率状态由同一行的收、发光功率算出；只对 link up 且有读数的端口输出。"""
-        for rx, tx, expected in ((-1600, -1300, u"low_alarm"), (-1300, -200, u"low_warning"), (-520, -480, u"normal"),
-                                 (320, -200, u"high_warning"), (600, -200, u"high_alarm"), (-1600, None, u"low_alarm"), (None, 600, u"high_alarm")):
+        """接收、发送光功率状态各由同一行的接收、发送光功率算出，互不影响；只对 link up 且该方向有读数的端口输出。"""
+        for rx, tx, rx_state, tx_state in ((-1600, -1300, u"low_alarm", u"low_warning"), (-1300, -200, u"low_warning", u"normal"),
+                                          (-520, -480, u"normal", u"normal"), (320, -200, u"high_warning", u"normal"),
+                                          (600, -200, u"high_alarm", u"normal"), (-1600, None, u"low_alarm", None), (None, 600, None, u"high_alarm")):
             table = values(self.run_script(self.optical_device(rx, tx))[0])
-            self.assertEqual(table.get((P + "device_ifpower_state", UP)), expected, (rx, tx))
-            self.assertNotIn((P + "device_ifpower_state", DOWN), table)         # 68 口 link down：有读数也不输出状态
-            self.assertEqual(table.get((P + "device_ifpower_state", dims_of({D_IF: "Vlan-interface1"}))), None)   # 没有光功率读数的端口不输出状态
+            self.assertEqual(table.get((P + RX_STATE, UP)), rx_state, (rx, tx))      # 没有读数的方向没有状态（get 返回 None）
+            self.assertEqual(table.get((P + TX_STATE, UP)), tx_state, (rx, tx))
+            for key in (RX_STATE, TX_STATE):
+                self.assertNotIn((P + key, DOWN), table)                     # 68 口 link down：有读数也不输出状态
+                self.assertEqual(table.get((P + key, dims_of({D_IF: "Vlan-interface1"}))), None)   # 没有光功率读数的端口不输出状态
 
     def test_optical_state_comes_from_legacy_oid_when_that_is_all_there_is(self):
         """H3C 旧版本 OID 的光功率同样算状态；新旧两组都有时以新的一组为准。"""
         device = h3c_device("legacy")
         device["tables"][H3C_RX_OLD] = col(H3C_RX_OLD, "Gauge32", {"67": -1300, "68": -3695})[H3C_RX_OLD]
-        self.assertEqual(values(self.run_script(device)[0])[(P + "device_ifpower_state", UP)], u"low_warning")
+        self.assertEqual(values(self.run_script(device)[0])[(P + RX_STATE, UP)], u"low_warning")
+        self.assertEqual(values(self.run_script(device)[0])[(P + TX_STATE, UP)], u"normal")   # 旧版 OID 的发送光功率同样算状态
         device = h3c_device("both")
         device["tables"][H3C_RX] = col(H3C_RX, "Gauge32", {"67": -1700, "68": -3695})[H3C_RX]
         device["tables"][H3C_RX_OLD] = col(H3C_RX_OLD, "Gauge32", {"67": -500, "68": -3695})[H3C_RX_OLD]
-        self.assertEqual(values(self.run_script(device)[0])[(P + "device_ifpower_state", UP)], u"low_alarm")
+        self.assertEqual(values(self.run_script(device)[0])[(P + RX_STATE, UP)], u"low_alarm")      # 以新的一组为准
 
     def test_abnormal_optical_power_is_reported_in_debug(self):
         """有端口光功率不在正常范围：DEBUG 的 [DIAGNOSIS] 列出端口、档位、收发读数和处理建议；非 DEBUG 时 stdout 仍是纯 JSON。"""
         records, text, _result = self.run_script(self.optical_device(-1600, -1300), log_level="DEBUG")
         self.assertIn(u"[DIAGNOSIS] 1. [WARN] OPTICAL_ABNORMAL", text)
-        self.assertIn(u"症状: 1 个 link up 的端口光功率不在正常范围：GigabitEthernet1/0/1（过低；收 -16.0、发 -13.0 dBm）", text)
+        self.assertIn(u"症状: 2 项光功率读数不在正常范围：GigabitEthernet1/0/1接收过低（-16.0 dBm）；GigabitEthernet1/0/1发送偏低（-13.0 dBm）", text)
         self.assertIn(u"门限：低于 -15 过低、低于 -12 偏低、高于 +3 偏高、高于 +5 过高，dBm", text)
         self.assertIn(u"清洁或更换光纤跳线和光模块", text)
-        self.assertIn(u"光功率状态：1 个 link up 的端口有读数——过低 1 个", text)
+        self.assertIn(u"光功率状态：接收——过低 1 个；发送——偏低 1 个", text)
         self.assertIn(u"problems=1", [line for line in text.splitlines() if line.startswith(u"[SUMMARY] version=")][0])   # 只有光功率异常这一条
         entries = [line for line in text.splitlines() if line.startswith(u"[DIAGNOSIS] ") and (u"[WARN] " in line or u"[ERROR] " in line)]
         self.assertEqual(entries, [u"[DIAGNOSIS] 1. [WARN] OPTICAL_ABNORMAL"])                 # 诊断条目的标题行只有这一条
@@ -1120,19 +1123,19 @@ class SwitchRealDeviceReplayTest(SwitchRunMixin, unittest.TestCase):
         self.assertNotIn(u"OPTICAL_ABNORMAL", plain_text)
 
     def test_thresholds_in_alias_description_match_the_script(self):
-        """别名指标说明里的门限数字必须与脚本里的常量一致（说明由构建脚本的 OPTICAL_THRESHOLDS 生成）。"""
+        """两个状态的别名说明里的门限数字必须与脚本里的常量一致（说明由共用的 optical_state.py 生成）。"""
         m = module()
-        alias = [row for row in json.loads((KIT / "alias_metric.json").read_text(encoding="utf-8")) if row["name"] == "snmp_netware_device_ifpower_state"]
-        self.assertEqual(len(alias), 1)
-        self.assertEqual((alias[0]["dataType"], alias[0]["displayName"], [dim["originDimName"] for dim in alias[0]["dims"]]),
-                         ("string", u"端口光功率状态", ["snmp.netware.device_ifname"]))
-        for needle in (u"低于 %g dBm" % m.OPTICAL_LOW_WARNING, u"低于 %g dBm" % m.OPTICAL_LOW_ALARM,
-                       u"高于 %+g dBm" % m.OPTICAL_HIGH_WARNING, u"高于 %+g dBm" % m.OPTICAL_HIGH_ALARM):
-            self.assertIn(needle, alias[0]["description"])
+        alias = dict((row["name"], row) for row in json.loads((KIT / "alias_metric.json").read_text(encoding="utf-8")))
+        for key, display in (("snmp_netware_device_ifrxpower_state", u"接口接收光功率状态"), ("snmp_netware_device_iftxpower_state", u"接口发送光功率状态")):
+            self.assertEqual((alias[key]["dataType"], alias[key]["displayName"], [dim["originDimName"] for dim in alias[key]["dims"]]),
+                             ("string", display, ["snmp.netware.device_ifname"]))
+            for needle in (u"低于 %g dBm" % m.OPTICAL_LOW_WARNING, u"低于 %g dBm" % m.OPTICAL_LOW_ALARM,
+                           u"高于 %+g dBm" % m.OPTICAL_HIGH_WARNING, u"高于 %+g dBm" % m.OPTICAL_HIGH_ALARM):
+                self.assertIn(needle, alias[key]["description"], key)
         self.assertEqual((m.OPTICAL_LOW_ALARM, m.OPTICAL_LOW_WARNING, m.OPTICAL_HIGH_WARNING, m.OPTICAL_HIGH_ALARM), (-15.0, -12.0, 3.0, 5.0))
 
     def test_optical_state_matches_shared_reference(self):
-        """交换机脚本内嵌的门限、分档函数与共用的参考定义 scripts/optical_state.py 一致——路由器监控 1.4.5 的同一指标
+        """交换机脚本内嵌的门限、分档函数与共用的参考定义 scripts/optical_state.py 一致——路由器监控的同一指标
         用的是这份参考定义，两个套件的光功率状态必须同义。"""
         m = module()
         reference = load_module("optical_state_reference", BASE / "scripts/optical_state.py")
@@ -1143,9 +1146,10 @@ class SwitchRealDeviceReplayTest(SwitchRunMixin, unittest.TestCase):
         for rx in grid:
             self.assertEqual(m.optical_level(rx), reference.level(rx), rx)
             for tx in grid[::8]:
-                self.assertEqual(m.optical_state(rx, tx), reference.state(rx, tx), (rx, tx))
-        alias = [row for row in json.loads((KIT / "alias_metric.json").read_text(encoding="utf-8")) if row["name"] == "snmp_netware_device_ifpower_state"][0]
-        self.assertEqual(alias["description"], reference.description())
+                self.assertEqual((m.optical_level(rx), m.optical_level(tx)), reference.states(rx, tx), (rx, tx))
+        alias = dict((row["name"], row) for row in json.loads((KIT / "alias_metric.json").read_text(encoding="utf-8")))
+        self.assertEqual(alias["snmp_netware_device_ifrxpower_state"]["description"], reference.description("rx", u"接口接收光功率"))
+        self.assertEqual(alias["snmp_netware_device_iftxpower_state"]["description"], reference.description("tx", u"接口发送光功率"))
 
     @unittest.skipUnless(PYTHON2, "没有设置 KIT_TEST_PYTHON（真实 Python 2.7），跳过 py2 回放")
     def test_python2_replay_matches(self):

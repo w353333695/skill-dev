@@ -32,5 +32,6 @@
 {"agentType": "easyops", "dataType": "double", "instanceId": "", "key": "m_port_rx_power", "labels": ["ip", "port_name"], "metricType": "gauge", "tagDefine": [{"name": "ip", "readOnly": false}, {"name": "port_name", "readOnly": false}], "unit": "dBm"},
 {"agentType": "easyops", "dataType": "double", "instanceId": "", "key": "m_port_tx_power", "labels": ["ip", "port_name"], "metricType": "gauge", "tagDefine": [{"name": "ip", "readOnly": false}, {"name": "port_name", "readOnly": false}], "unit": "dBm"},
 {"agentType": "easyops", "dataType": "string", "instanceId": "", "key": "m_port_oper_state", "labels": ["ip", "port_name"], "metricType": "gauge", "tagDefine": [{"name": "ip", "readOnly": false}, {"name": "port_name", "readOnly": false}], "unit": ""},
-{"agentType": "easyops", "dataType": "string", "instanceId": "", "key": "m_port_power_state", "labels": ["ip", "port_name"], "metricType": "gauge", "tagDefine": [{"name": "ip", "readOnly": false}, {"name": "port_name", "readOnly": false}], "unit": ""}
+{"agentType": "easyops", "dataType": "string", "instanceId": "", "key": "m_port_rxpower_state", "labels": ["ip", "port_name"], "metricType": "gauge", "tagDefine": [{"name": "ip", "readOnly": false}, {"name": "port_name", "readOnly": false}], "unit": ""},
+{"agentType": "easyops", "dataType": "string", "instanceId": "", "key": "m_port_txpower_state", "labels": ["ip", "port_name"], "metricType": "gauge", "tagDefine": [{"name": "ip", "readOnly": false}, {"name": "port_name", "readOnly": false}], "unit": ""}
 ]

@@ -1,6 +1,42 @@
 # 开发源码索引（由原 Hub 脚本条目迁移；不是成品商店索引）
 # category/files 相对本 development 目录；成品包查 ../hub/INDEX.yaml。
 items:
+  - id: oracle-monitor-source
+    name: Oracle监控套件源码与离线回放
+    category: monitor-kits
+    files: [monitor-kits/oracle-monitoring, scripts/build_oracle_monitor_kit.py, tests/monitor-kits/test_oracle_monitor.py, tests/monitor-kits/fixtures/oracle, docs/monitor-kits/Oracle监控_sqlplus多实例_2026-12-11.md]
+    version: "0.1.5"
+    history:
+      - {ver: "0.1.5", date: "2026-12-14", change: "SQL 语句补结束符（0.1.4 及以前在真库上一条查询都没执行过）；回放桩按 SQL*Plus 执行语义重写并加守住桩的用例；sqlplus stderr 并入输出、报错归到具体的段；没授权时给出可直接执行的授权语句；表空间拆成永久/临时主查询/临时备用查询三条；主查询超时保留已返回的段"}
+      - {ver: "0.1.4", date: "2026-12-14", change: "数据库指标不再依赖进程列表里有没有本地监听器：ASM / SCAN 监听器那一轮回退到本机承担数据库实例的监听器，轮间按实例去重（失败也复用）"}
+      - {ver: "0.1.3", date: "2026-12-14", change: "本机执行时按 lsnrctl 报出的监听地址探测和连接（监听绑在 VIP/SCAN/私网地址时不再误报端口不可达，手动指定的地址仍优先）；DEBUG 输出第一行提醒平台不会入库"}
+      - {ver: "0.1.2", date: "2026-12-11", change: "连接地址参数 hostIp 可见可改（监听在 VIP / SCAN IP 上时手动修改）；新增隐藏参数 instanceIp 只用于本机判断"}
+      - {ver: "0.1.1", date: "2026-12-11", change: "结果缓存目录不可用时回退系统临时目录；回放扩展到真实 Python 2.7.18；DEBUG 增加 TRACE 叙事行并修复 py2 中文二次转义；阈值类告警窗口改用 3 点；已导入 192.168.110.24 并激活"}
+      - {ver: "0.1.0", date: "2026-12-11", change: "初版：sqlplus 连接 Oracle（本地/远端），按 CMDB 实例 processList 逐进程取实例名/执行用户/端口；120 指标/17 指标集，告警 55 条逐条对齐 Zabbix 导出的 6 个 Oracle 模板；兼容基线 Oracle 19.0；仅 Linux；DEBUG 输出 VERDICT/DIAGNOSIS 逐步骤诊断；63 项离线回放"}
+    scenario: Oracle 数据库 sqlplus 监控，多监听器/多实例自动发现，Zabbix 指标阈值迁移
+    notes: "成品包查 ../hub/INDEX.yaml；回放桩在 tests/monitor-kits/fixtures/oracle；尚未在真实 Oracle 19c 实例上采集"
+    added: "2026-12-11"
+  - id: ibmmq-api-monitor-source
+    name: IBM MQ REST API监控套件源码
+    category: monitor-kits
+    files: [monitor-kits/ibmmq-api-monitoring/plugin.yaml, monitor-kits/ibmmq-api-monitoring/src/ibmmq_api_monitor.py, monitor-kits/ibmmq-api-monitoring/metric_set.json, monitor-kits/ibmmq-api-monitoring/origin_metric.json, monitor-kits/ibmmq-api-monitoring/alias_metric.json]
+    version: "0.1.1"
+    history:
+      - {ver: "0.1.1", date: "2026-12-02", change: "补齐EasyOps导入预检所需的.orig和Secret参数，生成可导入版本"}
+      - {ver: "0.1.0", date: "2026-12-02", change: "新增基于IBM MQ REST Admin API的队列管理器、队列、监听器和通道监控采集器；复用现有IBM MQ指标定义，进程资源指标不由API采集"}
+    scenario: IBM MQ远程REST API监控
+    notes: "需要IBM MQ REST Admin API地址、队列管理器和只读认证；未执行真实环境调用"
+    added: "2026-12-02"
+  - id: sync-deploy-history
+    name: 部署历史同步工具与模型
+    category: scripts
+    files: [scripts/tools/sync_deploy_history.py, scripts/tools/DEPLOY_HISTORY@EASYOPS.json, scripts/tools/README_部署历史同步.md]
+    version: "1.0.0"
+    history:
+      - {ver: "1.0.0", date: "2026-12-01", change: "新增从 notify.oplog 部署历史查询并按 oplog_id 幂等写入 DEPLOY_HISTORY@EASYOPS 模型；离线语法、JSON 与归一化回归通过"}
+    scenario: 部署历史同步到 CMDB 台账
+    notes: "工具包交付物位于 workspace tmp/；Cookie 仅运行时环境变量传入"
+    added: "2026-12-01"
   - id: storage-snmp-huawei-source
     name: 存储SNMP华为校准源码与回归
     category: monitor-kits
@@ -43,22 +79,64 @@ items:
   - id: fc-switch-monitor-source
     name: 光纤交换机监控源码与离线回归
     category: monitor-kits
-    files: [fc-switch-monitoring/plugin.yaml, fc-switch-monitoring/src/光纤交换机监控.py, fc-switch-monitoring/src/光纤交换机监控.orig]
+    files: [fc-switch-monitoring/plugin.yaml, fc-switch-monitoring/src/光纤交换机监控.py, fc-switch-monitoring/src/光纤交换机监控.orig, fc-switch-monitoring/alertRule/光纤交换机监控.json, fc-switch-monitoring/build-support/告警规则模板底版_1.0.17.xlsx, scripts/alert_status_and.py, scripts/optical_state.py, tests/monitor-kits/test_fc_sfp_power_state.py]
     history:
       - {date: "2026-11-09", change: "交付1.0.17；21项运行时测试、3项包验收测试通过；配置环境导入并导出核验"}
+      - {date: "2026-12-11", change: "交付1.0.18；对齐Zabbix新增18指标与13条告警，修正Brocade传感器列号；构建脚本 scripts/build_fc_switch_monitor_kit.py（告警条件单一事实源，幂等）；43项测试通过（含真实Python 2.7回放）；配置环境升级并导出核验"}
+      - {date: "2026-12-14", change: "交付1.0.19；FC端口运行状态告警由unequal 1改为diff（构建脚本 fc_port_status_condition() 原位替换）；43项测试通过（含真实Python 2.7回放）；未导入配置环境"}
+      - {date: "2026-12-14", change: "交付1.0.20；Brocade分支SFP收/发光功率只对在线端口输出（collect_sfp 按 collect_port_status 缓存的端口在线状态过滤），传感器温度/转速不取65535；45项测试通过（含真实Python 2.7回放）；未导入配置环境"}
+      - {date: "2026-12-16", change: "交付1.0.22；告警拆成三条规则：常规阈值（or，21→19条，去掉两条运行状态diff）、端口状态与接口状态（and：状态码发生变化且不等于1，两个指标各一条）；构建脚本 build_status_rules_json()/build_status_xlsx()，构造逻辑在 scripts/alert_status_and.py；包内alertRule JSON 1→3个；49项测试通过（含真实Python 2.7回放）；「且」规则的实际触发与Excel导入未在平台上实测，未导入配置环境"}
+      - {date: "2026-12-16", change: "交付1.0.23；告警合回一条规则（三组条件策略）、一个三行模板；两组「且」条件改成两个指标各一个条件（状态码突增突降 且 实际状态文本不等于 online / up）；包内alertRule JSON 3→1个；49项测试通过（含真实Python 2.7回放）；「且」条件的实际触发与多行xlsx导入未实测，未导入配置环境"}
+      - {date: "2026-12-16", change: "1.0.23按用户指令导入配置环境192.168.110.24并激活：import_update code=0，kit.activate totalStatus=success（指标集53、告警规则1）；重新导出后包内规则与上传包逐项一致；生成的告警规则662bcca421cc1默认未启用，未建采集任务；「且」条件的实际触发未验证"}
+      - {date: "2026-12-15", change: "交付1.0.21；运行状态拆成状态码与实际状态两个文本指标：FC端口 m_port_oper_state、IF-MIB接口 m_if_oper_state（dataType=string，port_state_text 按各MIB枚举换算，与状态数值同行输出）；47项测试通过（含真实Python 2.7回放）；未真机采集，未导入配置环境"}
+      - {date: "2026-12-18", change: "交付1.0.24：用户要求数值和状态都分接收、发送：新增两个文本指标 m_sfp_rxpower_state「接收光功率状态」、m_sfp_txpower_state「发射光功率状态」（指标 53 → 55，指标集「SFP光模块」，维度 设备IP + 端口名称），由 Brocade 分支 SFP 表的接收、发射光功率各算各的；原值单位 0.1 dBm（沿用套件原有定义：别名说明「dBm x10」、告警条件 -100/-150；未在真机核实），换算成 dBm 后分档；门限另立一组以对齐包内原有的「SFP 接收光功率」告警条件（原值 < -100 提示、< -150 严重）：低于 -15 过低、-15 到 -10 偏低、-10 到 +3 正常、+3 到 +5 偏高、高于 +5 过高（scripts/optical_state.py 的 FC_THRESHOLDS；高侧与长距模块的接收门限没有实测依据）；只对在线端口输出，哪个方向有读数就输出哪个方向的状态；只在 Brocade 分支计算——Cisco MDS 分支光功率读数的单位没有验证，不算状态，未输出原因里会说明；指标定义由构建脚本的 sync_sfp_state_metrics() 写进 origin/alias（插在 m_sfp_rx_power 之后，幂等）；DEBUG 的 [DIAGNOSIS]（[WARN] SFP_POWER_ABNORMAL）与 [VERDICT] 写接收、发射各档的端口数；告警模板内容与 1.0.23 相同（文件版本号跟随）；新增 tests/monitor-kits/test_fc_sfp_power_state.py 7 项，原有 49 项通过（含真实 Python 2.7 回放）；未导入配置环境"}
     scenario: 光纤交换机监控参数、SNMP认证和异常处理维护
-    notes: "成品在Hub；验收见docs/monitor-kits/光纤交换机监控修复验收_2026-11-09.md；离线测试不代表设备恢复。"
-    added: "2026-11-09"
+    notes: "成品在Hub；1.0.17的修复验收见docs/monitor-kits/光纤交换机监控修复验收_2026-11-09.md，1.0.18的改动见docs/monitor-kits/网络设备监控对齐Zabbix_2026-12-11.md，1.0.19见docs/monitor-kits/网络设备监控_端口状态告警改diff与现网告警分析_2026-12-14.md；离线测试不代表设备恢复。 1.0.24 新增 SFP 接收、发射光功率状态两个文本指标（只在 Brocade 分支），说明见 docs/monitor-kits/网络设备监控_端口光功率状态_2026-12-17.md。"
 
   - id: generic-switch-monitor-source
     name: 通用交换机监控源码与回归
     category: monitor-kits
-    files: [generic-switch-monitoring/plugin.yaml, generic-switch-monitoring/config.template.yaml]
+    files: [generic-switch-monitoring/plugin.yaml, generic-switch-monitoring/config.template.yaml, generic-switch-monitoring/origin_metric.json, generic-switch-monitoring/alias_metric.json, scripts/build_generic_switch_monitor_kit.py]
     history:
       - {date: "2026-11-09", change: "从环境1.1.8导出为可复现构建源，修复$.ip和null端口，交付1.1.9；增加57项Go模板渲染场景与2项光交故障复现"}
+      - {date: "2026-12-11", change: "交付1.2.0；对齐Zabbix新增10指标与17条告警模板；构建脚本 scripts/build_generic_switch_monitor_kit.py；Go模板测试、18项包测试、13项校验器测试通过；配置环境升级并导出核验"}
+      - {date: "2026-12-14", change: "交付1.2.1；端口link状态告警由equal 2改为diff；readme更正interface_names的作用范围；19项包测试通过；未导入配置环境"}
+      - {date: "2026-12-14", change: "交付1.2.2；采集模板新增过滤器：温度值排除占位值65535（扩到Cisco/VRP/Huawei/锐捷/神州数码分支）、双工与光功率只保留link up端口（ifOperStatus=1）；20项包测试通过（含8个品牌Go模板渲染与过滤器逐项核对）；未在metricbeat上验证，未导入配置环境"}
+      - {date: "2026-12-16", change: "交付1.2.3；告警拆成两个模板：常规阈值（条件关系or，17→16条，去掉端口link状态）与端口状态（条件关系and：状态码发生变化且不等于1，scripts/alert_status_and.py 构造）；22项包测试通过；「且」规则的实际触发与Excel导入未在平台上实测，未导入配置环境"}
+      - {date: "2026-12-16", change: "交付1.2.4；告警合回一个两行模板（一条规则两组条件策略）；端口状态这组「且」条件改成两个指标：端口link状态码突增突降 且 端口link实际状态（Python版交换机监控的文本指标）不等于up；23项包测试通过；「且」条件的实际触发与多行xlsx导入未实测，未导入配置环境"}
+      - {date: "2026-12-16", change: "交付1.2.5；不再产出告警模板，构建脚本只打ZIP（告警条件的定义搬到 build_switch_monitor_kit.py）；readme说明交换机模型的告警规则改由Python版「交换机监控」交付；14项测试通过；未导入配置环境"}
     scenario: 通用交换机监控维护与光纤交换机监控离线诊断
-    notes: "详见 docs/monitor-kits/交换机与光纤交换机监控_2026-11-09.md；测试位于 tests/monitor-kits/，成品在Hub。"
-    added: "2026-11-09"
+    notes: "1.1.9见 docs/monitor-kits/交换机与光纤交换机监控_2026-11-09.md，1.2.0见 docs/monitor-kits/网络设备监控对齐Zabbix_2026-12-11.md，1.2.1见 docs/monitor-kits/网络设备监控_端口状态告警改diff与现网告警分析_2026-12-14.md；测试位于 tests/monitor-kits/，成品在Hub。metricbeat 型做不了数值到文本的映射，端口实际状态另做了 Python 实现版「交换机监控」（见下一条）。"
+
+  - id: switch-monitor-py-source
+    name: 交换机监控(Python实现)源码与离线回归
+    category: monitor-kits
+    files: [switch-monitoring/plugin.yaml, switch-monitoring/src/交换机监控.py, switch-monitoring/src/交换机监控.orig, switch-monitoring/alias_metric.json, switch-monitoring/origin_metric.json, switch-monitoring/alertRule/交换机监控.json, switch-monitoring/交换机监控_告警规则模板_0.1.5.xlsx, scripts/build_switch_monitor_kit.py, scripts/optical_state.py, tests/monitor-kits/fixtures/switch/huawei_s5755h_vrp5.json]
+    history:
+      - {date: "2026-12-15", change: "首版0.1.0：通用交换机SNMP监控的Python脚本实现，34个别名指标从 metricbeat 型「通用交换机监控」的开发目录原样复用（构建脚本 build_switch_monitor_kit.py 生成定义），新增端口link实际状态（文本）与SNMP可达；品牌按sysDescr判断（设备优先于brand参数）、华为新旧OID树自动回退、速率二次采样、32位计数回退；65项测试通过（含真实Python 2.7回放）；未导入、未激活、未真机采集"}
+      - {date: "2026-12-16", change: "交付0.1.1：带交换机模型的告警规则（包内alertRule/交换机监控.json，一条规则两组条件策略：常规阈值「或」17条（0.1.2 起含 SNMP可达 = 0）+ 端口状态「且」两个指标各一个条件）和两行告警模板；告警条件的定义从通用交换机监控的构建脚本搬到这里，只定义一次；73项测试通过（含真实Python 2.7回放）；已导入配置环境192.168.110.24并激活（instanceId=662bcc38d9199，totalStatus=success），生成的告警规则662bcca507889默认未启用"}
+      - {date: "2026-12-17", change: "交付0.1.2：常规阈值补「SNMP可达 = 0」告警（16→17条）；readme 新增「问题怎么暴露出来」。起因：用户反馈任务采集成功/失败/无数据全是0、任何日志级别都不报错——读采集器与采集服务源码确认，任务没有状态指标（上报采集状态）时 agent 不上报任务状态，脚本输出不显示，与 logLevel 无关；结论写进 systems.yaml 的 job_status_reporting、建任务接口定义和流程。74项测试通过（含真实Python 2.7回放）；2026-12-17 用户在配置环境192.168.110.24手动导入的「交换机监控pyy」（662bc27c2d201；用 0.1.0 的包以这个名字导入，版本号填的是 1.1.1）已用改名升级包升到 0.1.2 并激活（code=0、totalStatus=success，instanceId 不变）；随后按用户指令：用事件中心接口删掉旧规则 662bcca507889 及其两组条件策略、删除我 12-16 导入的「交换机监控」套件（662bcc38d9199；删除前后交换机模型上 40 条别名指标逐字段未变）、重新激活「交换机监控pyy」，平台重新生成规则 662ce00daab75（「交换机监控默认告警模板」，17 条含 snmp_available + 端口状态且，未启用；与包内规则只差平台补的字段）"}
+      - {date: "2026-12-17", change: "交付0.1.3：用户反馈「部分数据没采集到」并提供真机 DEBUG 日志（华为 CloudEngine S5755-H，云山 OS，VRP v5 一代的 OID 树）：应输出 31 项、只输出 27 项。原因一（脚本缺陷，已修）：这台设备光功率表的索引是端口实体的索引（entPhysicalIndex，如 25GE1/0/2 是 16850691），不是接口索引，脚本直接拿它当接口索引匹配，28 行读数一行都对不上；现在匹配不上时经「实体索引 → 实体名 → 接口名」对应，6 个 link up 的 25GE 口输出收、发光功率（数值与设备原始读数逐个核对一致），指标 29/31。华为光功率表里 -1（未插光模块）不输出。原因二（设备不支持，属预期）：双工状态（EtherLike-MIB dot3StatsDuplexStatus）和 STP 拓扑变化（BRIDGE-MIB dot1dStpTopChanges）设备回 No Such Object，全网 Zabbix 模板用的也是这两个标准 OID、华为模板根本没有这两项，没有可替代的已验证 OID。另外 DEBUG 的 [DIAGNOSIS] 原来写「未发现问题」，现在缺指标时逐项列出（[WARN] METRICS_MISSING），[VERDICT] 第三行写未输出几项。真机应答做成回放样例 fixtures/switch/huawei_s5755h_vrp5.json，6 项用例；脚本测试 56 项、包测试 24 项通过（含真实 Python 2.7 回放）；未导入配置环境"}
+      - {date: "2026-12-17", change: "交付0.1.4：用户要求加一个字符串类型的光功率状态、从实际光功率计算、按最佳实践分几个状态：新增文本指标 snmp.netware.device_ifpower_state「端口光功率状态」，由同一行的收、发光功率算出，取两个方向里最差的一档。档位参照光模块数字诊断（SFF-8472 DOM）的分法：normal 正常、low_warning 偏低（预警）、low_alarm 过低（告警）、high_warning 偏高（预警）、high_alarm 过高（告警）。门限对收、发相同（dBm）：低于 -15 过低（与现网 Zabbix 的「光口收发光功率异常」同一口径）、-15 到 -12 偏低（距告警线不足 3 dB）、-12 到 +3 正常、+3 到 +5 偏高、高于 +5 过高；是通用值，不读取光模块自身的门限。只对 link up 且有光功率读数的端口输出；有端口不在正常范围时 DEBUG 的 [DIAGNOSIS] 列出（[WARN] OPTICAL_ABNORMAL）。告警规则这次没有改（光功率仍是数值条件 < -15 dBm）。别名 36 → 37；脚本测试 60 项、包测试 24 项通过（含真实 Python 2.7 回放）；未导入配置环境"}
+      - {date: "2026-12-18", change: "交付0.1.5：用户要求数值和状态都分接收、发送：光功率状态由 0.1.4 合在一起的 snmp.netware.device_ifpower_state「端口光功率状态」（取两个方向里最差的一档；0.1.4 没有部署）改为两个文本指标 snmp.netware.device_ifrxpower_state「接口接收光功率状态」、snmp.netware.device_iftxpower_state「接口发送光功率状态」，各由同一行的接收、发送光功率算出、互不影响；档位与门限不变（dBm：低于 -15 过低、-15 到 -12 偏低、-12 到 +3 正常、+3 到 +5 偏高、高于 +5 过高，通用值，不读取模块自身的门限）；只对 link up 的端口输出，哪个方向有读数就输出哪个方向的状态，H3C 旧版 OID 的光功率同样算状态；别名 37 → 38；光功率数值指标不变；DEBUG 的 [DIAGNOSIS]（[WARN] OPTICAL_ABNORMAL）逐项写端口、方向、档位、读数；告警模板内容不变（文件版本号跟随）；脚本测试 61 项、包测试 24 项通过（含真实 Python 2.7 回放）；未导入配置环境"}
+    scenario: 交换机监控（Python实现，SWITCH@ONEMODEL，品牌自适应SNMP）源码、指标定义与离线回归维护
+    notes: "成品在Hub；设计取舍（为什么复用同名别名、为什么告警规则挂在本套件、为什么不带模型文件）见 docs/monitor-kits/交换机监控_Python实现_2026-12-15.md；设备级OID全部是完整的列OID常量，测试会拿 metricbeat 型套件的采集模板逐个核对。 0.1.5 起光功率状态是接收、发送两个文本指标（0.1.4 合在一起的那个已被取代），说明见 docs/monitor-kits/网络设备监控_端口光功率状态_2026-12-17.md。"
+
+  - id: router-monitor-source
+    name: 路由器监控源码与离线回归
+    category: monitor-kits
+    files: [router-monitoring/plugin.yaml, router-monitoring/src/路由器监控.py, router-monitoring/src/路由器监控.orig, router-monitoring/alertRule/路由器监控.json, router-monitoring/alertRule/路由器监控_告警规则模板.base.xlsx, scripts/build_router_monitor_kit.py, scripts/alert_status_and.py, scripts/optical_state.py]
+    history:
+      - {date: "2026-12-11", change: "建立开发目录（取自Hub旧包，补.orig与单根目录）；交付1.4.0：对齐Zabbix新增16指标与12条告警，DEBUG升级为VERDICT/DIAGNOSIS/TRACE/OUTPUT/SUMMARY协议；构建脚本 scripts/build_router_monitor_kit.py；62项测试通过（含真实Python 2.7回放，1.3.3基线夹具在tests/monitor-kits/fixtures/router/）；配置环境升级并导出核验"}
+      - {date: "2026-12-14", change: "交付1.4.1；端口双工与收/发光功率只对link up端口输出（collect_interface_extra 按 m_port_oper_status=1 过滤，DEBUG 与 [SUMMARY] 说明未输出原因）；65项测试通过（含真实Python 2.7回放）；未真机采集，未导入配置环境"}
+      - {date: "2026-12-15", change: "交付1.4.2；端口运行状态拆成两个指标：状态码 m_port_oper_status（不变）+ 文本指标 m_port_oper_state「端口实际状态」（dataType=string，IF-MIB 枚举名）；构建脚本 METRICS 表支持第 8 项数据类型，输出清洗对 STRING_METRICS 放行非空字符串；71项测试通过（含真实Python 2.7回放）；未真机采集，未导入配置环境"}
+      - {date: "2026-12-16", change: "交付1.4.3；告警拆成两条规则：常规阈值（or，18→17条，去掉套件原有的端口运行状态diff）与端口状态（and：状态码发生变化且不等于1，warning+critical，scripts/alert_status_and.py 构造）；构建脚本 sync_port_status_json()/build_port_status_xlsx()，包内alertRule JSON 1→2个；74项测试通过（含真实Python 2.7回放）；「且」规则的实际触发与Excel导入未在平台上实测，未导入配置环境"}
+      - {date: "2026-12-16", change: "交付1.4.4；告警合回一条规则（两组条件策略）、一个两行模板；端口状态这组「且」条件改成两个指标：m_port_oper_status突增突降 且 m_port_oper_state（文本）不等于up；包内alertRule JSON 2→1个；74项测试通过（含真实Python 2.7回放）；「且」条件的实际触发与多行xlsx导入未实测，未导入配置环境"}
+      - {date: "2026-12-16", change: "1.4.4按用户指令导入配置环境192.168.110.24并激活：import_update code=0，kit.activate totalStatus=success（指标集33、告警规则1）；重新导出后包内规则与上传包逐项一致；生成的告警规则662bcc9a5d5b9默认未启用，未建采集任务；「且」条件的实际触发未验证"}
+      - {date: "2026-12-17", change: "交付1.4.5：用户要求路由器监控也加上字符型的光功率状态指标：新增文本指标 m_port_power_state「端口光功率状态」（别名 33 → 34），由同一行的收、发光功率算出，档位、门限与交换机监控 0.1.4 的同一指标一字不差（共用的参考定义 scripts/optical_state.py）。为了让状态算得对，同时改了两处：光功率表的索引不是接口索引时（部分华为机型按端口实体编号）经「实体索引 → 实体名 → 接口名」对应到接口，之前这类设备一行都对不上；华为光功率表里 -1（未插光模块）的行不输出，之前 link up 的端口会输出 -0.01 dBm。有端口不在正常范围时 DEBUG 的 [DIAGNOSIS] 登记一条 [WARN] OPTICAL_ABNORMAL。告警规则、仪表盘没有改（光功率仍是数值条件 < -15 dBm）。路由器脚本测试 58 项、包测试 23 项通过（含真实 Python 2.7 回放）；未导入配置环境"}
+      - {date: "2026-12-18", change: "交付1.4.6：用户要求数值和状态都分接收、发送：光功率状态由 1.4.5 合在一起的 m_port_power_state「端口光功率状态」（取两个方向里最差的一档；1.4.5 没有部署）改为两个文本指标 m_port_rxpower_state「端口接收光功率状态」、m_port_txpower_state「端口发送光功率状态」，各由同一行的接收、发送光功率算出、互不影响；档位与门限不变，与交换机监控 0.1.5 相同（共用的参考定义 scripts/optical_state.py）；别名 34 → 35；1.4.5 的两处配套改动随本版发布：按端口实体编号的光功率表经实体名对应到接口、华为表里 -1 的读数不输出；修正构建脚本——从 METRICS 删掉的指标不会自动清出定义文件（第一次重建时 m_port_power_state 残留、指标数 36），新增 RETIRED_METRIC_KEYS，重建用例断言旧指标不残留；顺带删掉上一轮测试文件里重复定义的 RouterOpticalStateTest；告警模板内容不变（文件版本号跟随）；脚本测试 58 项、包测试 23 项通过（含真实 Python 2.7 回放）；未导入配置环境"}
+    scenario: 路由器监控（ROUTER@ONEMODEL，品牌自适应SNMP）源码、告警模板与离线回归维护
+    notes: "成品在Hub；改动说明见docs/monitor-kits/网络设备监控对齐Zabbix_2026-12-11.md；未真机采集，仅支持Linux执行节点。 1.4.6 起光功率状态是接收、发送两个文本指标（1.4.5 合在一起的那个未部署、已被取代），说明见 docs/monitor-kits/网络设备监控_端口光功率状态_2026-12-17.md。"
 
   - id: baseline-checker
     name: 配置基线管理
@@ -292,8 +370,8 @@ items:
   - id: cmdb-model-monitor-status-check
     name: CMDB模型监控状态检查
     category: scripts
-    files: [tools/monitor_status_check.py, tools/tests/test_monitor_status_check.py]
-    version: "1.1.19"
+    files: [scripts/tools/tests/test_monitor_status_check.py, scripts/tools/build_monitor_status_check_tool.py]
+    version: "1.2.3"
     history:
       - {ver: "1.0.0", date: "2026-10-30", change: "注册 AutoOps 沙箱工具；输入 HOST 执行主机与 CMDB_MODEL@EASYOPS 模型多选，递归查询模型实例、监控任务和执行状态"}
       - {ver: "1.0.1", date: "2026-10-30", change: "修复 agent Python 2.7 中文 unicode 输出导致 PutRow/PutStr 失败；保留非阻塞错误并输出可诊断结果"}
@@ -316,8 +394,12 @@ items:
       - {ver: "1.1.17", date: "2026-11-01", change: "按实例_object_id普通模型分组查询监控任务，名称/URL/状态/参数使用同一模型分组；父子模型重复实例去重"}
       - {ver: "1.1.18", date: "2026-11-02", change: "实例明细改12000内部ListJobInstances，configId/statusFilter=all/name查询；按目标instanceId关联executionHosts.uuid；禁止目标_uuid/任务UUID/CMDB instanceId冒充执行主机UUID，空UUID不请求；多执行主机汇总；8项回归及FIREWALL/HOST沙箱1952行CSV回读通过"}
       - {ver: "1.1.19", date: "2026-11-02", change: "CSV新增zabbix_memo列，CMDB可选属性不存在或为null留空；11项回归及FIREWALL/HOST沙箱1952行CSV回读通过"}
-    scenario: 查询指定 CMDB 模型（父模型自动展开子模型）及实例是否配置监控、所属监控任务、实例级监控状态和实际报错；工具包已归档，可直接导入
-    notes: "AutoOps toolId=0d0a4e02b4c60aaab64b1c8510d37423；v1.1.19/vId=d7a89eccf278848fe0b545f889c16fe5；sandboxRun=true。所有请求仿照sdk/easyops_client.py internal，IP/org优先读agent conf.yaml，无前端网关。任务列表12000，实例明细12000 GET /api/v1/list-resource-monitor-job-instances，query={configId,statusFilter:all,name:'',page,pageSize}，data.instances按instanceId关联；旧8125/api/v1/list-job-instances对当前任务返回空，不能用它代替前端任务明细。状态8125 POST /v1/job_status/get，body={configId,list:[{instanceId,uuid}],sampler:metric_sampler}；instanceId是目标资产主键，uuid是任务明细executionHosts中的执行主机UUID，不是目标资产_uuid、任务UUID、pluginId或CMDB instanceId。无执行主机只标记未知并写诊断，不发送空UUID，避免后端空MGET；多执行主机去重后分批查询，混合结果汇总部分成功。父模型仅发现实例，普通模型分组查任务；按(_object_id,instanceId)全局去重。任务filter只判断覆盖，不代替监控status；CSV collectionParams保留脱敏的任务参数表达式，zabbix_memo读取目标实例同名可选属性，缺失/null为空；查询开启ignore_missing_field_error。2026-11-02 FIREWALL/HOST全量：1952行且链接唯一，已监控1952；防火墙26失败，真实lastErr为SNMP目标null:161；HOST 1成功/1925未知，110.24成功且lastErr空；无mget错误，远端CSV回读通过，zabbix_memo列存在且本批1952行均为空，与CMDB查询一致；11项离线回归覆盖非空中文、引号及缺属性场景。执行needNotify=\"true\"；验收 https://192.168.110.24/next/tool/task/202611_task18e426760ca1c64fbe10；CSV=/tmp/cmdb_monitor_status_20261102_142740.csv；原生包script与线上及本地一致。"
+      - {ver: "1.2.0", date: "2026-12-08", change: "改造既有工具：新增监控任务配置盘点——读取 CMDB _COLLECTOR_JOB 全部采集任务的资源类型、采集对象与最近状态、配置指标、告警规则与阈值，输出 7 个 sheet 的 Excel（零依赖 xlsx 写入，py2/py3 兼容）；cmdb_models 改为可选，新增 report_mode / metric_ingest_check / ingest_window_hours / output_dir / log_level 入参，原实例状态 CSV 的列与判定逻辑不变；参数脱敏加固：1.1.19 的命名黑名单会漏 openapiAkText / openapiSkText，CSV 的 collectionParams 列改为命名切词+加密标记+值形态三重判定，Excel 只列参数名；修复无 PyYAML 时 agent conf 列表项解析。离线回归 89 项；开发机直连 192.168.110.24 实跑（任务 11、启用 8、配置指标 319、采集对象 1958）；同一模型参数下与 1.1.19 的实例 CSV 1927 行中 1926 行一致，唯一差异是 1 行的参数脱敏。未导入线上、未在 agent 沙箱运行"}
+      - {ver: "1.2.1", date: "2026-12-08", change: "按用户需求新增「监控配置清单」页：一行一个「监控对象（模型）× 任务 × 指标」，列为监控对象、任务名、套件、指标集、指标、指标名、单位、是否配置告警、告警是否生效、告警级别、告警阈值、告警规则、任务是否启用、模型ID、任务ID；未绑定指标的任务各占一行；是否配置告警为否标浅红，告警是否生效标浅绿或浅黄。离线回归 96 项；开发机实跑回读 322 行（319 个任务×指标 + 3 个无指标任务）。仍未导入线上、未在 agent 沙箱运行"}
+      - {ver: "1.2.2", date: "2026-12-08", change: "修正构建缺陷并首次导入线上：1.2.0 与 1.2.1 的包是未压缩 tar（构建脚本 tarfile.open 用了 'w'），导入报「解压文件失败: gzip: invalid header」；改为 gzip 压缩的 tar，构建自检增加 gzip 文件头与成员时间戳校验，同参数重建逐字节相同。已导入 192.168.110.24（vId=611ccc5cb62d53ae05ad56886080c58e）：线上脚本与包内脚本逐字节一致、6 个入参逐字段正确；agent 沙箱执行 2 次成功（仅任务盘点 Excel 21 秒；默认全部模式+入库核查 51 秒），产物取回校验通过，agent 自带的 openpyxl 2.6.4 可读，Python 2 下 CSV 参数脱敏生效"}
+      - {ver: "1.2.3", date: "2026-12-09", change: "增加排查日志与「排查诊断」页（用户反馈：换个环境执行很多 sheet 是空的，实际有套件和监控任务）。每次接口调用记录方法、目标地址、路径、HTTP 状态、业务 code、字节数、耗时与返回结构键名；每个数据源读取后记录条数、耗时、接口、目标、错误原文、影响的 sheet 与排查提示——成功 INFO、返回 0 条 WARNING、失败 ERROR，失败提示按形态给（连接失败 / 401、403 / 404 / 超时 / 5xx / 业务错误码）；Excel 新增「排查诊断」页（结论、环境与各服务地址来源、数据源结果、合并统计、接口调用明细）；汇总输出开头提醒失败与为空的数据源；任务清单改为 CMDB 模型与前端任务列表取并集，任务页新增「任务记录来源」列；状态一个都没读到时成功率写「状态未读到 / 无法确定」，不算成 0%；开始读取前先检查能否确定组织号。验证：离线回归 115 项；开发机直连 192.168.110.24 正常运行，并模拟了服务地址不通、组织号不对两种故障；在 agent 上用平台自带的 Python 2.7.18 直接运行通过，openpyxl 2.6.4 可读诊断页。未导入任何环境"}
+    scenario: 盘点环境内全部监控任务的配置并输出 Excel（资源类型、实例、指标、采集成功率、告警与阈值）；或按 CMDB 模型（父模型自动展开子模型）查询实例是否配置监控、所属监控任务、实例级监控状态和实际报错并输出 CSV；源码在 hub/scripts/EasyOps开发脚本合集/tools/，工具包见 ../hub/INDEX.yaml
+    notes: "AutoOps toolId=0d0a4e02b4c60aaab64b1c8510d37423；v1.1.19/vId=d7a89eccf278848fe0b545f889c16fe5；sandboxRun=true。【1.2.3，2026-12-09，尚未导入任何环境；线上是 1.2.2（vId=611ccc5cb62d53ae05ad56886080c58e，2026-12-08 导入 192.168.110.24 并在 agent 沙箱验证）；1.2.0 与 1.2.1 的包因未压缩无法导入，已废弃】由 scripts/tools/build_monitor_status_check_tool.py 从 Hub 合集源码构建，线上现有版本为 1.2.2，1.1.19 等旧版本保留。入参：cmdb_models（可选）、report_mode（全部/仅任务盘点Excel/仅实例状态CSV）、metric_ingest_check（关闭/开启）、ingest_window_hours（24/168/720）、output_dir、log_level；输出 xlsx_path / csv_path / summary。盘点用到的接口：CMDB _COLLECTOR_JOB 与 ALERT_RULE（search，关系字段 alert_condition_strategies / cmdb_instances_strategies 整体带回）、8125 POST /api/v2/collector-metric-names（jobList 给出任务绑定的指标；不可用回退 v1 GET）、8152 POST /api/v3/data_exchange/olap（入库核查，可选）。阈值语义取自 alert_service 源码：diff / diff_day 的阈值是 [变化阈值, 变化率阈值]，其余比较类型是标量。验证：离线回归 115 项（python3 -m unittest discover -s scripts/tools/tests -p test_monitor_status_check.py）；开发机以环境变量形态直连 192.168.110.24 实跑；与 1.1.19 做了同参数基线对比。已完成（2026-12-08，192.168.110.24）：导入后线上脚本与包内脚本逐字节一致、6 个入参逐字段正确；沙箱执行 2 次成功（execId 202612_task18ef4f49ca91acb1f3d2 仅任务盘点 Excel 21 秒；202612_task18ef4fecac3c73f9b662 默认全部模式+入库核查 51 秒）；产物取回校验通过，agent 的 Python 2.7.18 + openpyxl 2.6.4 可读，Python 2 下 CSV 参数脱敏生效。两个坑：① 构建脚本曾用 tarfile.open(名字, 'w') 产出未压缩 tar，1.2.0 与 1.2.1 的包导入报「解压文件失败: gzip: invalid header」——自检必须检查格式本身（文件头），不能只看自己的库能不能读；② 执行轮询：GET /tools/execution/status 的 data.status 实测为 null，终态看 GET /tools/execution/result 的 data.totalStatus（SDK run_and_wait 只看 status，会空等到 max_wait）。1.2.3（2026-12-09）：每个数据源的读取结果记在 inv['sources']，每次接口调用记在 _CALLS（上限 3000 条），写在 Excel「排查诊断」页；_preflight 在读取前检查能否确定组织号。取地址的口径：主机与组织号优先取 agent 配置文件（command.server_groups[0].hosts[0].ip、base.client_id），读不到才回退 EASYOPS_* 注入变量；端口是默认值（CMDB 8079、采集服务 12000、旧版进程 8125、数据交换 8152），平台资料里没有按服务名实时发现地址的接口说明（ens-routing.json 只是静态快照），所以多节点或端口不同的环境需要先看诊断页的「服务地址」。run_cmd 下发超长命令会被截断（整份脚本约 170KB 塞进一条命令时 3 秒即返回 success 且无输出）：要在 agent 上验证脚本，先 gzip + base64 分块（每块约 250 行）写入文件再执行。所有请求仿照sdk/easyops_client.py internal，IP/org优先读agent conf.yaml，无前端网关。任务列表12000，实例明细12000 GET /api/v1/list-resource-monitor-job-instances，query={configId,statusFilter:all,name:'',page,pageSize}，data.instances按instanceId关联；旧8125/api/v1/list-job-instances对当前任务返回空，不能用它代替前端任务明细。状态8125 POST /v1/job_status/get，body={configId,list:[{instanceId,uuid}],sampler:metric_sampler}；instanceId是目标资产主键，uuid是任务明细executionHosts中的执行主机UUID，不是目标资产_uuid、任务UUID、pluginId或CMDB instanceId。无执行主机只标记未知并写诊断，不发送空UUID，避免后端空MGET；多执行主机去重后分批查询，混合结果汇总部分成功。父模型仅发现实例，普通模型分组查任务；按(_object_id,instanceId)全局去重。任务filter只判断覆盖，不代替监控status；CSV collectionParams保留脱敏的任务参数表达式，zabbix_memo读取目标实例同名可选属性，缺失/null为空；查询开启ignore_missing_field_error。2026-11-02 FIREWALL/HOST全量：1952行且链接唯一，已监控1952；防火墙26失败，真实lastErr为SNMP目标null:161；HOST 1成功/1925未知，110.24成功且lastErr空；无mget错误，远端CSV回读通过，zabbix_memo列存在且本批1952行均为空，与CMDB查询一致；11项离线回归覆盖非空中文、引号及缺属性场景。执行needNotify=\"true\"；验收 https://192.168.110.24/next/tool/task/202611_task18e426760ca1c64fbe10；CSV=/tmp/cmdb_monitor_status_20261102_142740.csv；原生包script与线上及本地一致。"
     added: "2026-10-30"
   - id: os-snmp-monitoring-kit
     name: 操作系统SNMP监控套件源码
@@ -363,6 +445,17 @@ items:
     scenario: EasyOps 监控套件打包前离线契约校验，拦截 importOther 的数组/对象结构错误
     notes: "仅依赖 Python 标准库；当前环境导入仍需按 monitor-kits README 做真实 API 和附属资源验收"
     added: "2026-11-06"
+  - id: batch-close-alerts-source
+    name: 批量关闭告警工具源码、构建与离线回归
+    category: scripts
+    files: [scripts/tools/build_batch_close_alerts_tool.py, scripts/tools/batch_close_alerts.导入说明.md, scripts/tools/tests/test_batch_close_alerts.py, tests/tools/py2_smoke_batch_close_alerts.py]
+    version: "1.0.1"
+    history:
+      - {ver: "1.0.0", date: "2026-12-15", change: "初版开发：构建脚本（gzip + PAX tar、versionId 双写、自检、平台导入预检）、导入说明、40 项离线回归（入参解析、安全约束、翻页去重、显示名降级、模型解析、分批关闭、批量失败逐条隔离、回查、试运行、真实回环 HTTP、平台变量注入模式、命令行入口、构建脚本）与 Python 2 冒烟"}
+      - {ver: "1.0.1", date: "2026-12-15", change: "按 objects.yaml 的 tool_failure_output_visibility 约定补齐：有告警没关成时用 ERROR 把汇总与完整报告输出到脚本输出；报告与汇总第一行写结论；报告带运行环境。离线回归增至 43 项；已在 192.168.110.24 的 agent 沙箱验证 1.0.1 的预览与安全约束拒绝路径"}
+    scenario: 批量关闭告警工具的开发材料——脚本源码在 ../hub/scripts/EasyOps开发脚本合集/tools/batch_close_alerts.py，成品在 ../hub/tools/工具_批量关闭告警_1.0.1.tool.tar.gz
+    notes: "构建：python3 scripts/tools/build_batch_close_alerts_tool.py --stamp 1797298590（固定时间戳，重建逐字节相同）；--precheck-only 用平台的工具导入预检接口核对（只检查不导入，需 API_CLI_DEPLOYMENT_ROOT 指向部署根）。回归：PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest discover -s scripts/tools/tests -p test_batch_close_alerts.py（Hub 目录里不能出现 __pycache__）。Python 2 冒烟：pypy development/tests/tools/py2_smoke_batch_close_alerts.py（本机包在 /workspace/tmp/pypy2-dl/，解压到项目内 tmp 下）。沙箱验证的下发方式见 tools 回归目录外的说明：执行请求带 agents:[主机IP]、needNotify 设为字符串「false」（只读验证不通知、不进执行历史）、vId 用具体版本；终态看 get_result 的 data.totalStatus，PutStr 输出在 agentData.<ip>.outputs。接口侧的坑：api-cli 的 page_in:body 分页器按清单 size 判断是否到底，不读请求体的 page_size——已记入 skill 的 references/onboarding.md 步 4。2026-12-16 用户在前端实际使用 1.0.1：「执行」真实关闭 2 条并回查确认（约 4 秒）；关闭后当前告警表保留已恢复行的观察记在 objects.yaml#monitor_event_recovery.api_behavior.after_manual_close。"
+    added: "2026-12-15"
   - id: event-notify-source
     name: 消息订阅通知工具源码、构建与离线回归
     category: scripts
@@ -374,6 +467,7 @@ items:
     scenario: 消息订阅通知工具的开发材料——脚本源码在 ../hub/scripts/EasyOps开发脚本合集/tools/event_notify.py，成品在 ../hub/tools/工具_消息订阅通知_1.0.1.tool.tar.gz
     notes: "构建：python3 scripts/tools/build_event_notify_tool.py --precheck（自检 + 平台导入预检，只检查不导入，需 API_CLI_DEPLOYMENT_ROOT 指向部署根）。回归：PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest discover -s <本目录的绝对路径>/scripts/tools/tests -p test_event_notify.py（36 项，约 1 秒；Hub 目录里不能出现 __pycache__）。Python 2 冒烟：pypy tests/tools/py2_smoke_event_notify.py（本机包在 /workspace/tmp/pypy2-dl/，解压到项目内 tmp 下）。已在 192.168.110.24 的 agent 沙箱验证 1.0.0 预览与 1.0.1 真实发送（生产版本）。"
     added: "2026-12-17"
+
   - id: dashboard-tooling
     name: 仪表盘通用工具（页面自检、构件参数查询、表达式预验证、字段填写率）
     category: scripts
@@ -384,7 +478,6 @@ items:
     scenario: 建仪表盘时不靠猜——查构件参数、建盘前预验证表达式、建盘后看真实页面、定口径前摸字段数据现状
     notes: "用法与适用范围见 ../formats/dashboard-kit/expression-and-verify.yaml 与 bricks-behavior.yaml。只在开发机运行，只读（不点击页面）；会话凭证从部署根 auth.d 读取后只注入浏览器，不打印、不落盘。依赖 Node.js 22+ 与 lodash（找不到时看 lodash_path.js 的提示）、Python 3 + PyYAML、无头 Chrome（CHROME_BIN）。已用僵尸主机监控 662de0de7382d 实测：全屏与普通窗口截图、156 个脚本地址、general-charts / chart-v2 等构件的属性列表、1927 台 HOST 的表达式预验证。未验证：别的平台版本；会话过期时的表现（预期停在登录页，探针会在输出里提示）。"
     added: "2026-12-18"
-
   - id: zombie-host-dashboard-source
     name: 僵尸主机监控大屏源码（生成、校验、打包）
     category: dashboards

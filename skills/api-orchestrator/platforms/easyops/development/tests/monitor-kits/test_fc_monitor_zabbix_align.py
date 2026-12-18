@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""光纤交换机监控 1.0.23（对齐 Zabbix）离线回归。
+"""光纤交换机监控 1.0.24（对齐 Zabbix）离线回归。
 
 覆盖：Brocade 传感器列号修正、ENTITY-SENSOR 状态换算、IF-MIB 接口指标与二次采样、
 Ping、SNMP 可达性、新增任务参数、告警规则（一条规则三组条件策略：常规阈值「或」替换 + 新增；端口状态、接口状态「且」）、SFP 光功率只对在线端口输出、
@@ -32,7 +32,7 @@ DEVELOPMENT = HERE.parents[2]
 SOURCE = DEVELOPMENT / "monitor-kits/fc-switch-monitoring/src/光纤交换机监控.py"
 KIT = SOURCE.parents[1]
 PING_RULE = DEVELOPMENT / "monitor-kits/ping-monitoring/alertRule/主机Ping监控.json"
-PLUGIN_VERSION = "1.0.23"
+PLUGIN_VERSION = "1.0.24"
 PY2CHECK = DEVELOPMENT / "scripts/py2check.py"
 
 SENSOR_TABLE = "1.3.6.1.4.1.1588.2.1.1.1.1.22.1"
@@ -564,9 +564,15 @@ class FCMonitorZabbixAlignTests(unittest.TestCase):
                           for r in records if "m_port_oper_status" in r["vals"]],
                          [("1", 1.0, u"online"), ("2", 1.0, u"online"), ("3", 0.0, u"offline")])
         self.assertEqual(port["m_if_oper_state"], u"up")
-        # 全部输出里只有这两项是文本，其余仍是数值
+        # 全部输出里只有这四项是文本（1.0.21 两项实际状态、1.0.24 两个 SFP 光功率状态），其余仍是数值
+        # 桩里端口 1 在线，SFP 接收 -32、发射 -37（原值，0.1 dBm）= -3.2、-3.7 dBm，两个方向都是正常
         self.assertEqual(set(key for record in records for key, value in record["vals"].items() if not isinstance(value, float)),
-                         {"m_port_oper_state", "m_if_oper_state"})
+                         {"m_port_oper_state", "m_if_oper_state", "m_sfp_rxpower_state", "m_sfp_txpower_state"})
+        # SFP 行与端口状态行的维度相同（设备IP + 端口名称），要按「端口名 + 含 SFP 温度」找，不能取同维度的第一条记录
+        sfp = [row["vals"] for row in records if row["dims"].get("port_name") == "1" and "m_sfp_temperature" in row["vals"]]
+        self.assertEqual([(vals.get("m_sfp_rxpower_state"), vals.get("m_sfp_txpower_state")) for vals in sfp], [(u"normal", u"normal")])
+        # 端口 3 不在线：没有光功率，也没有光功率状态
+        self.assertEqual([key for vals in sfp_rows for key in vals if "power" in key], [])
         self.assertIn(b'"online"', result.stdout)             # 文本原样输出
         self.assertIn(b'"offline"', result.stdout)
 
@@ -588,6 +594,11 @@ class FCMonitorZabbixAlignTests(unittest.TestCase):
                  if line.startswith("[DEBUG] ") and '"sfp.brocade"' in line]
         self.assertEqual(len(debug), 1)
         self.assertEqual((debug[0]["power_skipped_offline"], debug[0]["power_port_unknown"]), (1, 0))
+        # 1.0.24：接收、发射光功率状态只对在线端口输出——端口 1 两个方向都是正常，端口 3（不在线）没有状态
+        self.assertIn("光功率状态：接收——正常 1 个；发射——正常 1 个", trace[0])
+        self.assertIn("[VERDICT] SFP 光功率状态：接收——正常 1 个；发射——正常 1 个。", text)
+        self.assertEqual((debug[0]["rx_states"], debug[0]["tx_states"]), ({"normal": 1}, {"normal": 1}))
+        self.assertNotIn("SFP_POWER_ABNORMAL", text)
 
     def test_debug_output_follows_protocol_and_hides_credentials(self):
         result = self.run_script(logLevel="DEBUG")
@@ -699,13 +710,14 @@ class FCMonitorZabbixAlignTests(unittest.TestCase):
         origins = json.loads((KIT / "origin_metric.json").read_text(encoding="utf-8"))
         aliases = json.loads((KIT / "alias_metric.json").read_text(encoding="utf-8"))
         sets = json.loads((KIT / "metric_set.json").read_text(encoding="utf-8"))
-        self.assertEqual((len(origins), len(aliases), len(sets)), (53, 53, 8))
+        self.assertEqual((len(origins), len(aliases), len(sets)), (55, 55, 8))
         self.assertEqual(set(item["key"] for item in origins), set(self.module["EXPECTED_METRICS"]))
         self.assertEqual(set(item["name"] for item in aliases), set(item["key"] for item in origins))
-        # 1.0.21：只有两个实际状态指标是文本（dataType=string），其余都是数值；文本指标没有告警条件
+        # 1.0.21 两项实际状态、1.0.24 两项 SFP 光功率状态是文本（dataType=string），其余都是数值；文本指标没有告警条件
         self.assertEqual(set(item["key"] for item in origins if item["dataType"] == "string"), set(self.module["STRING_METRICS"]))
         self.assertEqual(set(item["name"] for item in aliases if item["dataType"] == "string"), set(self.module["STRING_METRICS"]))
-        self.assertEqual(set(self.module["STRING_METRICS"]), {"m_port_oper_state", "m_if_oper_state"})
+        self.assertEqual(set(self.module["STRING_METRICS"]),
+                         {"m_port_oper_state", "m_if_oper_state", "m_sfp_rxpower_state", "m_sfp_txpower_state"})
         self.assertIn({"name": "可达性指标"}, sets)
         self.assertIn({"name": "接口指标(IF-MIB)"}, sets)
         declared = dict((item["key"], set(tag["name"] for tag in item["tagDefine"])) for item in origins)
@@ -899,7 +911,7 @@ class FCMonitorZabbixAlignTests(unittest.TestCase):
 
     def test_package_new_params_declared_and_source_is_py2_safe(self):
         plugin = yaml.safe_load((KIT / "plugin.yaml").read_text(encoding="utf-8"))
-        self.assertEqual(plugin["version"], "1.0.23")
+        self.assertEqual(plugin["version"], "1.0.24")
         params = dict((item["name"], item) for item in plugin["paramDefine"])
         for name, default in [("pingCount", "3"), ("pingTimeout", "2"), ("sampleInterval", "10")]:
             self.assertIn(name, plugin["params"])

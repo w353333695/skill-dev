@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
-"""交换机监控（Python 实现）0.1.3 回归（定义、告警与打包）：复用的别名指标与 metricbeat 型「通用交换机监控」逐项相同、
+"""交换机监控（Python 实现）0.1.5 回归（定义、告警与打包）：复用的别名指标与 metricbeat 型「通用交换机监控」逐项相同、
 脚本与指标定义互相对得上、plugin.yaml 契约、告警规则（一条规则两组条件策略；端口状态是「状态码突增突降 且
-实际状态不等于 up」，两个条件落在两个指标上）、两行告警模板、包结构（不带模型文件）、构建幂等。
+实际状态不等于 up」，两个条件落在两个指标上）、两行告警模板、包结构（不带模型文件）、构建幂等、接收与发送光功率状态两个文本指标。
 
 全部离线。运行:
   PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover \\
@@ -31,11 +31,11 @@ KIT = BASE / "monitor-kits/switch-monitoring"
 SOURCE_KIT = BASE / "monitor-kits/generic-switch-monitoring"      # 指标定义的来源（metricbeat 型）
 BUILD = BASE / "scripts/build_switch_monitor_kit.py"
 VALIDATOR = BASE / "scripts/validate_monitor_kit.py"
-VERSION = "0.1.4"
+VERSION = "0.1.5"
 KIT_NAME = "交换机监控"
 OBJECT_ID = "SWITCH@ONEMODEL"
 REUSED = 34                                           # 复用 metricbeat 型套件的别名指标数
-NEW_NAMES = ["snmp_netware_device_ifoperstate", "snmp_netware_device_ifpower_state", "snmp_available"]
+NEW_NAMES = ["snmp_netware_device_ifoperstate", "snmp_netware_device_ifrxpower_state", "snmp_netware_device_iftxpower_state", "snmp_available"]
 XLSX_NAME = "%s_告警规则模板_%s.xlsx" % (KIT_NAME, VERSION)
 KIT_FILES = (
     "plugin.yaml", "package.conf.yaml", "origin_metric.json", "alias_metric.json", "metric_set.json", "readme",
@@ -155,18 +155,30 @@ class SwitchPackageTest(unittest.TestCase):
             if key in src_by_key:
                 self.assertEqual((origin["metricType"], origin["unit"]), (src_by_key[key]["metricType"], src_by_key[key].get("unit") or ""), key)
         self.assertEqual(set(by_key) - set(src_by_key),
-                         set(["snmp.netware.device_ifoperstate", "snmp.netware.device_ifpower_state", "snmp_available"]))
+                         set(["snmp.netware.device_ifoperstate", "snmp.netware.device_ifrxpower_state",
+                              "snmp.netware.device_iftxpower_state", "snmp_available"]))
 
     def test_new_metric_definitions(self):
         alias = dict((row["name"], row) for row in self.alias)
         state, available = alias["snmp_netware_device_ifoperstate"], alias["snmp_available"]
         self.assertEqual((state["displayName"], state["dataType"], state["metricSet"], state["unit"]), (u"端口link实际状态", "string", ["netware"], ""))
         self.assertEqual([(d["dimName"], d["originDimName"]) for d in state["dims"]], [("snmp_netware_device_ifname", "snmp.netware.device_ifname")])
-        power_state = alias["snmp_netware_device_ifpower_state"]
-        self.assertEqual((power_state["displayName"], power_state["dataType"], power_state["dims"], power_state["metricSet"], power_state["objectId"]),
-                         (u"端口光功率状态", "string", state["dims"], ["netware"], OBJECT_ID))     # 与端口link实际状态同维度、同指标集
-        for needle in (u"normal 正常", u"low_warning 偏低", u"low_alarm 过低", u"high_warning 偏高", u"high_alarm 过高", u"只对 link up"):
-            self.assertIn(needle, power_state["description"], needle)
+        # 0.1.5：光功率状态拆成接收、发送两个文本指标（与端口link实际状态同维度、同指标集），各有读数时各算各的
+        for name, display, kind in (("snmp_netware_device_ifrxpower_state", u"接口接收光功率状态", u"接收"),
+                                   ("snmp_netware_device_iftxpower_state", u"接口发送光功率状态", u"发送")):
+            power_state = alias[name]
+            self.assertEqual((power_state["displayName"], power_state["dataType"], power_state["dims"], power_state["metricSet"], power_state["objectId"]),
+                             (display, "string", state["dims"], ["netware"], OBJECT_ID))
+            # 原始指标键 = 点号形式的指标名（snmp.netware.device_ifrxpower_state），别名指标名是它的下划线形式
+            self.assertEqual((power_state["type"], power_state["originalMetrics"], power_state["unit"]),
+                             ("normal", ["snmp.netware." + name[len("snmp_netware_"):]], ""))
+            for needle in (u"normal 正常", u"low_warning 偏低", u"low_alarm 过低", u"high_warning 偏高", u"high_alarm 过高",
+                           u"只对 link up", u"有%s读数的端口输出" % kind):
+                self.assertIn(needle, power_state["description"], needle)
+        # 两个状态的说明互不相同：各自说的是接收还是发送、哪个方向容易被误判
+        self.assertNotEqual(alias["snmp_netware_device_ifrxpower_state"]["description"], alias["snmp_netware_device_iftxpower_state"]["description"])
+        self.assertIn(u"接收读数也会被判成过低", alias["snmp_netware_device_ifrxpower_state"]["description"])
+        self.assertIn(u"百兆光模块的发送功率", alias["snmp_netware_device_iftxpower_state"]["description"])
         # 与端口link状态同维度、同指标集：两个指标按端口同行
         link = alias["snmp_netware_device_ifoperstatus"]
         self.assertEqual((state["dims"], state["metricSet"], state["objectId"]), (link["dims"], link["metricSet"], link["objectId"]))
@@ -176,8 +188,8 @@ class SwitchPackageTest(unittest.TestCase):
         displays = [row["displayName"] for row in self.alias]
         self.assertEqual((len(names), len(set(names)), len(set(displays))), (len(self.alias), len(self.alias), len(self.alias)))
         # 新增的显示名不与 SWITCH 模型上已有的别名重名（激活时按「显示名 + 模型」建唯一索引）
-        self.assertFalse(set([u"端口link实际状态", u"端口光功率状态", u"SNMP可达"]) & set(row["displayName"] for row in self.src_alias))
-        self.assertEqual([row["dataType"] for row in self.alias if row["dataType"] == "string"], ["string", "string"])   # 两个文本指标
+        self.assertFalse(set([u"端口link实际状态", u"接口接收光功率状态", u"接口发送光功率状态", u"SNMP可达"]) & set(row["displayName"] for row in self.src_alias))
+        self.assertEqual([row["dataType"] for row in self.alias if row["dataType"] == "string"], ["string", "string", "string"])   # 三个文本指标
 
     def test_script_and_definitions_agree(self):
         """脚本里每个品牌「应输出的指标」合起来正好是已定义的指标；脚本用到的维度也正好是定义里的维度。"""
@@ -189,7 +201,7 @@ class SwitchPackageTest(unittest.TestCase):
         dims_in_script = set(getattr(m, name) for name in dir(m) if name.startswith("D_"))
         dims_in_definitions = set(label for row in self.origin for label in row["labels"])
         self.assertEqual(dims_in_script, dims_in_definitions)
-        self.assertEqual(m.STRING_METRICS, ("snmp.netware.device_ifoperstate", "snmp.netware.device_ifpower_state"))
+        self.assertEqual(m.STRING_METRICS, ("snmp.netware.device_ifoperstate", "snmp.netware.device_ifrxpower_state", "snmp.netware.device_iftxpower_state"))
         text_metrics = [row["key"] for row in self.origin if row["dataType"] == "string"]
         self.assertEqual(text_metrics, list(m.STRING_METRICS))
 
