@@ -45,10 +45,11 @@ python3 $SKILL/scripts/drawio.py doctor
 | `build SPEC -o OUT.drawio` | 只排版出文件（会打印说明文字问题） | 每页约 5 秒 |
 | `render FILE.drawio -o DIR` | 渲染已有 .drawio：预览图 + `geometry.json` | 每页约 5 秒 |
 | `verify FILE.drawio` | 渲染并审计已有 .drawio（不必是本程序生成的） | 每页约 5 秒 |
+| `export FILE.drawio --format png,jpg,pdf,svg` | 导出已有 .drawio，每页一个文件，默认到 `<文件名>-导出/` | 每页约 7 秒（四种格式） |
 | `doctor` | 环境自检 | 几秒 |
 | `fetch-engine` | 下载查看器引擎 | 看网络 |
 
-`diagnose` / `build` / `render` / `verify` / `all` 都支持 `--json`，输出一份可解析的 JSON。
+`diagnose` / `build` / `render` / `verify` / `all` / `export` 都支持 `--json`，输出一份可解析的 JSON。
 `--pages` 接受 `0,2` 这样的序号或标签页名；`--tiles 2x2` 让预览图额外输出四分块放大图。
 
 ## 4. 看懂输出
@@ -95,7 +96,18 @@ python3 $SKILL/scripts/drawio.py doctor
 
 「N 处无跨线」不是错误：多条连线共用主干时，它们之间的交叉引擎画不了跨线。如实报给用户，不要当成已解决。
 
-## 5. 常见情况
+## 5. 导出格式怎么选
+
+| 格式 | 实测结果 | 注意 |
+|---|---|---|
+| png / jpg | 与预览图逐字节一致（png） | 位图。要更清晰加 `--scale 3`；jpg 用 `--quality` 调质量（默认 90） |
+| pdf | 一页一个文件；矢量图，文字可选中可搜索，没有位图；文字位置与屏幕显示相差不到 2px | 纸张大小等于图的大小，不是 A4，打印时选“适应纸张”。字体来自出图的机器：中文用的是它的回退字体（实测用的机器上是一种楷体），不一定是想要的黑体 |
+| svg | 在浏览器里单独打开与原图逐像素一致，固定浅色外观 | **只在浏览器类软件里可靠。** 在 cairosvg、MuPDF 这类渲染器里文字残缺：英文被截断、中文变成方框或没有。此时图底部会显示一行 “Text is not SVG - cannot display” |
+| vsdx / emf | 不支持 | 打包的查看器里没有相应的库，需要 draw.io 桌面版 |
+
+同时导出多种格式时，每页只加载一次，按 png → jpg → pdf → svg 的顺序写文件。某个页面损坏时该页报错，其余页照常导出，退出码为 `1`。
+
+## 6. 常见情况
 
 **规格报错，看不懂位置。** 报错形如 `pages[2]（CICD）nodes[5]：…`：`pages` 下第 3 页（括号里是页名）的 `nodes` 下第 6 项，序号从 0 起。单页文档显示为 `顶层`。
 
@@ -111,11 +123,11 @@ python3 $SKILL/scripts/drawio.py doctor
 
 **审计三轮还是不干净。** 说明这一页超出了能排好的密度。删减次要连线（写进 `notes` 注明未画出）或拆成两页，比继续调行号有效。
 
-## 6. 改过脚本之后
+## 7. 改过脚本之后
 
 ```bash
-python3 $SKILL/tests/run_tests.py          # 全部检查，约 3 分钟
-python3 $SKILL/tests/run_tests.py --fast   # 不渲染，约 1 分半
+python3 $SKILL/tests/run_tests.py          # 全部检查，约 4 分钟
+python3 $SKILL/tests/run_tests.py --fast   # 不渲染、不导出，约 1 分半
 python3 $SKILL/tests/run_tests.py --only regression,verify
 ```
 
@@ -131,5 +143,6 @@ python3 $SKILL/tests/run_tests.py --only regression,verify
 | `repeat` | 同一份规格构建两次，文件完全一致 |
 | `regression` | `examples/easyops/` 的六页规格逐单元格重现 `expected.drawio` |
 | `render` | 真实引擎：示例、六页图集、无规划的外部文件、draw.io 压缩格式的文件都通过审计；损坏的页单独报错 |
+| `export` | 四种导出格式：png 与预览逐字节一致；pdf 是矢量、每页一个文件、文字位置与屏幕一致；svg 在浅色和深色浏览器里都与 png 逐像素一致 |
 
 `regression` 是最重要的一项：`expected.drawio` 是已交付给用户的定稿，任何引擎改动都不能让它变化（装饰单元格的 id 前缀除外）。改了引擎之后这一项失败，先确认是预期的行为变化，再决定是回退还是连同 `expected.drawio` 一起更新。

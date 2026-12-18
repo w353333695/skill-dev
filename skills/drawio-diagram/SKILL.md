@@ -1,6 +1,6 @@
 ---
 name: drawio-diagram
-description: 把「自然语言 + 资料」变成可编辑的 draw.io 图：架构图、数据流图、调用关系图、依赖关系图，以及左到右的树状图和链式图，输出 .drawio 文件（可多标签页）。模型只写一份 YAML 规格（节点在哪条通道第几行、连线和连线说明），坐标、正交走线、连线说明避让、跨线由程序计算，再用 draw.io 官方引擎渲染并实测审计（说明是否压线、连线是否穿节点、交叉处是否恰好一道跨线）。触发场景：画 drawio / draw.io 图、生成 .drawio 文件、要架构图 / 数据流图 / 调用关系图 / 组件依赖图的 drawio 格式、给图加跨线、检查 drawio 图的连线说明是否压线、把文字资料或接口文档画成链路图。不适用于时序图、思维导图、自由摆放的网络拓扑图，以及 Mermaid 就够用的简单图。
+description: 把「自然语言 + 资料」变成可编辑的 draw.io 图并导出：架构图、数据流图、调用关系图、依赖关系图，以及左到右的树状图和链式图，输出 .drawio 文件（可多标签页），可导出 PNG / JPG / PDF / SVG（每页一个文件，PDF 是矢量图）。模型只写一份 YAML 规格（节点在哪条通道第几行、连线和连线说明），坐标、正交走线、连线说明避让、跨线由程序计算，再用 draw.io 官方引擎渲染并实测审计（说明是否压线、连线是否穿节点、交叉处是否恰好一道跨线）。触发场景：画 drawio / draw.io 图、生成 .drawio 文件、把 drawio 图导出成 PNG / JPG / PDF / SVG、要架构图 / 数据流图 / 调用关系图 / 组件依赖图的 drawio 格式、给图加跨线、检查 drawio 图的连线说明是否压线、把文字资料或接口文档画成链路图。不适用于时序图、思维导图、自由摆放的网络拓扑图，以及 Mermaid 就够用的简单图。
 ---
 
 # Draw.io Diagram — 自然语言 + 资料 → 可编辑 draw.io 图
@@ -99,21 +99,29 @@ python3 $SKILL/scripts/drawio.py all SPEC.yaml -o OUT.drawio
 
 - 审计结论：错误数、交叉总数、其中多少处有且仅有一道跨线。**“无跨线”的交叉是引擎的固有限制（共用主干的连线之间画不了跨线），要原样报出，不要说成全部都有跨线。**
 - 图是未压缩 XML，可直接在 draw.io / diagrams.net 里打开编辑。
+- 需要图片或 PDF 时导出：`python3 $SKILL/scripts/drawio.py export OUT.drawio --format png,pdf,svg`，每页一个文件，默认写到 `OUT-导出/`。选哪种格式见下面「已有 .drawio 文件」一节的表；**SVG 放进 Office 这类软件会丢文字，交给用户时要说明**。
 - 提醒：在 draw.io 里手工调整连线的图层（置顶 / 置底）可能让部分跨线消失。
 
-### 已有 .drawio 文件只需要审计
+### 已有 .drawio 文件：审计或导出
 
 ```bash
-python3 $SKILL/scripts/drawio.py verify FILE.drawio [--preview-dir DIR]
+python3 $SKILL/scripts/drawio.py verify FILE.drawio [--preview-dir DIR]        # 审计
+python3 $SKILL/scripts/drawio.py export FILE.drawio --format png,jpg,pdf,svg   # 导出，每页一个文件
 ```
 
-任何 .drawio 都可以，包括在 draw.io 里保存过的压缩格式。没有同名规划文件时只检查引擎输出本身：说明压线、连线穿节点、共线重叠、跨线气泡、节点文字溢出。要预览图加 `--preview-dir`；复用上一次的渲染结果加 `--render-dir DIR`。
+任何 .drawio 都可以，包括在 draw.io 里保存过的压缩格式。审计时没有同名规划文件就只检查引擎输出本身：说明压线、连线穿节点、共线重叠、跨线气泡、节点文字溢出。要预览图加 `--preview-dir`；复用上一次的渲染结果加 `--render-dir DIR`。
+
+| 格式 | 特点 | 用在哪 |
+|---|---|---|
+| png / jpg | 位图，清晰度由 `--scale` 决定（默认 2 倍） | 聊天、文档插图 |
+| pdf | 矢量图，文字可选中可搜索；每页一个文件，纸张大小等于图的大小 | 打印、正式文档 |
+| svg | 引擎原生导出，在浏览器里与原图一致；**在不支持 `foreignObject` 的软件里会丢文字** | 网页、浏览器里查看 |
 
 本程序不做“保留手工布局的增量修改”：要在已有图上改内容，改规格重新生成；在 draw.io 里拖动过的位置重新生成后会丢失。
 
 ## 文件一览
 
-- `scripts/drawio.py`——命令行：`diagnose` / `all` / `build` / `render` / `verify` / `doctor` / `fetch-engine`
+- `scripts/drawio.py`——命令行：`diagnose` / `all` / `build` / `render` / `verify` / `export` / `doctor` / `fetch-engine`
 - `scripts/df_engine.py`（排版引擎）、`df_spec.py`（规格加载）、`df_render.py`（无头渲染）、`df_verify.py`（审计）
 - `styles/default.yaml`——默认主题，复制后可改配色和图例文字
 - `assets/viewer-static.min.js`——draw.io 官方查看器引擎（diagrams.net v30.2.5，Apache-2.0，许可证同目录）

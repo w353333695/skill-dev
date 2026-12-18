@@ -54,7 +54,17 @@
 - Chromium 启动参数沿用验证过的组合：`--allow-file-access-from-files`、`--disable-web-security`（页面和引擎脚本都是 `file://` 加载）。
 - draw.io 保存的文件每页是压缩的：`<diagram>` 正文 = `base64(raw deflate(encodeURIComponent(xml)))`，查看器用 `pako.inflateRaw` 解开。带 zlib 头的 deflate 它解不了。
 
-## 6. 踩过的坑
+## 6. 导出
+
+打包的查看器里只有 SVG 导出（`Graph.prototype.getSvg`，draw.io 导出对话框背后的同一个函数）；没有 PNG 编码、PDF 生成、VSDX 的库。其余格式由浏览器产出。
+
+- **png / jpg**：对引擎显示的页面截图，清晰度 = 设备缩放比（`--scale`）。
+- **pdf**：浏览器打印。这个版本的打印接口没有裁剪参数，所以把纸张大小设成截图区域（从页面原点量起）。结果是矢量图，文字是真文字（实测没有位图），文字位置与屏幕显示相差不到 2px。打印会先把页面切到打印媒体再切回来，所以排在截图之后。
+- **svg**：`graph.getSvg(背景色, 缩放, 边距)`。传背景色时在最底层垫一块同色矩形。每个文字是一个 `<switch>`：支持 `foreignObject` 的软件显示 HTML 文本框，否则显示备用的 `<text>`。**备用文字被引擎故意截断**——多行只留第一行再加省略号，CJK 文字按两倍宽度计——所以它只是兜底，不是等价替代。文件末尾另有一个提示块，只在软件不支持 `foreignObject` 时显示一行 “Text is not SVG - cannot display”。
+- 导出的 SVG 默认带 `light-dark()` 颜色，跟随嵌入页面的深浅主题。导出时临时关掉 `mxUtils.lightDarkColorSupported`（导出对话框“浅色”主题用的是同一个开关），得到固定的浅色外观。
+- `getSvg()` 会动页面上的图，所以写文件的顺序固定为 png → jpg → pdf → svg。实测同时导出四种格式时，png 与单独渲染时字节一致。
+
+## 7. 踩过的坑
 
 - `df_engine.py` 里模块级的 `G` 是布线网格步长（10px），到处都在用。曾经加边状态常量写成 `O, J, G = 0, 1, 2` 把它覆盖成 2：网格变成 2px，布线慢 25 倍、端口偏离网格、说明全部压线。文件末尾有 `assert G == 10` 自检；新常量不要用这个名字。
 - 排版会就地改写连线对象（折点、说明位置、是否跳线）。程序保证每次排版从干净状态开始，所以同一份规格重复构建结果一致；改引擎时不要在 `build_page` 之外的地方给连线对象赋值。

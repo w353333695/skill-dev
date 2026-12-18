@@ -2,7 +2,7 @@
 """Self-check of the drawio-diagram skill.
 
     python3 tests/run_tests.py                  # everything this machine can run
-    python3 tests/run_tests.py --fast           # without rendering (no browser needed)
+    python3 tests/run_tests.py --fast           # without rendering / export (no browser needed)
     python3 tests/run_tests.py --only spec,verify
 
 Checks (the script exits 1 when one of them fails):
@@ -16,6 +16,7 @@ Checks (the script exits 1 when one of them fails):
   repeat      building the same pages twice gives the same file
   regression  the six-page EasyOps atlas is reproduced cell by cell
   render      real engine: examples, atlas and a foreign file pass the audit (needs Playwright + Chromium)
+  export      png / jpg / pdf / svg of every page match what the engine shows (needs Playwright + Chromium)
 """
 import base64
 import copy
@@ -557,13 +558,9 @@ def _png_size(path):
 # --------------------------------------------------------------------------- real engine
 def t_render():
     t = T("render")
-    try:
-        R.ensure_engine(fetch=False)
-        from playwright.sync_api import sync_playwright
-        with sync_playwright() as p:
-            R.launch_browser(p)[0].close()
-    except Exception as ex:
-        t.note("no rendering environment on this machine - skipped (%s)" % str(ex)[:100])
+    ready, why = _env_ready()
+    if not ready:
+        t.note("no rendering environment on this machine - skipped (%s)" % why)
         return t
     work = tempfile.mkdtemp(prefix="drawio-skill-test-")
     try:
@@ -577,7 +574,7 @@ def t_render():
         for name in ("web-order.yaml", "order-system.yaml"):
             doc = S.load_document(os.path.join(EX, name))
             out, plan = build(name + ".drawio", doc["pages"], doc["options"])
-            rep = V.audit(R.render(out, scale=2.0, png=False)["pages"], plan)
+            rep = V.audit(R.render(out, scale=2.0, formats=())["pages"], plan)
             t.ok(rep["errors"] == 0, "%s: %d audit errors" % (name, rep["errors"]))
             for p in rep["pages"]:
                 t.ok(p["plain"] == 0, "%s / %s: %d crossings without a line jump" % (name, p["name"], p["plain"]))
@@ -585,14 +582,14 @@ def t_render():
 
         doc = S.load_document(os.path.join(FIXTURE, "easyops-atlas.yaml"))
         out, plan = build("atlas.drawio", doc["pages"], doc["options"])
-        rep = V.audit(R.render(out, scale=2.0, png=False)["pages"], plan)
+        rep = V.audit(R.render(out, scale=2.0, formats=())["pages"], plan)
         t.ok(rep["errors"] == 0 and rep["warnings"] == 0, "atlas: %d errors, %d warnings" % (rep["errors"], rep["warnings"]))
         t.ok((rep["with_jump"], rep["crossings"]) == (ATLAS_EXPECT["with_jump"], ATLAS_EXPECT["crossings"]),
              "atlas: %d/%d crossings with one jump, expected %d/%d"
              % (rep["with_jump"], rep["crossings"], ATLAS_EXPECT["with_jump"], ATLAS_EXPECT["crossings"]))
 
         # the delivered file has no plan: the audit must still find its nodes and edges
-        rep = V.audit(R.render(os.path.join(FIXTURE, "expected.drawio"), scale=2.0, png=False)["pages"], None)
+        rep = V.audit(R.render(os.path.join(FIXTURE, "expected.drawio"), scale=2.0, formats=())["pages"], None)
         t.ok(rep["errors"] == 0 and all(not p["planned"] for p in rep["pages"]),
              "foreign file without a plan: %d errors, %d warnings" % (rep["errors"], rep["warnings"]))
 
@@ -602,8 +599,8 @@ def t_render():
         zipped = os.path.join(work, "compressed.drawio")
         with open(zipped, "w", encoding="utf-8") as f:
             f.write(_repack(plain_text))
-        plain = R.render(os.path.join(FIXTURE, "expected.drawio"), scale=2.0, png=False)["pages"]
-        packed = R.render(zipped, scale=2.0, png=False)["pages"]
+        plain = R.render(os.path.join(FIXTURE, "expected.drawio"), scale=2.0, formats=())["pages"]
+        packed = R.render(zipped, scale=2.0, formats=())["pages"]
         rep = V.audit(packed, None)
         t.ok(rep["errors"] == 0 and all(abs(p["geo"]["scale"] - 1) < 1e-6 for p in packed.values()),
              "compressed file: %d errors, zoom %r" % (rep["errors"], [p["geo"]["scale"] for p in packed.values()]))
@@ -616,7 +613,7 @@ def t_render():
         broken = os.path.join(work, "broken.drawio")
         with open(broken, "w", encoding="utf-8") as f:
             f.write(_repack(plain_text, break_page=2))
-        rep = V.audit(R.render(broken, scale=2.0, png=False)["pages"], None)
+        rep = V.audit(R.render(broken, scale=2.0, formats=())["pages"], None)
         codes = [e["check"] for p in rep["pages"] for e in p["errors"]]
         t.ok(codes == ["render/failed"] and sum(1 for p in rep["pages"] if p["crossings"]) == 5, "a damaged page: %r" % codes)
 
@@ -644,7 +641,173 @@ def t_render():
     return t
 
 
-CHECKS = [t_engine, t_docs, t_spec, t_cli, t_verify, t_examples, t_reorder, t_repeat, t_regression, t_render]
+# --------------------------------------------------------------------------- export
+class _hush:
+    """Keep whatever a library writes to the C level stderr (file descriptor 2) out of the output."""
+
+    def __enter__(self):
+        self.saved, self.devnull = os.dup(2), os.open(os.devnull, os.O_WRONLY)
+        os.dup2(self.devnull, 2)
+
+    def __exit__(self, *exc):
+        os.dup2(self.saved, 2)
+        os.close(self.devnull)
+        os.close(self.saved)
+
+
+def _env_ready():
+    """(ready, reason): can this machine show pages in a browser?"""
+    try:
+        R.ensure_engine(fetch=False)
+        sync_playwright = R._playwright()
+        with sync_playwright() as p:
+            R.launch_browser(p)[0].close()
+        return True, ""
+    except Exception as ex:
+        return False, str(ex)[:100]
+
+
+def t_export():
+    t = T("export")
+    ready, why = _env_ready()
+    if not ready:
+        t.note("no rendering environment on this machine - skipped (%s)" % why)
+        return t
+    try:
+        with _hush():                                    # the import spills log noise from an ML runtime onto stderr
+            import pymupdf                               # optional: look inside the PDF
+    except ImportError:
+        pymupdf = None
+        t.note("PyMuPDF not installed - the PDF is only checked by its header")
+    try:
+        from PIL import Image, ImageChops                # optional: compare pixels
+    except ImportError:
+        Image = None
+        t.note("Pillow not installed - the SVG is not compared pixel by pixel")
+    work = tempfile.mkdtemp(prefix="drawio-skill-export-")
+    try:
+        doc = S.load_document(os.path.join(EX, "web-order.yaml"))
+        res = E.build_document(doc["pages"], **doc["options"])
+        one = os.path.join(work, "web-order.drawio")
+        with open(one, "w", encoding="utf-8") as f:
+            f.write(res["xml"])
+
+        # ---- all four formats of one page: alias accepted, order fixed, default folder next to the file
+        out = R.export(one, formats="svg, PNG,jpeg ,pdf", quality=75)
+        t.ok(out["out"] == os.path.join(work, "web-order-导出") and out["formats"] == ["png", "jpg", "pdf", "svg"],
+             "default folder / format order: %r %r" % (out["out"], out["formats"]))
+        files = out["pages"]["0"].get("files") or {}
+        t.ok(sorted(os.listdir(out["out"])) == sorted(files.values()) and sorted(files) == ["jpg", "pdf", "png", "svg"],
+             "export folder content: %r" % sorted(os.listdir(out["out"])))
+        path = lambda fmt: os.path.join(out["out"], files[fmt])          # noqa: E731
+        with open(path("jpg"), "rb") as f:
+            t.ok(f.read(3) == b"\xff\xd8\xff", "jpg is not a JPEG")
+        with open(path("pdf"), "rb") as f:
+            t.ok(f.read(5) == b"%PDF-", "pdf is not a PDF")
+
+        # ---- the same page rendered by the audit path: geometry + files to compare with
+        audit = os.path.join(work, "audit")
+        page = R.render(one, out_dir=audit, formats=("png", "pdf", "svg"))["pages"]["0"]
+        w, h = page["container"]["w"], page["container"]["h"]
+        t.ok(open(path("png"), "rb").read() == open(os.path.join(audit, page["png"]), "rb").read(),
+             "the exported png differs from the preview")
+        t.ok(page["files"] == {"png": page["png"], "pdf": page["files"]["pdf"], "svg": page["files"]["svg"]}
+             and sorted(os.listdir(audit)) == sorted(page["files"].values()) + ["geometry.json"],
+             "render writes only the requested files (+ geometry.json): %r" % sorted(os.listdir(audit)))
+        with open(path("png"), "rb") as f:
+            pw, ph = struct.unpack(">II", f.read(24)[16:24])
+        t.ok(abs(pw - 2 * (w + 16)) <= 2 and abs(ph - 2 * (h + 16)) <= 2, "png size %dx%d for a %gx%g graph" % (pw, ph, w, h))
+
+        # ---- pdf: one page, paper = screenshot area, vector text where the screen shows it
+        if pymupdf:
+            pdf = pymupdf.open(path("pdf"))
+            g = pdf[0]
+            t.ok(len(pdf) == 1, "pdf has %d pages" % len(pdf))
+            t.ok(abs(g.rect.width - 0.75 * (w + 16)) <= 1.5 and abs(g.rect.height - 0.75 * (h + 16)) <= 1.5,
+                 "pdf paper %.1fx%.1f pt for a %gx%g px graph" % (g.rect.width, g.rect.height, w, h))
+            t.ok(not g.get_images() and "订单系统" in g.get_text(), "pdf must be vector with real text")
+            words = g.get_text("words")
+            missing = [e["id"] for e in page["geo"]["edges"] if e.get("label")
+                       and not any(e["label"]["bx"] * 0.75 - 1 <= (wd[0] + wd[2]) / 2 <= (e["label"]["bx"] + e["label"]["bw"]) * 0.75 + 1
+                                   and e["label"]["by"] * 0.75 - 1 <= (wd[1] + wd[3]) / 2 <= (e["label"]["by"] + e["label"]["bh"]) * 0.75 + 1
+                                   for wd in words)]
+            t.ok(not missing, "pdf: text not where the screen shows the label: %r" % missing)
+
+        # ---- svg: one fixed light appearance, same picture as the png - in a light and in a dark browser
+        with open(path("svg"), encoding="utf-8") as f:
+            svg = f.read()
+        root = ET.fromstring(svg)
+        t.ok(root.get("viewBox") == "0 0 %g %g" % (w, h) and root.get("width") == "%gpx" % w, "svg size %r %r" % (
+            root.get("width"), root.get("viewBox")))
+        t.ok("light-dark(" not in svg and svg.count("<foreignObject") > 0, "svg must carry fixed light colours")
+        if Image:
+            with R._playwright()() as p:
+                browser, _ = R.launch_browser(p)
+                try:
+                    picture = Image.open(path("png")).convert("RGB").crop((0, 0, round(w * 2), round(h * 2)))
+                    for scheme in ("light", "dark"):
+                        ctx = browser.new_context(viewport={"width": int(w) + 40, "height": int(h) + 40},
+                                                  device_scale_factor=2, color_scheme=scheme)
+                        pg = ctx.new_page()
+                        pg.goto("file://" + os.path.abspath(path("svg")))
+                        pg.wait_for_timeout(600)
+                        shot = os.path.join(work, "svg-%s.png" % scheme)
+                        pg.screenshot(path=shot, clip={"x": 0, "y": 0, "width": w, "height": h})
+                        ctx.close()
+                        hist = ImageChops.difference(picture, Image.open(shot).convert("RGB")).convert("L").histogram()
+                        mean = sum(i * v for i, v in enumerate(hist)) / (picture.size[0] * picture.size[1])
+                        t.ok(mean < 0.2, "svg opened in a %s browser differs from the png (mean %0.3f/255)" % (scheme, mean))
+                finally:
+                    browser.close()
+
+        # ---- a selection of pages of the atlas, one PDF each
+        out = R.export(os.path.join(FIXTURE, "expected.drawio"), formats=("pdf",), pages="CICD,低代码",
+                       out_dir=os.path.join(work, "atlas"))
+        names = sorted(out["pages"][k]["files"]["pdf"] for k in out["pages"])
+        t.ok(names == ["5-CICD.pdf", "6-低代码.pdf"] and sorted(os.listdir(out["out"])) == names, "atlas pdf: %r" % names)
+        if pymupdf:
+            for name in names:
+                pdf = pymupdf.open(os.path.join(out["out"], name))
+                t.ok(len(pdf) == 1 and len(pdf[0].get_text()) > 500, "%s: %d page(s), %d chars" % (name, len(pdf), len(pdf[0].get_text())))
+
+        # ---- a damaged page is reported, the others are exported
+        broken = os.path.join(work, "broken.drawio")
+        with open(os.path.join(FIXTURE, "expected.drawio"), encoding="utf-8") as f:
+            with open(broken, "w", encoding="utf-8") as g:
+                g.write(_repack(f.read(), break_page=2))
+        out = R.export(broken, formats=("png",), pages="0,2,3", out_dir=os.path.join(work, "broken-out"))
+        ok = sorted(k for k, p in out["pages"].items() if "files" in p)
+        t.ok(ok == ["0", "3"] and "error" in out["pages"]["2"] and len(os.listdir(out["out"])) == 2,
+             "a damaged page: exported %r, folder %r" % (ok, os.listdir(out["out"])))
+
+        # ---- the command line
+        cli = os.path.join(SCRIPTS, "drawio.py")
+
+        def run(*args):
+            r = subprocess.run([sys.executable, cli] + list(args), capture_output=True, text=True, encoding="utf-8", timeout=300)
+            return r.returncode, r.stdout
+        code, text = run("export", os.path.join(FIXTURE, "expected.drawio"), "--format", "pdf", "--pages", "ITSM",
+                         "-o", os.path.join(work, "cli"), "--json")
+        data = json.loads(text)
+        t.ok(code == 0 and data["pages"]["2"]["files"] == {"pdf": "3-ITSM.pdf"} and os.listdir(os.path.join(work, "cli")) == ["3-ITSM.pdf"],
+             "export --json: %r" % data["pages"])
+        code, text = run("export", one, "--format", "gif", "-o", os.path.join(work, "nope"))
+        t.ok(code == 2 and "format 只能是" in text and not os.path.exists(os.path.join(work, "nope")), "unknown format -> exit 2")
+        code, text = run("export", broken, "--pages", "2", "-o", os.path.join(work, "broken-cli"))
+        t.ok(code == 1 and "导出失败" in text, "a damaged page -> exit 1")
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+    for bad in ("gif", "", "   "):
+        try:
+            R.parse_formats(bad)
+            t.ok(False, "parse_formats(%r) should fail" % bad)
+        except ValueError:
+            pass
+    t.ok(R.parse_formats(["svg", "jpeg", "jpeg"]) == ["jpg", "svg"], "aliases / duplicates")
+    return t
+
+
+CHECKS = [t_engine, t_docs, t_spec, t_cli, t_verify, t_examples, t_reorder, t_repeat, t_regression, t_render, t_export]
 
 
 def main(argv):
@@ -661,7 +824,7 @@ def main(argv):
     fast = "--fast" in argv
     failed = 0
     for fn in CHECKS:
-        if (only and fn.__name__[2:] not in only) or (fast and fn is t_render):
+        if (only and fn.__name__[2:] not in only) or (fast and fn in (t_render, t_export)):
             continue
         try:
             t = fn()
