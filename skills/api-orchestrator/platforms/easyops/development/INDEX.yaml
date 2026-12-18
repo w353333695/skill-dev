@@ -30,6 +30,15 @@ items:
     scenario: HOST模型ICMP Ping监控套件开发
     notes: "成品在../hub/monitor-kits/监控套件_主机Ping监控_0.1.0.zip；未导入配置环境、未执行真实设备Ping。"
     added: "2026-11-10"
+  - id: port-probe-monitor-source
+    name: 应用服务端口拨测源码与离线回归
+    category: monitor-kits
+    files: [monitor-kits/port-probe-monitoring, tests/monitor-kits/test_port_probe_monitor.py, scripts/build_port_probe_monitor_kit.py, docs/monitor-kits/应用服务端口拨测_端口状态指标_2026-12-18.md]
+    history:
+      - {date: "2026-12-18", change: "1.1.0；在 1.0.0 导出包上加端口状态文本指标，重写连接结果判定；37 项离线回归通过，含真实 Python 2.7 回放"}
+    scenario: SERVICE 模型 TCP 端口拨测套件开发，端口状态文本指标说明不通的原因
+    notes: "成品在../hub/monitor-kits/监控套件_应用服务端口拨测_1.1.0.zip；未导入配置环境，未在平台上查看文本值。"
+    added: "2026-12-18"
 
   - id: fc-switch-monitor-source
     name: 光纤交换机监控源码与离线回归

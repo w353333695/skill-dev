@@ -142,6 +142,17 @@ items:
     scenario: 主机ICMP Ping可达性监控
     notes: "执行节点需要ping命令；ICMP可达不等同于TCP端口或业务协议可用性。未同步配置环境。"
     added: "2026-11-10"
+  - id: port-probe-monitor-kit
+    name: 应用服务端口拨测
+    category: monitor-kits
+    files: [监控套件_应用服务端口拨测_1.1.0.zip]
+    version: "1.1.0"
+    history:
+      - {ver: "1.0.0", date: "2026-12-18", change: "基线：现网导出包（用户提供，未入库）。socket_detect_msg 只有 success/fail；超时走不到 timeout 分支，被报成 fail"}
+      - {ver: "1.1.0", date: "2026-12-18", change: "初版入库。用户要求加个端口状态指标（string 类型），方便判断不通的原因：新增文本指标 socket_port_state「端口状态」，取值 正常 / 连接超时 / 连接被拒绝 / 主机不可达 / 网络不可达 / 连接被重置 / 域名解析失败 / 参数错误 / 其他错误(码)；超时现在报 timeout；参数错误不再让脚本崩溃，改为输出状态是「参数错误」的数据点；超时时间按毫秒精确生效；脚本改为 Python 2/3 兼容并自读环境变量（.py 与 .orig 一致）"}
+    scenario: 应用服务 TCP 端口拨测（SERVICE@ONEMODEL，地址和端口取 $.ip、$.port），端口状态文本指标说明不通的原因（连接超时 / 连接被拒绝 / 主机不可达 / 网络不可达 / 连接被重置 / 域名解析失败 / 参数错误）
+    notes: "simple-script，在 1.0.0 导出包上改采集脚本，原有 3 个指标（socket_detect_code / socket_detect_msg / socket_time_cost）的名称、维度不变；入库包去掉了导出包里的 SERVICE@ONEMODEL.json（带模型文件导入会按它更新目标环境的模型）。37 项离线回归通过，含真实 Python 2.7.18（PyPy）回放；连接成功、被拒绝、超时、域名解析失败、参数错误、IPv6 地址与主机名拨测在本机 Linux（CPython 3.11.2、PyPy 2.7.18）真实跑通，主机不可达 / 网络不可达 / 连接被重置只有桩覆盖。未导入任何环境，未在平台上查看文本值，Windows 执行节点未实测；套件不带告警规则，仪表盘没有加文本指标展示。"
+    added: "2026-12-18"
   - id: generic-switch-monitor-kit
     name: 通用交换机监控
     category: monitor-kits
