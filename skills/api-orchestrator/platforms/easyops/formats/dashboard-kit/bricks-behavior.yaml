@@ -1,0 +1,171 @@
+# =============================================================================
+# formats/dashboard-kit/bricks-behavior.yaml
+# 仪表盘构件的参数与渲染行为（只收录读过源码或在真实页面上验证过的）。
+#
+# 为什么要这份文件：构件参数靠字段名猜，错了不报错、只是渲染不对（数字变成 2K、标签被裁切、表格折行）。
+# 下次建盘先在这里查；这里没有的构件，按文末「查任意构件的参数」自己查，不要再翻现有仪表盘反推。
+#
+# 证据（2026-12-18，192.168.110.24）——来源标记：
+#   [源码]   从平台静态目录下载的构件包脚本（/next/sa-static/-/bricks/<包>/<版本>/dist/index.<hash>.js），
+#            用 development/scripts/tools/eo_brick_props.py 读属性定义
+#   [实测]   僵尸主机监控 662de0de7382d 的无头浏览器截图与页面文本
+#   [实例]   现网仪表盘里已经在用的写法（39 个盘全量扫描）
+# 构件版本：general-charts 1.24.10 / chart-v2 1.111.8 / presentational-bricks 1.339.2 /
+#          dashboard-v2 1.19.2 / micro-dashboard 1.15.4 / basic-bricks 1.260.2。别的版本行为可能不同。
+# =============================================================================
+
+general_charts_statistic_card:
+  what: "指标卡。完整默认配置见 getDefaultBrickList.yaml:249。"
+  props:
+    value: "数值或字符串，见下面的渲染规则。可以是 <% %> 表达式。[源码/实测]"
+    format: "{type, unit, precision, fixedPrecision}；value 是字符串时被忽略。[源码]"
+    valueStyle: "{color, fontSize}，作用于数值。[实例：云平台统计报表用 #262626/28px；实测用颜色区分等级]"
+    title: "已弃用（__deprecated_and_for_compatibility_only），标题用外层面板的 title + titleStyle。[源码]"
+    icon: "{category, icon, lib}；iconPosition: right；showCard: false（卡片底色由面板 wrappedConf 决定）。[实例]"
+    url: "点击跳转地址，可写 <% %> 表达式。[实例]"
+    mode: "default + multiConfig: [{value, valueStyle, title, icon, format}] 可做一卡多值。[实例：云平台统计报表]"
+  all_props: |
+    工具列出的全部属性（general-charts 1.24.10）：bordered, showCard, value, format, valueStyle, title, multiTitle, icon,
+    url, tip, disabled, rules, iconPosition, mode, sideLineColor, multiCardHeight, multiData, size, multiConfig, dataSource,
+    fields, target, urlTemplate, status, error, noBoxShadow。
+    其中 rules 是「按条件改数值颜色」的规则数组，源码里有匹配逻辑，没有实测过。
+  value_rule: |
+    渲染时的分支顺序 [源码 general-charts 1.24.10]：
+    1. value 是字符串 → 原样显示，format 不参与。
+    2. 没有 format → 短格式，2 位小数（1927 → 1.93K）。
+    3. 有 format：type 省略时先看 unit——命中已知单位表就走对应类型（percent(...) → percent，
+       s/ms/min… → time，B/KB/MB/GB/TB/PB 与 KiB/MiB… → data，bps 类 → data_rate）；
+       否则有 unit 就是 short，没有 unit 就是 none。type 也可以直接写：none | short | percent | time | data | data_rate。
+       · none     按 precision 显示（不写 precision 默认 2 位），不显示单位。
+       · short    满 1000 进位成 K/M/G/T（1000 进制），单位跟在后面：1927 + 台 + precision 0 → 2K台。
+       · data     按单位表向上换算并替换单位：40214 GB → 40TB。
+       · percent  unit 写 percent(1)：值是 0–1 的比例，乘 100；写 percent(100)：值本身就是百分数，原样显示。
+       · fixedPrecision: false 去掉末尾的 0（76.0 → 76）。
+    4. 空值显示「暂无数据」。
+  conclusion: |
+    要显示精确值，把 value 写成模板字符串，数值和单位自己拼：
+      "value": "<% `${_.size(CTX.DS.主机清单 ?? []).toLocaleString("en-US")} 台` %>"
+    [实测：数字型 1927 显示成 2K台、40214 GB 显示成 40TB，改字符串后显示 1,927 台 / 39.3 TB]
+    保留固定小数位用 toFixed(1)（返回字符串，不会被去掉末尾的 0）。
+
+chart_v2_horizontal_bar_chart:
+  what: "横向柱图（分类在纵轴、数值在横轴）。"
+  base_props: |
+    chart-v2 各图表继承同一个基类，下面这些是基类里的公共属性（工具列出，未逐个实测）：
+    colors, data, error, width, height, padding, xField, yField, yFields, rightYField, legends, tooltip, groupField,
+    groupFields, axis, scales, thresholds, rangethresholds, timeFormat, label, labelTrigger, labelSettings,
+    forceAbsoluteNumbers, title, titleStyle, clickEvent, emptyConfig, carouselConfig, showAnimation, darkThemeBgColorOpacity。
+    值得留意：emptyConfig（无数据时的展示）、carouselConfig（轮播动画）、labelTrigger（标签触发方式，默认 hover）。
+  props:
+    data: "数组，<% %> 表达式或 <% CTX.DS.<名> %>。[实例/实测]"
+    xField: "分类字段名（画在纵轴）。"
+    yField: "数值字段名（画在横轴）。"
+    groupField: "系列字段；写成分类字段时每根柱子各占一种颜色。[实例 云资源总览]"
+    labelSettings: |
+      {content, style, position, filter} [源码 chart-v2 fl()]：
+      · position：horizontal-bar 认 left / right / middle（right = 柱子右侧外侧，middle = 柱子内部居中）。
+      · content：模板字符串，可用 {{field}} / {{value}} / {{percent}}；不给就是 {{value}}。
+      · 写 false 关闭标签。
+    axis: |
+      {xAxis: {type: "cat"}, yAxis: {min, max, unit, precision, formatType, axes}} [源码 getMinMax / getScaleFormatter / getAxes]：
+      · yAxis.min / max 并入数值刻度。
+      · unit / precision / formatType 只管刻度文字的格式化。
+    padding: "直通 G2 的 padding（如 [12, 64, 36, 140]），不给是 auto。[源码]"
+    legends: "false 或 {position}。[实例]"
+    adjustType: "stack（默认）/ dodge。[源码]"
+    style: '{height: "100%"}，否则图不撑满面板。[实例]'
+  pitfalls:
+    - |
+      柱子顶到刻度上限时，right 位置的数值标签会被画布边缘裁掉（1465 只剩 14）。[实测]
+      解法：axis.yAxis.max 设成比最大值多留约 20% 的好记刻度（1465 → 1800），用表达式算：
+      (m => m > 0 ? (s => Math.ceil(m * 1.2 / s) * s)(Math.pow(10, Math.floor(Math.log10(m / 2)))) : 10)(Math.max.apply(null, [0].concat(<数值数组>)))
+    - "数值刻度 nice: true，所以设 max 1800 时刻度可能画到 2000，属正常。[实测]"
+    - "暗黑主题下数值标签颜色要自己给：labelSettings.style: {fill: #ffffff}。[实例]"
+
+chart_v2_pie_chart:
+  what: "饼图 / 环图（innerRadius > 0 即环图）。完整默认配置见 getDefaultBrickList.yaml:423。"
+  props:
+    data: "[{<groupField>: 名, <yField>: 值}]，<% %> 表达式。[实例/实测]"
+    groupField: "分片名字段；yField: 数值字段。"
+    colors: "颜色数组，按分片顺序取；不给用大屏默认调色板。[源码 renderDefaultArgsOfPanel；实测]"
+    radius: "0.75；innerRadius: 0.5（环图）。[实例]"
+    labelSettings: '{content: "{{field}}:{{value}}", style: {fill: "#ffffff"}}}[实例]'
+    innerTextCfg: '{countField: "count", content: "{{total}}"} 中心显示合计。[实例]'
+    legends: "现网大屏都写 false，靠分片外侧标签。[实例]"
+    fillOpacity: "0.8；showBackground: true。[实例]"
+  pitfalls:
+    - |
+      数值为 0 的分片标签能画出来，但控制台会多两条图表库报错，是噪音，不影响渲染。[实测]
+        <g> attribute transform: Expected number, "translate(NaN, NaN) rotate…"（来自 bricks/basic 的图表脚本）
+    - "相邻小分片的标签会叠在一起（裸金属服务器:27 与 未知:3），分片多且悬殊时考虑改柱图。[实测]"
+
+presentational_bricks_brick_table:
+  what: "表格。完整默认配置见 getDefaultBrickList.yaml:819。"
+  props:
+    dataSource: "{list: <% … %>, pageSize: 6}[源码 page/pageSize 属性；实测]"
+    columns: |
+      [{dataIndex, key, title, width, sorter, useBrick}]。
+      sorter: true 开启该列排序；width 是像素或字符串。
+      单元格用 useBrick 自定义，渲染时有两个变量：DATA.cellData（本格）、DATA.rowData（整行）。
+      纯文本：{brick: span, properties: {textContent: "<% _.isObject(DATA.cellData) ? JSON.stringify(DATA.cellData) : DATA.cellData %>"}}
+      链接：{brick: presentational-bricks.brick-link, properties: {type: text, label: "<% … %>", url: "<% "/next/…" + DATA.rowData["instanceId"] %>"}}[实例/实测]"
+    ellipsisInfo: "true 单行省略。不给的话长文本折行，行高翻倍，分页器被挤出面板。[源码；实测]"
+    frontSearch: "true 前端搜索/分页/排序，不发请求。[源码；实测：Total 1927 items、每页条数、页码]"
+    pagination: "true；showHeader: true；zebraPattern: true；size: small；showCard: false。[实例]"
+    rowKey: "行主键字段，给 instanceId 这类唯一值。[源码]"
+    scrollConfigs: "默认 {x: true}；要固定表体高度滚动时加 y。[源码]"
+    shouldUpdateUrlParams: "false；shouldRenderWhenUrlParamsUpdate: false（不把分页写进 URL）。[实例]"
+  cell_colors: |
+    单元格 style 里可以写表达式按值上色。[实测]
+      style: {color: <% ({"僵尸": "#ff4c5c", "疑似": "#fe8b31"})[DATA.cellData] || "#ffffff" %>, fontWeight: 600}
+
+dashboard_v2_scroll_table:
+  what: "大屏滚动表（swiper）。完整默认配置见 getDefaultBrickList.yaml:4082。"
+  props:
+    dataSource: "{list: <% … %>}"
+    columns: "[{dataIndex, key, title}]"
+    rowKey: "行主键。"
+    ellipsisInfo: "true 单行省略——行内容一折行，一屏行数就对不上 slidesToShow，底部被裁。[实测]"
+    slidesToShow: "一屏几行（默认 1）。[源码]"
+    autoplaySpeed: "自动滚动间隔毫秒，默认 3000。[源码；实测：间隔两次截图内容不同]"
+    slidesToScroll: "每次滚几行，默认 1。"
+    useSwiper: "true 用分页式滚动（默认 false）。[实例 test 盘]"
+  advice: "只放短字段（主机名、IP、类型、指数），长文本放到 brick-table 里看。[实测]"
+
+micro_dashboard_page_title:
+  what: "大屏标题栏。完整默认配置见 getDefaultBrickList.yaml:4788。"
+  props:
+    pageTitle: "标题文字。"
+    lineStrokeColor: "标题两侧线条颜色，默认 #3086AD。"
+    arrowStrokeColor: "箭头颜色，默认 #8BFFFF。"
+    slots.rightToolbar: "{type: bricks, bricks: [{brick: dashboard-v2.date-indicator-card, properties: {type: vertical}}]} 显示时间日期。[源码 getBigScreenDefaultPanels]"
+
+text_panel:
+  what: "纯文本面板：brickId 用 div（getDefaultBrickList.yaml:1405）或 presentational-bricks.markdown-display。"
+  props: "div：textContent + style {fontSize, fontWeight, color, letterSpacing}。页脚说明用 div + 12px + 暗灰最省事。[实测]"
+  note: "面板 mode=yaml，textContent 是普通字符串时不用包 <% %>。[实测]"
+
+brick_catalog:
+  where: "完整清单与各构件默认配置：apps/dashboard/src/Functions/getDefaultBrickList.yaml（每个 brickId 的行号见 dashboard-config.yaml#brick_selection.decision_tree）。"
+  big_screen_only: ["dashboard-v2.horizontal-indicator-card", "dashboard-v2.vertical-indicator-card", "dashboard-v2.tech-style-indicator-card-with-base",
+                    "dashboard-v2.scroll-table", "dashboard-v2.modern-scroll-table", "dashboard-v2.tech-style-special-grid-table",
+                    "dashboard-v2.tech-style-gradient-blue-page-title", "dashboard-v2.date-indicator-card",
+                    "data-view.crystal-ball-indicator", "data-view.globe-with-halo-indicator", "data-view.globe-with-gear-indicator",
+                    "data-view.globe-with-orbit-indicator", "data-view.bubbles-indicator", "eo-display-canvas"]
+  not_verified: "上面这些大屏专用构件里，本文件只收录了 page-title、date-indicator-card、scroll-table；其余只在 test 盘 65379160c6ff1 里见过实例写法（见其 brickConf），没有逐个验证。"
+
+lookup_any_brick: |
+  本文件没有的构件，按这三步查，不要猜字段名（2026-12-18 实测可行）：
+  1. 打开任意一个用到了该构件的真实页面，列出它加载的构件脚本：
+       node development/scripts/tools/eo_page_probe.js <url> tmp/x.png --resources tmp/bricks.json
+     得到 /next/sa-static/-/bricks/<包>/<版本>/dist/index.<hash>.js 一类地址。
+  2. 下载需要的包（会话凭证从部署根 auth.d 读取，只放在请求头里）：
+       python3 development/scripts/tools/eo_brick_props.py fetch tmp/bricks.json --out tmp/bricks --match general-charts
+  3. 列出构件声明的属性、方法，或按正则查实现片段：
+       python3 development/scripts/tools/eo_brick_props.py props tmp/bricks/<文件>.js "general-charts.statistic-card"
+       python3 development/scripts/tools/eo_brick_props.py ctx  tmp/bricks/<文件>.js 'precision' 120 500
+  自定义元素类里的 key:"<名>",value 就是属性名；带 decorators:[Object(x.property)({type:Boolean})] 的是布尔属性。
+  构件是类继承：props 不给范围只列该构件自己声明的成员，继承来的（柱图的 data/xField/axis 等在基类）
+  要在构件名后面给往前的字符数（如 90000）；只确认某个属性存不存在，用 ctx 查 key:"<属性名>" 最快。
+  低码应用（dashboard）自己的函数在 apps/dashboard/src/Functions/*.yaml，本地镜像
+  resources/sources/07-source-repos/next-apps-hyper-insign-v2/apps/dashboard/src。

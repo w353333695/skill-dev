@@ -1,0 +1,135 @@
+# =============================================================================
+# formats/dashboard-kit/expression-and-verify.yaml
+# 表达式引擎的真实约束、本地预验证、真实页面自检 —— 建盘时「不靠猜」的三步。
+#
+# 为什么要有这份文件：仪表盘配置里最容易错的是 <% %> 表达式和构件参数，而且错了平台不报错，
+# 只是面板显示不对。2026-12-18 建「僵尸主机监控」时靠这套办法在两轮内收敛，把过程固化下来：
+#   ① 写配置前查构件参数（bricks-behavior.yaml，没有就用工具读构件源码）
+#   ② 建盘前用真实数据在本地把表达式全跑一遍（dashboard_expr_check.js）
+#   ③ 建盘后用无头浏览器打开真实页面核对（eo_page_probe.js），再请用户验收
+#
+# 证据（2026-12-18，192.168.110.24，仪表盘微应用 1.45.2）：
+#   [源码] 平台核心脚本 /next/sa-static/-/core/-/dll.<hash>.js 里的表达式求值实现
+#   [实例] 39 个现网仪表盘的全量表达式扫描（1941 个表达式）
+#   [实测] 僵尸主机监控 662de0de7382d
+# =============================================================================
+
+engine:
+  form: |
+    两种写法 [实例/实测]：
+    · 整串就是一个表达式：value: "<% CTX.DS.主机清单 %>" —— 求值结果保持原类型（数组还是数组、数字还是数字）。
+    · 表达式混在文字里："/next/…/instance/<% DATA.rowData["instanceId"] %>" —— 按字符串拼接。
+  how_it_runs: |
+    [源码] 表达式先被完整的 JS 解析器解析，找出用到的自由变量，再按规则改写，最后
+      new Function(...用到的全局名, '"use strict";return (表达式)')(...)
+    原生执行。由此得出：
+    · 必须是单个表达式（整段被包成 return (…)），顶层不能写 if / for / return 这类语句。
+    · 表达式内部是完整 JS：箭头函数、立即调用的箭头函数、模板字符串、正则字面量、行尾 // 注释都可以。
+    · 自由变量按白名单注入：不在作用域里的名字取到的是 undefined，而不是报 ReferenceError
+      ——数据源名拼错不会报错，后面 ?. 会静默拿到空。Math / Number / JSON / Object / Array / String 等内置对象照常可用。
+    · 求值规则禁掉的写法（报 SyntaxError）：var（提示改用 let / const）、arguments、给 __proto__ 赋值。
+  not_verified: |
+    块体箭头函数（item => { … return … }）和 const / let 按解析器能力应当可用，但 39 个现网盘里一次都没出现过，
+    本次也没有在页面上实测。要用就先验证（建一个测试盘，或用 eo_page_probe.js 的 --eval 在页面里试），
+    验证前按「只能表达式体」来写最稳妥。
+
+globals_in_scope:
+  DATA: "数据源 transform 里：接口返回的 data 部分（cmdb-list 是 {list, total}，cmdb-count 是 {code, error, message, data}）；表格单元格 useBrick 里：{cellData, rowData}。[源码/实测]"
+  CTX.DS: "CTX.DS.<数据源名>，取某个数据源 transform 之后的结果。数据还没到时可能是空值。[实测]"
+  QUERY: "URL 参数：变量、QUERY.from / QUERY.to（timerange 注入）、QUERY.refreshInterval、QUERY._fullscreen_。[源码]"
+  "_": "lodash。[实例：_.chain / .thru / _.cond / _.mapValues / _.maxBy / _.sumBy / _.groupBy / _.orderBy / countBy / toPairs]"
+  moment: "Moment。"
+  SYS: "SYS.org，当前租户（cmdb-columndb 的 database 用）。"
+  PIPES: "PIPES.parseTimeRange / yaml / yamlStringify 等。"
+  note: "以上与 dashboard-config.yaml#expression_framework.builtin_objects 一致。低码 yaml 里才有的 FN / I18N / APP 能否在构件表达式里用，没有核实。"
+
+constructs_seen_in_production: |
+  [实例] 39 个现网盘 1941 个表达式里出现过的写法，可以放心用：
+  _.chain(…).map().filter().groupBy().orderBy().value()、.thru()、_.cond()、_.mapValues()、_.maxBy/sumBy/meanBy、
+  _.countBy / _.toPairs / _.keyBy、Object.entries、模板字符串、?.、??、三元、展开运算符、正则字面量、
+  Number() / parseInt()、Math.*、.toFixed()、JSON.stringify/parse、行尾 // 注释。
+  一次都没出现的：块体箭头函数、const / let、if 语句、.reduce()。
+
+pitfalls:
+  - |
+    运算符优先级：?? 比 / 和 * 低。a / b ?? 0 * 1000 会被解析成 (a / b) ?? (0 * 1000)。
+    数据源取值带兜底时整体加括号：((CTX.DS.主机总数 ?? {})["data"] ?? 0)。[实测：占比卡一度显示 0.1%]
+  - |
+    模板字符串三样都不能少：反引号、${ }、里边的表达式。
+      对：<% `${_.size(CTX.DS.主机清单 ?? [])} 台` %>
+      错：<% `_.size(CTX.DS.主机清单) 台` %>（没有 ${ }，是一段纯文本）
+      错：<% ${_.size(…)} 台 %>（没有反引号，SyntaxError）[实测：两种都踩过]
+  - "数据没到时先兜底再取值：取属性前 ?? {}，当数组用前 ?? []。[实测]"
+  - "中文或带点的 key 用下标：CTX.DS.主机总数[\"data\"]、item[\"APP_SYSTEM.name\"]。[实例]"
+  - |
+    一条 transform 里要算中间量：用表达式体的箭头函数一层层 map（每层用 {...item, 新字段: …} 往下带），
+    或者 (x => …)(值) 立即调用。「命中项列表」用 [条件 ? "名称" : null, …].filter(Boolean)。[实测：僵尸指数就是这样算的]
+  - |
+    数据源的 transform 里可以引用别的数据源（CTX.DS.<名>，现网「概览」盘的风扇/电源状态这么做）；
+    求值先后顺序没有核实，别让两个数据源互相引用。[实例]
+  - "表格单元格的 useBrick 是另一个作用域：DATA 是 {cellData, rowData}，不是数据源的 DATA。[实例]"
+
+data_source_shapes: "各类型数据源返回什么、transform 之后长什么样，见 providers-context.yaml#context_types（cmdb_list / cmdb_count / cmdb_group 的 response 条目）。"
+
+prevalidate:
+  tool: "development/scripts/tools/dashboard_expr_check.js"
+  when: "配置写完、建盘之前。改过表达式就再跑一次。"
+  steps: |
+    1. 取真实数据（以 HOST 为例）：
+         scripts/run.sh --spec $PLATFORMS_ROOT/easyops/easyops-cmdb.yaml object_instance search HOST --all \
+           --format json --body '{"fields":["*"],"page":1,"page_size":100}' > tmp/hosts.ndjson
+    2. 跑：
+         node development/scripts/tools/dashboard_expr_check.js dashboard.json --data "主机清单=tmp/hosts.ndjson"
+    3. 看三样：有没有「求值错误」；每个面板求出来的值对不对；没喂数据的数据源（比如总数）在空值下崩不崩。
+  what_it_catches: "语法错误、抛异常、优先级导致的错值、结构不对、空数据下崩溃。[实测：建盘前抓到 2 个错——占比的优先级、模板字符串漏插值]"
+  what_it_cannot: "构件是否支持某个参数、颜色、布局、裁切、折行——这些只有真实页面看得出来。"
+  data_note: "生产数据是敏感的：ndjson 只放项目内 tmp/，不提交、不外传；验证完可以删。"
+
+real_page_check:
+  tool: "development/scripts/tools/eo_page_probe.js"
+  prerequisites: |
+    · 无头 Chrome：/opt/chrome/chrome，或设 CHROME_BIN。
+    · 部署根里有仍然有效的会话（auth.d/easyops-cookie.yaml）。先确认没过期，有数据即有效：
+        scripts/run.sh --spec $PLATFORMS_ROOT/easyops/easyops-cmdb.yaml object_instance search USER \
+          --endpoint frontend --body '{"fields":["instanceId"],"page":1,"page_size":1}'
+      会话过期就请用户在浏览器里重新登录后更新 auth.d，不要试图程序化登录（见 systems.yaml#platform_conventions.auth）。
+    · 运行前 ulimit -c 0（Chrome 崩溃时别在当前目录留 core 文件）。探针自己的配置目录在 ./tmp/eo-page-probe/ 下。
+  commands: |
+    大屏（固定画布）看全屏；普通盘看带导航的窗口。
+      node development/scripts/tools/eo_page_probe.js \
+        "<前端地址>/next/dashboard/dashboard/v2/<instanceId>?_fullscreen_=true" tmp/shot-full.png --width 1920 --height 1080 \
+        --wait 14000 --net tmp/shot-net.json --text tmp/shot-text.txt
+      node development/scripts/tools/eo_page_probe.js \
+        "<前端地址>/next/dashboard/dashboard/v2/<instanceId>" tmp/shot-window.png --width 1440 --height 900 --wait 12000
+    要查 DOM（某个构件在不在、什么属性），写一段只读 JS 存成文件，用 --eval-file（别在 shell 里嵌引号）。
+  what_to_read: |
+    · href：如果停在 /next/auth/login，说明会话失效，截图不是目标页面。
+    · wrapper：#dashboard-wrapper 的 rect。全屏大屏应是 1920×1080、起点 (0,0)；普通窗口下高度按比例缩小。
+    · 接口清单：你的数据源请求应当出现在里面并且有字节数——
+        cmdb-list   /next/api/gateway/logic.cmdb.service/v3/object/<模型>/instance/_search
+        cmdb-count  /next/api/gateway/logic.cmdb.service/object/<模型>/instance/_search_total
+        cmdb-group  /next/api/gateway/logic.cmdb.service/v3/object/<模型>/instance/group
+      不出现 = 数据源配置没被前端认出来（args 的 YAML 第一项不是模型 ID、provider 名不对）。
+      出现但字节数很小 = 请求报错，看 --net 文件里对应条目的 bodyHead。
+    · 截图：数值是不是精确值、标签有没有被裁、表格有没有折行挤出分页器、暗黑下文字看不看得清。
+    · 页面文本：数字逐个与本地预验证的输出对。
+  console_noise: |
+    [实测] 这些是平台自己的，与你的盘无关，看控制台报错时先滤掉：
+      Duplicated route alias: …
+      _dev_only_getTemplatePackages() is deprecated …
+      In custom template "monitor-widgets.tpl-topo-node-detail", "nodeType" is a native HTMLElement property …
+      TypeError: Cannot destructure property 'width' of 'n[t].getClientRects(...)[0]' … eo-nav-menu …
+      WebSocket connection to 'wss://…/next/api/websocket_service/v1/ws' failed … 502 / WebSocket server reconnecting...
+      <g> attribute transform: Expected number, "translate(NaN, NaN) rotate…"（饼图有数值为 0 的分片时出现）
+    真正要找的是：SyntaxError、xxx is not defined、Cannot read properties of …、Unexpected token。
+  limits: "只读、不点击：交互（下拉、翻页后的样子、点击跳转的结果）、不同浏览器与分辨率、别的权限账号看到的样子，仍然要用户验收。"
+
+when_something_is_wrong: |
+  按现象定位，别从改配置开始：
+  1. 数据源的请求没发出       → context.args 的 YAML：第一项必须是模型 ID；provider 名对照 getProviderNameByType.yaml。
+  2. 请求发了但报错            → 看 --net 里 bodyHead：字段不存在（133116，fields 里写了模型没有的属性）、query 语法。
+  3. 数据到了但图/卡是空或 NaN → 表达式求值出错或字段名不对：跑 dashboard_expr_check.js；中文 key 用下标。
+  4. 数字变成 2K / 自动换了单位 / 百分比差 100 倍 → statistic-card 的取值规则，见 bricks-behavior.yaml。
+  5. 柱图标签被裁、表格折行挤出面板、滚动表行数不对 → bricks-behavior.yaml 对应构件的 pitfalls。
+  6. 面板位置不对、底部被裁     → 固定画布的行数预算，见 bigscreen.yaml#layout_metrics。
+  7. 不自动刷新               → 正常，见 bigscreen.yaml#top_level_fields.refresh。

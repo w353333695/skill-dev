@@ -7,8 +7,9 @@ guard: 规划挡（写 CMDB）—— 必须确认仪表盘名 + 展示意图后�
 prerequisites:
   env: [EASYOPS_CMDB_BACKEND_URL, EASYOPS_COLLECTOR_SERVICE_BACKEND_URL, EASYOPS_DATA_EXCHANGE_BACKEND_URL, EASYOPS_ORG, EASYOPS_USER]
   payload: "自然语言需求（看什么数据/什么形态/给谁看）"
-  format_knowledge: "读 formats/dashboard-kit/{dashboard-config,providers-context}.yaml（配置结构+数据源 DSL 全文在此）"
+  format_knowledge: "先读 formats/dashboard-kit/{dashboard-config,providers-context,bigscreen,bricks-behavior,expression-and-verify}.yaml——配置结构、数据源 DSL 与返回形态、暗黑大屏配方、构件行为、表达式约束与自检方法。读完再动手，不要翻现有仪表盘反推（2026-12-18 起）"
   crud_note: "仪表盘 CRUD = easyops-cmdb.yaml#dashboard（create/update 镜像前端 v2 行为）+ object_instance search 查。⚠️不用 import upsert（那是本地 JSON 导入页路径）"
+  tooling: "development/scripts/tools/：dashboard_expr_check.js（建盘前本地跑表达式）、eo_page_probe.js（建盘后无头浏览器看真实页面）、eo_brick_props.py（查构件参数）、model_field_stats.py（模型字段填写率）。用法见 expression-and-verify.yaml"
 
 key_rule: |
   仪表盘 = _DASHBOARD 实例：panels(构件)+context(数据源)+variables(变量)+顶层字段。
@@ -16,6 +17,9 @@ key_rule: |
   不只监控——按需求选型（详见 providers-context.yaml#context_types 官方语义）。
   🔴证据纪律：指标名（collector_metric.list 查证）和 objectId（object_model.list 查证）勿编造
   ——错了后端不报错、图表静默空白。数据绑定 <% CTX.DS.<context名> %>。
+  🔴构件参数与表达式写法不猜：先查 bricks-behavior.yaml / expression-and-verify.yaml，
+  没收录的构件用 eo_brick_props.py 读源码；配置写完先过 dashboard_expr_check.js，再建盘。
+  🔴「暗黑风格」= template=bigScreen（强制 dark-v2）；普通模板跟随用户主题，做不到强制暗黑。配方见 bigscreen.yaml。
 
 steps:
   - n: 1
@@ -32,6 +36,15 @@ steps:
       查证 objectId（如 HOST/IOT_DEVICE@ONEMODEL）——🔴勿从自然语言猜。
       同时看模型字段（context filters/表格列/变量 fieldsLabel 要用真实属性）。
     expect: "确认 objectId + 可用字段清单"
+  - n: "2b"
+    desc: |
+      【按模型属性做统计/判定的盘必做】摸数据现状：拉全量实例，统计每个属性的填写率与取值分布
+        scripts/run.sh --spec <easyops-cmdb.yaml> object_instance search <objectId> --all --format json \
+          --body '{"fields":["*"],"page":1,"page_size":100}' > tmp/<task>/instances.ndjson
+        python3 development/scripts/tools/model_field_stats.py tmp/<task>/instances.ndjson <模型详情.json>
+      判定口径只能建立在真有数据的字段上；把「按这个口径试算的结果」给用户看再定口径。
+      （2026-12-18 僵尸主机盘：HOST 101 个属性里 65 个全空，关机/下线/责任人这些字段根本没数据。）
+    expect: "字段填写率表 + 口径所依赖的字段都有数据（或已向用户说明局限）"
   - n: 3
     op: collector_metric.list
     desc: |
@@ -59,9 +72,19 @@ steps:
       ② variables：单实例场景加 instanceId 变量（type=cmdb, fieldsValue 默认 instanceId——
         🔴监控指标过滤必用 instanceId，OLAP 数据不一定有 ip/hostname）
       ③ panels：每图一个 panel（brickConf.properties.data="<% CTX.DS.<context名> %>" + 24 列网格布局；
-        🔴brickConf 须 JSON.stringify 成字符串；统计卡 value 须单值表达式（坑见 dashboard-config.yaml#brick_selection.statistic_card_gotcha））
+        🔴brickConf 须 JSON.stringify 成字符串；统计卡 value 须单值表达式（坑见 dashboard-config.yaml#brick_selection.statistic_card_gotcha）；
+        构件参数查 bricks-behavior.yaml；面板用 mode=yaml 并在 formData.yamlProperties 放一份 YAML 镜像，用户之后在界面编辑时表达式不会被表单覆盖）
       ④ 顶层：name/category(必填)+dashboardVersion(v2)+template(normal|bigScreen)+timerange(now-1h)+namespace(dashboard)+type(builtIn)
+      ⑤ 暗黑大屏另加：background.backgroundColor + size{width,height,gap} + hiddenTimeRange，按 bigscreen.yaml#layout_metrics 排行数
+      配置建议用脚本生成（规则只定义一处，便于日后调口径），样例：development/dashboards/zombie-host-dashboard/build_dashboard.py
     expect: "完整配置 JSON 草案（对照 dashboard-config.yaml#dashboard_schema 字段全集）"
+  - n: "5b"
+    desc: |
+      建盘前本地预验证（必做）：用真实数据把配置里的全部 <% %> 表达式跑一遍——
+        node development/scripts/tools/dashboard_expr_check.js dashboard.json --data "<数据源名>=tmp/<task>/instances.ndjson"
+      有「求值错误」先修再建；面板求值结果逐个核对。能在这一步挡掉语法错、优先级错、空值崩溃，
+      省掉「回写 → 开页面 → 截图」的来回（做法与坑见 expression-and-verify.yaml）。
+    expect: "求值错误 0，面板取值符合预期"
   - n: 6
     op: dashboard.create
     args: ["_DASHBOARD"]
@@ -72,15 +95,23 @@ steps:
     expect: "code=0 + instanceId + data.name 等字段回显正确"
   - n: 7
     desc: |
-      验收 URL（用户开页面确认）：
-      ${EASYOPS_CMDB_FRONTEND_URL}/next/dashboard/dashboard/v2/<instanceId>?from=<timerange>&_namespace_=<namespace>
-      例：http://172.30.0.90/next/dashboard/dashboard/v2/658fc463b98e5?from=now-1h&_namespace_=dashboard
-      🔴API 落库 code=0 ≠ 前端渲染正确（前端解释型内容）——须用户确认图表渲染/数据/变量选择器。
-    expect: "用户确认图表正常显示"
+      先自检，再请用户验收。
+      ① 读回比对：object_instance search _DASHBOARD（fields:["*"]，按 instanceId）与本地配置逐项比
+        （development/dashboards/zombie-host-dashboard/verify_readback.py 可直接复用）。
+      ② 无头浏览器看真实页面（部署根会话有效时）：
+        node development/scripts/tools/eo_page_probe.js "<URL>" tmp/<task>/shot.png --wait 14000 --net tmp/<task>/net.json
+        看四样：#dashboard-wrapper 尺寸、数据源请求是否发出并返回、截图（精确值/裁切/折行/暗黑下可读性）、
+        控制台里有没有表达式报错（先滤掉平台噪音）。大屏看全屏 + 普通窗口两种。
+      ③ 验收 URL 给用户：
+        ${EASYOPS_CMDB_FRONTEND_URL}/next/dashboard/dashboard/v2/<instanceId>?from=<timerange>&_namespace_=<namespace>
+        大屏全屏：再加 &_fullscreen_=true
+      🔴API 落库 code=0 ≠ 前端渲染正确（前端解释型内容）。自检能挡掉大部分渲染问题，
+      但交互、不同浏览器/分辨率、别的账号看到的样子仍要用户确认。
+    expect: "读回一致 + 自检截图正常 + 用户确认图表正常显示"
   - n: 8
     desc: |
-      迭代：改配置 → dashboard.update（PUT 全量覆盖！先 object_instance search 取完整现配 →
-      本地改 → PUT 回，漏传字段会被清掉）。浏览器刷新即见。
+      迭代：改配置（有生成器就改生成器重新生成）→ 过 5b 预验证 → dashboard.update（PUT 全量覆盖！
+      先 object_instance search 取完整现配 → 本地改 → PUT 回，漏传字段会被清掉）→ 回到第 7 步。
     expect: "迭代至满意"
   - n: 9
     op: dashboard.delete
@@ -88,11 +119,13 @@ steps:
     expect: "code=0"
 
 side_effects: objects.yaml#dashboard_instance.side_effects
-acceptance: "前端打开仪表盘 URL，各 panel 渲染且数据正确；object_instance search _DASHBOARD 可查到该实例"
+acceptance: "读回配置与本地一致；无头浏览器自检：各 panel 渲染且数据正确、数据源请求正常返回、无表达式报错；用户打开仪表盘 URL 确认"
 rollback: "dashboard.delete（_DASHBOARD, instanceId）"
 note: |
-  大屏（bigScreen）：template=bigScreen + size{width:1920,height:1080} + background，新建自带
-  page-title/date-indicator 默认面板（getBigScreenDefaultPanels.yaml）。
+  大屏（bigScreen）：template=bigScreen + size{width:1920,height:1080,gap:8} + background，新建自带
+  page-title/date-indicator 默认面板（getBigScreenDefaultPanels.yaml）。强制 dark-v2 主题；
+  画布按容器宽度等比缩放，1920×1080 排 28 行；不显示变量选择器；页面默认不自动刷新
+  （要自动刷新需 URL 带 refreshInterval=<秒>）。完整配方：formats/dashboard-kit/bigscreen.yaml。
   cmdb-columndb（历史数据统计）：database=<% String(SYS.org) %>，表选 18 张 @EASYOPS 历史库
   （告警 monitor_event/变更 cmdb_change_history/工具 tool_oplog/CI pipeline_build/ITSM itsm_ticket...全清单
   providers-context.yaml#context_types.cmdb_columndb.tables）。

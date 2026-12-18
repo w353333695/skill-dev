@@ -1,0 +1,122 @@
+# =============================================================================
+# formats/dashboard-kit/bigscreen.yaml
+# 暗黑大屏（template=bigScreen）配方 —— 主题、画布与缩放、刷新、默认样式、配色、布局度量。
+#
+# 适用：「暗黑风格 / 大屏 / 监控看板 / 挂墙」类需求。普通模板（normal）跟随用户主题，无法强制暗黑。
+#
+# 证据（2026-12-18，192.168.110.24，仪表盘微应用 1.45.2）——每条结论后面带来源标记：
+#   [源码]   前端低码 apps/dashboard/src/：Pages/Dashboard/DashboardDetailV2/route.yaml、
+#            Functions/renderDefaultArgsOfPanel.yaml、Functions/getBigScreenDefaultPanels.yaml
+#            （本地镜像 resources/sources/07-source-repos/next-apps-hyper-insign-v2）
+#   [实例]   界面编辑器保存出来的现网大屏：云资源总览 65eb84ffbb001、test 65379160c6ff1
+#   [实测]   僵尸主机监控 662de0de7382d：无头浏览器打开真实页面（全屏 1920×1080、普通窗口 1440×900）
+# 未标三种标记的是推断或没有验证过的内容，文中单独注明。
+# 相关：bricks-behavior.yaml（构件参数）、expression-and-verify.yaml（表达式与真实页面自检）
+# =============================================================================
+
+why_dark: |
+  bigScreen 模板在页面加载时对 #dashboard-wrapper 设 dataset.overrideTheme="dark-v2"，
+  所以暗黑不依赖用户当前主题。[源码 route.yaml:92-96]
+  注意这段逻辑挂在「全屏按钮」构件的 onPageLoad 上，而该构件在 QUERY.inMonitor 为真或 QUERY._readonly_ 为真时不渲染——
+  嵌在别的页面里（带这两个参数）时不会强制暗黑。[源码 route.yaml:70-96]
+
+top_level_fields:
+  template: "固定 bigScreen。前端新建 URL /next/dashboard/dashboard/v2/_new_/edit?_template_=bigScreen：存入模板名，并带出默认标题面板与默认尺寸（见 default_panels）[源码 dashboard-config.yaml#new_page_note]"
+  category: "现网大屏用的是「大屏」[实例]；分类必填，决定列表里的分组"
+  name: "仪表盘名（必填）"
+  dashboardVersion: "v2"
+  namespace: "dashboard"
+  type: "builtIn"
+  background: |
+    {backgroundColor: "<颜色>", backgroundImage: [{name, url}]}。
+    backgroundColor 就是画布底色，原样传给详情构件 [源码 route.yaml:524,1195-1199]；
+    backgroundImage 的 url 以 / 开头原样用，否则当对象存储里的图片名解析 [源码 getBackgroundImageUrl.yaml]。
+    现网：「test」#000000 + 图片，「云资源总览」#031b69 + 图片；僵尸主机监控 #050e1f 不带图片。[实例/实测]
+  size: |
+    两种写法，行为不同 [源码 route.yaml:360-411,480-523；实测]：
+    · 只写 {gap: 8}：响应式 24 列网格，页面高度随内容增长（云资源总览 34 行，需滚动）。
+    · 写 {width: 1920, height: 1080, gap: 8}：固定画布。非全屏时 maxWidth=width、按「容器宽度 / width」整体缩放；
+      全屏（_fullscreen_=true）时铺满窗口并按同样比例缩放。内容必须排进 height 对应的行数里，超出会被裁掉。
+  adaptive: |
+    对 bigScreen 恒为 false，配置里写 true 也没用：
+    adaptive = template !== "bigScreen" && (QUERY.adaptive === "1" || adaptive) [源码 route.yaml:497-501]
+  hiddenTimeRange: "true 隐藏时间选择器。数据不是时序就隐藏；timerange 照常注入 QUERY.from/to。[源码 route.yaml:67-86]"
+  variables: |
+    bigScreen 不显示变量选择卡片（showVariablesCard: template !== "bigScreen"）[源码 route.yaml:504]。
+    URL 参数照样进 QUERY，但别指望用户在界面上选变量。
+  refresh: |
+    页面默认不自动刷新。定时器只在 CTX.refreshInterval > 0 时渲染 [源码 route.yaml:333-346]，
+    而 refreshInterval = Number(QUERY.refreshInterval) || 0 [源码 route.yaml:1271-1273]。
+    工具栏「Manual Refresh」下拉就是写这个 URL 参数，档位：手动 / 5 秒 / 15 秒 / 30 秒 / 1 分钟 / 5 分钟 / 30 分钟
+    [源码 route.yaml:25-39]。配置里没有刷新间隔字段——大屏挂墙要自动刷新，把参数带进书签。[实测：默认页面上没有定时器构件]
+
+url_params:
+  _fullscreen_: "=true 进入固定全屏（position: fixed，100vw×100vh），并出现退出全屏按钮 [源码 route.yaml:83-130,378-400]"
+  refreshInterval: "自动刷新间隔（秒），见上"
+  from/to: "时间范围，timerange 的默认值"
+  _namespace_: "命名空间，默认 dashboard"
+  inMonitor: "嵌在资源监控页时为真：隐藏工具按钮，也不强制暗黑"
+
+acceptance_urls:
+  fullscreen: "${EASYOPS_CMDB_FRONTEND_URL}/next/dashboard/dashboard/v2/<instanceId>?_fullscreen_=true"
+  normal: "${EASYOPS_CMDB_FRONTEND_URL}/next/dashboard/dashboard/v2/<instanceId>"
+  note: "普通视图嵌在平台导航里（顶部导航 54px + 面包屑 + 工具栏），1440 宽的窗口下 1920 画布缩到约 72%。[实测]"
+
+default_panel_style: |
+  新建 bigScreen 时每个面板被补成下面这样 [源码 renderDefaultArgsOfPanel.yaml]，API 建盘照抄即可：
+    titleStyle: {color: white, fontSize: 16}
+    wrapped: true
+    wrappedConf:
+      backgroundType: gradient
+      background: {backgroundStartColor: "#0b2b5c1a", backgroundEndColor: "#0d3574e6", gradientDirection: to bottom, opacity: 100}
+      borderType: none            # 指标卡可用 solid：border {borderColor: #ffffff, borderRadius: 4, borderWidth: 1, padding {...}}
+      border: {padding: {}}
+  标题栏（micro-dashboard.page-title）与纯文本面板不包卡片：wrapped: false、wrappedConf {backgroundType: none}。[实例]
+
+palette:
+  pie: ["#3a6aff", "#50ffff", "#fed031", "#fe8b31", "#27b5f2", "#ed64e4", "#6600ff", "#7399cc", "#3eb644", "#ff4c5c"]
+  bar_gradient: |
+    ["l(270) 0:#3a6aff00 1:#3a6affff", "l(270) 0:#50ffff00 1:#50ffffff", "l(270) 0:#fed03100 1:#fed031ff",
+     "l(270) 0:#fe8b3100 1:#fe8b31ff", "l(270) 0:#27b5f200 1:#27b5f2ff", "l(270) 0:#ed64e400 1:#ed64e4ff",
+     "l(270) 0:#6600ff00 1:#6600ffff", "l(270) 0:#7399cc00 1:#7399ccff", "l(270) 0:#3eb64400 1:#3eb644ff",
+     "l(270) 0:#ff4c5c00 1:#ff4c5cff"]
+  source: "renderDefaultArgsOfPanel.yaml：bar-chart / horizontal-bar-chart 注入渐变色，pie-chart / donut-chart 注入平色。可被面板的 colors 属性覆盖。[实测：按等级固定红/橙/绿]"
+
+layout_metrics: |
+  24 列网格。1920×1080 画布下每行约 30px 内容 + 8px 间距，28 行正好铺满
+  [实例 test 盘 28 行；实测僵尸主机监控 28 行：5 行的面板 182px 高、9 行 330px]。
+  不带 height 的响应式盘行高是否相同，没有核实。
+  按 28 行规划的可用分配 [实测]：
+    标题 3 行 + 指标卡 4 行 + 图表 9 行 + 表格 11 行 + 页脚 1 行
+  固定画布下内容超出会被裁掉，所以面板高度要按「能放几行内容」反推：
+    指标卡 4 行够放「标题 + 30px 数值」；brick-table 每行约 39px，11 行的面板放得下表头 + 6 行数据 + 分页器；
+    scroll-table 一屏行数由 slidesToShow 指定，行内容必须单行（见 bricks-behavior.yaml）。
+
+default_panels: |
+  新建 bigScreen 自带一个标题面板 [源码 getBigScreenDefaultPanels.yaml]：
+    brickId: micro-dashboard.page-title   x:0 y:0 width:24 height:3   mode: yaml
+    wrappedConf: {backgroundType: none, borderType: none}（不包卡片）
+    brickConf: {brick: micro-dashboard.page-title,
+                properties: {pageTitle: "<盘名>"},
+                slots: {rightToolbar: {type: bricks,
+                        bricks: [{brick: dashboard-v2.date-indicator-card, properties: {type: vertical}}]}}}
+  源码里 wrapped 是 true、背景 none；现网实例保存后是 wrapped: false，效果一样。[源码/实例]
+  date-indicator-card 显示时间与日期。标题两侧的线条颜色可用 lineStrokeColor / arrowStrokeColor 调整
+  （默认 #3086AD / #8BFFFF，见 getDefaultBrickList.yaml:4788）。
+
+panel_field_set: |
+  界面保存出来的面板真实字段 [实例]，API 建盘照这个集合给：
+    brickConf（JSON 字符串）、brickContainerStyle、brickId、formData、height、mode、source: "brick"、
+    title、titleStyle、type: "brick"、width、wrapped、wrappedConf、x、y
+  mode=yaml 时 formData.yamlProperties 是 brickConf 的 YAML 镜像，供编辑器显示；
+  界面保存的面板还带 toolbarConf: "\"undefined\""，API 建盘可以不给。[实例/实测]
+
+pitfalls:
+  - "size 带 width/height 时务必把内容排进行数预算内；表格折行、图表留白不当都会把底部挤出画布。[实测：首版表格成因列折行，分页器被挤出面板]"
+  - "饼图标签会溢出到相邻面板：详情页读取配置时会给饼图面板自动补 brickContainerStyle: {overflow: hidden}，自己写进配置里是为了编辑器与运行时一致。[源码 getDashboardPanels.yaml]"
+  - "暗黑只是主题：图表里的文字颜色不会自动全变白。饼图标签要显式 labelSettings.style.fill: #ffffff，柱图数值标签同理。[实例/实测]"
+  - "不要把「数据每 N 秒自动刷新」写进盘上的说明文字——默认不刷新，见 refresh。[实测纠正过一次]"
+
+worked_example:
+  source: "development/dashboards/zombie-host-dashboard/（生成器 build_dashboard.py：8 张指标卡 + 4 张图 + 2 张表 + 页脚的完整可运行样例）"
+  instance: "662de0de7382d（2026-12-18，_version 5）"

@@ -60,7 +60,7 @@
 | **flows/*.yaml** | e2e 流程模板：cmdb(模型/实例/链路) + autoops(工具) + itsm(表单 build/add-version/delete/list + sso-adapter provider 交付 build-sso-provider) | 「规划挡 build/change」「直通挡 读/链路」|
 | **easyops-{cmdb,autoops,itsm,sys-setting,user,secret-service,alert-service}.yaml** | 各系统 api-cli 清单：命令树 + body schema | 「实际调用」|
 | **sdk/** | 编排侧 Python SDK（api-cli 缺口补丁）：`easyops_client.py`（自包含 py2/3，双模式 openapi AK/SK 签名 + 内网直连，补 multipart/binary 缺口）。【编排侧 tool_package 导入导出/openapi 用；非 agent 工具脚本依赖，属 platform_conventions 例外】| 「编排侧 tool_package 导入导出」「外网 AK/SK 调用」|
-| formats/ | 跨部署复用的格式包：collector-kit（采集器插件 schema）+ sso-provider（sso-adapter 标准 provider 实物范本 oauth2/cas，交付新 provider 直接仿写） | 「格式范本」「sso provider 实物」|
+| formats/ | 跨部署复用的格式包：collector-kit（采集器插件 schema）+ sso-provider（sso-adapter 标准 provider 实物范本 oauth2/cas，交付新 provider 直接仿写）+ dashboard-kit（仪表盘配置结构、数据源 DSL 与返回形态、暗黑大屏配方、构件行为、表达式约束与自检——建盘先读这里，不翻现有仪表盘反推）| 「格式范本」「sso provider 实物」「建仪表盘」「暗黑大屏」「dashboard」|
 | development/docs/common/ | 所有套件类型共享的开发、调试、打包、导入和版本维护知识；先读这里再读类型专属文档 | 「公共套件开发知识」「permission denied」「导入失败」 |
 | development/docs/cmdb-kits/ | 仅 CMDB 采集套件的模型、采集任务、资源发现和验收知识 | 「CMDB 采集套件」 |
 | development/docs/monitor-kits/ | 仅监控套件的指标、指标集、监控任务和激活验收知识 | 「监控套件」 |
@@ -246,11 +246,12 @@ CMDB 确认模型 → 开发套件包(tar.gz) → import → 建4对象 → insp
 → 调度执行产生 jobId → insp_history.list/get(评分/异常) → export_excel/word(报告)
 ```
 
-# Dashboard 域（cmdb:_DASHBOARD + collector_service:metric + data_exchange，2026-08-14 二次接入）
+# Dashboard 域（cmdb:_DASHBOARD + collector_service:metric + data_exchange，2026-08-14 二次接入；2026-12-18 按源码与真实页面实测补充）
 
 > 仪表盘 = CMDB _DASHBOARD 实例。CRUD 走 easyops-cmdb.yaml#dashboard（create/update 镜像前端 v2
 > 保存行为——⚠️非 import upsert，前次接入的误判已纠正）；指标元数据查 collector_service
 > collector_metric（tags-list 是空桩勿用）；数据试查 data_exchange olap_metric。
+> 建盘先读 `formats/dashboard-kit/` 的五份文件，不要翻现有仪表盘反推。
 
 ## 关键认知
 
@@ -258,20 +259,28 @@ CMDB 确认模型 → 开发套件包(tar.gz) → import → 建4对象 → insp
 2. **配置三件套**：panels（brickConf 须 JSON.stringify 字符串）+ context（8 种内置数据源类型，不只监控）+ variables（QUERY.{id} 引用，级联靠 selectorQuery 内表达式）
 3. **指标查证链**：collector_metric.list（objectId 过滤）→ olap_metric.query_v3 试查活性（空=勿建图）——指标名错图表静默空白，后端不报错
 4. **数据源 8 种**：cmdb-list/detail/count/count-multi/group（CMDB 系）+ cmdb-olap（监控指标）+ cmdb-columndb（历史数据统计，18 张 @EASYOPS 历史表）+ http/static
-5. **前端渲染 ≠ API 200**：brickConf/context 是前端解释型内容，落库后须用户开 URL 验收
+5. **前端渲染 ≠ API 200**：brickConf/context 是前端解释型内容。落库后先读回比对 + 无头浏览器自检（`development/scripts/tools/eo_page_probe.js`：截图、数据源请求、控制台报错），再请用户开 URL 验收
+6. **暗黑 = bigScreen**：`template=bigScreen` 强制 dark-v2 主题；画布 1920×1080 按容器宽度等比缩放；页面默认不自动刷新
+7. **不靠猜**：构件参数查 `formats/dashboard-kit/bricks-behavior.yaml`（没收录的用 `eo_brick_props.py` 读构件源码）；表达式建盘前先过 `dashboard_expr_check.js`
 
 ## 资料地图
 
 - 配置结构/构件选型/变量 → `formats/dashboard-kit/dashboard-config.yaml`
-- 数据源类型/args DSL/指标查证 → `formats/dashboard-kit/providers-context.yaml`
-- 建盘流程（9 步）→ `flows/build-dashboard.yaml`
+- 数据源类型/args DSL/返回形态/指标查证 → `formats/dashboard-kit/providers-context.yaml`
+- 暗黑大屏配方（主题/画布缩放/刷新/默认样式/配色/布局度量）→ `formats/dashboard-kit/bigscreen.yaml`
+- 构件参数与渲染行为 → `formats/dashboard-kit/bricks-behavior.yaml`
+- 表达式引擎约束、本地预验证、真实页面自检 → `formats/dashboard-kit/expression-and-verify.yaml`
+- 建盘流程（含数据摸底、预验证、自检）→ `flows/build-dashboard.yaml`
 - 对象结构/副作用 → `objects.yaml#dashboard_instance` `#dashboard_metric_query` `#collector_metric`
+- 工具 → `development/scripts/tools/`：dashboard_expr_check.js、eo_page_probe.js、eo_brick_props.py、model_field_stats.py
+- 完整样例 → `development/dashboards/zombie-host-dashboard/`（成品 `hub/other/仪表盘_僵尸主机监控_1.0.0.zip`）
 
 ## e2e 链路
 
 ```
-object_model.list(查证objectId) → collector_metric.list(查证指标名) → olap_metric.query_v3(试查活性)
-→ 组装配置(context+variables+panels) → dashboard.create → 前端 URL 验收 → update 迭代 → delete 清理
+object_model.list(查证objectId) → [按属性判定类：实例字段填写率摸底] → collector_metric.list(查证指标名) → olap_metric.query_v3(试查活性)
+→ 组装配置(context+variables+panels) → 本地预验证表达式 → dashboard.create
+→ 读回比对 + 无头浏览器自检 → 用户验收 → update 迭代 → delete 清理
 ```
 
 # AutoOps 流程库（flow_basic / flow_execute）

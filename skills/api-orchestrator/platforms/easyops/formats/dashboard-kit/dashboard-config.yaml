@@ -16,7 +16,12 @@
 #     · 数据源类型/DSL      见同目录 providers-context.yaml
 #
 # 相关文件（本 kit 内）：
-#   providers-context.yaml —— 8 种数据源类型 + args DSL + 试查方法
+#   providers-context.yaml —— 8 种数据源类型 + args DSL + 返回形态 + 试查方法
+#   bigscreen.yaml —— 暗黑大屏配方：主题、画布与缩放、刷新、默认样式、配色、布局度量（2026-12-18）
+#   bricks-behavior.yaml —— 构件参数与渲染行为，读构件源码 + 真实页面实测（2026-12-18）
+#   expression-and-verify.yaml —— 表达式引擎约束、本地预验证、真实页面自检（2026-12-18）
+# 建盘先读这几份再动手；它们没收录的构件用 development/scripts/tools/eo_brick_props.py 查源码，
+# 不要翻现有仪表盘反推（那是最初接入时没有办法的办法）。
 #
 # =============================================================================
 # 监控套件 dashboard 设计（kit_dashboard——随套件分发的盘，参考 MySQL/Redfish 套件实测结构）
@@ -152,18 +157,18 @@ dashboard_schema:
     name: "仪表盘名（必填，弹窗表单）"
     category: "分类（必填，弹窗表单，route.yaml:462）"
     dashboardVersion: "固定 \"v2\"（route.yaml:407）"
-    template: "normal（普通网格）/ bigScreen（大屏；新建默认 size 1920x1080+黑底，route.yaml:1750-1756）"
+    template: "normal（普通网格，跟随用户主题）/ bigScreen（大屏，强制 dark-v2 主题；完整配方见 bigscreen.yaml）"
     timerange: "默认时间范围（now-1h 等，route.yaml:408；注入 QUERY.from/to）"
     namespace: "命名空间（新建默认 QUERY._namespace_ ?? \"dashboard\"，route.yaml:409-414）"
-    adaptive: "bool 自适应（bigScreen 默认 false，其余 true）"
+    adaptive: "bool 自适应。对 bigScreen 恒为 false——配置里写 true 也无效（DashboardDetailV2/route.yaml:497-501）；其余模板默认 true"
     context: "数据源数组（见 providers-context.yaml#context_schema；保存时 omit dataSource/formData.dataSource/formData.data 三调试字段，route.yaml:416-424）"
     panels: "构件数组（见 panel_schema；brickConf 落库前 JSON.stringify，route.yaml:425-437）"
-    variables: "变量数组（见 variable_schema，route.yaml:406）"
+    variables: "变量数组（见 variable_schema，route.yaml:406；bigScreen 不显示变量选择卡片）"
     hiddenTimeRange: "bool 隐藏时间选择器（route.yaml:438）"
     messages: "消息订阅（route.yaml:439，通常 []）"
     type: "前端固定注入 \"builtIn\"（route.yaml:441）——API 直建保持一致传 builtIn"
-    background: "{backgroundColor, backgroundImage: images[]}（route.yaml:442-445，bigScreen 用）"
-    size: "{width,height,gap}（大屏画布，route.yaml:461）"
+    background: "{backgroundColor, backgroundImage:[{name,url}]}（route.yaml:442-445；backgroundColor 就是画布底色，bigScreen 用）"
+    size: "{width,height,gap}（route.yaml:461）。只写 gap 是响应式网格；带 width/height 是固定画布、按容器宽度等比缩放——详见 bigscreen.yaml#top_level_fields.size"
     readAuthorizers/updateAuthorizers/deleteAuthorizers: "权限数组（:446-471；user 前缀 :group 开头的是 userGroup）"
   new_page_note: |
     前端新建 URL /next/dashboard/dashboard/v2/_new_/edit?_template_=normal：
@@ -187,6 +192,7 @@ panel_schema:
     title: "面板标题；titleStyle: {color,fontSize}"
     toolbarConf: "工具栏配置（有则 JSON.stringify，route.yaml:431-432）"
     tools: "工具配置（route.yaml:436）"
+  real_field_set: "界面保存出来的面板真实字段集合、mode=yaml 时 formData.yamlProperties 的写法、大屏的行高预算：bigscreen.yaml#panel_field_set / #layout_metrics"
   data_binding: |
     构件绑数据源唯一方式：brickConf.properties.data = "<% CTX.DS.<context项name> %>"
     （getDefaultBrickList.yaml:97 等大量实例）。表格类是对象形式：
@@ -231,8 +237,15 @@ brick_selection:
       （measure 名做 key，中文/含数字须用 [\"...\"] 下标语法，不能点语法）
     · 仅当数据源是 v3 series 结构（[{name,dims,values:[{value,time}]}]）才用：
       "value": "<% CTX.DS.cpuTrend[CTX.DS.cpuTrend.length-1]?.values?.[...]?.value ?? 0 %>"
-    · 数据源出单值时直接： "value": "<% CTX.DS.系统数量[\"data\"] %>"
-    format: {precision:1, unit:"percent(1)"}；icon: {category,icon,lib:"easyops"}；iconPosition:"right"; showCard:false
+    · 数据源出单值时直接： "value": "<% CTX.DS.系统数量[\"data\"] %>"（cmdb-count 的 DATA 是 {code,error,message,data}，总数在 data）
+    🔴value 传【数字】会被构件格式化，规则与字面相反的地方多（源码 general-charts 1.24.10 + 2026-12-18 实测）：
+      · 不写 format → 短格式 2 位小数（1927 → 1.93K）；
+      · unit 写「台」这类已知单位表里没有的 → 短格式（1927 → 2K台）；
+      · unit 写 GB → 自动向上换算（40214 GB → 40TB）；
+      · percent(1) = 值是 0–1 的比例、乘 100；percent(100) = 值本身就是百分数。
+      要显示精确值就把 value 写成【模板字符串】，字符串原样显示、不走格式化：
+      "value": "<% `${n} 台` %>"（保留小数位用 toFixed(1)）。完整规则见 bricks-behavior.yaml#general_charts_statistic_card。
+    其余：icon: {category,icon,lib:"easyops"}；iconPosition:"right"；showCard:false。
     趋势图无此问题（xField/yField 按字段消费数组）。⚠️值太小+precision:0 会显示 0%（数据真实非 bug）。
   source: "getDefaultBrickList.yaml brickId 清单（行号内联如上）+ 前次接入实测坑"
 
@@ -276,7 +289,14 @@ expression_framework:
     PIPES: "管道字典（PIPES.parseTimeRange/ yamlStringify/ yaml）"
     _: "Lodash（_.map/_.orderBy）"
     moment: "Moment 时间库"
-  js_subset: "✅箭头函数/三元/?./??/模板字符串/展开；❌if 语句/var/赋值/类（必须单表达式）；对象 key 是中文/数字开头须用 [\"...\"] 下标语法（.点语法取不到）"
+  js_subset: |
+    整段必须是【单个表达式】：前端把它包成 return (…) 用 new Function 原生执行（源码 core dll，2026-12-18 核实）。
+    ✅表达式内部是完整 JS：箭头函数、立即调用的箭头函数、三元、?.、??、模板字符串、展开、正则字面量、行尾 // 注释。
+    ❌顶层语句（if / for / return）；求值规则明确禁止并报 SyntaxError 的：var（提示改用 let/const）、arguments、给 __proto__ 赋值。
+    赋值与类声明是否允许没有核实；块体箭头函数与 const/let 按理可用但没有实测——写之前先按「只能表达式体」来。
+    自由变量按白名单注入：不在作用域里的名字是 undefined 而不是报 ReferenceError（数据源名拼错不会报错）。
+    对象 key 是中文/数字开头须用 ["..."] 下标语法（.点语法取不到）。
+    引擎实现、现网在用的写法清单、常见坑（?? 的优先级低于 / 和 *、模板字符串漏 ${}）见 expression-and-verify.yaml。
   common_patterns: |
     取列表空兜底   ： <% DATA?.list ?? [] %>
     带默认值取参   ： <% QUERY.from ?? "now-1h" %>

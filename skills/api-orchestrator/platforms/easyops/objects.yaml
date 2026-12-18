@@ -2584,7 +2584,9 @@ api_behavior:
       delete=DELETE /object/.../instance/:id——镜像前端 CreateAndEditDashboardV2/route.yaml:402-530）。
       配置主体 = panels(构件)+context(8种数据源)+variables(变量)。
       配置结构/构件选型/变量全文见 formats/dashboard-kit/dashboard-config.yaml；
-      数据源类型与 args DSL/指标查证见 formats/dashboard-kit/providers-context.yaml。
+      数据源类型与 args DSL/返回形态/指标查证见 formats/dashboard-kit/providers-context.yaml；
+      暗黑大屏配方/构件参数与渲染行为/表达式约束与自检方法见
+      formats/dashboard-kit/{bigscreen,bricks-behavior,expression-and-verify}.yaml。
       自然语言建盘流程见 flows/build-dashboard.yaml。
     source: "07-source-repos/next-apps-hyper-insign-v2/apps/dashboard/src/Pages/Dashboard/CreateAndEditDashboardV2/route.yaml:402-530 + contracts.yaml:3206-3262,5424-5425,6268-6272"
     api: easyops-cmdb.yaml#dashboard
@@ -2615,7 +2617,7 @@ api_behavior:
     api_behavior:
       silent_config_errors: "配置 JSON 里指标名/objectId 错误后端不报错——图表静默空白。指标名必查证（collector_metric.list）、objectId 必查证（object_model.list），试查用 olap_metric.query_v3（详见 providers-context.yaml#context_types.cmdb_olap.metric_verification）"
       search_fields_guard: "🔴search 的 fields 只能带模型真实字段——带模型没有的字段（如 title）整请求报 133116 Can not find title relation（e2e 实测 2026-08-14）"
-      frontend_verify: "brickConf/context 属「前端解释型内容」——API 落库 code=0 不代表前端渲染正确，须用户开 URL 验收（getDashboardDefaultUrl 的格式：/dashboard/v2/<instanceId>?from=<timerange>&_namespace_=<namespace>）"
+      frontend_verify: "brickConf/context 属「前端解释型内容」——API 落库 code=0 不代表前端渲染正确。先自检再请用户验收（2026-12-18）：① 读回与本地配置逐项比对；② 部署根会话有效时用 development/scripts/tools/eo_page_probe.js 无头浏览器打开真实页面，看截图、数据源请求、控制台报错；③ 用户开 URL 验收（getDashboardDefaultUrl 的格式：/dashboard/v2/<instanceId>?from=<timerange>&_namespace_=<namespace>；大屏全屏加 &_fullscreen_=true）"
 
   dashboard_metric_query:
     description: |

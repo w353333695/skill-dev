@@ -365,3 +365,24 @@ items:
     scenario: 消息订阅通知工具的开发材料——脚本源码在 ../hub/scripts/EasyOps开发脚本合集/tools/event_notify.py，成品在 ../hub/tools/工具_消息订阅通知_1.0.1.tool.tar.gz
     notes: "构建：python3 scripts/tools/build_event_notify_tool.py --precheck（自检 + 平台导入预检，只检查不导入，需 API_CLI_DEPLOYMENT_ROOT 指向部署根）。回归：PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest discover -s <本目录的绝对路径>/scripts/tools/tests -p test_event_notify.py（36 项，约 1 秒；Hub 目录里不能出现 __pycache__）。Python 2 冒烟：pypy tests/tools/py2_smoke_event_notify.py（本机包在 /workspace/tmp/pypy2-dl/，解压到项目内 tmp 下）。已在 192.168.110.24 的 agent 沙箱验证 1.0.0 预览与 1.0.1 真实发送（生产版本）。"
     added: "2026-12-17"
+  - id: dashboard-tooling
+    name: 仪表盘通用工具（页面自检、构件参数查询、表达式预验证、字段填写率）
+    category: scripts
+    files: [scripts/tools/eo_page_probe.js, scripts/tools/eo_brick_props.py, scripts/tools/dashboard_expr_check.js, scripts/tools/model_field_stats.py, scripts/tools/lodash_path.js]
+    version: "1.0.0"
+    history:
+      - {ver: "1.0.0", date: "2026-12-18", change: "初版：建「僵尸主机监控」大屏时做的四个工具——无头 Chrome 带部署根会话打开真实页面（截图、数据源请求、控制台报错、页面内只读探针）；下载并读取构件包脚本查属性；用真实数据在本地执行配置里的全部表达式；模型实例字段填写率统计"}
+    scenario: 建仪表盘时不靠猜——查构件参数、建盘前预验证表达式、建盘后看真实页面、定口径前摸字段数据现状
+    notes: "用法与适用范围见 ../formats/dashboard-kit/expression-and-verify.yaml 与 bricks-behavior.yaml。只在开发机运行，只读（不点击页面）；会话凭证从部署根 auth.d 读取后只注入浏览器，不打印、不落盘。依赖 Node.js 22+ 与 lodash（找不到时看 lodash_path.js 的提示）、Python 3 + PyYAML、无头 Chrome（CHROME_BIN）。已用僵尸主机监控 662de0de7382d 实测：全屏与普通窗口截图、156 个脚本地址、general-charts / chart-v2 等构件的属性列表、1927 台 HOST 的表达式预验证。未验证：别的平台版本；会话过期时的表现（预期停在登录页，探针会在输出里提示）。"
+    added: "2026-12-18"
+
+  - id: zombie-host-dashboard-source
+    name: 僵尸主机监控大屏源码（生成、校验、打包）
+    category: dashboards
+    files: [dashboards/zombie-host-dashboard/build_dashboard.py, dashboards/zombie-host-dashboard/test_expressions.js, dashboards/zombie-host-dashboard/package.py, dashboards/zombie-host-dashboard/verify_readback.py, dashboards/zombie-host-dashboard/README.md]
+    version: "1.0.0"
+    history:
+      - {ver: "1.0.0", date: "2026-12-18", change: "初版：判定口径只在 SIGNALS 定义一处，生成创建请求体与判定口径；22 个构造用例 + 真实 HOST 数据全量执行全部表达式；读回逐项比对；打包（配置 JSON + 导入说明 + 内容清单 + 判定口径）"}
+    scenario: 调整僵尸主机判定口径、迁移到别的环境，或作为「按模型属性计分的暗黑大屏」样例时，改 SIGNALS 重新生成并全量回写，不手改 JSON
+    notes: "成品见 ../hub/INDEX.yaml 的 zombie-host-dashboard（配置环境 instanceId 662de0de7382d）。工作流见目录内 README.md。回归：node dashboards/zombie-host-dashboard/test_expressions.js <dashboard.json> <HOST 全字段 ndjson>（25 项，需要 lodash）。"
+    added: "2026-12-18"

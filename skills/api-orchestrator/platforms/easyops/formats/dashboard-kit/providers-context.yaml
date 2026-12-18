@@ -11,6 +11,8 @@
 #   · cmdb-columndb 表单  Components/TplColumndbDataSourceForm.yaml:5-41
 #   · http 表单           Components/TplHttpDataSourceForm.yaml
 # 用户确认的官方语义（2026-08-14 接入评审）：数据源不限于监控，覆盖全部 8 种内置类型。
+# 2026-12-18 补充：cmdb-list / cmdb-count / cmdb-group 的 args 写法与返回形态按源码和实测更正、补全。
+#   标了「实测」的可以直接照抄；没标的（cmdb-detail / count-multi / columndb / http）仍是 2026-08 接入时的结论。
 # =============================================================================
 
 # -----------------------------------------------------------------------------
@@ -43,8 +45,26 @@ context_types:
                  query: {instances: {query: {}, type: all}}, fields: [], sort: []}
       transform: "<% DATA?.list ?? [] %>"
     args_dsl: 'args = YAML[objectId, {page, pageSize, query, fields(uniq+["_object_id"]), sort}]（getTransformYaml.yaml:44-53）'
+    args_example: |
+      - HOST
+      - page: 1
+        pageSize: 3000
+        fields:
+          - _object_id
+          - instanceId
+          - hostname
+        sort: []
+      · 查全部实例（formData.query.instances.type = all）时【没有 query 键】——formatQuery 对 all 返回 undefined（formatQuery.yaml）。
+      · 按条件查时第二段直接写 Mongo 风格查询：query: {type: {$eq: 管理虚拟机}}，或 query: {$and: [{…}]}（现网大屏 65eb84ffbb001 实证）。
+      · fields 只能写模型真实属性（多写一个不存在的整请求报 133116）。
+    page_size_cap: "pageSize 上限 3000（后端 page_size lte=3000）。超过 3000 条的环境只拿得到前 3000 条——要么拆数据源，要么改成 cmdb-group 在服务端聚合。"
+    response: |
+      DATA = 接口返回的 data 部分 = {list: [实例…], total: 总数}；默认 transform "<% DATA?.list ?? [] %>" 之后是数组。
+      2026-12-18 实测：HOST 1927 台、pageSize 3000，经网关一次取回（响应约 44 万字节）。
+    provider: "easyops.api.cmdb.instance@PostSearchV3:1.1.0"
     backend: POST /next/api/gateway/logic.cmdb.service/v3/object/{objectId}/instance/_search（getUrlOfProvider.yaml:44）
-    source: "getTransformYaml.yaml:44-53 + getDefaultArgsOfDataType.yaml:10-30"
+    source: "getTransformYaml.yaml:44-53 + getDefaultArgsOfDataType.yaml:10-30 + formatQuery.yaml"
+    direct_backend_test: "编排侧试查走直连后端同路径：POST ${EASYOPS_CMDB_BACKEND_URL}/v3/object/{objectId}/instance/_search（body 用 page_size 下划线也认）。脚本与工具不得请求 /next/api/gateway（systems.yaml#platform_conventions.internal_api_requests）；上面这些网关地址是仪表盘前端自己发的。"
 
   cmdb_detail:
     official: "CMDB实例详情——指定模型，获取指定实例的详情数据"
@@ -54,8 +74,14 @@ context_types:
 
   cmdb_count:
     official: "CMDB单模型实例总数——指定模型，获取满足条件的实例总数"
-    args_dsl: 'args = YAML[objectId, {page,pageSize,query}]（同 cmdb-list 结构，transform 留空）'
-    source: "getDefaultArgsOfDataType.yaml:10-30"
+    args_dsl: 'args = YAML[objectId, {query}]（getTransformYaml.yaml:47-49：第二段只有 query，没有 page/pageSize。2026-12-18 更正——此前误写成「同 cmdb-list 结构」）'
+    args_example: "- HOST\n- query: {}"
+    backend: POST /next/api/gateway/logic.cmdb.service/object/{objectId}/instance/_search_total（getUrlOfProvider.yaml:35）
+    response: |
+      DATA = {code, error, message, data: <总数>}，取值写 CTX.DS.<名>["data"]；数据没到时先兜底：((CTX.DS.<名> ?? {})["data"] ?? 0)。
+      默认 transform 留空（dataType: object）。实测返回：{"code":0,"error":"","message":"","data":1927}
+    provider: "easyops.api.cmdb.instance@SearchTotal:1.0.0"
+    source: "getTransformYaml.yaml:47-49 + 现网大屏 65eb84ffbb001 + 2026-12-18 后端实测"
 
   cmdb_count_multi:
     official: "CMDB多模型实例总数——指定多个模型，获取满足条件的实例总数"
@@ -72,7 +98,20 @@ context_types:
   cmdb_group:
     official: "CMDB实例聚合——指定模型，指定分组字段，统计实例数量"
     args_dsl: 'args = YAML[objectId, {group_fields: [...], funcs: [...], query}]（getTransformYaml.yaml:55-63）'
-    source: "getTransformYaml.yaml:55-63"
+    args_example: |
+      - HOST
+      - group_fields: [type]
+      funcs:
+        - {field: instanceId, op: count, alias: count}
+      查全部实例时没有 query 键。
+    backend: POST /next/api/gateway/logic.cmdb.service/v3/object/{objectId}/instance/group（getUrlOfProvider.yaml:35）
+    response: |
+      DATA = {total: <分组数>, list: [{<分组字段>: 值, <funcs.alias>: 计数}, …]}，默认 transform "<% DATA?.list ?? [] %>"。
+      分组字段为空的实例归成一组，分组字段的值是 null。
+      实测（2026-12-18，HOST 按 type）：{"total":4,"list":[{"count":20,"type":null},{"count":1000,"type":"弹性云服务器"},{"count":880,"type":"管理虚拟机"},{"count":27,"type":"裸金属服务器"}]}
+      按关系字段分组（如 APP_SYSTEM.name）时结果里带点号，要用下标取：item["APP_SYSTEM.name"]（现网大屏实证）。
+    provider: "easyops.api.cmdb.instance@GroupInstanceV3:1.1.0"
+    source: "getTransformYaml.yaml:55-63 + 现网大屏 65eb84ffbb001 + 2026-12-18 后端实测"
 
   cmdb_olap:
     official: "监控指标——指定资源，获取指定指标的数据"
