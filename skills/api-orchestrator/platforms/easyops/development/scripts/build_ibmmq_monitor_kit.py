@@ -14,11 +14,11 @@ ROOT = Path(__file__).resolve().parents[1]
 KIT = ROOT / "monitor-kits/ibmmq-monitoring"
 HUB = ROOT.parent / "hub/monitor-kits"
 NAME = "IBM MQ监控"
-VERSION = "0.4.16"
+VERSION = "0.4.17"
 SUPPORTED_PLATFORMS = ("Linux", "Windows")
 OBJECT_ID = "IBMMQ@ONEMODEL"
-XLSX_NAME = "IBM_MQ监控_告警规则模板_0.4.16.xlsx"
-ZIP_NAME = "监控套件_IBM_MQ监控_0.4.16.zip"
+XLSX_NAME = "IBM_MQ监控_告警规则模板_0.4.17.xlsx"
+ZIP_NAME = "监控套件_IBM_MQ监控_0.4.17.zip"
 BASE_DIMS = ("ibmmqInstanceId", "qmgrName", "hostIp", "installPath")
 QUEUE_DIMS = BASE_DIMS + ("queueName",)
 CHANNEL_DIMS = BASE_DIMS + ("channelName", "channelType")
@@ -63,6 +63,7 @@ METRICS = (
     ("ibmmq_channel_retrying_count", "Retrying状态通道数量", "个", "通道", BASE_DIMS),
     ("ibmmq_channel_status", "MQSC返回的通道状态文本", "", "通道明细", CHANNEL_DIMS),
     ("ibmmq_channel_health", "归一化通道状态，用于数值告警", "", "通道明细", CHANNEL_DIMS),
+    ("ibmmq_channel_status_code", "Zabbix通道状态码，0未找到，1到9对应已知通道状态", "", "通道明细", CHANNEL_DIMS),
     ("ibmmq_channel_messages", "通道发送或接收消息计数", "条", "通道明细", CHANNEL_DIMS),
     ("ibmmq_channel_bytes", "通道发送或接收字节数", "B", "通道明细", CHANNEL_DIMS),
     ("ibmmq_channel_bytes_received", "通道接收字节数", "B", "通道明细", CHANNEL_DIMS),
@@ -117,6 +118,7 @@ METRIC_DISPLAY_NAMES = {
     "ibmmq_channel_retrying_count": "重试通道数量",
     "ibmmq_channel_status": "通道状态",
     "ibmmq_channel_health": "通道健康状态",
+    "ibmmq_channel_status_code": "通道状态码",
     "ibmmq_channel_messages": "通道消息数",
     "ibmmq_channel_bytes": "通道字节数",
     "ibmmq_channel_bytes_received": "通道接收字节数",

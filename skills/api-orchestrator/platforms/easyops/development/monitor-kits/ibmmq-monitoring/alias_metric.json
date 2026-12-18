@@ -1682,6 +1682,61 @@
   {
     "agentType": "easyops",
     "dataType": "double",
+    "description": "Zabbix通道状态码，0未找到，1到9对应已知通道状态",
+    "dims": [
+      {
+        "dimDisplayName": "ibmmqInstanceId",
+        "dimName": "ibmmqInstanceId",
+        "isArray": false,
+        "originDimName": "ibmmqInstanceId"
+      },
+      {
+        "dimDisplayName": "qmgrName",
+        "dimName": "qmgrName",
+        "isArray": false,
+        "originDimName": "qmgrName"
+      },
+      {
+        "dimDisplayName": "hostIp",
+        "dimName": "hostIp",
+        "isArray": false,
+        "originDimName": "hostIp"
+      },
+      {
+        "dimDisplayName": "installPath",
+        "dimName": "installPath",
+        "isArray": false,
+        "originDimName": "installPath"
+      },
+      {
+        "dimDisplayName": "channelName",
+        "dimName": "channelName",
+        "isArray": false,
+        "originDimName": "channelName"
+      },
+      {
+        "dimDisplayName": "channelType",
+        "dimName": "channelType",
+        "isArray": false,
+        "originDimName": "channelType"
+      }
+    ],
+    "displayName": "通道状态码",
+    "expression": "",
+    "metricSet": [
+      "通道明细"
+    ],
+    "name": "ibmmq_channel_status_code",
+    "objectId": "IBMMQ@ONEMODEL",
+    "originalMetrics": [
+      "ibmmq_channel_status_code"
+    ],
+    "type": "normal",
+    "unit": ""
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
     "description": "通道发送或接收消息计数",
     "dims": [
       {
