@@ -855,3 +855,14 @@ items:
     notes: "成品包见 event-notify-tool；导入说明、构建脚本、离线回归与 Python 2 冒烟在 ../development（INDEX id: event-notify-source）。改这份源码后必须重新构建并让离线回归通过，再更新成品包版本。"
     based_on: event-notify-tool
     added: "2026-12-17"
+
+  - id: zombie-host-dashboard
+    name: 僵尸主机监控大屏
+    category: other
+    files: [仪表盘_僵尸主机监控_1.0.0.zip]
+    version: "1.0.0"
+    history:
+      - {ver: "1.0.0", date: "2026-12-18", change: "初版：暗黑 bigScreen（1920×1080，按宽度等比缩放）；数据只取 HOST 模型字段，按 8 个信号计分判定僵尸/疑似/健康；8 张指标卡 + 4 张图（健康度分布、僵尸成因、按类型、按操作系统）+ 2 张表（非健康主机清单、僵尸指数 Top 榜）+ 判定口径页脚；已在 192.168.110.24 建盘并用无头浏览器核对渲染与数据"}
+    scenario: 僵尸主机（无人纳管、无归属、已停用的主机）监控大屏——只读 CMDB HOST 模型，按「已停用 / Agent异常或采集丢失 / 未纳管 / 无心跳 / 未监控 / 状态未登记 / 无归属 / 信息残缺」计分判定僵尸、疑似、健康，展示成因分布与被占用的 vCPU、内存、磁盘；不依赖监控指标
+    notes: "仪表盘 _DASHBOARD 实例的配置包：配置 JSON + 导入说明 + 内容清单 + 判定口径。配置环境 192.168.110.24 / org 1888 已建：instanceId=662de0de7382d，名称「僵尸主机监控」，分类「大屏」，验收 URL https://192.168.110.24/next/dashboard/dashboard/v2/662de0de7382d?_fullscreen_=true。导入：POST /v2/object/_DASHBOARD/instance，body 为包内 JSON 原文（平铺，勿包 instance）；前端导入页（ImportInstanceWithJson，按 instanceId 匹配）未验证。判定口径：先归一 agent 状态（_agentStatus 为 正常/异常/已卸载 照搬；为空且 agentVersion 非空记「已安装」；其余「未纳管」，各信号按归一后的状态判定、不重复计分），再逐台计分——已停用 60、Agent异常/采集丢失 50、未纳管 25、无心跳 10、未监控 10、状态未登记 10、无归属 10、信息残缺 5；僵尸指数 ≥50 僵尸、25–49 疑似、<25 健康。改口径只动 context「主机清单」的 transform（权重对象与末尾阈值）和页脚文案，然后 PUT 全量回写。现网 HOST 1927 台里 _agentStatus、vmstatus、collectedDataStatus、user、department、monitorStat 全空，isMonitor 全为「否」，_agentHeartBeat 全为 -1：硬证据信号命中 0，能区分主机的只有有没有 agent（装过 agentVersion 的 451 台）和管理属性是否登记；2026-12-18 试算僵尸 1465、疑似 462、健康 0。验证：创建与两次更新均 code=0，读回配置与本地 215 项逐项一致；无头浏览器带会话打开真实页面，全屏 1920×1080 与 1440×900 普通窗口两种视图渲染正常，两个数据源经网关返回，控制台无表达式报错；判定逻辑用 22 个构造用例核对；主机名链接打开实例详情、「主机总数」卡打开主机列表、Top 榜自动滚动。未验证：其他环境与其他构件版本（本环境 general-charts 1.24.10 / chart-v2 1.111.8 / dashboard-v2 1.19.2 / presentational-bricks 1.339.2）、前端导入页、HOST 超过 3000 台的环境（cmdb-list 单页上限，超出只统计前 3000 台）、硬证据信号在真实数据下的展示。建盘时踩到并已处理的坑：① statistic-card 的 value 传数字会被短缩写（1927 → 2K），unit 写 GB 还会自动换算成 TB——要精确值就传模板字符串；② 横向柱图顶格的柱子右侧数值标签被裁切，设 axis.yAxis.max 留出约 20% 空间（chart-v2 的 getMinMax 会把它并入刻度）；③ brick-table 与 scroll-table 开 ellipsisInfo 才单行省略，否则「成因」列折行、行高翻倍，分页器被挤出面板；④ bigScreen 强制 dark-v2 主题，size 带 width/height 时按容器宽度等比缩放，大屏不显示时间与变量选择器；⑤ <% %> 里是单个 JS 表达式，由前端原生求值，数据源 transform 里可以引用 CTX.DS。生成、校验、截图脚本在 tmp/zombie-host-dashboard/tools（不入库）。"
+    added: "2026-12-18"
