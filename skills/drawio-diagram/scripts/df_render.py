@@ -5,12 +5,16 @@ For every page: a PNG preview + the *real* geometry (node boxes, edge polylines,
 the line jumps actually drawn) as the engine laid it out.  df_verify measures overlaps on that
 output, so "does a label sit on a line" is measured instead of guessed.
 
+export() writes pages as files - png / jpg (screenshots), pdf (printed by the browser: vector,
+real text) and svg (the engine's own export) - one file per page and format.
+
 The viewer engine (viewer-static.min.js) is the unmodified file of the npm package
 @file-viewer/assets-drawing (diagrams.net v30.2.5, Apache-2.0).  It is looked up in this order:
     $DRAWIO_VIEWER_JS  ->  <skill>/assets/  ->  ~/.cache/drawio-diagram/  ->  npm pack (fetch_engine)
 """
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import html
 import json
@@ -327,123 +331,237 @@ def _viewport(size):
             int(min(max((h or 2000) + 700, 900), MAX_TEXTURE)))
 
 
-# --------------------------------------------------------------------------- render
-def render(drawio_path: str, out_dir: str = None, scale: float = 2.0, pages: str = None,
-           tiles: str = None, skill: str = None, fetch: bool = True, png: bool = True) -> dict:
-    """Render every (selected) page.
+# --------------------------------------------------------------------------- showing pages
+EXPORT_FORMATS = ("png", "jpg", "pdf", "svg")
+ALIASES = {"jpeg": "jpg"}
 
-    out_dir   where the previews and geometry.json go (None: nothing is kept, audit only)
-    scale     device scale factor of the screenshots (the audit gives the same result from 1 to 3)
-    tiles     e.g. "2x2": also write that many overlapping crops per page (to inspect details)
-    -> {page index (str): {name, geo, container, errors, png, scale, tiles}}
-    """
-    xml = open(drawio_path, encoding="utf-8").read()
+
+def parse_formats(formats):
+    """-> the requested formats in the order they are produced (svg last: the engine's export
+    function touches the page, so everything else is written before it)."""
+    if isinstance(formats, str):
+        formats = re.split("[,，\\s]+", formats.strip())
+    formats = [ALIASES.get(str(f).strip().lower(), str(f).strip().lower()) for f in (formats or []) if str(f).strip()]
+    bad = [f for f in formats if f not in EXPORT_FORMATS]
+    if bad:
+        raise ValueError("format 只能是 png / jpg / pdf / svg（收到 %s）" % "、".join(bad))
+    if not formats:
+        raise ValueError("至少要指定一种格式：png / jpg / pdf / svg")
+    return [f for f in EXPORT_FORMATS if f in formats]
+
+
+def _document(drawio_path: str, pages, skill: str, fetch: bool):
+    """What render() and export() both start from -> (xml, names, sizes, wanted page indexes, engine)."""
+    with open(drawio_path, encoding="utf-8") as f:
+        xml = f.read()
     names, sizes = page_infos(xml)
-    want = select_pages(pages, names)
-    engine = ensure_engine(skill, fetch)
+    return xml, names, sizes, select_pages(pages, names), ensure_engine(skill, fetch)
+
+
+def _playwright():
     try:
         from playwright.sync_api import sync_playwright
+        return sync_playwright
     except ImportError:
-        raise RenderUnavailable("没有安装 Playwright（pip install playwright），无法进行渲染校验")
+        raise RenderUnavailable("没有安装 Playwright（pip install playwright），无法渲染")
+
+
+def _harness(folder: str, engine: str) -> str:
+    path = os.path.join(folder, "harness.html")
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(HARNESS.replace("__VIEWER_URL__", "file:" + urllib.request.pathname2url(engine)))
+    return path
+
+
+def _tiles(tiles):
     try:
         tx, ty = (int(v) for v in tiles.lower().split("x")) if tiles else (0, 0)
         if min(tx, ty) < 0 or (tiles and min(tx, ty) < 1):
             raise ValueError
     except ValueError:
         raise ValueError("tiles 的写法是 2x2 这样的行列数（收到 %r）" % tiles)
+    return tx, ty
+
+
+@contextlib.contextmanager
+def _shown(browser, harness: str, xml: str, index: int, size, scale: float):
+    """Show one page of the document in a fresh browser context, on a canvas that fits the whole graph.
+    Yields (page, geo, box, canvas width, canvas height, browser errors, device scale)."""
+    vw, vh = _viewport(size)
+    s = min(float(scale), MAX_TEXTURE / max(vw, vh))
+    ctx = None
+    try:
+        for attempt in (1, 2, 3):
+            ctx = browser.new_context(viewport={"width": vw, "height": vh}, device_scale_factor=s)
+            page = ctx.new_page()
+            errs = []
+            page.on("pageerror", lambda e: errs.append("pageerror: %s" % e))
+
+            def on_console(m):
+                if m.type != "error":
+                    return
+                url = (m.location or {}).get("url", "")
+                if any(h in url or h in m.text for h in HARMLESS):
+                    return                                  # start-up probe of an optional resource
+                errs.append("console.error: %s %s" % (m.text, url))
+            page.on("console", on_console)
+            page.add_init_script("window.__XML = %s; window.__PAGE = %d;" % (json.dumps(xml), index))
+            page.goto("file://" + harness)
+            try:
+                page.wait_for_function("window.__viewer || window.__viewerError", timeout=45000)
+            except Exception:
+                raise RuntimeError("查看器 45 秒内没有完成加载（文件可能已损坏或格式不支持）。浏览器报错：%s"
+                                   % ("；".join(errs[:3]) or "无"))
+            if page.evaluate("!!window.__viewerError"):
+                raise RuntimeError("查看器没有启动：%s" % page.evaluate("window.__viewerError"))
+            page.wait_for_function(                         # wait until every cell has a state
+                "() => { const g = window.__viewer.graph; const m = g.model; let n = 0; const s = [m.getRoot()]; "
+                "while (s.length) { const c = s.pop(); n++; for (let k = 0; k < c.getChildCount(); k++) s.push(c.getChildAt(k)); } "
+                "return n > 2 && g.view.getState(m.getRoot().getChildAt(0).getChildAt(0)) !== null; }", timeout=60000)
+            page.wait_for_timeout(400)
+            geo = page.evaluate("window.__collect()")
+            box = page.evaluate("window.__box()")
+            # A canvas smaller than the graph makes the viewer shrink the graph - and with it the
+            # text, which then lays out slightly differently.  Measure the unscaled size and render
+            # again on a canvas that fits (compressed pages carry no size hint, and the legend /
+            # notes grow below the rows).  Any canvas that fits gives the same result.
+            zoom = float(geo.get("scale") or 1.0)
+            cw, ch = box["w"] / zoom, box["h"] / zoom
+            if (abs(zoom - 1.0) > 1e-6 or cw + 2 * PAD > vw or ch + 2 * PAD > vh) and attempt < 3:
+                ctx.close()
+                ctx = None
+                vw, vh = int(min(math.ceil(cw) + 160, MAX_TEXTURE)), int(min(math.ceil(ch) + 700, MAX_TEXTURE))
+                s = min(float(scale), MAX_TEXTURE / max(vw, vh))
+                continue
+            break
+        yield page, geo, box, vw, vh, errs, s
+    finally:
+        if ctx is not None:
+            ctx.close()
+
+
+def _clip(box, vw, vh):
+    """The screenshot area: the graph plus a white margin, inside the canvas."""
+    clip = {"x": max(box["x"] - PAD, 0), "y": max(box["y"] - PAD, 0)}
+    clip["width"] = min(box["w"] + 2 * PAD, vw - clip["x"])
+    clip["height"] = min(box["h"] + 2 * PAD, vh - clip["y"])
+    return clip
+
+
+def _write(page, out_dir, index: int, name: str, box, vw, vh, formats, tiles, quality: int) -> dict:
+    """Write the requested files of the page that is on screen.
+    -> {"files": {format: file name}, "png": file name or None, "tiles": [file names]}"""
+    files, tile_names = {}, []
+    if not out_dir or not formats:
+        return {"files": files, "png": None, "tiles": tile_names}
+    clip = _clip(box, vw, vh)
+    base = os.path.join(out_dir, "%d-%s" % (index + 1, _safe(name)))
+    for fmt in formats:
+        path = "%s.%s" % (base, fmt)
+        if fmt == "png":
+            page.screenshot(path=path, clip=clip, full_page=False)
+        elif fmt == "jpg":
+            page.screenshot(path=path, clip=clip, full_page=False, type="jpeg", quality=quality)
+        elif fmt == "pdf":
+            # the browser prints the page: vector graphics, the text stays text.  No crop option here,
+            # so the paper is exactly the screenshot area measured from the origin of the page.
+            page.pdf(path=path, width="%dpx" % math.ceil(clip["x"] + clip["width"]),
+                     height="%dpx" % math.ceil(clip["y"] + clip["height"]), print_background=True,
+                     margin={"top": "0", "right": "0", "bottom": "0", "left": "0"})
+        elif fmt == "svg":
+            # The engine's own export (the function behind draw.io's export dialog), white background,
+            # with one fixed light appearance - the same switch the dialog's "light" theme flips.  Left
+            # alone it writes light-dark() colours that follow the colour scheme of the embedding page.
+            svg = page.evaluate("""() => {
+                const g = window.__viewer.graph, u = window.mxUtils;
+                const lightDark = u.lightDarkColorSupported, preferDark = u.preferDarkColor;
+                u.lightDarkColorSupported = false; u.preferDarkColor = false;
+                try { return new XMLSerializer().serializeToString(g.getSvg('#ffffff', 1, 0)); }
+                finally { u.lightDarkColorSupported = lightDark; u.preferDarkColor = preferDark; }
+            }""")
+            with open(path, "w", encoding="utf-8") as f:
+                f.write('<?xml version="1.0" encoding="UTF-8"?>\n' + svg)
+        files[fmt] = os.path.basename(path)
+    tx, ty = tiles
+    if "png" in formats and tx and ty:
+        for r in range(ty):
+            for c in range(tx):
+                tw, th = clip["width"] / tx, clip["height"] / ty
+                part = {"x": clip["x"] + c * tw, "y": clip["y"] + r * th,
+                        "width": min(tw + 60, clip["width"] - c * tw), "height": min(th + 60, clip["height"] - r * th)}
+                shot = "%d-%s_r%dc%d.png" % (index + 1, _safe(name), r + 1, c + 1)
+                page.screenshot(path=os.path.join(out_dir, shot), clip=part, full_page=False)
+                tile_names.append(shot)
+    return {"files": files, "png": files.get("png"), "tiles": tile_names}
+
+
+def _run(drawio_path, out_dir, formats, scale, pages, tiles, quality, skill, fetch):
+    """The browser work behind render() and export() -> (pages, engine path, chromium used)."""
+    formats, tiles = parse_formats(formats) if formats else [], _tiles(tiles)
+    xml, names, sizes, want, engine = _document(drawio_path, pages, skill, fetch)
+    sync_playwright = _playwright()
     work = tempfile.mkdtemp(prefix="drawio-harness-")
     result = {}
     try:
-        harness = os.path.join(work, "harness.html")
-        with open(harness, "w", encoding="utf-8") as f:
-            f.write(HARNESS.replace("__VIEWER_URL__", "file:" + urllib.request.pathname2url(engine)))
+        harness = _harness(work, engine)
         if out_dir:
             os.makedirs(out_dir, exist_ok=True)
         with sync_playwright() as p:
             browser, used = launch_browser(p)
             try:
                 for i in want:
-                    vw, vh = _viewport(sizes[i])
-                    s = min(float(scale), MAX_TEXTURE / max(vw, vh))
-                    ctx = None
                     try:
-                        for attempt in (1, 2, 3):
-                            ctx = browser.new_context(viewport={"width": vw, "height": vh}, device_scale_factor=s)
-                            page = ctx.new_page()
-                            errs = []
-                            page.on("pageerror", lambda e: errs.append("pageerror: %s" % e))
-
-                            def on_console(m):
-                                if m.type != "error":
-                                    return
-                                url = (m.location or {}).get("url", "")
-                                if any(h in url or h in m.text for h in HARMLESS):
-                                    return                              # start-up probe of an optional resource
-                                errs.append("console.error: %s %s" % (m.text, url))
-                            page.on("console", on_console)
-                            page.add_init_script("window.__XML = %s; window.__PAGE = %d;" % (json.dumps(xml), i))
-                            page.goto("file://" + harness)
-                            try:
-                                page.wait_for_function("window.__viewer || window.__viewerError", timeout=45000)
-                            except Exception:
-                                raise RuntimeError("查看器 45 秒内没有完成加载（文件可能已损坏或格式不支持）。浏览器报错：%s"
-                                                   % ("；".join(errs[:3]) or "无"))
-                            if page.evaluate("!!window.__viewerError"):
-                                raise RuntimeError("查看器没有启动：%s" % page.evaluate("window.__viewerError"))
-                            page.wait_for_function(                     # wait until every cell has a state
-                                "() => { const g = window.__viewer.graph; const m = g.model; let n = 0; const s = [m.getRoot()]; "
-                                "while (s.length) { const c = s.pop(); n++; for (let k = 0; k < c.getChildCount(); k++) s.push(c.getChildAt(k)); } "
-                                "return n > 2 && g.view.getState(m.getRoot().getChildAt(0).getChildAt(0)) !== null; }", timeout=60000)
-                            page.wait_for_timeout(400)
-                            geo = page.evaluate("window.__collect()")
-                            box = page.evaluate("window.__box()")
-                            # A canvas smaller than the graph makes the viewer shrink the graph - and with it the
-                            # text, which then lays out slightly differently.  Measure the unscaled size and render
-                            # again on a canvas that fits (compressed pages carry no size hint, and the legend /
-                            # notes grow below the rows).  Any canvas that fits gives the same result.
-                            zoom = float(geo.get("scale") or 1.0)
-                            cw, ch = box["w"] / zoom, box["h"] / zoom
-                            if (abs(zoom - 1.0) > 1e-6 or cw + 2 * PAD > vw or ch + 2 * PAD > vh) and attempt < 3:
-                                ctx.close()
-                                ctx = None
-                                vw, vh = int(min(math.ceil(cw) + 160, MAX_TEXTURE)), int(min(math.ceil(ch) + 700, MAX_TEXTURE))
-                                s = min(float(scale), MAX_TEXTURE / max(vw, vh))
-                                continue
-                            break
-                        clip = {"x": max(box["x"] - PAD, 0), "y": max(box["y"] - PAD, 0)}
-                        clip["width"] = min(box["w"] + 2 * PAD, vw - clip["x"])
-                        clip["height"] = min(box["h"] + 2 * PAD, vh - clip["y"])
-                        shot = "%d-%s.png" % (i + 1, _safe(names[i]))
-                        shots = []
-                        if png and out_dir:
-                            page.screenshot(path=os.path.join(out_dir, shot), clip=clip, full_page=False)
-                            shots.append(shot)
-                            for r in range(ty):
-                                for c in range(tx):
-                                    tw, th = clip["width"] / tx, clip["height"] / ty
-                                    part = {"x": clip["x"] + c * tw, "y": clip["y"] + r * th,
-                                            "width": min(tw + 60, clip["width"] - c * tw),
-                                            "height": min(th + 60, clip["height"] - r * th)}
-                                    name = "%d-%s_r%dc%d.png" % (i + 1, _safe(names[i]), r + 1, c + 1)
-                                    page.screenshot(path=os.path.join(out_dir, name), clip=part, full_page=False)
-                                    shots.append(name)
-                        result[str(i)] = {"name": names[i], "geo": geo,
-                                          "container": {k: box[k] for k in ("x", "y", "w", "h")},
-                                          "errors": errs[:20], "png": shots[0] if shots else None,
-                                          "tiles": shots[1:], "device_scale": s}
-                    except RuntimeError as ex:                   # a broken page: report it, go on with the rest
+                        with _shown(browser, harness, xml, i, sizes[i], scale) as (page, geo, box, vw, vh, errs, s):
+                            entry = _write(page, out_dir, i, names[i], box, vw, vh, formats, tiles, quality)
+                            entry.update(name=names[i], geo=geo, container={k: box[k] for k in ("x", "y", "w", "h")},
+                                         errors=errs[:20], device_scale=s)
+                            result[str(i)] = entry
+                    except RuntimeError as ex:               # a broken page: report it, go on with the rest
                         result[str(i)] = {"name": names[i], "error": str(ex)}
-                    finally:
-                        if ctx is not None:
-                            ctx.close()
             finally:
                 browser.close()
     finally:
         shutil.rmtree(work, ignore_errors=True)
-    if out_dir:
+    return result, engine, used
+
+
+# --------------------------------------------------------------------------- render / export
+def render(drawio_path: str, out_dir: str = None, scale: float = 2.0, pages: str = None,
+           tiles: str = None, skill: str = None, fetch: bool = True, formats=("png",), geometry: bool = True) -> dict:
+    """Render every (selected) page with the real engine - this is what the audit is run on.
+
+    out_dir    where the files go (None: nothing is kept, audit only)
+    formats    files to write: png / jpg / pdf / svg (see export()); () writes nothing
+    scale      device scale factor of the screenshots (the audit gives the same result from 1 to 3)
+    tiles      e.g. "2x2": also write that many overlapping crops per page (to inspect details)
+    geometry   also write geometry.json (what was measured; `verify --render-dir` reads it back)
+    -> {"pages": {page index (str): {name, geo, container, errors, files, png, tiles, device_scale}
+                  or {name, error}}, "engine", "chromium"}
+    """
+    result, engine, used = _run(drawio_path, out_dir, formats, scale, pages, tiles, 90, skill, fetch)
+    if out_dir and geometry:
         with open(os.path.join(out_dir, "geometry.json"), "w", encoding="utf-8") as f:
             json.dump(result, f, ensure_ascii=False)
     return {"pages": result, "engine": engine, "chromium": used}
+
+
+def export(drawio_path: str, out_dir: str = None, formats=("png",), scale: float = 2.0, pages: str = None,
+           quality: int = 90, skill: str = None, fetch: bool = True) -> dict:
+    """Export pages as files: one file per page and format.
+
+    png / jpg  screenshots of what the engine shows (resolution = scale, jpg quality 1-100)
+    pdf        printed by the browser - vector graphics, the text stays text, one PDF per page
+    svg        the engine's own SVG export: exact in browsers.  Its fallback text is truncated by
+               the engine, so renderers without foreignObject support show incomplete text
+    out_dir    default: <file name>-导出 next to the .drawio
+    -> {"out": dir, "formats": [...], "pages": {index: {"name", "files": {format: name}} | {"name", "error"}},
+        "engine", "chromium"}
+    """
+    if not out_dir:
+        out_dir = os.path.splitext(drawio_path)[0] + "-导出"
+    result, engine, used = _run(drawio_path, out_dir, formats, scale, pages, None, quality, skill, fetch)
+    return {"out": os.path.abspath(out_dir), "formats": parse_formats(formats), "pages": result,
+            "engine": engine, "chromium": used}
 
 
 def load_geometry(render_dir: str) -> dict:

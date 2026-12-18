@@ -4,6 +4,7 @@
   build        SPEC.yaml -o OUT.drawio    spec -> .drawio (+ <stem>.plan.json); prints label problems
   diagnose     SPEC.yaml                  the same, without writing anything (seconds, no rendering)
   render       FILE.drawio -o DIR         real diagrams.net engine: PNG previews + geometry.json
+  export       FILE.drawio [--format ...]   png / jpg / pdf / svg, one file per page (default: png)
   verify       FILE.drawio                render (unless geometry exists) + audit of the real geometry
   all          SPEC.yaml -o OUT.drawio    build + render + audit in one go
   doctor                                  what is installed, what is missing
@@ -202,6 +203,26 @@ def cmd_render(args):
     return 0
 
 
+def cmd_export(args):
+    t0 = time.time()
+    res = R.export(args.file, out_dir=args.out, formats=args.format, scale=args.scale, pages=args.pages,
+                   quality=args.quality)
+    failed = [k for k, p in res["pages"].items() if p.get("error")]
+    emit(args, {"out": res["out"], "formats": res["formats"], "pages": res["pages"]})
+    if args.json:
+        return 1 if failed else 0
+    for k in sorted(res["pages"], key=int):
+        p = res["pages"][k]
+        if p.get("error"):
+            say("第 %d 页「%s」-> 导出失败：%s" % (int(k) + 1, p["name"], p["error"]))
+        else:
+            say("第 %d 页「%s」-> %s" % (int(k) + 1, p["name"], "  ".join(p["files"].values())))
+    say("已导出 %d 页（%s）到 %s（%.0f 秒）%s"
+        % (len(res["pages"]) - len(failed), " / ".join(res["formats"]), res["out"], time.time() - t0,
+           "" if not failed else "；%d 页失败" % len(failed)))
+    return 1 if failed else 0
+
+
 def cmd_verify(args):
     plan, plan_path = None, args.plan
     if plan_path is None:
@@ -217,7 +238,7 @@ def cmd_verify(args):
         how = "复用 %s 里的渲染结果" % os.path.abspath(args.render_dir)
     else:
         res = R.render(args.file, out_dir=args.preview_dir, scale=args.scale, pages=args.pages, tiles=args.tiles,
-                       png=bool(args.preview_dir))
+                       formats=("png",) if args.preview_dir else ())
         data, how = res["pages"], "已用真实引擎渲染（%s）" % res["engine"]
     rep = V.audit(data, plan)
     emit(args, {"file": os.path.abspath(args.file), "plan": plan_path, "audit": rep})
@@ -348,6 +369,16 @@ def parser():
     p.add_argument("--tiles", help="另外按 2x2 这样的行列数切块输出，便于看细节")
     p.add_argument("--json", action="store_true")
     p.set_defaults(fn=cmd_render)
+
+    p = sub.add_parser("export", help="导出 png / jpg / pdf / svg，每页一个文件")
+    p.add_argument("file", help=".drawio 文件")
+    p.add_argument("-o", "--out", help="输出目录（默认 <文件名>-导出）")
+    p.add_argument("--format", default="png", help="逗号分隔：png, jpg, pdf, svg（默认 png）")
+    p.add_argument("--scale", type=float, default=2.0, help="png / jpg 的清晰度（默认 2 倍）；pdf 和 svg 是矢量格式，不受影响")
+    p.add_argument("--quality", type=int, default=90, help="jpg 质量 1-100（默认 90）")
+    p.add_argument("--pages", help="只导出这些页：0,2 或 标签页名")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(fn=cmd_export)
 
     p = sub.add_parser("verify", help="渲染（或复用已有渲染结果）+ 审计")
     p.add_argument("file", help=".drawio 文件")
