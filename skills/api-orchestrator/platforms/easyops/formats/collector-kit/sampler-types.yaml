@@ -312,3 +312,16 @@ metric_sampler_frontend_error_protocol:
   failure: "if __name__ == '__main__': try: sys.exit(main()) except Exception: sys.stdout.write('COLLECT_ERROR\n'); traceback.print_exc(file=sys.stdout); sys.stdout.flush(); sys.exit(0)"
   scope: "simple-script + metric_sampler 监控套件；CMDB process_sampler 另遵循 GATHERING DATA 协议。"
   warning: "单指标/可选资源失败只记录 WARN 并继续，不伪造健康值；只有无法进入采集的异常才进入顶层 COLLECT_ERROR。"
+
+# 监控 simple-script 的 SNMP 遍历与超时（2026-12-21，交换机监控 0.1.6 落地；路由器监控、光纤交换机监控仍是逐行 snmpwalk，要改时照此做）
+snmp_walk_rules:
+  rule: "遍历表用 snmpbulkwalk（v2c / v3，-Cr10），不要逐行 snmpwalk；每次请求的超时保持 -t 6 -r 2，不要为了提速缩到 2 秒。"
+  why: "逐行 snmpwalk 每行一个请求：真机 H3C S10506 一次采集约 4200 次请求，遍历大表时每秒 100–200 次；设备的 SNMP 进程处理不过来或链路丢包时，net-snmp 要等满 6 秒才重传，32 条命令里 18 条耗时是 6 秒的整数倍多，一次采集 172.7 秒（同一脚本在华为 S5755-H 上 15 秒、0 次重传）。任务的超时时间小于一次采集的耗时时，平台上就是 run timeout。"
+  load: "同一台设备被多个系统采集时更容易丢：那台 H3C 上 Zabbix 有 1252 个监控项（每分钟约 555 次请求）。先确认平台上的采集任务没有重复覆盖同一台设备，再谈脚本提速。"
+  bulk: "-Cr10 一次取 10 行：应答不到 1 KB，不触发 IP 分片；请求数约为逐行的十分之一。-Cr50 这类大值在丢包链路上反而更慢。"
+  fallback: "三种情况自动改用 snmpwalk、指标不变：执行节点没有 snmpbulkwalk 命令；批量请求报错或超时（这一张表立即用 snmpwalk 重取；命令不存在、超时、或连续两次报错后，余下的表都不再用批量）；还没取到过数据时遇到没有数据的表，用 snmpwalk 复核发现设备其实有数据（对 GetBulk 的支持有问题）。取到过数据之后，没有数据的表就是设备真的没有这张表，不再复核。SNMPv1 没有 GetBulk，只能 snmpwalk。"
+  empty_table: "设备没有这张表时 net-snmp 回一行「<列OID> = No Such Object available on this agent at this OID」——键是列 OID 本身、不带索引，输出并不为空。判断一张表有没有数据，要数键带索引的行。"
+  diagnosis: "按耗时估算超时重传：请求等满 6 秒没有回应 net-snmp 才重传，一条命令的耗时 ≈ 正常耗时 + 6 秒 × 次数，耗时每过一个 6 秒的整数倍算一次。等待明显时在 DEBUG 登记一条诊断（SNMP_RETRANSMIT），处理建议写：任务超时时间不小于 300 秒、采集间隔不小于 5 分钟、确认设备没有被 Zabbix 或其它采集任务重复采集、在执行节点单独计时一条命令对比。一条命令本身就超过 6 秒的慢设备会被多算，所以文字里要写明是估算。"
+  placeholders: "光功率表里的占位值不是读数：华为是 -1（未插光模块或端口不支持），H3C 是 2147483647（32 位整数最大值，读数无效）；原值单位 0.01 dBm，|原值| ≥ 100 万一律当无效。不过滤会输出 21474836.47 dBm，光功率状态也跟着判成过高。"
+  alternatives: "同一含义的多组 OID（如 H3C 光功率的新旧两组）按二选一登记缺失：一组有输出，另一组不算「未输出」；两组都没有才报。每组都算的话每台设备都会报一条缺指标。"
+  verification: "批量遍历只能离线验证（回放桩 + 真机应答样例），真机行为要看上线后的 DEBUG：snmp.bulk 一行写了批量条数、snmp_waits 明显变小、指标数与上一版相同。切换前可在执行节点对比 snmpwalk 与 snmpbulkwalk -Cr10 对同一个 OID 的行数，应相同。"

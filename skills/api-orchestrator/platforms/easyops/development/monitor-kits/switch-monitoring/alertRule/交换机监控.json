@@ -3,7 +3,7 @@
  "objectId": "SWITCH@ONEMODEL",
  "priority": 50,
  "_rule_name_format": "{objectName}{appSystemName}{serviceSetName}交换机告警规则",
- "_source_template": "交换机监控_告警规则模板_0.1.5.xlsx",
+ "_source_template": "交换机监控_告警规则模板_0.1.6.xlsx",
  "alertConditionStrategy": [
   {
    "instanceId": "alertConditions-strategy-814a48c07304",

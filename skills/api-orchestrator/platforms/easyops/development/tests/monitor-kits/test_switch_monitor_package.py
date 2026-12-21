@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""交换机监控（Python 实现）0.1.5 回归（定义、告警与打包）：复用的别名指标与 metricbeat 型「通用交换机监控」逐项相同、
+"""交换机监控（Python 实现）0.1.6 回归（定义、告警与打包）：复用的别名指标与 metricbeat 型「通用交换机监控」逐项相同、
 脚本与指标定义互相对得上、plugin.yaml 契约、告警规则（一条规则两组条件策略；端口状态是「状态码突增突降 且
 实际状态不等于 up」，两个条件落在两个指标上）、两行告警模板、包结构（不带模型文件）、构建幂等、接收与发送光功率状态两个文本指标。
 
@@ -31,7 +31,7 @@ KIT = BASE / "monitor-kits/switch-monitoring"
 SOURCE_KIT = BASE / "monitor-kits/generic-switch-monitoring"      # 指标定义的来源（metricbeat 型）
 BUILD = BASE / "scripts/build_switch_monitor_kit.py"
 VALIDATOR = BASE / "scripts/validate_monitor_kit.py"
-VERSION = "0.1.5"
+VERSION = "0.1.6"
 KIT_NAME = "交换机监控"
 OBJECT_ID = "SWITCH@ONEMODEL"
 REUSED = 34                                           # 复用 metricbeat 型套件的别名指标数
@@ -245,7 +245,9 @@ class SwitchPackageTest(unittest.TestCase):
         for needle in (u"同名同定义", u"同一台设备只由其中一个套件采集", u"端口link实际状态", u"SNMP可达", u"告警规则由本套件交付",
                        u"不等于 up", u"同一个指标只保留一个条件", u"须在使用前验证", u"包里不带 SWITCH 模型文件",
                u"上报采集状态", u"SNMP可达 = 0", u"run timeout",
-                       u"logLevel", u"sampleInterval", u"snmpget", u"link up", u"65535"):
+                       u"logLevel", u"sampleInterval", u"snmpget", u"link up", u"65535",
+                       # 0.1.6：批量遍历、超时重传的诊断、光功率占位值、新旧两组 OID、超时时间建议
+                       u"snmpbulkwalk", u"SNMP_RETRANSMIT", u"2147483647", u"新旧两组 OID", u"不小于 300 秒", u"0.1.6 更新"):
             self.assertIn(needle, text, needle)
 
 

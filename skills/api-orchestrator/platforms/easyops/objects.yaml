@@ -1588,7 +1588,7 @@ objects:
     constraints:
       - "AssignJobs 前置三件：EnableAgentJob=true、Plugins 非空、Enabled=true（任一不满足静默失败）"
       - "🔴没有状态指标的任务不上报采集状态：agent 只在策略配置的 statusMetric.instanceId 非空时记录并上报任务状态（成功/失败/无数据与错误正文）。这样的任务在平台上三项全是 0，脚本的 COLLECT_ERROR、DEBUG 诊断都不显示，与 logLevel 无关（2026-12-17 核实，机制见 systems.yaml#collector_service.runtime.gateway_monitor_lifecycle.job_status_reporting）"
-      - "timeout 要大于脚本一次采集的耗时（含二次采样间隔）；agent 超时返回 run timeout"
+      - "timeout 要大于脚本一次采集的耗时（含二次采样间隔）；agent 超时返回 run timeout。建议不小于 300 秒：设备 SNMP 进程忙或链路丢包时读取时间会很长（net-snmp 每次请求等满 6 秒才重传，真机 H3C S10506 逐行遍历时一次采集 172.7 秒），同一台设备不要被多个采集任务、多个系统重复采集（详见 formats/collector-kit/sampler-types.yaml#snmp_walk_rules）"
       - "paramType 铁律：value 以 $. 开头必须 paramType=cmdb，否则 const（详见 formats/collector-kit/param-mechanism.yaml）"
     side_effects:
       - op: kit.activate

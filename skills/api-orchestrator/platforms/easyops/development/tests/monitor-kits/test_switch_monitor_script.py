@@ -1,9 +1,11 @@
 # -*- coding: utf-8 -*-
-"""交换机监控（Python 实现）0.1.5 回归（采集脚本）：品牌判断、各品牌的设备级指标、通用接口指标、
-端口link状态码与实际状态两个指标、接收与发送光功率状态两个指标、速率二次采样、SNMP 不可达、DEBUG 诊断协议、顶层错误输出。
+"""交换机监控（Python 实现）0.1.6 回归（采集脚本）：品牌判断、各品牌的设备级指标、通用接口指标、
+端口link状态码与实际状态两个指标、接收与发送光功率状态两个指标、速率二次采样、批量遍历（snmpbulkwalk）
+与自动回退、超时重传统计、光功率无效读数、H3C 光功率新旧 OID 二选一、SNMP 不可达、DEBUG 诊断协议、顶层错误输出。
 
-全部离线：snmpget/snmpwalk 是 fixtures/router 下的回放桩（设备样例格式相同），不连接任何设备；
-样例应答按 metricbeat 型「通用交换机监控」采集模板里的 OID 构造；另有一份真机样例在 fixtures/switch/（见文末的真机用例）。
+全部离线：snmpget / snmpwalk / snmpbulkwalk 是 fixtures/router 下的回放桩（设备样例格式相同），不连接任何设备；
+样例应答按 metricbeat 型「通用交换机监控」采集模板里的 OID 构造；另有两份真机样例在 fixtures/switch/
+（华为 CloudEngine S5755-H、H3C S10506，见文末的真机用例）。
 
 运行（任意目录）:
   PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover \\
@@ -32,7 +34,7 @@ SOURCE_KIT = BASE / "monitor-kits/generic-switch-monitoring"
 FIXTURES = BASE / "tests/monitor-kits/fixtures/router"
 PY2CHECK = BASE / "scripts/py2check.py"
 PYTHON2 = os.environ.get("KIT_TEST_PYTHON") or ""
-VERSION = "0.1.5"
+VERSION = "0.1.6"
 DEVICE_IP = "192.0.2.10"
 COMMUNITY = "S3cr3tC0mm"
 UNSET = object()                      # run_script 的 brand 默认值：不传品牌参数
@@ -266,7 +268,9 @@ def strip_rates(records):
 
 
 class SwitchRunMixin(object):
-    """每个用例一个仓库内临时目录：回放桩、设备样例、调用记录都落在这里。"""
+    """每个用例一个仓库内临时目录：回放桩（snmpget / snmpwalk / snmpbulkwalk）、设备样例、调用记录都落在这里。"""
+
+    STUBS = ("snmpget", "snmpwalk", "snmpbulkwalk")
 
     def setUp(self):
         root = REPO_ROOT / "tmp"
@@ -274,21 +278,30 @@ class SwitchRunMixin(object):
         self.tmp = tempfile.mkdtemp(prefix="switch-test-", dir=str(root))
         self.bin = Path(self.tmp) / "bin"
         self.bin.mkdir()
-        for target in ("snmpget", "snmpwalk"):
+        self.install_stubs()
+        os.symlink(sys.executable, str(self.bin / "python3"))       # 桩脚本的解释器；PATH 里不放系统命令，保证用的是桩
+
+    def install_stubs(self):
+        for target in self.STUBS:
             shutil.copyfile(str(FIXTURES / "snmpstub.py"), str(self.bin / target))
             os.chmod(str(self.bin / target), 0o755)
-        os.symlink(sys.executable, str(self.bin / "python3"))       # 桩脚本的解释器；PATH 里不放系统命令，保证用的是桩
 
     def tearDown(self):
         shutil.rmtree(self.tmp, ignore_errors=True)
 
-    def run_script(self, device, brand=UNSET, mode="ok", empty="", log_level="ERROR", interpreter=None, **params):
-        """跑一次采集，返回 (records, stdout 文本, 进程结果)。DEBUG 模式下 records 取 METRICS: 之后。"""
+    def run_script(self, device, brand=UNSET, mode="ok", empty="", log_level="ERROR", interpreter=None, bulk=True, stub=None, **params):
+        """跑一次采集，返回 (records, stdout 文本, 进程结果)。DEBUG 模式下 records 取 METRICS: 之后。
+
+        bulk=False：执行节点上没有 snmpbulkwalk 命令（跑之前把桩删掉，跑完再装回来）。
+        stub：传给回放桩的额外环境变量（ROUTER_STUB_BULK_FAIL 等），用来模拟设备对 GetBulk 的各种异常、慢命令。
+        """
         if device is not None:
             Path(self.tmp, "device.json").write_text(json.dumps(device), encoding="utf-8")
         for stale in ("calls.jsonl", "state.json"):                      # 每次运行从第 0 次计数开始，保证两次运行可比
             if os.path.exists(str(Path(self.tmp) / stale)):
                 os.remove(str(Path(self.tmp) / stale))
+        if not bulk:
+            os.remove(str(self.bin / "snmpbulkwalk"))
         env = {"PATH": str(self.bin), "HOME": self.tmp, "TMPDIR": self.tmp, "PYTHONDONTWRITEBYTECODE": "1",
                "ROUTER_STUB_DEVICE": str(Path(self.tmp) / "device.json"), "ROUTER_STUB_MODE": mode,
                "ROUTER_STUB_EMPTY": empty, "ROUTER_STUB_CALLS": str(Path(self.tmp) / "calls.jsonl"),
@@ -296,13 +309,19 @@ class SwitchRunMixin(object):
                "EASYOPS_COLLECTOR_ip": DEVICE_IP, "EASYOPS_COLLECTOR_port": "161", "EASYOPS_COLLECTOR_version": "2c",
                "EASYOPS_COLLECTOR_community": COMMUNITY, "EASYOPS_COLLECTOR_logLevel": log_level,
                "EASYOPS_COLLECTOR_sampleInterval": "1", "LANG": "C.UTF-8", "LC_ALL": "C.UTF-8"}
+        for key, value in (stub or {}).items():
+            env["ROUTER_STUB_" + key] = str(value)
         for key, value in params.items():
             env["EASYOPS_COLLECTOR_" + key] = str(value)
         if brand is UNSET:
             env.pop("EASYOPS_COLLECTOR_brand", None)
         else:
             env["EASYOPS_COLLECTOR_brand"] = brand
-        result = subprocess.run([interpreter or PYTHON2 or sys.executable, str(SOURCE)], env=env, capture_output=True, timeout=240)
+        try:
+            result = subprocess.run([interpreter or PYTHON2 or sys.executable, str(SOURCE)], env=env, capture_output=True, timeout=240)
+        finally:
+            if not bulk:
+                self.install_stubs()
         text = result.stdout.decode("utf-8")
         try:
             records = json.loads(text.split("\nMETRICS:\n", 1)[1]) if log_level == "DEBUG" else json.loads(text)
@@ -316,6 +335,10 @@ class SwitchRunMixin(object):
             return []
         rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line]
         return [row for row in rows if (command is None or row["cmd"] == command) and (oid is None or row["oid"] == oid)]
+
+    def walks(self, oid=None):
+        """遍历类命令（snmpwalk 与 snmpbulkwalk 都算），按调用顺序。"""
+        return [row for row in self.calls(None, oid) if row["cmd"] in ("snmpwalk", "snmpbulkwalk")]
 
 
 # ===========================================================================
@@ -491,12 +514,18 @@ class SwitchMonitorUnitTest(unittest.TestCase):
         class FakeClient(object):
             command_count = 5
             failures = [{"cmd": "snmpwalk", "oid": "1.3.6.1.4.1.9.9.13.1.5.1.3", "rc": 1, "err": "No Such Object"}]
+            bulk, bulk_off_reason = False, u""
 
             def get_detail(self, oid):
                 return ('STRING: "Cisco IOS Software"', 0, u"")
 
             def walk(self, oid):
                 return {}
+
+            def stats(self):
+                return {"commands": 5, "rows": 0, "requests": 0, "spent": 0.0, "waits": 0, "wait_seconds": 0.0,
+                        "slow_commands": 0, "bulk_commands": 0, "walk_commands": 0, "errors": 1, "timeout": m.SNMP_TIMEOUT,
+                        "bulk": self.bulk, "bulk_off_reason": self.bulk_off_reason}
 
         m.collect_ports = lambda *args, **kwargs: []                  # 接口表为空
         log, state = m.DebugLog("DEBUG"), {"ip": DEVICE_IP, "sample_seconds": 0}
@@ -617,7 +646,7 @@ class SwitchReplayTest(SwitchRunMixin, unittest.TestCase):
         """速率类指标由一次采集内的两次采样计算：两次 walk 之间计数按步长增长，速率 ≈ 步长 ÷ 实际间隔。"""
         records, _text, _result = self.run_script(h3c_device("none"))
         table = values(records)
-        walks = [row for row in self.calls("snmpwalk") if row["oid"] == HC_IN]
+        walks = self.walks(HC_IN)
         self.assertEqual(len(walks), 2)                                   # 计数列读两次
         self.assertTrue(0.9 <= walks[1]["t"] - walks[0]["t"] <= 6.0)
         rate = table[(P + "device_ifhcinoctets_per", UP)]
@@ -637,7 +666,7 @@ class SwitchReplayTest(SwitchRunMixin, unittest.TestCase):
         for key in RATE_KEYS:
             self.assertNotIn(P + key, [k for k, _d in table], key)
         self.assertEqual(table[(P + "device_ifhcinoctets", UP)], 1000000.0)
-        self.assertEqual(len([row for row in self.calls("snmpwalk") if row["oid"] == HC_IN]), 1)   # 只读一次
+        self.assertEqual(len(self.walks(HC_IN)), 1)   # 只读一次
 
     def test_32bit_counter_fallback(self):
         """64 位字节计数表没有数据时回退用 32 位计数表，指标名不变。"""
@@ -645,7 +674,7 @@ class SwitchReplayTest(SwitchRunMixin, unittest.TestCase):
         table = values(records)
         self.assertEqual((table[(P + "device_ifhcinoctets", UP)], table[(P + "device_ifhcoutoctets", UP)]), (100000.0, 300000.0))
         self.assertTrue(0 < table[(P + "device_ifhcinoctets_per", UP)] <= STEPS[IN32] / 0.9)
-        walked = [row["oid"] for row in self.calls("snmpwalk")]
+        walked = [row["oid"] for row in self.walks()]
         self.assertIn(IN32, walked)
         self.assertIn(HC_IN, walked)                                      # 先试 64 位表，没有数据才读 32 位表
 
@@ -1173,6 +1202,346 @@ class SwitchRealDeviceReplayTest(SwitchRunMixin, unittest.TestCase):
         self.assertFalse(m.same_index("2", "1.0.0.2"))                           # 258 ≠ 2：不把小整数硬拼成 4 字节
         self.assertEqual((m.canonical_index("01.1.0.2"), m.canonical_index("0.0.2"), m.canonical_index("16850434")),
                          ("1.1.0.2", "2", "16850434"))
+
+# ===========================================================================
+# 0.1.6 批量遍历（snmpbulkwalk）与自动回退
+# ===========================================================================
+# H3C 分支第一张被遍历的表：CPU 使用率（真机日志里 4 个 snmpget 之后的第一条遍历命令）
+FIRST_H3C_TABLE = H3C_B + ".6"
+
+
+class SwitchBulkWalkTest(SwitchRunMixin, unittest.TestCase):
+    def test_bulk_walk_is_the_default_and_results_are_unchanged(self):
+        """v2c 默认用 snmpbulkwalk 遍历（一次请求取 10 行），snmpget 不变；指标与逐行 snmpwalk 的结果相同。"""
+        device = h3c_device("primary")
+        bulk, _text, result = self.run_script(device)
+        self.assertEqual((result.returncode, result.stderr.decode()), (0, ""), result.stderr)
+        self.assertEqual(sorted(set(row["cmd"] for row in self.calls())), ["snmpbulkwalk", "snmpget"])
+        self.assertEqual([row["cmd"] for row in self.walks(IF_NAME)], ["snmpbulkwalk"])     # 取到过数据后，没有数据的表不再复核
+        argv = self.walks(H3C_RX)[0]["argv"]
+        self.assertEqual((argv[argv.index("-Cr") + 1], argv[argv.index("-t") + 1], argv[argv.index("-r") + 1],
+                          argv[argv.index("-v") + 1]), ("10", "6", "2", "2c"))              # 每次取 10 行；超时 6 秒没有改
+        self.assertEqual(argv[-2:], [DEVICE_IP + ":161", H3C_RX])
+        plain, _text2, _result = self.run_script(device, bulk=False)
+        self.assertEqual(strip_rates(bulk), strip_rates(plain))
+
+    def test_debug_output_masks_credentials_in_bulk_command(self):
+        _records, text, _result = self.run_script(h3c_device("primary"), log_level="DEBUG")
+        self.assertNotIn(COMMUNITY, text)
+        self.assertIn(u"snmpbulkwalk -On -t 6 -r 2 -Cr 10 -v 2c -c *** %s %s" % (DEVICE_IP + ":161", H3C_RX), text)
+        line = [one for one in text.splitlines() if one.startswith(u"[TRACE]") and u"command SNMP snmpbulkwalk " + H3C_RX in one][0]
+        self.assertIn(u"返回码 0，耗时", line)
+        self.assertIn(u"，2 行（约 1 次请求）", line)
+        self.assertIn(u"批量遍历：v2c / v3 用 snmpbulkwalk（一次请求取 10 行），本次", text)
+        self.assertIn(u"，没有超时重传", text)
+        self.assertIn(u"snmp_waits=0", text)
+        self.assertNotIn(u"其中约", [one for one in text.splitlines() if one.startswith(u"[VERDICT]")][2])
+
+    def test_snmpv1_has_no_bulk_walk(self):
+        """SNMPv1 没有 GetBulk：全部用 snmpwalk，结果相同。"""
+        device = h3c_device("primary")
+        reference = self.run_script(device)[0]
+        records, text, _result = self.run_script(device, version="1", log_level="DEBUG")
+        self.assertEqual(set(row["cmd"] for row in self.calls()), {"snmpget", "snmpwalk"})
+        argv = self.walks(H3C_RX)[0]["argv"]
+        self.assertEqual((argv[argv.index("-v") + 1], argv[argv.index("-t") + 1]), ("1", "6"))
+        self.assertEqual(strip_rates(records), strip_rates(reference))
+        self.assertIn(u"SNMPv1 没有 GetBulk，全部用 snmpwalk", text)
+        self.assertNotIn(u"已停用", text)
+
+    def test_missing_snmpbulkwalk_falls_back_to_snmpwalk(self):
+        """执行节点没有 snmpbulkwalk 命令（net-snmp 工具包没装全）：自动改用 snmpwalk，结果相同，不算设备的问题。"""
+        device = huawei_device()
+        reference = self.run_script(device)[0]
+        records, text, result = self.run_script(device, log_level="DEBUG", bulk=False)
+        self.assertEqual((result.returncode, result.stderr.decode()), (0, ""), result.stderr)
+        self.assertEqual(strip_rates(records), strip_rates(reference))
+        self.assertEqual(set(row["cmd"] for row in self.calls()), {"snmpget", "snmpwalk"})
+        self.assertEqual(text.count(u"snmp command not found"), 1)                        # 第一次失败后余下的表不再尝试
+        self.assertIn(u"批量遍历（snmpbulkwalk）已停用，改用 snmpwalk：执行节点没有 snmpbulkwalk 命令", text)
+        self.assertNotIn(u"SNMP_COMMAND_FAILED", text)
+        self.assertIn(u"[DIAGNOSIS] 未发现问题。", text)
+
+    def test_bulk_timeout_falls_back_and_disables_bulk(self):
+        """批量请求超时：这一张表立即用 snmpwalk 完整重取，余下的表都不再用批量；结果相同，不登记命令失败。"""
+        device = h3c_device("primary")
+        reference = self.run_script(device)[0]
+        records, text, result = self.run_script(device, log_level="DEBUG", stub={"BULK_FAIL": H3C_RX})
+        self.assertEqual((result.returncode, result.stderr.decode()), (0, ""), result.stderr)
+        self.assertEqual(strip_rates(records), strip_rates(reference))
+        self.assertEqual([row["cmd"] for row in self.walks(H3C_RX)], ["snmpbulkwalk", "snmpwalk"])
+        order = [row["cmd"] for row in self.calls()]
+        after = order[len(order) - 1 - order[::-1].index("snmpbulkwalk") + 1:]
+        self.assertEqual(set(after), {"snmpwalk"})                                         # 超时之后不再有批量请求
+        self.assertIn(u"批量遍历（snmpbulkwalk）已停用，改用 snmpwalk：snmpbulkwalk 遍历 %s 失败（返回码 1："
+                      u"Timeout: No Response from %s），设备可能不支持 GetBulk" % (H3C_RX, DEVICE_IP + ":161"), text)
+        self.assertNotIn(u"SNMP_COMMAND_FAILED", text)
+        self.assertIn(u"[DIAGNOSIS] 未发现问题。", text)
+
+    def test_bulk_error_keeps_bulk_until_two_errors(self):
+        """批量请求报错但不是超时：只把报错的那张表改用 snmpwalk，余下的表继续用批量；连续报错两次后停用批量。"""
+        device = huawei_device()
+        _records, text, _result = self.run_script(device, log_level="DEBUG", stub={"BULK_ERROR": HW_RX})
+        self.assertEqual([row["cmd"] for row in self.walks(HW_RX)], ["snmpbulkwalk", "snmpwalk"])
+        self.assertEqual([row["cmd"] for row in self.walks(HW_TX)], ["snmpbulkwalk"])      # 一次报错之后批量照常
+        self.assertNotIn(u"已停用", text)
+        _records, text, _result = self.run_script(device, log_level="DEBUG",
+                                                  stub={"BULK_ERROR": "%s,%s" % (HW_RX, HW_TX)})
+        rows = self.calls()                                                                   # 之前成功的批量遍历也在记录里
+        last_bulk = len(rows) - 1 - [row["cmd"] for row in rows][::-1].index("snmpbulkwalk")
+        self.assertEqual((rows[last_bulk]["oid"], [row["cmd"] for row in rows[last_bulk + 1:]]),
+                         (HW_TX, ["snmpwalk"] * 13))                                     # 这张表回退 1 次 + 计数列两遍各 6 张
+        self.assertEqual([row["cmd"] for row in self.walks(HC_IN)], ["snmpwalk", "snmpwalk"])
+        self.assertIn(u"已停用，改用 snmpwalk：snmpbulkwalk 遍历 %s 失败" % HW_TX, text)
+
+    def test_bulk_returning_no_data_is_cross_checked(self):
+        """设备对 GetBulk 的支持有问题（批量取不到数据、逐行 snmpwalk 其实有）：第一张表就复核出来，之后停用批量，结果相同。"""
+        device = h3c_device("primary")
+        reference = self.run_script(device)[0]
+        records, text, result = self.run_script(device, log_level="DEBUG", stub={"BULK_EMPTY": FIRST_H3C_TABLE})
+        self.assertEqual((result.returncode, result.stderr.decode()), (0, ""), result.stderr)
+        self.assertEqual(strip_rates(records), strip_rates(reference))
+        self.assertEqual([row["cmd"] for row in self.walks(FIRST_H3C_TABLE)], ["snmpbulkwalk", "snmpwalk"])
+        self.assertEqual(len(self.calls("snmpbulkwalk")), 1)
+        self.assertEqual(self.calls()[4]["oid"], FIRST_H3C_TABLE)                        # 4 个 snmpget 之后的第一张表
+        self.assertIn(u"已停用，改用 snmpwalk：snmpbulkwalk 遍历 %s 没有取到数据，snmpwalk 有 3 行" % FIRST_H3C_TABLE, text)
+
+    def test_device_without_the_first_table_only_cross_checks_once(self):
+        """设备真的没有第一张表（批量、逐行都取不到数据）：复核一次就确认，之后取到数据的表不再逐张复核，批量照常。"""
+        device = h3c_device("primary")
+        del device["tables"][FIRST_H3C_TABLE]
+        reference = self.run_script(device, bulk=False)[0]
+        records, text, _result = self.run_script(device, log_level="DEBUG")
+        self.assertEqual(strip_rates(records), strip_rates(reference))
+        self.assertEqual([row["cmd"] for row in self.walks(FIRST_H3C_TABLE)], ["snmpbulkwalk", "snmpwalk"])
+        self.assertEqual(len(self.calls("snmpwalk")), 1)
+        self.assertEqual([row["cmd"] for row in self.walks(H3C_B + ".8")], ["snmpbulkwalk"])       # 下一张表取到数据，批量照常
+        self.assertNotIn(u"已停用", text)
+
+    @unittest.skipUnless(PYTHON2, "没有设置 KIT_TEST_PYTHON（真实 Python 2.7），跳过 py2 回放")
+    def test_python2_bulk_walk_matches(self):
+        device = h3c_device("primary")
+        py3 = self.run_script(device)[0]
+        py2, text, result = self.run_script(device, interpreter=PYTHON2, log_level="DEBUG")
+        self.assertEqual((result.returncode, result.stderr.decode()), (0, ""), result.stderr)
+        self.assertIn(u"python=2.", text)
+        self.assertEqual(set(row["cmd"] for row in self.calls()), {"snmpbulkwalk", "snmpget"})
+        self.assertEqual(strip_rates(py2), strip_rates(py3))
+
+
+# ===========================================================================
+# 0.1.6 SNMP 统计与超时重传诊断
+# ===========================================================================
+# 2026-12-18 真机 H3C S10506 那次采集（脚本 0.1.5、逐行 snmpwalk）32 条命令的耗时，按日志里的顺序。
+# 18 条命令的耗时是 6 秒的整数倍多——net-snmp 的请求等满 6 秒没有回应才重传，每丢一个请求白等 6 秒。
+S10506_TIMING = (
+    ("snmpget", "1.3.6.1.2.1.1.1.0", 0.08), ("snmpget", "1.3.6.1.2.1.1.2.0", 0.14), ("snmpget", "1.3.6.1.2.1.1.3.0", 0.14),
+    ("snmpget", "1.3.6.1.2.1.17.2.4.0", 0.16),
+    ("snmpwalk", "1.3.6.1.4.1.25506.2.6.1.1.1.1.6", 10.03), ("snmpwalk", "1.3.6.1.4.1.25506.2.6.1.1.1.1.8", 8.46),
+    ("snmpwalk", "1.3.6.1.4.1.25506.2.6.1.1.1.1.12", 7.98), ("snmpwalk", "1.3.6.1.2.1.47.1.1.1.1.7", 1.90),
+    ("snmpwalk", "1.3.6.1.2.1.47.1.1.1.1.5", 1.40), ("snmpwalk", "1.3.6.1.4.1.25506.8.35.9.1.1.1.2", 0.06),
+    ("snmpwalk", "1.3.6.1.4.1.25506.8.35.9.1.2.1.2", 0.21), ("snmpwalk", "1.3.6.1.2.1.31.1.1.1.1", 1.29),
+    ("snmpwalk", "1.3.6.1.2.1.31.1.1.1.15", 8.28), ("snmpwalk", "1.3.6.1.2.1.2.2.1.7", 0.80),
+    ("snmpwalk", "1.3.6.1.2.1.2.2.1.8", 7.14), ("snmpwalk", "1.3.6.1.2.1.10.7.2.1.19", 1.02),
+    ("snmpwalk", "1.3.6.1.4.1.25506.2.70.1.1.1.9", 6.33), ("snmpwalk", "1.3.6.1.4.1.25506.2.70.1.1.1.12", 0.79),
+    ("snmpwalk", "1.3.6.1.4.1.2011.10.2.70.1.1.1.9", 0.04), ("snmpwalk", "1.3.6.1.4.1.2011.10.2.70.1.1.1.12", 0.04),
+    ("snmpwalk", "1.3.6.1.2.1.31.1.1.1.6", 7.61), ("snmpwalk", "1.3.6.1.2.1.31.1.1.1.10", 12.05),
+    ("snmpwalk", "1.3.6.1.2.1.2.2.1.14", 8.16), ("snmpwalk", "1.3.6.1.2.1.2.2.1.20", 14.08),
+    ("snmpwalk", "1.3.6.1.2.1.2.2.1.13", 7.23), ("snmpwalk", "1.3.6.1.2.1.2.2.1.19", 7.19),
+    ("snmpwalk", "1.3.6.1.2.1.31.1.1.1.6", 7.71), ("snmpwalk", "1.3.6.1.2.1.31.1.1.1.10", 13.14),
+    ("snmpwalk", "1.3.6.1.2.1.2.2.1.14", 7.50), ("snmpwalk", "1.3.6.1.2.1.2.2.1.20", 7.75),
+    ("snmpwalk", "1.3.6.1.2.1.2.2.1.13", 6.89), ("snmpwalk", "1.3.6.1.2.1.2.2.1.19", 6.99),
+)
+
+
+class SwitchSnmpStatsTest(SwitchRunMixin, unittest.TestCase):
+    def test_waits_are_estimated_from_the_real_h3c_log(self):
+        """用真机日志里 32 条命令的耗时验证估算：18 条命令慢、21 次超时重传、等待 126 秒；诊断排在最前面。"""
+        m = module()
+        device = s10506_device()
+        client = m.SnmpClient(DEVICE_IP, "161", "2c", COMMUNITY)
+        for binary, oid, spent in S10506_TIMING:
+            rows = 1 if binary == "snmpget" else len(device["tables"].get(oid, {}))
+            client.commands.append({"cmd": binary, "oid": oid, "rc": 0, "spent": spent, "rows": rows,
+                                    "requests": m.command_requests(binary, rows), "waits": int(spent // 6)})
+        stats = client.stats()
+        self.assertEqual((stats["commands"], stats["slow_commands"], stats["waits"], stats["wait_seconds"]), (32, 18, 21, 126.0))
+        self.assertAlmostEqual(stats["spent"], 162.59, places=1)
+        diagnosis = m.snmp_delay_diagnosis(stats)
+        self.assertEqual(diagnosis["level"], "WARN")
+        self.assertEqual(diagnosis["symptom"],
+                         u"SNMP 命令合计 162.6 秒，其中约 126 秒是在等设备回应：32 条命令里有 18 条的耗时是 6 秒的整数倍多，"
+                         u"按耗时估算有 21 次请求没在 6 秒内得到回应（占 SNMP 耗时约 77%）")
+        self.assertIn(u"建议不小于 300 秒", diagnosis["fix"])
+        self.assertIn(u"snmpbulkwalk -v2c -c <团体名> -On -t 6 -r 2 -Cr10 <设备IP>:161 1.3.6.1.2.1.2.2.1.20", diagnosis["fix"])
+        log = m.DebugLog("DEBUG")
+        log.problem("OTHER", u"s", u"c", u"f", level="WARN")
+        m.report_snmp(log, stats)
+        self.assertEqual([item["code"] for item in log.problems], ["SNMP_RETRANSMIT", "OTHER"])
+        self.assertTrue(log.diagnosis_lines()[0].startswith(u"[DIAGNOSIS] 1. [WARN] SNMP_RETRANSMIT"))
+        self.assertIn(u"按耗时估算超时重传 21 次、等待约 126 秒", u"\n".join(log.render()))
+        # 一次重传只是提醒（INFO）；没有重传不登记诊断
+        self.assertEqual(m.snmp_delay_diagnosis(dict(stats, waits=1, wait_seconds=6.0, slow_commands=1))["level"], "INFO")
+        self.assertIsNone(m.snmp_delay_diagnosis(dict(stats, waits=0, wait_seconds=0.0, slow_commands=0)))
+        quiet = m.DebugLog("DEBUG")
+        m.report_snmp(quiet, dict(stats, waits=0, wait_seconds=0.0, slow_commands=0))
+        self.assertEqual(quiet.problems, [])
+        # 请求数的估算：逐行遍历每行一次（外加判断表尾的一次），批量遍历每 10 行一次
+        self.assertEqual((m.command_requests("snmpget", 1), m.command_requests("snmpwalk", 178),
+                          m.command_requests("snmpbulkwalk", 178), m.command_requests("snmpbulkwalk", 0)), (1, 179, 18, 1))
+
+    def test_slow_command_is_reported_in_debug(self):
+        """一条命令耗时 6 秒多 = 等满一次 6 秒才重传：命令行、结论行、SUMMARY、诊断里都能看到（回放桩执行这条命令前先睡 6.4 秒）。"""
+        records, text, result = self.run_script(h3c_device("primary"), log_level="DEBUG", stub={"SLEEP": "%s:6.4" % IF_SPEED})
+        self.assertEqual((result.returncode, result.stderr.decode()), (0, ""), result.stderr)
+        self.assertEqual(len(records), len(self.run_script(h3c_device("primary"))[0]))          # 慢不影响输出
+        verdict = [one for one in text.splitlines() if one.startswith(u"[VERDICT]")]
+        self.assertIn(u"，其中约 6 秒在等设备回应（SNMP 请求超时重传，见 [DIAGNOSIS]）", verdict[2])
+        self.assertIn(u"snmp_waits=1\n", text)          # 行尾，后面没有别的字段
+        self.assertIn(u"[DIAGNOSIS] 1. [INFO] SNMP_RETRANSMIT", text)
+        self.assertIn(u"按耗时估算超时重传 1 次、等待约 6 秒", text)
+        line = [one for one in text.splitlines() if one.startswith(u"[TRACE]") and u"command SNMP snmpbulkwalk " + IF_SPEED in one][0]
+        self.assertIn(u"其中约 6 秒在等超时重传", line)
+
+
+# ===========================================================================
+# 0.1.6 光功率无效读数、H3C 光功率新旧两组 OID 二选一
+# ===========================================================================
+class SwitchOpticalReadingTest(SwitchRunMixin, unittest.TestCase):
+    def test_h3c_sentinel_and_impossible_readings_are_dropped(self):
+        """H3C 的 2147483647 是「读数无效」的占位值；任何品牌下大到物理上不可能的读数也不输出。两种都不算光功率状态。"""
+        device = h3c_device("primary")
+        device["tables"][H3C_RX]["67"] = "INTEGER: 2147483647"               # H3C 已知的占位值
+        device["tables"][H3C_TX]["68"] = "INTEGER: 99999999"                 # 物理上不可能（99 万 dBm）
+        records, text, _result = self.run_script(device, log_level="DEBUG")
+        table = values(records)
+        self.assertNotIn((P + "device_ifrxpower", UP), table)                 # 原来会输出 21474836.47 dBm、状态「过高」
+        self.assertNotIn((P + RX_STATE, UP), table)
+        self.assertEqual((table[(P + "device_iftxpower", UP)], table[(P + TX_STATE, UP)]), (-4.8, u"normal"))
+        self.assertNotIn(u"OPTICAL_ABNORMAL", text)                           # 67 口只剩正常的发送；68 口 link down，本来就不输出
+        self.assertIn(u"光功率表里 2 行读数是无效值（99999999 ×1（物理上不可能的读数）、"
+                      u"2147483647 ×1（32 位整数最大值，设备用它表示读数无效）），不输出", text)
+        # 接收光功率整个没有了（唯一的 link up 光口的读数是占位值）：缺指标的原因里要说清楚是占位值被丢弃
+        self.assertIn(u"metrics=30/33 missing=3", text)
+        self.assertIn(u"；另外光模块表里有 2 行读数是占位值（99999999 ×1、2147483647 ×1），没有输出", text)
+        self.assertNotIn(u"21474836", text.split("\nMETRICS:\n")[1])
+        self.assertNotIn(u"999999", text.split("\nMETRICS:\n")[1])
+
+    def test_impossible_reading_is_dropped_for_other_brands(self):
+        device = huawei_device()
+        device["tables"][HW_RX]["67"] = "INTEGER: 2147483647"
+        records, text, _result = self.run_script(device, brand="HUAWEI", log_level="DEBUG")
+        table = values(records)
+        self.assertNotIn((P + "device_ifrxpower", UP), table)
+        self.assertNotIn((P + RX_STATE, UP), table)
+        self.assertIn(u"光功率表里 1 行读数是 2147483647（32 位整数最大值，设备用它表示读数无效），不输出", text)
+        self.assertIn(u"；另外光模块表里有 1 行读数是占位值（2147483647 ×1），没有输出", text)
+        m = module()
+        self.assertTrue(m.optical_reading_valid("H3C", -1391))
+        self.assertFalse(m.optical_reading_valid("H3C", 2147483647))
+        self.assertFalse(m.optical_reading_valid("Huawei", -1))
+        self.assertTrue(m.optical_reading_valid("H3C", -1))                   # -1 只是华为的占位值
+        self.assertFalse(m.optical_reading_valid("Cisco", 2147483647))
+
+    def test_h3c_optical_oid_sets_are_alternatives(self):
+        """H3C 光功率新旧两组 OID 二选一：一组有数据时另一组不算缺指标（原来每台 H3C 都报一条 METRICS_MISSING）；两组都没有才报。"""
+        _records, text, _result = self.run_script(h3c_device("primary"), log_level="DEBUG")
+        self.assertIn(u"metrics=33/33 missing=0 problems=0", text)
+        self.assertIn(u"应输出的 33 项指标全部输出", text)
+        self.assertIn(u"H3C 光功率两组 OID：新版 4 行、旧版 0 行；只有新版有数据（旧版两项指标不输出，属预期）", text)
+        _records, text, _result = self.run_script(h3c_device("legacy"), log_level="DEBUG")
+        self.assertIn(u"metrics=33/33 missing=0", text)
+        self.assertIn(u"新版 0 行、旧版 4 行；只有旧版有数据（新版两项指标不输出，属预期）", text)
+        _records, text, _result = self.run_script(h3c_device("both"), log_level="DEBUG")
+        self.assertIn(u"metrics=33/33 missing=0", text)
+        self.assertIn(u"新版 4 行、旧版 4 行；两组都有数据，两组指标都输出（光功率状态按新版算）", text)
+        records, text, _result = self.run_script(h3c_device("none"), log_level="DEBUG")
+        self.assertEqual(len(records), len(self.run_script(h3c_device("primary"))[0]))               # 没有光功率读数不影响行数
+        self.assertIn(u"metrics=27/33 missing=6", text)                         # 新旧两组的光功率 4 项 + 两个光功率状态
+        self.assertIn(u"[DIAGNOSIS] 1. [WARN] METRICS_MISSING", text)
+        self.assertIn(u"未输出 6 项（光功率：H3C 新旧两组 OID（1.3.6.1.4.1.25506.2.70.1.1.1.9 / .12 与 "
+                      u"1.3.6.1.4.1.2011.10.2.70.1.1.1.9 / .12）里，link up 的端口都没有有效读数", text)
+        self.assertIn(u"H3C 光功率两组 OID：新版 0 行、旧版 0 行；两组都没有数据", text)
+        m = module()
+        self.assertEqual(m.missing_metrics([m.K_IF_RX, m.K_IF_TX, m.K_IF_RX_OLD, m.K_IF_TX_OLD, m.K_CPU], set([m.K_IF_RX, m.K_CPU])),
+                         [m.K_IF_TX, m.K_IF_TX_OLD])                            # 接收方向有新版，旧版不算缺；发送方向两组都没有
+        self.assertEqual(m.missing_metrics([m.K_IF_RX, m.K_IF_RX_OLD], set([m.K_IF_RX_OLD])), [])
+
+
+# ===========================================================================
+# 真机用例：H3C S10506（Comware 7，IRF 虚拟化主设备）
+# 样例来自 2026-12-18 用户提供的一台真机 DEBUG 日志（脚本 0.1.5、逐行 snmpwalk，一次采集 172.7 秒）。
+# 这台设备暴露了三个问题：光功率表里的 2147483647 被当成 21474836.47 dBm（状态判成「过高」）；
+# 旧版 OID 的光功率表没有数据，每台 H3C 都报一条 METRICS_MISSING；32 条命令里 18 条耗时是 6 秒的整数倍多。
+# ===========================================================================
+S10506 = BASE / "tests/monitor-kits/fixtures/switch/h3c_s10506_comware7.json"
+S10506_BAD_READING_PORTS = ("Ten-GigabitEthernet1/0/0/43", "Ten-GigabitEthernet2/0/0/43")
+
+
+def s10506_device():
+    return json.loads(S10506.read_text(encoding="utf-8"))
+
+
+class SwitchH3CRealDeviceReplayTest(SwitchRunMixin, unittest.TestCase):
+    def test_invalid_power_reading_is_not_reported(self):
+        """光功率表里 2147483647 是读数无效的占位值：不输出数值、不算状态，诊断里只剩真正偏低的那一个口。"""
+        records, text, result = self.run_script(s10506_device(), log_level="DEBUG")
+        self.assertEqual((result.returncode, result.stderr.decode()), (0, ""), result.stderr)
+        table = values(records)
+        device = s10506_device()
+        for name in S10506_BAD_READING_PORTS:
+            dims = port(name)
+            self.assertEqual(table[(P + "device_ifoperstatus", dims)], 1.0)                      # link up
+            self.assertEqual([key for (key, one) in table if one == dims and "power" in key], [])
+        low = port("Ten-GigabitEthernet1/0/0/14")
+        self.assertEqual((table[(P + "device_ifrxpower", low)], table[(P + "device_iftxpower", low)]), (-5.03, -13.91))
+        self.assertEqual((table[(P + RX_STATE, low)], table[(P + TX_STATE, low)]), (u"normal", u"low_warning"))
+        self.assertEqual((len(pick(table, P + "device_ifrxpower")), len(pick(table, P + "device_iftxpower"))), (86, 86))
+        self.assertEqual((min(pick(table, P + "device_ifrxpower")), max(pick(table, P + "device_ifrxpower"))), (-5.67, -1.9))
+        self.assertEqual(pick(table, P + RX_STATE), [u"normal"] * 86)
+        self.assertEqual(pick(table, P + TX_STATE), [u"low_warning"] + [u"normal"] * 85)
+        self.assertLess(max(value for (_key, _dims), value in table.items() if isinstance(value, (int, float))), 1e15)
+        self.assertIn(u"光功率表里 4 行读数是 2147483647（32 位整数最大值，设备用它表示读数无效），不输出", text)
+        self.assertIn(u"[DIAGNOSIS] 1. [WARN] OPTICAL_ABNORMAL", text)
+        self.assertIn(u"症状: 1 项光功率读数不在正常范围：Ten-GigabitEthernet1/0/0/14发送偏低（-13.91 dBm）", text)
+        self.assertNotIn(u"21474836", text.split("\nMETRICS:\n")[1])
+        self.assertEqual(len([key for (key, _dims) in table if key == P + "device_ifoperstate" and table[(key, _dims)] == u"up"]), 163)
+
+    def test_legacy_oid_set_is_not_a_missing_metric(self):
+        """这台设备只支持新版 OID：旧版两项不输出属预期，33 项指标全部输出，不再报 METRICS_MISSING。"""
+        records, text, _result = self.run_script(s10506_device(), log_level="DEBUG")
+        self.assertIn(u"metrics=33/33 missing=0 problems=1", text)
+        self.assertIn(u"应输出的 33 项指标全部输出", text)
+        self.assertNotIn(u"METRICS_MISSING", text)
+        self.assertIn(u"H3C 光功率两组 OID：新版 188 行、旧版 0 行；只有新版有数据（旧版两项指标不输出，属预期）", text)
+        self.assertEqual([key for (key, _dims) in values(records) if key.endswith("_legacy")], [])
+
+    def test_real_h3c_collection_shape(self):
+        """整轮回放：220 行指标、178 个接口（163 个 link up）、40 行设备/传感器、32 条命令全部走批量遍历，速率类指标有非零值。"""
+        records, text, _result = self.run_script(s10506_device(), log_level="DEBUG")
+        verdict = [one for one in text.splitlines() if one.startswith(u"[VERDICT]")]
+        self.assertIn(u"品牌 H3C（Comware），按设备描述判断（任务参数 brand 为空）），输出 220 行指标。", verdict[0])
+        self.assertIn(u"设备/传感器 40 行；接口 178 个（发现 178 个），其中 178 行输出速率类指标；link up 163 个、非 up 15 个。", verdict[1])
+        self.assertEqual(sorted(set(row["cmd"] for row in self.calls())), ["snmpbulkwalk", "snmpget"])
+        self.assertEqual((len(self.calls()), len(self.walks(HC_IN))), (32, 2))
+        self.assertIn(u"snmp_commands=32 ", text)
+        self.assertIn(u"，没有超时重传", text)
+        self.assertIn(u"本次 28 条；逐行 snmpwalk 0 条", text)
+        table = values(records)
+        self.assertEqual(sum(1 for (key, _dims) in table if key == P + "device_ifhcinoctets_per"), 178)
+        self.assertGreater(max(value for (key, _dims), value in table.items() if key == P + "device_ifhcinoctets_per"), 0)
+        self.assertEqual(len([one for one in records if one["dims"].get(D_IF)]), 178)
+
+    @unittest.skipUnless(PYTHON2, "没有设置 KIT_TEST_PYTHON（真实 Python 2.7），跳过 py2 回放")
+    def test_python2_replay_matches(self):
+        device = s10506_device()
+        py3 = self.run_script(device)[0]
+        py2, text, result = self.run_script(device, interpreter=PYTHON2, log_level="DEBUG")
+        self.assertEqual((result.returncode, result.stderr.decode()), (0, ""), result.stderr)
+        self.assertIn(u"python=2.", text)
+        self.assertEqual(set(row["cmd"] for row in self.calls()), {"snmpbulkwalk", "snmpget"})
+        self.assertEqual(strip_rates(py2), strip_rates(py3))
+
 
 
 if __name__ == "__main__":

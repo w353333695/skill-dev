@@ -42,6 +42,13 @@
   - 设备没有的部件不输出对应指标，不补 0。
   - 光功率（H3C、华为）：表索引是接口索引时直接对应；部分华为机型的表索引是端口实体的索引（entPhysicalIndex），
     经「实体索引 → 实体名 → 接口名」对应到接口。对不到接口的读数不输出，并在 DEBUG 里说明。
+    没有有效读数的占位值不输出：华为是 -1，H3C 是 2147483647（32 位整数最大值）；原值大到物理上不可能的
+    （|原值| ≥ 100 万，即 1 万 dBm）不分品牌一律不输出。
+  - H3C 的光功率有新旧两组 OID，哪组有数据就输出哪组的指标（一台设备通常只支持其中一组）；两组都有数据时
+    两组指标都输出，光功率状态按新版算。同一方向有一组输出了，另一组没有数据就不算缺指标。
+  - SNMP 遍历：v2c / v3 用 snmpbulkwalk（GetBulk，一次请求取 10 行），请求数约是逐行 snmpwalk 的十分之一；
+    执行节点没有这个命令、批量请求报错或超时、设备对 GetBulk 的支持有问题时自动改用 snmpwalk。SNMPv1 没有
+    GetBulk，用 snmpwalk。每次请求等 6 秒没有回应就重传，最多试 3 次。
 
 参数（环境变量 EASYOPS_COLLECTOR_*）：ip、port、version、community、username、auth_key、auth_protocol、
 priv_key、priv_protocol、context_name、security_level、brand、logLevel（默认 ERROR）、
@@ -59,8 +66,10 @@ logLevel=DEBUG 时按 COLLECT_ERROR: 协议输出逐步诊断（[VERDICT] / [DIA
   ① 设备 SNMP 不通 → 告警「SNMP 可达 = 0」（此时该设备其余指标为空）；
   ② 看原因 → 把任务参数 logLevel 改成 DEBUG 重新采集，任务显示失败，错误正文里有 [VERDICT] / [DIAGNOSIS]；
   ③ 处理完把 logLevel 改回 ERROR（DEBUG 输出不是纯 JSON，任务会一直显示失败，指标不入库）。
-任务超时时间要大于「二次采样间隔（默认 10 秒）+ 设备 SNMP 读取时间」，端口多的设备建议 120 秒；
-超时的表现是任务失败、错误信息为 run timeout，不会有任何指标。
+任务超时时间要大于「二次采样间隔（默认 10 秒）+ 设备 SNMP 读取时间」，建议不小于 300 秒；超时的表现是任务失败、
+错误信息为 run timeout，不会有任何指标。设备 SNMP 忙或链路丢包时读取时间会很长：每次请求要白等 6 秒才重传。
+一次采集慢时看 DEBUG：[TRACE] 的 snmp.stats 一行写命令数、请求数和按耗时估算的超时重传次数，等待明显时
+[DIAGNOSIS] 里有一条 SNMP_RETRANSMIT 给出处理建议。
 
 0.1.1 告警：套件自带 SWITCH@ONEMODEL 的告警规则（一条规则两组条件策略）和告警模板。端口状态这组是「且」条件：端口 link 状态码发生变化，且 端口 link 实际状态（文本）不等于 up。
 0.1.2 告警：常规阈值补「SNMP 可达 = 0」一条（共 17 条），SNMP 不通时有告警。采集逻辑与 0.1.0 相同。
@@ -71,6 +80,16 @@ logLevel=DEBUG 时按 COLLECT_ERROR: 协议输出逐步诊断（[VERDICT] / [DIA
   +3 到 +5 偏高，高于 +5 过高；-15 与现网 Zabbix 的「光口收发光功率异常」同一口径。
   哪个方向有读数就输出哪个方向的状态，只对 link up 的端口输出；有读数落在非正常档时 DEBUG 的 [DIAGNOSIS] 会列出
   （[WARN] OPTICAL_ABNORMAL）。H3C 旧版 OID 的光功率同样算状态。
+0.1.6 采集提速、SNMP 统计与两处修正（真机 H3C Comware 7 的日志驱动：一次采集 172.7 秒，32 条命令里 18 条耗时是 6 秒的整数倍多）：
+  ① v2c / v3 改用 snmpbulkwalk 遍历（一次请求取 10 行）。原来逐行 snmpwalk 遍历大表时每秒向设备发一百多个请求，
+     设备 SNMP 进程忙不过来或链路丢包，每丢一个请求就白等 6 秒再重传。请求数降到约十分之一，撞上超时的次数也随之减少。
+     超时时间（6 秒）没有改。执行节点没有 snmpbulkwalk、批量请求报错或超时、设备对 GetBulk 的支持有问题时自动改用 snmpwalk。
+  ② DEBUG 新增 SNMP 统计：[TRACE] 的 snmp.stats 一行、[SUMMARY] 的 snmp_rows / snmp_waits；等待明显时 [DIAGNOSIS] 里有
+     一条 SNMP_RETRANSMIT（任务超时时间、是否有其它系统同时采集、执行节点的对比命令）。[VERDICT] 第三行写耗时里有
+     多少是在等设备回应。
+  ③ 光功率表里没有有效读数的占位值不输出：H3C 是 2147483647（原来被当成 21474836.47 dBm，状态判成「过高」），
+     华为是 -1；原值大到物理上不可能的不分品牌一律不输出。
+  ④ H3C 光功率新旧两组 OID 按二选一处理：一组有数据时另一组不再算「未输出」（原来每台 H3C 都会报一条 METRICS_MISSING）。
 
 命令行：--version 输出版本号；-h/--help 输出本说明。两者都不采集。
 """
@@ -99,7 +118,7 @@ import sys
 import time
 import traceback
 
-VERSION = "0.1.5"
+VERSION = "0.1.6"
 PY2 = sys.version_info[0] == 2
 text_type = unicode if PY2 else str
 
@@ -222,10 +241,11 @@ class DebugLog(object):
         """异常日志：函数标记 + format_exc()（只打 str(e) 无法定位到行）。"""
         self.event(level, stage, error=marker, traceback=ascii_line(traceback.format_exc()))
 
-    def command(self, title, argv, code, spent, stdout_text, stderr_text):
-        """每条命令的输入与输出：argv（凭证已遮蔽）、返回码、耗时、stdout/stderr 原文。"""
+    def command(self, title, argv, code, spent, stdout_text, stderr_text, extra=None):
+        """每条命令的输入与输出：argv（凭证已遮蔽）、返回码、耗时、stdout/stderr 原文。
+        extra 接在叙事行「耗时」后面，写行数、请求数和估算的超时重传等待。"""
         self.event("DEBUG", "command",
-                   note=u"%s 返回码 %s，耗时 %.2f 秒" % (title, code, spent),
+                   note=u"%s 返回码 %s，耗时 %.2f 秒%s" % (title, code, spent, extra or u""),
                    argv=argv, rc=code, elapsed=round(spent, 3))
         body = [u"$ " + u" ".join(safe_text(item) for item in argv),
                 u"$ 返回码 %s，耗时 %.2f 秒" % (code, spent),
@@ -234,8 +254,9 @@ class DebugLog(object):
                 stderr_text if stderr_text != "" else u"(空)"]
         self.block(title, u"\n".join(body))
 
-    def problem(self, code, symptom, cause, fix, level="ERROR"):
-        """登记一条诊断：看到症状即可按处理建议修改。同一问题重复出现只累计次数。"""
+    def problem(self, code, symptom, cause, fix, level="ERROR", first=False):
+        """登记一条诊断：看到症状即可按处理建议修改。同一问题重复出现只累计次数。
+        first=True：排在同级诊断的最前面（采集结束后才汇总出来、又最该先看的那条）。"""
         symptom = safe_text(symptom)
         for item in self.problems:
             if item["code"] == code and item["symptom"] == symptom:
@@ -243,7 +264,10 @@ class DebugLog(object):
                 return
         entry = {"level": level, "code": code, "symptom": symptom, "cause": safe_text(cause),
                  "fix": safe_text(fix), "repeat": 1}
-        self.problems.append(entry)
+        if first:
+            self.problems.insert(0, entry)
+        else:
+            self.problems.append(entry)
         self.event("WARN" if level != "ERROR" else "ERROR", "problem",
                    note=u"[%s] %s：%s → 处理：%s" % (level, code, symptom, entry["fix"]),
                    code=code, symptom=symptom, cause=entry["cause"], fix=entry["fix"])
@@ -386,17 +410,47 @@ def normalize_security_level(raw, has_auth, has_priv):
     return "noAuthNoPriv"
 
 
+SNMP_TIMEOUT = 6               # 每次 SNMP 请求等多少秒没有回应就重传一次（net-snmp 的 -t）
+SNMP_RETRIES = 2               # 重传次数（-r）：最多试 1 + 2 次
+BULK_ROWS = 10                 # snmpbulkwalk 一次请求取多少行（net-snmp 的 -Cr，也是它的默认值）：
+                               # 应答不到 1 KB、不会触发 IP 分片；请求数约是逐行 snmpwalk 的十分之一
+BULK_MAX_ERRORS = 2            # snmpbulkwalk 报错几次后，本次采集余下的表都改用 snmpwalk
+
+
+def command_requests(binary, rows):
+    """一条命令大约发了多少次请求：snmpget 1 次；snmpwalk 每行一次（外加判断表尾的一次）；snmpbulkwalk 每 BULK_ROWS 行一次。"""
+    if binary == "snmpget":
+        return 1
+    if binary == "snmpbulkwalk":
+        return (rows + BULK_ROWS) // BULK_ROWS
+    return rows + 1
+
+
+def is_timeout_error(err, spent, timeout):
+    """这条命令有没有等到超时：net-snmp 报 Timeout / No Response，或耗时已经达到一次超时等待。"""
+    lowered = safe_text(err).lower()
+    return u"timeout" in lowered or u"no response" in lowered or spent >= timeout
+
+
 class SnmpClient(object):
     def __init__(self, ip, port, version, community, username=None, auth_key=None,
                  auth_protocol=None, priv_key=None, priv_protocol=None, context_name=None,
-                 security_level=None, debug=None):
+                 security_level=None, debug=None, timeout=None):
         self.debug = debug
-        self.walk_times = {}      # 各 OID 最近一次 snmpwalk 完成时刻（速率二次采样算 Δ秒）
+        self.walk_times = {}      # 各 OID 最近一次遍历完成时刻（速率二次采样算 Δ秒）
         self.failures = []        # 返回非 0 且无数据的命令，供 [DIAGNOSIS] 汇总
         self.command_count = 0
+        self.commands = []        # 每条命令一项：cmd、oid、rc、spent、rows、requests、waits（见 _exec）
         self.host = (ip or "127.0.0.1").strip()
         self.port = str(port or "161").strip()
         self.version = safe_text(version).strip().lower() or "2c"
+        self.timeout = float(timeout) if timeout else float(SNMP_TIMEOUT)
+        self.timeout_text = "%g" % self.timeout
+        # SNMPv1 没有 GetBulk；版本号写成别的（如 v2c）时命令行按 2c 发，这里也按 2c 对待
+        self.bulk = (self.version if self.version in ("1", "2c", "3") else "2c") != "1"
+        self.bulk_trusted = False       # 批量遍历取到过数据没有（取到过之后，没有数据的表就是设备真的没有这张表）
+        self.bulk_errors = 0
+        self.bulk_off_reason = u""     # 批量遍历被停用的原因（空串 = 没停用）
         self.community = community or "public"
         self.username = username
         self.auth_key = auth_key
@@ -408,8 +462,9 @@ class SnmpClient(object):
             self.context_name = ""
         self.security_level = normalize_security_level(security_level, self.auth_key, self.priv_key)
 
-    def _base_args(self):
-        args = ["-On", "-t", "6", "-r", "2"]
+    def _base_args(self, extra=()):
+        """net-snmp 的命令行参数：选项 + 主机:端口。extra 是加在主机之前的附加选项。"""
+        args = ["-On", "-t", self.timeout_text, "-r", str(SNMP_RETRIES)] + list(extra)
         if self.version == "3":
             args += ["-v", "3", "-u", self.username or "", "-l", self.security_level]
             if self.security_level in ("authNoPriv", "authPriv") and self.auth_protocol:
@@ -424,8 +479,11 @@ class SnmpClient(object):
         args.append(self.host + ":" + self.port)
         return args
 
-    def _exec(self, binary, args):
+    def _exec(self, binary, args, count_failure=True):
+        """执行一条 net-snmp 命令，返回 (返回码, stdout, stderr)，并把这条命令记进 self.commands。
+        count_failure=False：这次调用失败不计入 failures（批量遍历失败后会改用 snmpwalk 重取，不算设备的毛病）。"""
         cmd = [binary] + args
+        oid = safe_text(args[-1]) if args else ""
         started = time.time()
         try:
             p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
@@ -437,23 +495,107 @@ class SnmpClient(object):
             code, out_text, err_text = 127, u"", u"snmp command not found"
         spent = time.time() - started
         self.command_count += 1
-        if code != 0 and out_text.strip() == "":
-            self.failures.append({"cmd": binary, "oid": safe_text(args[-1]) if args else "",
+        # 行数：遍历只数真正落在这一列里的行（键带索引）。设备没有这张表时 net-snmp 只回一行「No Such Object」，
+        # 键是列 OID 本身，不算数据；回放桩的那一行键是 SNMPv2-SMI::enterprises.<OID>，同样不计。
+        if binary == "snmpget":
+            rows = 1 if "=" in out_text else 0
+        else:
+            rows = sum(1 for line in out_text.splitlines()
+                       if "=" in line and line.split("=", 1)[0].strip().lstrip(".").startswith(oid + "."))
+        # 按耗时估算超时重传的次数：请求等满 timeout 秒没有回应，net-snmp 才重传，所以一条命令的耗时 ≈ 正常耗时 + timeout × 次数
+        waits = int(spent // self.timeout) if spent >= self.timeout else 0
+        self.commands.append({"cmd": binary, "oid": oid, "rc": code, "spent": spent,
+                              "rows": rows, "requests": command_requests(binary, rows), "waits": waits})
+        if count_failure and code != 0 and out_text.strip() == "":
+            self.failures.append({"cmd": binary, "oid": oid,
                                   "rc": code, "err": err_text.strip().splitlines()[0] if err_text.strip() else ""})
         if self.debug is not None:
-            self.debug.command(u"SNMP %s %s" % (binary, safe_text(args[-1]) if args else ""),
-                               mask_argv(cmd), code, spent, out_text, err_text)
+            extra = u""
+            if binary != "snmpget":
+                extra += u"，%d 行（约 %d 次请求）" % (rows, command_requests(binary, rows))
+            if waits:
+                extra += u"，其中约 %d 秒在等超时重传" % (waits * self.timeout)
+            self.debug.command(u"SNMP %s %s" % (binary, oid), mask_argv(cmd), code, spent, out_text, err_text, extra)
         return code, out_text, err_text
 
-    def walk(self, oid):
-        code, out, err = self._exec("snmpwalk", self._base_args() + [oid])
-        result = _parse_walk_output(out)
+    def _finish_walk(self, oid, binary, result, code, err, out):
         self.walk_times[oid] = time.time()
-        logger.debug("snmpwalk %s -> rc=%s rows=%s err=%s\nraw output:\n%s",
-                     oid, code, len(result), (err or "")[:80], out[:8000] if out else "(empty)")
+        logger.debug("%s %s -> rc=%s rows=%s err=%s\nraw output:\n%s",
+                     binary, oid, code, len(result), (err or "")[:80], out[:8000] if out else "(empty)")
         if code != 0 and not result:
-            logger.error("snmpwalk %s failed rc=%s: %s", oid, code, (err or "")[:200])
+            logger.error("%s %s failed rc=%s: %s", binary, oid, code, (err or "")[:200])
         return result
+
+    def disable_bulk(self, reason):
+        """停用批量遍历，本次采集余下的表都用 snmpwalk。"""
+        if self.bulk:
+            self.bulk = False
+            self.bulk_off_reason = safe_text(reason)
+            logger.warning("snmpbulkwalk disabled: %s", self.bulk_off_reason)
+
+    def walk(self, oid, bulk=None):
+        """遍历一列 → {完整 OID: 原始值串}。
+
+        v2c / v3 优先用 snmpbulkwalk（GetBulk，一次请求取 BULK_ROWS 行）：设备要查的变量数不变，请求数约为逐行
+        snmpwalk 的十分之一。逐行遍历时脚本每秒向设备发一百多个请求，设备 SNMP 进程忙不过来或链路丢包时，
+        每丢一个请求就要白等 timeout 秒再重传。自动改用 snmpwalk 的情形：
+          · 执行节点没有 snmpbulkwalk 命令；
+          · 批量请求报错或超时（这一条命令立即用 snmpwalk 重取；命令不存在、超时或连续报错后余下的表都不再用批量）；
+          · 还没取到过数据时遇到没有数据的表：用 snmpwalk 复核，发现设备其实有数据（设备对 GetBulk 的支持有问题）。
+            批量遍历取到过数据之后，没有数据的表就是设备真的没有这张表，不再复核。
+        bulk=False 强制用 snmpwalk。设备不支持 GetBulk 时结果与 snmpwalk 一样都是到第一个缺口为止。
+        """
+        if self.bulk and bulk is not False:
+            code, out, err = self._exec("snmpbulkwalk", self._base_args(("-Cr", str(BULK_ROWS))) + [oid], count_failure=False)
+            result = _parse_walk_output(out)
+            rows = self.commands[-1]["rows"]
+            if code == 0:
+                if rows:
+                    self.bulk_trusted = True
+                if rows or self.bulk_trusted:
+                    return self._finish_walk(oid, "snmpbulkwalk", result, code, err, out)
+                # 还没取到过数据就遇到没有数据的表：分不清是设备没有这张表，还是设备不支持 GetBulk——用 snmpwalk 复核
+                code2, out2, err2 = self._exec("snmpwalk", self._base_args() + [oid])
+                result2 = _parse_walk_output(out2)
+                if self.commands[-1]["rows"]:
+                    self.disable_bulk(u"snmpbulkwalk 遍历 %s 没有取到数据，snmpwalk 有 %d 行" % (oid, self.commands[-1]["rows"]))
+                    return self._finish_walk(oid, "snmpwalk", result2, code2, err2, out2)
+                return self._finish_walk(oid, "snmpbulkwalk", result, code, err, out)
+            # 批量请求报错或超时：这一条立即用 snmpwalk 完整重取；报错是「命令不存在」或超时、或已连续报错时，余下的表都不再用批量
+            if code == 127 and err.strip() == "snmp command not found":
+                self.disable_bulk(u"执行节点没有 snmpbulkwalk 命令（net-snmp 工具包没装全）")
+            else:
+                self.bulk_errors += 1
+                if is_timeout_error(err, self.commands[-1]["spent"], self.timeout) or self.bulk_errors >= BULK_MAX_ERRORS:
+                    self.disable_bulk(u"snmpbulkwalk 遍历 %s 失败（返回码 %s：%s），设备可能不支持 GetBulk" % (
+                        oid, code, (err.strip().splitlines() or [u""])[0][:120]))
+        code, out, err = self._exec("snmpwalk", self._base_args() + [oid])
+        return self._finish_walk(oid, "snmpwalk", _parse_walk_output(out), code, err, out)
+
+    def stats(self):
+        """本次采集的 SNMP 统计（写进 DEBUG 的叙事与结论）。
+
+        waits 是按耗时估算的超时重传次数：请求等满 timeout 秒没有回应 net-snmp 才重传，一条命令的耗时
+        ≈ 正常耗时 + timeout × 次数，所以耗时每过一个 timeout 的整数倍就算一次。设备只是慢而没有丢包、
+        且一条命令本身就超过 timeout 秒时会被多算，所以这是估算，以 [OUTPUT] 里每条命令的耗时为准。
+        """
+        total = {"commands": len(self.commands), "rows": 0, "requests": 0, "spent": 0.0, "waits": 0,
+                 "wait_seconds": 0.0, "slow_commands": 0, "bulk_commands": 0, "walk_commands": 0, "errors": 0}
+        for item in self.commands:
+            total["rows"] += item["rows"]
+            total["requests"] += item["requests"]
+            total["spent"] += item["spent"]
+            total["waits"] += item["waits"]
+            total["wait_seconds"] += item["waits"] * self.timeout
+            total["slow_commands"] += 1 if item["waits"] else 0
+            total["bulk_commands"] += 1 if item["cmd"] == "snmpbulkwalk" else 0
+            total["walk_commands"] += 1 if item["cmd"] == "snmpwalk" else 0
+            total["errors"] += 1 if item["rc"] != 0 else 0
+        total["wait_seconds"] = round(total["wait_seconds"], 1)
+        total["timeout"] = self.timeout
+        total["bulk"] = self.bulk
+        total["bulk_off_reason"] = self.bulk_off_reason
+        return total
 
     def get_detail(self, oid):
         """snmpget 并返回 (原始返回串, 返回码, stderr)，供前置检查判断成败与诊断。"""
@@ -1100,7 +1242,22 @@ def collect_scalars(client, log):
     return values
 
 
-OPTICAL_NO_READING = {BRAND_HUAWEI: (-1,)}      # 光功率表里「未插光模块 / 该端口不支持」的读数（华为云山 OS 的 S5755-H 实测为 -1）
+# 光功率表里「没有有效读数」的占位值（原值单位 0.01 dBm），按品牌。
+# 华为云山 OS 的 S5755-H 实测为 -1（未插光模块、该端口不支持）；H3C Comware 7 实测为 2147483647（32 位整数最大值，
+# 设备用它表示读数无效——0.1.5 及之前把它当成 21474836.47 dBm 输出，光功率状态也跟着判成「过高」）。
+OPTICAL_NO_READING = {BRAND_HUAWEI: (-1,), BRAND_H3C: (2147483647,)}
+OPTICAL_NO_READING_TEXT = {-1: u"未插光模块或该端口不支持", 2147483647: u"32 位整数最大值，设备用它表示读数无效"}
+OPTICAL_IMPOSSIBLE = 1000000        # |原值| ≥ 100 万即 1 万 dBm，物理上不可能：不分品牌一律当无效读数
+
+
+def optical_reading_valid(brand_name, value):
+    """光功率原值是不是有效读数：不是该品牌已知的占位值，也没有大到物理上不可能。"""
+    if value in OPTICAL_NO_READING.get(brand_name, ()):
+        return False
+    try:
+        return abs(float(value)) < OPTICAL_IMPOSSIBLE
+    except (TypeError, ValueError):
+        return False
 
 
 def canonical_index(index):
@@ -1143,18 +1300,40 @@ def same_index(left, right):
 
 def optical_readings(client, log, state):
     """读光功率表并去掉无效读数：[(指标, {表索引: 原始值}, 表 OID)]；没有光功率表的品牌返回 []。"""
-    invalid = OPTICAL_NO_READING.get(state.get("brand"), ())
-    out, dropped = [], 0
-    for key, oid in optical_tables(state.get("brand")):
+    brand_name = state.get("brand")
+    out, dropped = [], {}
+    for key, oid in optical_tables(brand_name):
         table = walk_numbers(client, oid)
-        for index in [one for one, value in table.items() if value in invalid]:
+        for index in [one for one, value in table.items() if not optical_reading_valid(brand_name, value)]:
+            value = table[index]
+            dropped[value] = dropped.get(value, 0) + 1
             del table[index]
-            dropped += 1
         out.append((key, table, oid))
     if dropped:
-        log.event("INFO", "optical.invalid",
-                  note=u"光功率表里 %d 行读数是 %s（未插光模块或该端口不支持），不输出" % (dropped, u"、".join(str(one) for one in invalid)),
-                  dropped=dropped)
+        def text(value):                 # 占位值的含义；不在已知清单里的一律是「物理上不可能的读数」
+            return OPTICAL_NO_READING_TEXT.get(value, u"物理上不可能的读数")
+        items = sorted(dropped)
+        if len(items) == 1:
+            note = u"光功率表里 %d 行读数是 %d（%s），不输出" % (dropped[items[0]], items[0], text(items[0]))
+        else:
+            note = u"光功率表里 %d 行读数是无效值（%s），不输出" % (
+                sum(dropped.values()), u"、".join(u"%d ×%d（%s）" % (one, dropped[one], text(one)) for one in items))
+        log.event("INFO", "optical.invalid", note=note, dropped=sum(dropped.values()))
+    state["optical_dropped"] = dict(dropped)      # 供缺指标的原因说明用：有读数因为占位值被丢弃
+    if brand_name == BRAND_H3C:
+        # H3C 光功率有新旧两组 OID，同一方向设备只会支持其中一组：说明这次是哪种情况，免得把「另一组没数据」当成缺指标
+        new_rows = sum(len(table) for key, table, _oid in out if key in (K_IF_RX, K_IF_TX))
+        old_rows = sum(len(table) for key, table, _oid in out if key in (K_IF_RX_OLD, K_IF_TX_OLD))
+        if new_rows and old_rows:
+            verdict = u"两组都有数据，两组指标都输出（光功率状态按新版算）"
+        elif new_rows:
+            verdict = u"只有新版有数据（旧版两项指标不输出，属预期）"
+        elif old_rows:
+            verdict = u"只有旧版有数据（新版两项指标不输出，属预期）"
+        else:
+            verdict = u"两组都没有数据"
+        log.event("DEBUG", "optical.oidset", note=u"H3C 光功率两组 OID：新版 %d 行、旧版 %d 行；%s" % (new_rows, old_rows, verdict),
+                  new_rows=new_rows, old_rows=old_rows)
     return out
 
 
@@ -1436,6 +1615,66 @@ def expected_metrics(brand_name):
     return list(DEVICE_METRICS.get(brand_name, ())) + list(PORT_METRICS) + list(SCALAR_METRICS)
 
 
+# H3C 光功率的新旧两组 OID，同一方向二选一：设备只会支持其中一组
+OPTICAL_ALTERNATIVES = ((K_IF_RX, K_IF_RX_OLD), (K_IF_TX, K_IF_TX_OLD))
+
+
+def missing_metrics(expected, emitted):
+    """应输出却没有输出的指标。
+
+    H3C 的光功率新旧两组 OID 是二选一的：同一方向有一组输出了，另一组就不算缺（设备支持新版时旧版两项必然没有
+    数据，反之亦然）；两组都没有数据才计入未输出。"""
+    missing = [key for key in expected if key not in emitted]
+    for group in OPTICAL_ALTERNATIVES:
+        if any(key in emitted for key in group):
+            missing = [key for key in missing if key not in group]
+    return missing
+
+
+def snmp_delay_diagnosis(stats):
+    """超时重传明显时的一条诊断 {level, symptom, cause, fix}；没有超时重传返回 None。"""
+    waits = stats.get("waits") or 0
+    if not waits:
+        return None
+    timeout = stats.get("timeout") or SNMP_TIMEOUT
+    symptom = (u"SNMP 命令合计 %.1f 秒，其中约 %d 秒是在等设备回应：%d 条命令里有 %d 条的耗时是 %g 秒的整数倍多，"
+               u"按耗时估算有 %d 次请求没在 %g 秒内得到回应（占 SNMP 耗时约 %.0f%%）"
+               % (stats.get("spent", 0.0), stats["wait_seconds"], stats.get("commands", 0), stats.get("slow_commands", 0),
+                  timeout, waits, timeout, 100.0 * stats["wait_seconds"] / stats.get("spent", 1.0)))
+    cause = (u"请求等满 %g 秒没有回应，net-snmp 才重传：设备的 SNMP 进程忙不过来，或执行节点到设备的链路丢包。"
+             u"同一台设备同时被多个系统采集（Zabbix、平台上的其它采集任务）时容易出现。"
+             u"任务的超时时间小于一次采集的耗时时，平台上表现为 run timeout" % timeout)
+    fix = (u"①任务的超时时间要大于一次采集的耗时，建议不小于 300 秒，采集间隔不小于 5 分钟；"
+           u"②确认同一台设备没有被重复采集（平台上的采集任务、Zabbix），能停的停掉或错开时间；"
+           u"③在执行节点单独计时一条命令，看脚本之外是否也慢：snmpbulkwalk -v2c -c <团体名> -On -t %g -r %d -Cr%d "
+           u"<设备IP>:161 1.3.6.1.2.1.2.2.1.20" % (timeout, SNMP_RETRIES, BULK_ROWS))
+    return {"level": "WARN" if waits >= 2 else "INFO", "symptom": symptom, "cause": cause, "fix": fix}
+
+
+def report_snmp(log, stats):
+    """DEBUG：批量遍历的状态，以及本次 SNMP 的命令数、请求数、按耗时估算的超时重传；等待明显时登记一条诊断。"""
+    if stats["bulk_off_reason"]:
+        log.event("INFO", "snmp.bulk", note=u"批量遍历（snmpbulkwalk）已停用，改用 snmpwalk：%s" % stats["bulk_off_reason"])
+    elif stats["bulk"]:
+        log.event("DEBUG", "snmp.bulk",
+                  note=u"批量遍历：v2c / v3 用 snmpbulkwalk（一次请求取 %d 行），本次 %d 条；逐行 snmpwalk %d 条"
+                       % (BULK_ROWS, stats["bulk_commands"], stats["walk_commands"]))
+    else:
+        log.event("DEBUG", "snmp.bulk", note=u"SNMPv1 没有 GetBulk，全部用 snmpwalk（本次 %d 条）" % stats["walk_commands"])
+    note = (u"SNMP：命令 %d 条，应答 %d 行、约 %d 次请求，合计 %.1f 秒；%d 条命令的耗时超过 %g 秒"
+            % (stats["commands"], stats["rows"], stats["requests"], stats["spent"], stats["slow_commands"], stats["timeout"]))
+    if stats["waits"]:
+        note += u"，按耗时估算超时重传 %d 次、等待约 %d 秒" % (stats["waits"], stats["wait_seconds"])
+    else:
+        note += u"，没有超时重传"
+    log.event("WARN" if stats["waits"] >= 2 else "DEBUG", "snmp.stats", note=note, **stats)
+    diagnosis = snmp_delay_diagnosis(stats)
+    if diagnosis:
+        # 排在诊断最前面：它决定这次采集要多久，其它条目（光功率异常、缺指标）都在它之后
+        log.problem("SNMP_RETRANSMIT", diagnosis["symptom"], diagnosis["cause"], diagnosis["fix"],
+                    level=diagnosis["level"], first=True)
+
+
 def verdict_lines(state, records):
     """一眼结论：本轮成功还是失败、哪台设备、什么原因、先改什么。放在 DEBUG 输出最前面。"""
     ip_addr = safe_text(state.get("ip"))
@@ -1458,12 +1697,35 @@ def verdict_lines(state, records):
     missing = state.get("missing") or []
     tail = (u"应输出的指标全部输出。" if not missing else
             u"未输出 %d 项：%s——原因见 [DIAGNOSIS] 与 [SUMMARY]。" % (len(missing), u"、".join(missing)))
+    elapsed_text = (u"%.1f 秒" % elapsed) if elapsed is not None else u"-"
+    snmp_stats = state.get("snmp_stats") or {}
+    if snmp_stats.get("waits"):
+        elapsed_text += u"，其中约 %d 秒在等设备回应（SNMP 请求超时重传，见 [DIAGNOSIS]）" % snmp_stats["wait_seconds"]
     third = u"[VERDICT] 运行时长 %s；STP 累计拓扑变化 %s；二次采样间隔 %g 秒；耗时 %s。%s" % (
         (u"%s 秒" % state["uptime"]) if state.get("uptime") is not None else u"取不到",
         state.get("stp") if state.get("stp") is not None else u"取不到",
         state.get("sample_seconds") or 0,
-        (u"%.1f 秒" % elapsed) if elapsed is not None else u"-", tail)
+        elapsed_text, tail)
     return [head, second, third]
+
+
+def _optical_missing_reason(key, state, brand_name, gate):
+    """光功率指标没有输出的原因（不含占位值的说明，那部分由 _missing_reason 补上）。"""
+    if brand_name not in (BRAND_H3C, BRAND_HUAWEI):
+        return u"光功率：该品牌没有光功率 OID（只有 H3C、华为输出）"
+    if not gate:
+        return u"光功率：接口表没有数据"
+    optical_stat = state.get("optical_stat") or {}
+    if optical_stat.get("unmapped") and not (optical_stat.get("direct") or optical_stat.get("entity")):
+        return (u"光功率：光模块表有 %d 行读数，但都对不到接口上（表索引既不是接口索引，在实体名表里也找不到能对应上的端口）——"
+                u"该型号的索引方式脚本还不认识，把 [OUTPUT] 里光功率表与实体名表（1.3.6.1.2.1.47.1.1.1.1.7）的输出发给开发人员" % optical_stat["unmapped"])
+    if gate.get("optical_skipped"):
+        return (u"光功率：只对 link up 的端口输出；%d 个 link 非 up 的端口在光模块表里有读数但未输出"
+                u"（无光时的底数，不是有效值），link up 的端口在表里没有数据（未插光模块、不是光口，或该型号用的是另一组 OID）" % gate["optical_skipped"])
+    if brand_name == BRAND_H3C:
+        return (u"光功率：H3C 新旧两组 OID（1.3.6.1.4.1.25506.2.70.1.1.1.9 / .12 与 1.3.6.1.4.1.2011.10.2.70.1.1.1.9 / .12）"
+                u"里，link up 的端口都没有有效读数（电口、未插光模块，或这台设备用的是脚本没有的第三组 OID）")
+    return u"光功率：link up 的端口在光模块表里没有数据（未插光模块、不是光口，或该型号用的是另一组 OID）"
 
 
 def _missing_reason(key, state):
@@ -1473,18 +1735,14 @@ def _missing_reason(key, state):
     brand_name = state.get("brand")
     gate = state.get("link_gate") or {}
     if key in OPTICAL_KEYS or key in (K_IF_RX_POWER_STATE, K_IF_TX_POWER_STATE):
-        if brand_name not in (BRAND_H3C, BRAND_HUAWEI):
-            return u"光功率：该品牌没有光功率 OID（只有 H3C、华为输出）"
-        if not gate:
-            return u"光功率：接口表没有数据"
-        optical_stat = state.get("optical_stat") or {}
-        if optical_stat.get("unmapped") and not (optical_stat.get("direct") or optical_stat.get("entity")):
-            return (u"光功率：光模块表有 %d 行读数，但都对不到接口上（表索引既不是接口索引，在实体名表里也找不到能对应上的端口）——"
-                    u"该型号的索引方式脚本还不认识，把 [OUTPUT] 里光功率表与实体名表（1.3.6.1.2.1.47.1.1.1.1.7）的输出发给开发人员" % optical_stat["unmapped"])
-        if gate.get("optical_skipped"):
-            return (u"光功率：只对 link up 的端口输出；%d 个 link 非 up 的端口在光模块表里有读数但未输出"
-                    u"（无光时的底数，不是有效值），link up 的端口在表里没有数据（未插光模块、不是光口，或该型号用的是另一组 OID）" % gate["optical_skipped"])
-        return u"光功率：link up 的端口在光模块表里没有数据（未插光模块、不是光口，或该型号用的是另一组 OID）"
+        reason = _optical_missing_reason(key, state, brand_name, gate)
+        dropped = state.get("optical_dropped") or {}
+        if dropped and not reason.startswith(u"光功率：该品牌"):
+            # 有读数因为占位值被丢弃：说清楚，免得被当成「link up 的端口在表里没有数据」
+            reason += (u"；另外光模块表里有 %d 行读数是占位值（%s），没有输出——缺的正是这些 link up 的端口时，"
+                       u"说明模块读数无效，按实际型号看待"
+                       % (sum(dropped.values()), u"、".join(u"%d ×%d" % (value, number) for value, number in sorted(dropped.items()))))
+        return reason
     if key == K_IF_DUPLEX:
         if state.get("interface_rows") == 0:
             return u"接口：没有可输出的接口（接口表为空）"
@@ -1531,13 +1789,15 @@ def emit(records, log, state):
             write_out(line + "\n")
         emitted = set(key for row in records for key in row["vals"])
         expected = expected_metrics(state.get("brand")) if state.get("snmp_ok") else [K_SNMP_AVAILABLE]
-        missing = [key for key in expected if key not in emitted]
+        missing = missing_metrics(expected, emitted)
         elapsed = state.get("elapsed")
-        write_out(u"[SUMMARY] version=%s python=%s ip=%s brand=%s snmp=%s records=%d metrics=%d/%d missing=%d problems=%d snmp_commands=%d elapsed=%s\n" % (
+        snmp_stats = state.get("snmp_stats") or {}
+        write_out(u"[SUMMARY] version=%s python=%s ip=%s brand=%s snmp=%s records=%d metrics=%d/%d missing=%d problems=%d snmp_commands=%d elapsed=%s snmp_rows=%d snmp_waits=%d\n" % (
             VERSION, sys.version.split()[0], safe_text(state.get("ip")), state.get("brand"),
-            u"ok" if state.get("snmp_ok") else u"unreachable", len(records), len(emitted & set(expected)),
+            u"ok" if state.get("snmp_ok") else u"unreachable", len(records), len(expected) - len(missing),
             len(expected), len(missing), len(log.problems), state.get("command_count") or 0,
-            (u"%.1fs" % elapsed) if elapsed is not None else u"-"))
+            (u"%.1fs" % elapsed) if elapsed is not None else u"-",
+            snmp_stats.get("rows", 0), snmp_stats.get("waits", 0)))
         groups = {}
         for key in missing:
             groups.setdefault(_missing_reason(key, state), []).append(key)
@@ -1671,10 +1931,14 @@ def run_collection(client, log, state, sample_seconds):
                     level="WARN")
     log.event("DEBUG", "collect.start", note=u"开始采集：设备 %s（品牌 %s）" % (state["ip"], BRAND_LABEL.get(brand_name, brand_name)))
     records = collect_all(client, log, state, sample_seconds)
+    # SNMP 统计：批量遍历用上了没有、发了多少请求、按耗时估算有多少次超时重传；等待明显时登记一条诊断（排在最前面）
+    stats = client.stats()
+    state["snmp_stats"] = stats
+    report_snmp(log, stats)
     # 应输出的指标没有全部输出：登记成一条诊断（DEBUG 的 [DIAGNOSIS] 逐项说明原因），不能只写在 [SUMMARY] 里、上面却写「未发现问题」
     expected = expected_metrics(brand_name)
     emitted = set(key for row in records for key in row["vals"])
-    missing = [key for key in expected if key not in emitted]
+    missing = missing_metrics(expected, emitted)
     state["missing"] = missing
     if missing:
         groups = {}
