@@ -1037,3 +1037,26 @@ items:
     scenario: 僵尸主机（无人纳管、无归属、已停用的主机）监控大屏——只读 CMDB HOST 模型，按「已停用 / Agent异常或采集丢失 / 未纳管 / 无心跳 / 未监控 / 状态未登记 / 无归属 / 信息残缺」计分判定僵尸、疑似、健康，展示成因分布与被占用的 vCPU、内存、磁盘；不依赖监控指标
     notes: "仪表盘 _DASHBOARD 实例的配置包：配置 JSON + 导入说明 + 内容清单 + 判定口径。配置环境 192.168.110.24 / org 1888 已建：instanceId=662de0de7382d，名称「僵尸主机监控」，分类「大屏」，验收 URL https://192.168.110.24/next/dashboard/dashboard/v2/662de0de7382d?_fullscreen_=true。导入：POST /v2/object/_DASHBOARD/instance，body 为包内 JSON 原文（平铺，勿包 instance）；前端导入页（ImportInstanceWithJson，按 instanceId 匹配）未验证。判定口径：先归一 agent 状态（_agentStatus 为 正常/异常/已卸载 照搬；为空且 agentVersion 非空记「已安装」；其余「未纳管」，各信号按归一后的状态判定、不重复计分），再逐台计分——已停用 60、Agent异常/采集丢失 50、未纳管 25、无心跳 10、未监控 10、状态未登记 10、无归属 10、信息残缺 5；僵尸指数 ≥50 僵尸、25–49 疑似、<25 健康。调整口径：改 development/dashboards/zombie-host-dashboard/build_dashboard.py 里的 SIGNALS（条件、权重、阈值只此一处），重新生成后用 dashboard update 全量回写。现网 HOST 1927 台里 _agentStatus、vmstatus、collectedDataStatus、user、department、monitorStat 全空，isMonitor 全为「否」，_agentHeartBeat 全为 -1：硬证据信号命中 0，能区分主机的只有有没有 agent（有 agentVersion 的 451 台）和管理属性是否登记；2026-12-18 试算僵尸 1465、疑似 462、健康 0。验证：创建与三次更新均 code=0，读回配置与本地 215 项逐项一致；无头浏览器带会话打开真实页面，全屏 1920×1080 与 1440×900 普通窗口两种视图渲染正常，两个数据源经网关返回，控制台无表达式报错；判定逻辑用 22 个构造用例核对；主机名链接打开实例详情、「主机总数」卡打开主机列表、Top 榜自动滚动。未验证：其他环境与其他构件版本（本环境 general-charts 1.24.10 / chart-v2 1.111.8 / dashboard-v2 1.19.2 / presentational-bricks 1.339.2）、前端导入页、HOST 超过 3000 台的环境（cmdb-list 单页上限，超出只统计前 3000 台）、硬证据信号在真实数据下的展示。页面默认手动刷新：要自动刷新，在工具栏选间隔或 URL 带 refreshInterval=<秒>。建盘过程里确认的通用做法（暗黑大屏配方、构件行为、表达式引擎、真实页面自检）在 formats/dashboard-kit/{bigscreen,bricks-behavior,expression-and-verify}.yaml，下次建盘先读这三份，不必再翻现有仪表盘推测。"
     added: "2026-12-18"
+
+  - id: abac-policy-tool-source
+    name: ABAC 权限策略工具源码
+    category: scripts
+    files: [EasyOps开发脚本合集/tools/abac_policy_tool.py]
+    version: "1.0.0"
+    history:
+      - {ver: "1.0.0", date: "2026-12-23", change: "初版归档：把策略规格 JSON 校验并展开成 PERMISSION_POLICY@ONEMODEL 实例，输出与平台实例导出同格式的 Excel、实例 JSON、平台规则校验体；复刻平台创建策略时的规则校验；按资源 × 动作给出影响提示；同名策略防覆盖；写出后回读比对；带 parse / explain / headers 子命令。55 项离线回归，以平台真实导出为夹具；工具生成的 4 条示例策略经平台规则校验与导入预检通过"}
+    scenario: 自然语言权限需求 → EasyOps ABAC 策略（PERMISSION_POLICY@ONEMODEL）→ 平台实例导出格式的 Excel；也用于读回、解读、对账平台导出的策略 Excel。编排侧运行（Python 3 + openpyxl），只读写本地文件，不访问网络
+    notes: "用法：python3 abac_policy_tool.py --help（文件头有规格格式、占位符、权限档位、退出码、安全提示）。开发副本、离线回归与平台真实导出的夹具在 ../development（INDEX id: abac-policy-tool-source），改源码在 development 改并让回归通过，再同步这一份（回归里有逐字节一致的检查）。流程见 ../flows/configure-abac-policy.yaml，知识见 ../objects.yaml#permission_policy。工具自身不向平台写数据；向平台导入策略的各条路径都未真调。"
+    added: "2026-12-23"
+
+  - id: abac-policy-excel-demo
+    name: ABAC 权限策略实例 Excel（示例策略）
+    category: other
+    files: [权限策略_ABAC策略实例_1.0.0.zip]
+    version: "1.0.0"
+    history:
+      - {ver: "1.0.0", date: "2026-12-23", change: "初版入库：4 条示例策略 25 条规则（用户组只读网络设备、应用系统负责人管理名下主机、禁止删除 Windows 主机、主机管理人员全权限），用于演示自然语言需求 → ABAC 策略 → 平台实例导出格式 Excel 的能力；包内含实例 JSON、平台规则校验体、导入说明；平台规则校验 4/4 通过，导入预检解析出 4 条待新增、无失败行"}
+    based_on: abac-policy-tool-source
+    scenario: ABAC 策略配置能力的交付样例——EasyOps 权限中心策略（CMDB 模型 PERMISSION_POLICY@ONEMODEL）的实例 Excel，格式与平台 instance_excel export 一致
+    notes: "⚠️是示例策略，不是现网的真实权限需求，策略名带【示例】前缀，未导入任何环境。原样导入会改变现网普通用户的权限：示例涉及的资源（主机、交换机、路由器）上相应动作会从白名单改成由策略判定，没有被允许策略覆盖到的用户会失去权限，导入说明第五节逐行列了影响。导入预检（instance_excel validate）已在 192.168.110.24 org1888 实测通过；导入本身未执行。拿到真实需求后用同一条能力重新生成并替换本商品。"
+    added: "2026-12-23"

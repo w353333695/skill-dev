@@ -326,6 +326,43 @@ entities:
       - "关闭接口拿到非 24 位 hex 的 ID 报 HTTP 500「invalid id <id>: encoding/hex: …」（实测）；24 位 hex 但不存在时源码返回「can not find event: <id>」（internal/monitoreventop/monitor_event.go:306-308，未实测）。两种情况都是整批不生效。"
       - "回查是否已关闭要用关闭时记下的 eventId 列表（不要换成 alertId）；告警持续期间反复触发（alertCount 增长）eventId 不变（实测 alertCount=143502 的一条仍是同一 eventId）。"
       - "手动关闭后，当前告警表里这一行会换成恢复事件的新 eventId，旧 eventId 不再出现在未恢复查询里——回查用关闭前记下的旧 eventId（objects.yaml#monitor_event_recovery.api_behavior.after_manual_close）。"
+  # ---- 权限中心：ABAC 策略（permission_service:8269，2026-12-23）----
+  permission_policy_name:
+    description: ABAC 策略名——PERMISSION_POLICY@ONEMODEL 的显示键与唯一键；Excel 导入、实例导入都按它 upsert。
+    format: "非空字符串，全模型唯一（索引 u&name）；可含中文、空格与符号"
+    anchor: true
+    used_by:
+      - policy.search（likeName 模糊匹配；返回项的 name）
+      - policy.get（按 instanceId 取，返回 name）
+      - object_instance.import（keys=[name]）
+      - instance_excel.import（按 showKey=name 匹配）
+    rules:
+      - "与现网已有策略同名会整条覆盖对方，包括 system 类型的——动手前用 policy search --all 取现网策略名比对（工具的 --existing）。"
+      - "经策略接口新建的 policyType 固定是 custom；经 CMDB 导入时要自己填 custom。"
+  permission_action_id:
+    description: 权限点 id——策略规则 statement.action 的取值，来自 PERMISSION_RESOURCE_ACTION@ONEMODEL 的 id 字段。
+    format: "多为 <系统>:<对象>:<动作>（cmdb:instance:list、cmdb:object:access、permission:policy:create），也有带 HTTP 方法和路径的（flow:GET:/flows/@packageId、tool:PUT:/tools/@packageId）"
+    anchor: true
+    used_by:
+      - resource_action.search（返回项的 id）
+      - policy.statement_validate / policy.create（statement[].actions[].id）
+      - policy.debug / policy.validate（请求的 action）
+    rules:
+      - "以现网权限点目录为准（resource_action search --all），不要照文档或源码内置清单硬编码。"
+      - "id 里冒号很多，当查询条件或参数值时整体是一个字符串，不要按冒号拆。"
+      - "资源类型、动作点类型、所属模块由权限点决定：用 abac_policy_tool 并给 --catalog 会自动回填并校验一致性。"
+  permission_policy_subject:
+    description: 策略的生效主体——所有用户（allUser）、用户组（USER_GROUP）、角色（ROLE@ONEMODEL）。
+    format: "Excel 与策略规格里写显示名（用户组 name、角色 role）；实例导入与策略接口用实例 id（13 位 [0-9a-z]）；所有用户用 allUser=true"
+    anchor: false
+    used_by:
+      - object_instance.search（USER_GROUP 取 instanceId+name；ROLE@ONEMODEL 取 instanceId+role）
+      - policy.attach_user_group（userGroupList[].instanceId）
+      - object_instance.import（关系字段 role / user_group 的值）
+    rules:
+      - "角色模型的名称字段是 role 不是 name；用户还会经所在用户组间接拥有角色。"
+      - "「自己负责的 / 本组的」这类随人变化的主体不靠绑定表达，写进 filters：{{.Session.User}} 比用户名，$in {{.Session.Identity}} 比身份集合（写法见 objects.yaml#permission_policy.api_behavior.filters_grammar）。"
+      - "用户组、角色的显示名可能重复：目录里出现重名时工具直接报错，让用户指明是哪一个。"
 
 transitions:
   - from: object_model.list
@@ -589,3 +626,31 @@ transitions:
         pick: 提交过的 eventId 列表
         to: [monitor_event.search_not_recover]
         how: "关闭异步生效：提交后用 query {eventId: {$in: [...]}} 回查，仍返回的就是尚未恢复的；步骤见 flows/close-alerts-batch.yaml"
+  # ---- 权限中心：自然语言 → ABAC 策略 → Excel（2026-12-23；步骤全文见 flows/configure-abac-policy.yaml）----
+  - name: abac_policy_configure
+    desc: "把自然语言权限需求配成 ABAC 策略：取权限点目录与主体目录 → 写策略规格 → 工具校验并生成 Excel → 平台复核规则与导入预检 → 用户确认 →（可选）导入"
+    steps:
+      - from: resource_action.search（或 object_instance.search PERMISSION_RESOURCE_ACTION@ONEMODEL）
+        pick: 每行一个权限点（id / accessLevel / resource / resourceType / system_module；CMDB 来源另带 isDefaultPolicy、defaultPolicy）
+        to: ["abac_policy_tool build --catalog"]
+        how: "run.sh … resource_action search --all --page 1 --pageSize 100 > actions.ndjson。要让影响提示里带上『原默认规则』时改用 CMDB 查询，字段清单见 objects.yaml#permission_resource_action.side_effects"
+      - from: object_instance.search（USER_GROUP / ROLE@ONEMODEL）
+        pick: instanceId 与显示名（用户组 name、角色 role）
+        to: ["abac_policy_tool build --groups / --roles"]
+        how: "各自导成 NDJSON；工具按显示名解析成实例 id，找不到或重名直接报错"
+      - from: policy.search
+        pick: 现网策略的 name
+        to: ["abac_policy_tool build --existing"]
+        how: "policy search --all > existing.ndjson；规格里有同名策略时工具报错，用户确认要覆盖才加 --allow-overwrite"
+      - from: "abac_policy_tool build --validate-dir"
+        pick: "每条策略一个请求体文件，内容是 {statement: YAML 字符串}"
+        to: [policy.statement_validate]
+        how: "逐个 --body-file 提交，让平台按同一套规则再验一遍；不落库"
+      - from: instance_excel.export（PERMISSION_POLICY@ONEMODEL）
+        pick: 导入前的现网策略备份（xlsx）
+        to: ["导入失败或要回退时恢复"]
+        how: "导入会按策略名覆盖同名策略，所以导入前先导出一份现网策略留底"
+      - from: "abac_policy_tool build --xlsx / --instances"
+        pick: Excel（平台实例导出格式）或实例 JSON（keys=[name]，datas）
+        to: [instance_excel.validate, instance_excel.import, object_instance.import, policy.create]
+        how: "先 validate（不落库的导入预检）再导入；三条落地路径的取舍见 objects.yaml#permission_policy.api_behavior.write_paths"

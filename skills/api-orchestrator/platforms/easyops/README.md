@@ -14,6 +14,7 @@
 | **easyops-user** | user_service:8111 | easyops-user.yaml | 用户账号 user（注册/注销/列表/详情）+ password（改密/重置）（2026-10-13）|
 | **secret_service** | secret_service:8154（HTTPS+mTLS） | easyops-secret-service.yaml | 密钥 kv（list/get/get_value/create/update/delete）+ kv_data（update）+ kv_v2（现网未部署）（2026-12-07）|
 | **alert_service** | alert_service:8131 | easyops-alert-service.yaml | 当前告警查询 monitor_event（search_not_recover）+ 手动关闭 monitor_event_recovery（update）（2026-12-14/15）|
+| **easyops-permission** | permission_service:8269 | easyops-permission.yaml | ABAC 策略 policy（列表/详情/模板/规则校验/鉴权诊断；写接口未真调）+ resource_action（权限点目录）+ policy_resource（已配置策略的资源）（2026-12-23）|
 
 > ⚠️ itsm 的 notify_policy 前缀是 `/api/itsc_trigger/v1`（非 flowable_service）但仍走 8134。
 > ⚠️ sys-setting 独立 spec：sys_setting:8271 ≠ flowable_service:8134，api-cli endpoint 是 service 级不支持 per-resource 绑端口，故 work_calendar 另起 spec。work_calendar 被 itsm 的 sla（workingCalendarId, 24hex）跨 system 引用。
@@ -38,6 +39,17 @@
 - 平台内批量执行的成品工具「批量关闭告警」→ `hub/INDEX.yaml` 的 `batch-close-alerts-tool`
 - 前端验收：`${EASYOPS_CMDB_FRONTEND_URL}/next/events/events-list?key=0`
 
+## 权限中心：ABAC 策略配置（permission_service:8269，2026-12-23 接入）
+
+自然语言权限需求（谁、对什么资源、能做什么、限定哪些）→ ABAC 策略 → 平台实例导出格式的 Excel。
+
+- 编排步骤（读知识 → 取目录 → 理解需求并核实数据 → 写规格 → 工具校验 → 用户确认 → 生成 Excel → 平台复核 → 可选导入）→ `flows/configure-abac-policy.yaml`
+- 策略模型、判定顺序（配策略对现网权限的影响）、过滤条件语法、各权限点的默认规则、自然语言对照、Excel 格式与导入解析 → `objects.yaml#permission_policy`；权限点目录 → `#permission_resource_action`；策略模板 → `#permission_policy_template`
+- 接入面、已实测 / 未实测的接口清单、导出与导入配方、前端验收地址 → `systems.yaml#easyops-permission`
+- 策略名 / 权限点 id / 生效主体的字段锚 → `entities.yaml#permission_policy_name` `#permission_action_id` `#permission_policy_subject`，接力见 transitions 的 `abac_policy_configure`
+- 生成 Excel 的工具（规格校验 + 影响提示 + Excel / 实例 JSON / 平台校验体）→ `development/scripts/tools/abac_policy_tool.py`（成品源码见 `hub/INDEX.yaml` 的 `abac-policy-tool-source`）
+- 前端验收：用户 / 角色管理页 `${EASYOPS_CMDB_FRONTEND_URL}/next/permission-center/user-management/user`、`…/role`；策略管理页地址待取证
+
 ## CMDB 采集任务调试
 
 - 调试流程：`flows/debug-cmdb-collector.yaml`。
@@ -57,8 +69,8 @@
 | **systems.yaml** | 4 系统接入：鉴权三件套（+ itsc 权限 for itsm）/ 端口 / org / user / capabilities | 「怎么连」「用哪个 org/user」|
 | **objects.yaml** | 4 系统对象模型 + 副作用：cmdb(模型/实例) + autoops(工具/内置变量/工具包) + itsm(表单/版本/容器/控件/脚本/继承/条件显示 + 触发器/通知/SLA/值班组 + sso_provider 交付契约) + sys-setting(工作日历) | 「对象规则」「接口行为」|
 | **entities.yaml** | 字段锚 + 转换：4 系统主键格式 + 跨实体/跨 system step 接力（含 work_calendar 24hex → sla） | 「字段格式」「编排接线」|
-| **flows/*.yaml** | e2e 流程模板：cmdb(模型/实例/链路) + autoops(工具) + itsm(表单 build/add-version/delete/list + sso-adapter provider 交付 build-sso-provider) | 「规划挡 build/change」「直通挡 读/链路」|
-| **easyops-{cmdb,autoops,itsm,sys-setting,user,secret-service,alert-service}.yaml** | 各系统 api-cli 清单：命令树 + body schema | 「实际调用」|
+| **flows/*.yaml** | e2e 流程模板：cmdb(模型/实例/链路) + autoops(工具) + itsm(表单 build/add-version/delete/list + sso-adapter provider 交付 build-sso-provider) + 权限中心(自然语言配 ABAC 策略并导出 Excel configure-abac-policy) | 「规划挡 build/change」「直通挡 读/链路」|
+| **easyops-{cmdb,autoops,itsm,sys-setting,user,secret-service,alert-service,permission}.yaml** | 各系统 api-cli 清单：命令树 + body schema | 「实际调用」|
 | **sdk/** | 编排侧 Python SDK（api-cli 缺口补丁）：`easyops_client.py`（自包含 py2/3，双模式 openapi AK/SK 签名 + 内网直连，补 multipart/binary 缺口）。【编排侧 tool_package 导入导出/openapi 用；非 agent 工具脚本依赖，属 platform_conventions 例外】| 「编排侧 tool_package 导入导出」「外网 AK/SK 调用」|
 | formats/ | 跨部署复用的格式包：collector-kit（采集器插件 schema）+ sso-provider（sso-adapter 标准 provider 实物范本 oauth2/cas，交付新 provider 直接仿写）+ dashboard-kit（仪表盘配置结构、数据源 DSL 与返回形态、暗黑大屏配方、构件行为、表达式约束与自检——建盘先读这里，不翻现有仪表盘反推）| 「格式范本」「sso provider 实物」「建仪表盘」「暗黑大屏」「dashboard」|
 | development/docs/common/ | 所有套件类型共享的开发、调试、打包、导入和版本维护知识；先读这里再读类型专属文档 | 「公共套件开发知识」「permission denied」「导入失败」 |

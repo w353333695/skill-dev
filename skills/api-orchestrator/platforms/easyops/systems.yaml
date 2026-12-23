@@ -1505,3 +1505,108 @@ systems:
       hub/tools/工具_批量关闭告警_<版本>.tool.tar.gz——前端 /next/tool/management →「导入」，
       或 tool_package.import（SDK，multipart）。
       要把查询结果带离线：monitor_event.search_not_recover --all 取 NDJSON 后转表格（Excel 优先，见 references/hub.md「交付物格式」）。
+
+  # ============================================================================
+  # EasyOps 权限中心（permission_service:8269）—— ABAC 策略配置
+  # 2026-12-23 接入：只读接口经 run.sh 真调通过；写接口只有源码证据、未真调。
+  # 策略模型语义、判定顺序、过滤条件语法、Excel 格式 → objects.yaml#permission_policy；
+  # 编排步骤（自然语言 → 策略 → Excel）→ flows/configure-abac-policy.yaml。
+  # ============================================================================
+  easyops-permission:
+    description: |
+      EasyOps 权限中心（permission_service，名字服务 logic.permission）—— ABAC 策略配置：
+      • policy          —— 策略（CMDB 模型 PERMISSION_POLICY@ONEMODEL 的实例）：列表 / 详情 / 模板 / 规则校验 / 鉴权诊断；
+                            写接口（建 / 改 / 删 / 绑定或解绑用户组）未真调
+      • resource_action —— 权限点目录（策略里能写哪些动作、属于哪个模块、哪类资源）
+      • policy_resource —— 已配置策略的资源清单（给某资源配策略前先看现状）
+      • role_policy     —— 角色关联 / 解除关联策略（未真调，源码里关系 ID 有疑点）
+      常用诉求「用自然语言描述权限需求，配成 ABAC 策略并导出 Excel」走
+      flows/configure-abac-policy.yaml：自然语言 → 策略规格 → abac_policy_tool 校验并生成
+      「CMDB 实例导出格式」的 Excel → 用户确认 →（可选）导入平台。
+
+    spec: easyops-permission.yaml            # api-cli 清单，相对本目录
+    default_endpoint: backend                # 直连 permission_service :8269
+
+    endpoints:
+      backend:                               # 直连后端（HTTP，无 path 前缀；全 verb 通用）
+        base_url: ${EASYOPS_PERMISSION_BACKEND_URL}
+
+    auth: easyops-cookie                     # 与 cmdb/autoops/itsm 同一 cookie（直连 backend 实际不需要）
+
+    env:                                     # 环境变量契约（值在部署根 env.d/<dep>.env，勿从此处取）
+      EASYOPS_PERMISSION_BACKEND_URL: ""     # permission_service 后端完整 URL（含 IP+端口 8269）；端口见 runtime.ports.permission
+      EASYOPS_ORG: ""                        # EasyOps 租户 org
+      EASYOPS_USER: ""                       # EasyOps 用户标识
+      EASYOPS_CMDB_BACKEND_URL: ""           # 取权限点默认规则、用户组 / 角色、实例 Excel 导出与预检时用（easyops-cmdb.yaml）
+      EASYOPS_CMDB_FRONTEND_URL: ""          # 前端页面完整 URL（验收）
+
+    capabilities:
+      policy:
+        search:              "策略列表（分页 page/pageSize 必填；relationResource=资源类型:资源ID 查某资源上的策略）。⚠️返回项不带规则（statement 恒为空数组）"
+        get:                 "策略详情（V2：规则按资源分组，带 role / user_group）"
+        template_list:       "策略模板列表（平台内置的常用规则组合，7 个）"
+        template_get:        "单个策略模板详情"
+        statement_validate:  "规则校验（不落库、不回填；statement 为 YAML 字符串）——建策略前先让平台验一遍规则"
+        debug:               "鉴权诊断：某用户对某资源某动作的判定过程（不落库；带 resourceIds 才有逐实例结果）"
+        validate:            "鉴权：按平台真实逻辑校验「用户能否对资源执行动作」，返回列表类权限点的过滤条件"
+        create:              "【写·未真调】新建自定义策略（POST /api/v2/policy，规则按资源分组，可同时绑用户组）"
+        update:              "【写·未真调】修改自定义策略（system 类型不可改）"
+        delete:              "【写·未真调】删除自定义策略（system 类型、绑了角色的不可删）"
+        attach_user_group:   "【写·未真调】策略绑定用户组"
+        detach_user_group:   "【写·未真调】策略解绑用户组"
+      resource_action:
+        search:              "权限点目录（分页 page/pageSize 必填）。⚠️不返回 isDefaultPolicy / defaultPolicy（恒 false / null），要看默认规则走 CMDB"
+      policy_resource:
+        search:              "已配置策略的资源清单（POST 只读；分页在 body：--body '{page:1,pageSize:50,…}'）"
+      role_policy:
+        attach:              "【写·未真调·有疑点】角色关联策略（源码用的关系 ID 与模型关系 ID 不一致）"
+        detach:              "【写·未真调·有疑点】角色解除关联策略"
+
+    runtime:
+      admin_user: easyops
+      env_required:                          # 调用前 export（run.sh 自动 source env.d/<dep>.env）
+        - "EASYOPS_PERMISSION_BACKEND_URL"
+        - "EASYOPS_ORG"
+        - "EASYOPS_USER"
+      ports: { permission: 8269, cmdb_backend: 8079, frontend: 80 }
+      host_header: admin.easyops.local       # IP 直连须带 Host 头
+      auth: "直连 backend（endpoint.auth=none）只需 org+user header；cookie 非必需。策略接口自身受策略管理权限控制（permission:policy:*，现网只有系统管理员角色有），调用用户用 easyops。规则校验、鉴权诊断不校验调用者权限（源码 policy_service.go:504-523、policy_validate_service.go），可放心用于只读核对"
+      why_separate_system: "permission_service:8269 是独立端口，api-cli 的 endpoint 是 service 级，不能和 cmdb 8079 共用一份清单"
+      port_evidence: "cmd/permission_service/conf/conf.default.yaml:36、.pkgbuild/permission_service/deploy/package.conf.yaml:37、ens-routing.json（logic.permission → 8269）；另一个 8191 是旧进程 permission_extend"
+      contract_note: "平台契约库（FLOW_BUILDER_API_CONTRACT@EASYOPS）里 serviceName=logic.permission 且路径含 policy 的有 27 条，佐证 method+uri，但 request / response schema 为空——请求体字段以源码的校验树与 service 为准。契约库里的 /api/v1/abac_policy*、/api/v1/policy_validate/validate、/api/v1/policy_system_module/:id 在当前源码路由里已不存在（旧契约），未收录"
+      response_wrapper: "单对象接口是 {code, codeExplain, data, error}；列表接口 stdout 是流式 NDJSON（每行一条，total 在 stderr 的 _meta）。列表为空时 stdout 空、exit 0（policy_resource search 在没有策略的资源上就是这样）"
+      body_paging_note: "policy_resource search 的分页参数在请求体里，没有 --page 旗子：--body '{\"page\":1,\"pageSize\":50}'；其它列表的 page / pageSize 是 query 参数"
+      verified_read: |
+        2026-12-23 在 192.168.110.24 org1888 经本清单 run.sh 真调通过（只读）：
+        policy search（total=1，只有系统内置的「策略管理默认策略」）、policy get、policy template_list（7 个）、
+        policy template_get、resource_action search（70 个 / 14 个模块）、policy_resource search、
+        policy statement_validate（合法规则通过 + 6 类错误路径的报错原文）、
+        policy debug（普通用户 wwh1 对主机 3 个动作，结果 Allow、命中的是权限点默认规则）、policy validate。
+        同日用 easyops-cmdb.yaml 的 instance_excel export 取到平台真实导出、instance_excel validate（不落库的导入预检）
+        解析工具生成的 Excel 得到 4 条待新增策略、关系按显示名解析正确。
+      not_verified: |
+        写接口全部未真调（策略是真实权限，共用环境不能拿来做试验）：policy create / update / delete /
+        attach_user_group / detach_user_group、role_policy attach / detach、instance_excel import、
+        object_instance import PERMISSION_POLICY@ONEMODEL。首次经用户确认执行后，把结果回流到
+        objects.yaml#permission_policy.side_effects 对应条目并去掉【未真调】。
+      excel_export_pitfalls: "openpyxl 要用正常模式读导出文件（read_only 模式对这类文件计数失真）；instance_excel validate / import 的 multipart 字段名固定是 attachment（直接给本地路径，不加 @）"
+      not_in_spec: "policy_resource_enable 的旧接口（/api/v1/policy_resource_enable 增删查，其模型在源码里已标 deprecated，internal/dao/consts.go:15-16）与 org 初始化接口（/api/v1/org/*，部署期的系统初始化）未收录：前者已被 V2 查询取代，后者不该在编排里调用"
+
+    export_recipe: |
+      策略是 CMDB 实例，离线交付物 = 平台「实例导出」格式的 Excel（PERMISSION_POLICY@ONEMODEL）：
+      ① 导出现网已有策略：scripts/run.sh --spec $PLATFORMS_ROOT/easyops/easyops-cmdb.yaml instance_excel export PERMISSION_POLICY@ONEMODEL --body '{}' -o <文件.xlsx>
+         （--body '{"more_meta_attr":true}' 多带 创建者 / 创建时间 / 修改者 / 修改时间 四列；
+         导出受模型 readAuthorizers 限制，easyops 走管理员路径全量导出；2026-12-23 实测 1 条策略 5 行数据）
+      ② 由自然语言需求配出的新策略：development/scripts/tools/abac_policy_tool.py build --spec <策略规格.json>
+         --catalog <权限点目录.ndjson> --groups <用户组.ndjson> --roles <角色.ndjson> --xlsx <输出.xlsx>
+         [--instances <实例.json>] [--validate-dir <目录>]——校验规格、打印影响提示、生成与平台导出逐项一致的 Excel；
+         命名 权限策略_<名称>_<版本>.xlsx。读回 / 解读用 parse / explain / headers 子命令。
+      ③ 导入回去（都未真调，先给用户看影响提示并确认）：instance_excel validate 预检（不落库，已实测）
+         → instance_excel import；或 object_instance import PERMISSION_POLICY@ONEMODEL（body = 工具的实例 JSON）；
+         或 policy statement_validate → policy create（经平台规则校验并记变更历史）。
+      Excel 的格式与平台的解析规则见 objects.yaml#permission_policy.api_behavior.excel_format / excel_import。
+
+    acceptance_urls:
+      user_management: "${EASYOPS_CMDB_FRONTEND_URL}/next/permission-center/user-management/user"      # 权限中心 · 用户管理（真实录制 20261010-133954）
+      role_management:  "${EASYOPS_CMDB_FRONTEND_URL}/next/permission-center/user-management/role"      # 权限中心 · 角色管理（前端源码 apps/events/src/Components/TplDatabaseFaultAnalysisCreateKeyModal.yaml:54 的链接）
+      policy_management: "none（待取证）——策略管理页属于同一个权限中心应用（/next/permission-center/…），但页面路径没有证据：本地前端源码不含该应用，按路径规律拼出来的地址不能当验收地址用。请在浏览器里打开策略管理页，把地址补到这里和 flows/configure-abac-policy.yaml 的 acceptance。导入后的核对可改用只读接口：policy search / policy get，或 policy debug 看指定用户的判定结果"

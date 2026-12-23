@@ -25,6 +25,7 @@ EASYOPS = Path(__file__).resolve().parents[4]
 SOURCE = EASYOPS / 'development' / 'scripts' / 'tools' / 'abac_policy_tool.py'
 FIXTURE_DIR = Path(__file__).resolve().parent / 'fixtures' / 'abac_policy_platform_export'
 GOLDEN_EXPORT = FIXTURE_DIR / 'platform_export_permission_policy_20261223.xlsx'
+HUB_SOURCE = EASYOPS / 'hub' / 'scripts' / 'EasyOps开发脚本合集' / 'tools' / 'abac_policy_tool.py'
 
 SPEC = importlib.util.spec_from_file_location('abac_policy_tool', str(SOURCE))
 tool = importlib.util.module_from_spec(SPEC)
@@ -218,6 +219,13 @@ class GoldenExportTests(TmpCase):
         self.assertEqual(len(filled_coords(golden)), 25)
         self.assertEqual(filled_coords(mine), filled_coords(golden))
         self.assertEqual(self.file_names(), ['rewrite.xlsx'], '临时文件须清理')
+
+
+class HubCopyTests(unittest.TestCase):
+    def test_hub_copy_matches_development_source(self):
+        """Hub 里的成品副本必须与开发目录的源码逐字节一致（改源码在 development 改，再同步过去）。"""
+        self.assertTrue(HUB_SOURCE.is_file(), 'Hub 里应有工具源码的成品副本：%s' % HUB_SOURCE)
+        self.assertEqual(HUB_SOURCE.read_bytes(), SOURCE.read_bytes(), 'Hub 副本与开发源码不一致，改完源码要同步 Hub')
 
 
 class FiltersTests(unittest.TestCase):

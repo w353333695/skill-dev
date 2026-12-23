@@ -2170,6 +2170,406 @@ objects:
       - "权限：源码里只从上下文取 org/user，未见权限校验代码（monitor_event_service.go:653-656）。关闭操作是否受前端功能权限约束——未核实。"
       - "【gap】关闭后指标仍越线时是否重新产生告警：未实测。只观察到一次样本——2026-12-16 11:08 关闭后 56 分钟内，同一告警规则下没有新的未恢复告警（期间指标是否仍越线未核对）。"
 
+  # ===========================================================================
+  # EasyOps 权限中心（permission_service:8269）—— ABAC 策略配置
+  # 权威来源：后端源码 resources/源代码/permission_service（2026-12-23 读，file:line 见各条）+
+  # 现网只读实测（192.168.110.24 org1888：策略 / 模板 / 权限点查询、规则校验、鉴权诊断、
+  # CMDB 实例 Excel 导出与导入预检）。写接口（policy.create / update / delete、绑定用户组、
+  # 角色关联、实例导入）只有源码证据、未真调——策略是真实权限，见 side_effects。
+  # 接入面 / 端口 / 验收 / 导出配方 → systems.yaml#easyops-permission；
+  # 编排步骤（自然语言 → 策略 → Excel）→ flows/configure-abac-policy.yaml；
+  # 生成 Excel 的工具 → development/scripts/tools/abac_policy_tool.py（hub：abac-policy-tool-source）。
+  # ===========================================================================
+  permission_policy:
+    description: |
+      ABAC 策略 = CMDB 模型 PERMISSION_POLICY@ONEMODEL（权限中心ABAC策略）的实例
+      （模型定义 internal/org/permission_object.go:357-845；现网模型 _version=20，2026-12-23 实测）。
+      一条策略 = 判定效果（允许 / 拒绝）+ 若干规则（对哪个资源做哪些动作、限定哪些实例）+ 生效主体
+      （所有用户 / 用户组 / 角色）。平台的鉴权分两层：角色的功能权限（RBAC）决定能不能进某个功能，
+      策略（ABAC）决定能看到 / 操作哪些实例。
+      配套模型：PERMISSION_RESOURCE_ACTION@ONEMODEL（权限点，见 #permission_resource_action）、
+      PERMISSION_SYSTEM_MODULE@ONEMODEL（模块分类，14 个：CMDB:instance / CMDB:model / PERMISSION:policy /
+      PERMISSION:permission / USER:user / MONITOR:alert / visual_builder / DEPLOY:deploy / DBDELIVERY:delivery /
+      AUTOMATION:job / TOOL:tool / TOOL:lib / FLOW:flow / PIPELINE:pipeline，2026-12-23 实测）、
+      PERMISSION_POLICY_TEMPLATE@ONEMODEL（策略模板，见 #permission_policy_template）。
+    source: |
+      后端源码 resources/源代码/permission_service：internal/org/permission_object.go（模型）、
+      internal/org/config.go:449-874（默认模块 / 权限点 / 策略）、policy/policy_service.go（策略接口与规则校验）、
+      policy_validate/policy_validate_service.go 与 internal/policy_validator（判定引擎）、
+      internal/condition_expr（条件表达式）、internal/dao/policy（存取与匹配）；
+      CMDB 侧 cmdb_service/internal/excelutil（实例 Excel 导出与导入解析）
+    api: policy      # 走 systems.yaml#easyops-permission 的 policy / resource_action 资源
+    fields:
+      name:
+        type: string
+        required: true
+        anchor: true
+        desc: "策略名；全模型唯一（索引 u&name）。Excel 导入与实例导入都按它 upsert——与现网策略同名会覆盖对方"
+      policyType:
+        type: string
+        enum: [system, custom]
+        required: true
+        desc: "system=平台内置（策略管理默认策略等，不可经策略接口改 / 删）；custom=用户自建。策略接口新建固定 custom；走 CMDB 导入时要自己填 custom"
+      effect:
+        type: string
+        enum: [allow, deny]
+        required: true
+        desc: "判定效果：allow=允许，deny=拒绝。策略级字段——『允许一类、拒绝另一类』要拆成两条策略"
+      memo: { type: string, desc: "备注" }
+      allUser:
+        type: bool
+        desc: "true=对所有用户生效（不需要绑定主体）；false=按 user_group / role 关系匹配（两者都没绑则不对任何人生效）"
+      statement:
+        type: array
+        items: permission_policy_statement
+        desc: "规则列表，至少一条。展开后的每个元素是【一个动作 × 一个资源 × 一组条件】，见 #permission_policy_statement"
+      columnDBSearchPrepare:
+        type: object
+        desc: "仅 columnDB 类资源用：先按 resource+filter 查一批 CMDB 实例，把 fields 的值收集起来供过滤条件里 {{.Prepare.<字段>}} 引用（columndb/query_filter.go:57-89）。结构 {name, resource, filter, fields[]}；非 columnDB 资源不需要"
+      disable:
+        type: bool
+        default: false
+        desc: "是否禁用。禁用的策略不参与匹配，也不会让资源切到策略模式（policy_dao.go:37-44 查询时排除 disable=true）——可先禁用导入、核对后再启用"
+      editMode:
+        type: string
+        enum: [normal, highLevel]
+        default: normal
+        desc: "编辑模式。后端只存储透传（policy_service.go 里仅赋值），highLevel 的用途属前端、未取证；生成时填 normal"
+      instanceId: { type: string, desc: "策略实例 id（13 位 [0-9a-z]）；新建不填，后端生成" }
+    relations:
+      - { to: permission_policy_statement, type: composition, cardinality: "1:N", via: statement }
+      - { to: "CMDB 模型 ROLE@ONEMODEL（角色）", type: association, cardinality: "N:M", via: "role（关系 ID PERMISSION_POLICY@ONEMODEL_role_policy_ROLE@ONEMODEL；对端显示字段是 role，不是 name）" }
+      - { to: "CMDB 模型 USER_GROUP（用户组）", type: association, cardinality: "N:M", via: "user_group（关系 ID PERMISSION_POLICY@ONEMODEL_user_group_policy_USER_GROUP；对端显示字段 name）" }
+      - { to: permission_resource_action, type: reference, cardinality: "N:1", via: "statement[].action → 权限点 id" }
+    constraints:
+      - "策略名全模型唯一；规则列表不能为空（接口报 statements不能为空）。"
+      - "每条规则的 action 必须在权限点目录里，systemModule 必须等于该权限点所属模块，resource 必须与权限点的资源一致或权限点资源为 *（校验全文见 api_behavior.rule_validation）。"
+      - "system 类型策略不可经策略接口更新 / 删除；绑定了角色的策略须先解绑角色才能删除（policy_service.go:644-659）。"
+    side_effects:
+      - op: "任意写入路径（policy.create / policy.update / object_instance.import / instance_excel.import）"
+        rule: |
+          🔴配置策略 = 变更真实权限。判定顺序（policy_validate_service.go:53-176, 370-407；internal/policy_validator/validator.go）：
+          ① 管理员直通：内置 defaultUser、角色含「系统管理员」、或所在用户组带「系统管理员」角色的用户，鉴权直接通过，不受任何策略影响
+             （internal/user_util/user_v2.go:126-187）。
+          ② 权限点被禁用（PERMISSION_RESOURCE_ACTION.disable=true）时，所有人直接通过。
+          ③ 找出 statement.action 等于该动作、且未禁用的策略，再看资源是否命中：相等，或策略里写 *（USER / USER_GROUP /
+             ROLE@ONEMODEL 不吃通配符；通配符不匹配隐藏模型），或策略写在父模型上而对端是子模型（policy_dao.go:289-381）。
+          ④ 【某个动作 × 某个资源】只要被任意一条策略命中，这个动作在这个资源上就不再使用权限点的默认规则
+             （policy_validate_service.go:386-405 的注释：未配置策略才用默认规则）。默认规则就是平时的白名单
+             （实例的 readAuthorizers / updateAuthorizers / deleteAuthorizers 等字段，见 api_behavior.default_rules）。
+          ⑤ 把命中策略再按主体筛一遍：allUser=true，或用户所在用户组 / 用户角色（本人角色 ∪ 所在用户组的角色）与策略绑定的一致。
+          ⑥ 用户一条策略都没匹配上 → 隐式拒绝。否则 deny 优先于 allow：实例同时满足拒绝条件和允许条件时拒绝；
+             只满足拒绝条件 → 显式拒绝；都不满足 → 隐式拒绝（debug 接口口径，policy_validator/validator.go:136-194）。
+          实测佐证（2026-12-23）：现网没有任何策略覆盖主机，普通用户 wwh1 对主机 cmdb:instance:access 的诊断结果是
+          Allow，命中的策略名是 actionDefaultPolicy@cmdb:instance:access（即权限点默认规则），filter 为
+          {"$or":[{"readAuthorizers":{"$in":["wwh1",":<用户组id>"]}},{"readAuthorizers":{"$exists":false}}]}。
+          所以给一个模型配策略前必须想清楚：原来靠白名单有权限的其他人，要不要也配一条策略，否则他们会失去权限。
+      - op: policy.create
+        rule: |
+          新建自定义策略（policyType 固定 custom），经 ③ 的规则校验，并记一条权限变更历史
+          （data_log 的 PolicyCreateEventType）。调用者需有 permission:policy:create 权限（系统默认只给了系统管理员角色）。
+          可在同一请求里用 userGroupList 绑定用户组。源码 policy_service.go:59-147。【未真调】
+      - op: policy.update
+        rule: "修改自定义策略；system 类型报『不能更新系统默认策略』。statement 非空才覆盖，空字段不改（policy_dao/types.go:202-223）。记变更历史。源码 policy_service.go:277-369。【未真调】"
+      - op: policy.delete
+        rule: "删除自定义策略；system 类型报『不能删除系统默认策略』；绑定了角色报『策略存在关联角色，请解绑后再删除』。删除后该资源上的动作如果没有别的策略命中，会回到权限点默认规则。源码 policy_service.go:149-191。【未真调】"
+      - op: object_instance.import
+        rule: |
+          走 CMDB 实例导入（object_instance import PERMISSION_POLICY@ONEMODEL，keys=[name]）落库策略：按策略名 upsert，
+          同名覆盖；不经过权限服务的规则校验，也不记权限变更历史，不校验调用者的策略管理权限
+          （策略服务的校验与变更历史只在 policy 接口里，policy_service.go:103-147, 526-595）。
+          statement 里的 resourceType / accessLevel / systemModule 必须自己按权限点目录填对（策略接口会自动覆盖，这里不会）。
+          关系字段 role / user_group 的值传对端实例 id 数组。tool（abac_policy_tool build --instances）输出的即此 body。【未真调】
+      - op: instance_excel.import
+        rule: |
+          上传 xlsx 导入（按 showKey=name upsert，multipart 字段名 attachment）。解析规则见 api_behavior.excel_import。
+          与 object_instance.import 同属 CMDB 直写：不做规则校验、不记权限变更历史。导入预检 instance_excel.validate
+          不落库，2026-12-23 实测能正确解析工具生成的 Excel（4 条策略、关系按显示名解析到实例）。【导入本身未真调】
+      - op: policy.attach_user_group
+        rule: "把策略绑定到用户组（POST /api/v1/policy/attach_policy/{policyId}，body userGroupList[{instanceId}]）；解绑是 detach_policy。源码 policy_service.go:410-502。【未真调】"
+      - op: role_policy.attach
+        rule: "把策略关联到角色（POST /api/v1/permission_role/attach_policy，body id=角色实例 id、policyIdList）。【未真调，且有疑点】源码里用的关系 ID 是 PERMISSION_POLICY@ONEMODEL_role_abac_policy_ROLE@ONEMODEL（internal/dao/consts.go:36），而模型上（源码模型定义与现网）的关系 ID 是 …_role_policy_ROLE@ONEMODEL，两者不一致，真调结果不可预期。需要绑角色时优先走策略实例的 role 关系（实例导入的关系字段）。"
+
+    api_behavior:
+      rule_validation: |
+        规则合法性（policy_service.go:526-621，平台 statement_validate 接口 2026-12-23 逐条实测的报错原文）：
+        · action 必须在权限点目录里 ——「statement定义action <id> 不存在」
+        · statement.systemModule 必须等于权限点所属模块（只看权限点 system_module 的第一项）——
+          「statement定义action`<id>`的systemModule不匹配: [传入]`A` != [期望]`B`」
+        · resource 留空时回填权限点的资源；权限点资源是 * 时必须自己写 ——
+          「statement定义action`<id>`非法, resource声明为空」
+        · resource 与权限点资源不一致 ——「statement定义action`<id>`不匹配action规则定义, resource不匹配: [statement]X != [resource]Y」
+        · filters 必须是能解析成条件对象或对象数组的 JSON 字符串 ——
+          「statement定义action`<id>`的filters格式错误，必须是map[string]any或[]map[string]any的json字符串: …」
+        resourceType / accessLevel 由后端按权限点覆盖，请求里不用给。
+        🔴filters 写成单个对象 {…} 能过创建校验，但运行时只按对象数组反序列化（query_executor/query_filter.go:36 的 []map），
+        生效时会报「statement.filters反序列化异常」——一律写成数组 [{…}]（源码结论，未在现网实测）。
+      statement_validate: |
+        POST /api/v1/policy/statement/validate（policy statement_validate）：只校验、不落库、不回填——返回的 data.statement 是入参原样
+        （2026-12-23 实测 actions 的 accessLevel / resourceType 为空串）。入参 statement 是 YAML 字符串，内容为按资源分组的规则：
+        filters 写成单引号标量（内部单引号翻倍），如 filters: '[{"$or":[{"owner.name":"{{.Session.User}}"}]}]'；
+        写成块标量（|）会带尾部换行、被当成自定义条件；filters 缺省也能过校验（空串=不附加条件）。
+      filters_grammar: |
+        filters 是存在实例里的字符串，鉴权时当 Go 模板渲染后再按对象数组解析（query_executor/query_filter.go:28-75）：
+        · 占位符只有三种：{{.Session.User}} = 当前用户名；{{.Session.Identity}} = 当前用户的身份集合，渲染成
+          ["用户名", ":用户组id", …]（放 JSON 里时不加引号：{"owner.name":{"$in":{{.Session.Identity}}}}，带引号也认）；
+          {{.Prepare.<字段>}} = columnDB 辅助查询的值（只用于 columnDB 资源）。其它写法渲染后不是合法 JSON，鉴权报错。
+        · [{}] 表示全部实例；否则数组的每一项是一个条件对象，各项之间是「或」的关系。
+          用户命中的所有策略里，允许规则的条件并入 $or，拒绝规则的条件并入 $nor（query_filter.go:28-55、
+          cmdb_instance/resource_query_executor.go:65-90）。
+          拒绝条件里出现 {} = 全部拒绝；允许条件里出现 {} 且没有拒绝条件 = 全部允许（query_filter.go:128-149）。
+        · 条件对象里可以写什么，取决于权限点的资源类型：
+          - cmdbInstance：条件就是 CMDB 检索条件，字段是资源模型的属性 id，支持关系路径
+            （如 serviceSets.system.owner.name、deployedServices.serviceSets.system.developer.name，取自平台内置策略模板），
+            操作符同 object_instance.search 的 query。鉴权时直接拿去查实例（或作为列表页的过滤条件）。
+          - cmdbObject：条件拿去匹配模型对象自身的字段，主要是 readAuthorizers / updateAuthorizers /
+            deleteAuthorizers 等；逻辑运算 $and / $or / $not / $nor，比较 $eq / $ne / $in / $exists / $like / $nlike
+            （condition_expr/build_expr.go）。匹配很宽松：字段不存在时 $eq / $ne / $in 都算命中，$like 的 %x% 只匹配
+            开头或结尾（condition_expr/expr.go:109-218）。
+          - columnDB：先做内存里的条件匹配，可用 {{.Prepare.<字段>}} 引用辅助查询结果（columndb/resource_query_executor.go）。
+        · extraFilterType 是展示用的派生值：filters 等于 [{}] 记 all，否则记 yaml（dao/policy/tools.go:193-204）；
+          extraRelationPath 是前端记录的关系路径 [{objectId, relationSideId}]，判定时不使用，留 [] 即可。
+      default_rules: |
+        没有策略命中时每个权限点自带的默认规则（权限点的 isDefaultPolicy / defaultPolicy；2026-12-23 现网读取）：
+        · cmdb:instance:access / list / apply → 允许，按 readAuthorizers；update → updateAuthorizers；
+          delete → deleteAuthorizers；operate → operateAuthorizers。形态是
+          {"type": "dynamicDefault", "filterKey": "<字段>", "source": "cmdbInheritAuthorizer"}，鉴权时换成
+          「白名单字段包含 本人 / :用户组id，或该字段没设」的检索条件（实测见 side_effects 第 1 条）。
+        · cmdb:instance:create / export、cmdb:object:import / export → 允许所有人（filters [{}]）。
+        · cmdb:object:access / update / delete → 允许：readAuthorizers 等字段不存在，或包含当前身份
+          （[{"readAuthorizers": {"$exists": false}},{"readAuthorizers": {"$in": {{.Session.Identity}} }}]）。
+        · flow / pipeline / tool / monitor 等模块的权限点 → 多数是允许：对应的授权字段不存在或包含当前身份；
+          流程审批（flow:POST:/flows/check）、工具 lib 下载（tool:POST:/tools/lib/download）、工具审批
+          （tools:check_tool）、流水线执行（pipeline:POST:/pipelines/execute）的默认规则是允许所有人。
+        · 没有 isDefaultPolicy 的权限点（cmdb:object:create、permission:policy:* 等）→ 没有策略就是隐式拒绝，只有管理员能做。
+        ⚠️权限点目录接口 resource_action search 不返回 isDefaultPolicy / defaultPolicy（查询没取这两列，恒为 false / null），
+        要看默认规则走 CMDB：object_instance search PERMISSION_RESOURCE_ACTION@ONEMODEL，fields 带 isDefaultPolicy、defaultPolicy。
+      action_bundles: |
+        给 CMDB 实例配策略时，权限档位与动作组合的对应（平台内置策略模板的生成脚本 scripts/gen_policy_template.py:7-154，
+        与现网 7 个模板的规则一致，2026-12-23 核对）：
+        · 只读 = cmdb:instance:access（查看）+ apply（提交变更）+ operate（操作）+ export（导出，资源类型 cmdbObject）+ list（列表）
+        · 可管理 = delete（删除）+ update（编辑）+ access + apply + operate + list
+        · 全权限 = delete + update + create（新建，资源类型 cmdbObject）+ export + access + apply + operate + list
+        create / export 作用于模型（resourceType=cmdbObject），其余作用于实例（cmdbInstance）；resource 都填模型 ID。
+        「只读且能导出」「可管理且能新建」这类组合不在档位里，把 actions 写全即可。
+      action_catalog: |
+        策略能写哪些动作以现网权限点目录为准（resource_action search --all；2026-12-23 现网 70 个权限点 / 14 个模块，
+        源码内置只有 23 个，其余由各服务注册）。按模块看，权限点 id 的样子：
+        · CMDB:instance —— cmdb:instance:create / access / list / update / delete / operate / export / apply
+        · CMDB:model —— cmdb:object:create / access / update / delete / import / export
+        · PERMISSION:policy —— permission:policy:create / access / list / update / delete（资源 PERMISSION_POLICY@ONEMODEL）
+        · PERMISSION:permission —— permission:create_role / access_role / update_role / delete_role（资源 ROLE@ONEMODEL）、
+          permission:set_permission_disable_status（资源 PERMISSION@ONEMODEL）
+        · USER:user —— permission:access_user / access_user_group / create_user_group / update_user_group /
+          delete_user_group / delete_user / update_user / assign_* / cmdb:user_invite（资源 USER / USER_GROUP / ROLE@ONEMODEL）
+        · MONITOR:alert —— monitor:alert_rule / alert_group_rule / alert_notify_block_rule（资源 ALERT_RULE 等）
+        · FLOW:flow —— flow:GET:/flows/@packageId、flow:PUT:/flows/@packageId、flow:POST:/flows、flow:POST:/flows/execution、
+          flow:POST:/flows/check、flow:DELETE:/flows/@packageId（资源 _FLOW_CONFIG@EASYOPS）；flow:op_log:access（columnDB）
+        · PIPELINE:pipeline —— pipeline:GET/PUT/DELETE:/pipelines/@pipelineId、pipeline:POST:/pipelines、pipeline:POST:/pipelines/execute
+        · TOOL:tool —— tool:GET:/tools/@packageId、tool:PUT:/tools/@packageId、tool:POST:/tools、tool:POST:/tools/execution、
+          tool:POST:/tools/root_execution/@user、tool:POST:/tools/root_modify/@user、tool:GET:/tools/execution_result、
+          tool:DELETE:/tools/@packageId、tools:check_tool（资源 _TOOL_CONFIG@EASYOPS）
+        · TOOL:lib —— tool:GET:/tools/lib/@id、tool:PUT:/tools/lib/@id、tool:DELETE:/tools/lib/@id、
+          tool:POST:/tools/lib/execution、tool:POST:/tools/lib/download（资源 _TOOL_LIB@EASYOPS）
+        · DEPLOY:deploy / AUTOMATION:job / DBDELIVERY:delivery —— *:op_log:access（columnDB，2026-12-23 时处于禁用状态）
+        · visual_builder —— visual_builder:deploy（资源 PROJECT_MICRO_APP）
+        id 里带 HTTP 方法和路径的权限点，resource 是固定的（括号里那个），规则里 resource 留空或写它。
+      subject_binding: |
+        主体怎么落到策略上（dao/policy/types.go:62-77）：
+        · 所有人 → allUser=true。
+        · 用户组 → user_group 关系（Excel 的 user_group 列填用户组显示名；实例导入传实例 id；策略接口 userGroupList）。
+        · 角色 → role 关系（Excel 的 role 列填角色名；实例导入传实例 id）。用户角色 = 本人角色 ∪ 所在用户组的角色。
+        · 「自己负责的 / 本部门的」这类按人变化的条件不靠绑定，写进 filters：{{.Session.User}} 比用户名，
+          $in {{.Session.Identity}} 比身份集合。平台内置模板「应用系统负责人可以查看其应用资源」就是这样写的，
+          并建议这类策略 allUser=true（条件本身已经限定了人）。
+        · USER / USER_GROUP / ROLE@ONEMODEL 上的策略不吃通配符 *，resource 必须写具体的模型 ID。
+      nl_mapping: |
+        自然语言 → 策略规格（abac_policy_tool 的 --spec）的对照。先拆四要素：谁（主体）、对什么（资源）、做什么（动作 / 档位）、
+        限定哪些（条件），再判断是允许还是拒绝：
+        · 「XX 组 / XX 部门的人」→ user_groups（先查 USER_GROUP 的显示名）；「有 XX 角色的人」→ roles；
+          「所有人 / 任何人」→ allUser=true；「自己负责的 / 我是负责人的」→ filters 里用 {{.Session.User}}；
+          「本组成员的」→ {"字段":{"$in":{{.Session.Identity}}}}。
+        · 「只能看 / 只读 / 不许改」→ level=read_only；「可以管理 / 能增改删」→ level=operate；
+          「全部权限 / 完全控制」→ level=all；「不能删除 / 禁止 XX」→ effect=deny + actions=[cmdb:instance:delete] 等。
+        · 「主机 / 交换机 / 应用系统…」→ resource=模型 ID（systems.yaml#easyops-cmdb.common_models 查别名，
+          未收录的用 object_model.list 查）。带「所有 / 任意资源」字样且动作支持通配时才写 *。
+        · 「生产环境的 / XX 类型的 / Windows 的」→ filters 的条件，字段用模型属性 id、值用枚举原值；
+          「自己负责的系统下的」→ 关系路径条件（先确认关系路径存在）。
+        · 一句话里既有允许又有拒绝（「能看但不能删」= 只读档位，用允许策略就够；「其他人不能删」是另一条拒绝策略），
+          按需拆成多条策略；每条策略只有一个 effect。
+        · 需求与平台内置模板对得上时（给主机运维组 / 存储组 / 网络组 / 机房组 / 数据库组的管理权限、第三方只读、
+          应用系统负责人），优先套模板（policy template_list）再按需裁剪——模板是平台认可的标准写法。
+      data_preconditions: |
+        条件和主体绑定都依赖现网数据，翻译前先核实，否则策略语法合法但一条都匹配不到（2026-12-23 现网实测的教训）：
+        · 条件字段要有值。现网 1927 台主机的「主机环境」_environment 全部为空、owner / operator / backupowner 关系和
+          user 字段全空、挂了服务集的只有 1 台；有数据的是 osSystem（Linux 1199 / Windows 12）和 type
+          （弹性云服务器 1000 / 管理虚拟机 880 / 裸金属服务器 27）。按「生产环境」写条件前先数一下命中多少条。
+        · 关系路径要存在：filters 里的 a.b.c 要是模型上真实的关系链（object_model detail 看 relation_list）。
+        · 用户组 / 角色要存在：USER_GROUP、ROLE@ONEMODEL 先查；名称字段分别是 name 和 role。
+        · 动作要存在且未被禁用：resource_action search 看 disable。
+        · 核实命令（只读计数）：object_instance search <模型ID>，fields [instanceId]、page_size 1，
+          query 写上条件，stderr 的 _meta.total 就是命中数。
+      query_behaviors: |
+        policy search 的返回项不带规则（statement 恒为空数组，ctime / mtime 为空串）；要规则用 policy get（V2，按资源分组，
+        带 accessCount）或 CMDB object_instance search PERMISSION_POLICY@ONEMODEL。
+        policy_resource search（POST /api/v2/policy_resource_enable/search，分页在 body）列出所有已有策略的资源及策略名，
+        配置新策略前先用它看现状；空结果时 stdout 为空、exit 0。
+        诊断某用户在某资源上的判定用 policy debug（POST /api/v1/policy_validate/debug）：必须带 resourceIds 才有逐实例结果，
+        validateStatus 取值 Allow / ExplicitDeny / ImplicitDeny，policy.name 为 actionDefaultPolicy@<权限点> 表示走的是默认规则；
+        管理员只返回 is_admin=true。policy validate 返回平台实际使用的 filter（列表类权限点）。
+      excel_format: |
+        平台实例导出（instance_excel export PERMISSION_POLICY@ONEMODEL）的格式（2026-12-23 真实导出 + 源码
+        cmdb_service/internal/excelutil/instance_to_excel.go、path_to_excel.go:171-487 核对）：
+        · 一个 sheet，名 sheet1；两行表头：普通属性跨两行合并，结构体属性第一行是属性名、第二行是子字段名。
+          列顺序 = 策略名、策略类型、判定效果、备注、策略规则（权限点 / 资源类型 / 授权对象 / 过滤条件 / 动作点类型 /
+          功能模块 / 额外信息 资源过滤类型 / 额外信息 cmdb资源关系路径）、allUser、columnDB辅助关联查询（name / 资源id /
+          查询条件 / 筛选字段）、是否禁用、编辑模式、role（名称）、user_group（组名称）。列宽都是 20。
+        · 一条策略的每条规则占一行；策略级字段和 columnDB 各子列在一条策略内纵向合并，规则列和关系列不合并。
+        · 全部是字符串：布尔写成 true / false，extraRelationPath 写成 []，filters 是实例里存的那个字符串。
+        · 关系列填对端显示名（角色名 / 用户组名），多个用 ; 连接。枚举 / 布尔列带下拉校验（第 3 行到最后一行）。
+        · 表头浅蓝底（FFDBEEF4），奇数序号的策略整行同样浅蓝底；宋体 12、居中、细边框。
+        · 导入空模板（instance_excel import_template）是另一份：必填列表头带 * 前缀、粉色表头，第 3 行是填写说明。
+        工具 abac_policy_tool 生成的文件与真实导出逐项一致（development/scripts/tools/tests 里有回归）。
+      excel_import: |
+        平台怎么读这份 Excel（cmdb_service/internal/excelutil/instance_reader.go:178-481）：
+        · 只读第一个 sheet；表头按属性的中文名匹配，* 前缀可有可无。
+        · 表头占几行、一条策略占几行，都靠普通属性列上的纵向合并来判断——没有合并区域时表头只算 1 行，
+          第二行子表头会被当成一条策略（策略名为空，报「第2行实例必填字段`策略名`为空」），所以合并不能省。
+        · 必填且没有默认值的列不能空：策略名、策略类型、判定效果。
+        · 规则逐行往下取，取到整行都空为止；关系列按显示名找对端实例，多个用 ; 分隔。
+        · 导入是按策略名 upsert：同名的现网策略（包括 system 类型的）会被整条覆盖。
+      write_paths: |
+        把配好的策略落到平台的三条路（都未真调，首次执行后把结果回流到这里）：
+        · A Excel：instance_excel validate（不落库的预检，已实测）→ 用户确认 → instance_excel import（前端 CMDB 实例导入页同理）。
+          优点是有预检、人能直接看；缺点是走 CMDB 直写，不做规则校验、不记权限变更历史。
+        · B 实例导入：object_instance import PERMISSION_POLICY@ONEMODEL，body 用 abac_policy_tool build --instances 的输出。
+          适合编排里直接落库；同样是 CMDB 直写。
+        · C 策略接口：先 policy statement_validate 让平台校验规则，再 policy create；经完整校验并记变更历史，
+          用户组可在同一请求里绑定，角色要另调 role_policy.attach（有疑点，见 side_effects）。
+          没有 Excel 预检环节，但合规性最好。
+        默认走 A：先出 Excel 交给用户看，确认后再选导入方式；用户要求留变更历史时走 C。
+        三条路都建议先用 disable=true 落库、在前端核对后启用，避免配置过程中影响现网权限。
+      known_gaps: |
+        · 策略管理页的前端 URL 没有取证（本地前端源码不含权限中心应用）；只确认了同属权限中心的用户 / 角色管理页
+          /next/permission-center/user-management/user 与 /role。见 systems.yaml#easyops-permission.acceptance_urls。
+        · 仅绑定拒绝策略、没有允许策略时的实际判定：执行路径（cmdb_instance/resource_query_executor.go:65-90，
+          只有 $nor 条件）在源码上会让「不满足拒绝条件的实例」通过，而调试路径（validator.go:136-194）给隐式拒绝，两处不一致；未实测。
+          配置时不要留「只有拒绝策略」的组合。
+        · editMode=highLevel 的用途、columnDB 类资源的完整配置样例：源码可读但未在现网配过。
+        · 写接口全部未真调（见 side_effects 各条的【未真调】）。
+
+  permission_policy_statement:
+    description: |
+      策略的一条规则（PERMISSION_POLICY@ONEMODEL.statement 数组的元素；字段定义 permission_object.go:546-632）。
+      语义是「对 resource 这个资源上、满足 filters 条件的实例，执行 action 所代表的动作」；允许 / 拒绝由所属策略的 effect 决定。
+      策略接口（V2）收的是按资源分组的写法（同资源 + 同模块 + 同条件 + 同 extraFilterType 归一组，actions 列出各动作），
+      存进实例时展开成逐动作的 statement；实例与 Excel 里看到的是展开后的形态，按 资源类型 + 资源 + 动作 排序
+      （policy_service.go:59-69、dao/policy/tools.go:69-98、policy_service.go:661-665）。
+    source: |
+      后端源码 resources/源代码/permission_service：internal/org/permission_object.go:546-632（字段定义）、
+      internal/dao/policy/tools.go:69-98（分组写法与逐动作展开）；现网策略实例（策略管理默认策略）与
+      平台实例 Excel 导出，2026-12-23 实测
+    fields:
+      action:
+        type: string
+        required: true
+        desc: "权限点 id（如 cmdb:instance:list）；必须在权限点目录里"
+      resourceType:
+        type: string
+        enum: [cmdbInstance, cmdbObject, columnDB]
+        required: true
+        desc: "资源数据类型，由权限点定义决定（工具 / 接口按权限点目录回填）：cmdbInstance=实例、cmdbObject=模型、columnDB=列存数据"
+      resource:
+        type: string
+        required: true
+        desc: "授权对象。cmdbInstance / cmdbObject 填模型 ID（如 HOST、PERMISSION_POLICY@ONEMODEL），权限点资源为 * 时可写 *；columnDB 填表名（如 job_oplog@EASYOPS）。权限点资源固定时写它或留空（接口回填）"
+      filters:
+        type: string
+        required: true
+        desc: "过滤条件，JSON 对象数组的字符串；[{}]=全部实例。写法与占位符见 #permission_policy.api_behavior.filters_grammar"
+      accessLevel:
+        type: string
+        enum: [Read, Write, List]
+        required: true
+        desc: "动作点类型，由权限点定义决定：List 返回过滤条件给列表页、Read / Write 逐实例校验"
+      systemModule:
+        type: string
+        required: true
+        desc: "权限点所属模块 id（如 CMDB:instance、CMDB:model、PERMISSION:policy），必须与权限点一致"
+      extraFilterType: { type: string, enum: [all, yaml], desc: "展示用派生值：filters 为 [{}] 记 all，否则 yaml" }
+      extraRelationPath:
+        type: array
+        desc: "前端记录的关系路径 [{objectId, relationSideId}]，判定时不使用；生成时留 []"
+    relations:
+      - { to: permission_resource_action, type: reference, cardinality: "N:1", via: action }
+    constraints:
+      - "一个元素只表达一个动作；同一资源要多个动作就展开成多个元素（或用策略接口的分组写法）。"
+
+  permission_resource_action:
+    description: |
+      权限点（动作目录），CMDB 模型 PERMISSION_RESOURCE_ACTION@ONEMODEL（权限中心策略权限点，
+      permission_object.go:11-355）。定义策略里能写哪些动作、每个动作属于哪个模块、作用于哪类资源、
+      没有策略时的默认规则是什么。各服务在部署时注册自己的权限点，所以目录以现网为准
+      （2026-12-23 实测 70 个 / 14 个模块；源码内置 23 个，internal/org/config.go:455-820）。
+    source: |
+      后端源码 resources/源代码/permission_service：internal/dao/resource_action（查询）、
+      internal/org/config.go:455-820（内置权限点与默认规则）、resource_action/route.go；
+      现网 2026-12-23 读取 70 个权限点
+    api: resource_action
+    fields:
+      id:
+        type: string
+        required: true
+        anchor: true
+        desc: "权限点 id，即 statement.action；格式多为 <系统>:<对象>:<动作>，也有带 HTTP 方法和路径的（flow:GET:/flows/@packageId）"
+      accessLevel: { type: string, enum: [Read, Write, List], required: true, desc: "动作点类型" }
+      resource: { type: string, required: true, desc: "权限点作用的资源：* 表示任意资源；其余是固定资源（模型 ID 或表名）" }
+      resourceType: { type: string, enum: [cmdbInstance, cmdbObject, columnDB], required: true, desc: "资源数据类型" }
+      isDefaultPolicy: { type: bool, required: true, desc: "是否有默认规则；false 表示没有策略时隐式拒绝" }
+      defaultPolicy: { type: object, desc: "默认规则 {effect, filters}；取值见 #permission_policy.api_behavior.default_rules" }
+      filterKeys: { type: array, desc: "资源范围字段（展示用，如 readAuthorizers）" }
+      disable: { type: bool, desc: "是否禁用权限点；禁用后所有人直接通过（鉴权不再校验这个动作）" }
+      memo: { type: string, desc: "权限点的中文名（如 cmdb实例列表访问权限点）" }
+      system_module: { type: array, items: object, desc: "所属模块 [{id, name}]，statement.systemModule 取第一项的 id" }
+    relations:
+      - { to: permission_policy_statement, type: referenced-by, cardinality: "1:N", via: "id ← statement.action" }
+    side_effects:
+      - op: resource_action.search
+        rule: |
+          查询接口不取 isDefaultPolicy / defaultPolicy 两列，返回里恒为 false / null（resource_action_dao.go:73-89；2026-12-23 实测 70 条全是这样），
+          也不返回 instanceId。字段名是 system_module（下划线）。要看默认规则走 CMDB：
+          object_instance search PERMISSION_RESOURCE_ACTION@ONEMODEL，fields 带 id、accessLevel、resource、resourceType、
+          isDefaultPolicy、defaultPolicy、memo、disable、system_module.id、system_module.name，page_size 300。
+    constraints:
+      - "权限点目录由各服务注册，没有给编排用的增删接口（只有查询）；不要通过 CMDB 实例导入去改权限点或默认规则。"
+    api_behavior:
+      catalog_input: |
+        工具 abac_policy_tool 的 --catalog 两种来源都能用：resource_action search --all --page 1 --pageSize 100（轻），
+        或上面 CMDB 查询的输出（带默认规则，能给出完整的「原默认规则将被替换」提示）。
+
+  permission_policy_template:
+    description: |
+      策略模板，CMDB 模型 PERMISSION_POLICY_TEMPLATE@ONEMODEL（权限中心ABAC策略模板，permission_object.go:999-1355）。
+      平台内置的常用规则组合，新建策略时可以套用；模板不绑定主体、本身不生效。内置 7 个（源码 scripts/gen_policy_template.py
+      生成 internal/org/policy_template.json，2026-12-23 现网读取）：
+      应用系统负责人可以查看其应用资源（66 条规则，按负责人 / 开发负责人过滤）、主机及云资源的管理权限（530）、
+      存储资源的管理权限（140）、网络管理组的管理权限（263）、机房管理组的管理权限（209）、
+      数据库管理组的管理权限（487）、资源只读权限（965，用于第三方平台对接的 API 账号）。
+    source: |
+      后端源码 resources/源代码/permission_service：internal/org/policy_template.json、scripts/gen_policy_template.py、
+      policy/policy_service.go:675-723；现网 2026-12-23 policy template_list 读取 7 个
+    api: policy
+    fields:
+      name: { type: string, required: true, anchor: true, desc: "模板名，唯一" }
+      effect: { type: string, enum: [allow, deny], required: true, desc: "判定效果" }
+      memo: { type: string, desc: "描述，写了适用场景" }
+      statement: { type: array, items: permission_policy_statement, desc: "规则，结构与策略相同（按资源分组返回）" }
+      columnDBSearchPrepare: { type: object, desc: "同策略" }
+      icon: { type: object, desc: "图标 {lib, category, icon, color}" }
+    side_effects:
+      - op: policy.template_list
+        rule: "只读。按资源分组返回 statement，资源覆盖哪些模型看各组的 resource；规则数很大（上千条）时逐条看会很长，先按 resource 归纳。"
+
 api_behavior:
   pagination:
     rule: "list/search 分页时 api-cli 以流式 NDJSON 输出——每行一个完整对象，非 {data:{list:[...]}} 包装。解析须逐行 json.loads。单对象接口（detail）才是 {code,data:{...}}。"
