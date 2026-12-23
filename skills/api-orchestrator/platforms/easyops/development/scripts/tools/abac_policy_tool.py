@@ -41,6 +41,11 @@
     --model-dir models --object-ids object-ids.txt --out policies.json
   #     生成的每条关系路径都要在目标环境核实：对该模型发一次只读查询 query={<路径去掉末段>: {$exists: true}}，
   #     路径不存在时 CMDB 报 Invalid query field。换环境必须用那个环境的模型详情重新生成。
+  # 5c) 用户给了平台导出的模型定义 JSON（JSON 数组）时以它为准：导出里只有各模型自己定义的关系，
+  #     先转成模型详情目录并补上继承来的关系（父模型、部署链上的平台内置模型从另一个详情目录取），再 own-spec --rule actual
+  python3 abac_policy_tool.py models-from-export --export models-export.json --platform-dir platform-models \
+    --out models-from-export --provenance provenance.json
+  #     系统上有哪些负责人角色以这份 JSON 为准，不要因为手头的环境没有就改用现网模型。
 
 策略规格 JSON（--spec）:
   {
@@ -105,7 +110,7 @@ import sys
 import traceback
 from collections import OrderedDict
 
-TOOL_VERSION = "1.0.2"
+TOOL_VERSION = "1.0.3"
 TOOL_NAME = "abac_policy_tool"
 
 EXIT_OK, EXIT_ERROR, EXIT_INVALID = 0, 1, 2
@@ -1447,6 +1452,175 @@ def _cmd_own_spec_actual(args, models_dir, object_ids, only, exclude):
     return EXIT_OK
 
 
+# ---------------------------------------------------------------------------
+# models-from-export：把用户给的平台「模型定义导出」（JSON 数组）转成 own-spec 要的模型详情目录。
+# 用户给了模型 JSON 时以它为准。导出里每个模型只有自己定义的关系，不含从父模型继承来的，父模型的定义也不在导出里；
+# 继承关系按导出里登记的父模型，从平台内置模型的详情目录补上，并逐条记录出处。
+# ---------------------------------------------------------------------------
+# 不在导出里、但核对部署链要用到的平台内置模型
+EXPORT_CHAIN_MODELS = [CHAIN_SYSTEM, CHAIN_APPLICATION, CHAIN_SERVICE_SET, CHAIN_SERVICE, CHAIN_HOST]
+
+
+def _rel_key(rel):
+    if rel.get("relation_id"):
+        return "id:%s" % rel["relation_id"]
+    return "tuple:%s|%s|%s|%s" % (rel.get("left_object_id"), rel.get("left_id"), rel.get("right_id"), rel.get("right_object_id"))
+
+
+def _rebind_to_child(rel, ancestor, child):
+    """父模型上的关系改挂到子模型上：父模型在哪一侧就把那一侧换成子模型；自关系（两端都是父模型）不继承"""
+    new = dict(rel)
+    left, right = new.get("left_object_id"), new.get("right_object_id")
+    if left == ancestor and right == ancestor:
+        return None
+    if left == ancestor:
+        new["left_object_id"] = child
+        new.setdefault("leftInheritObjectId", ancestor)
+    elif right == ancestor:
+        new["right_object_id"] = child
+        new.setdefault("rightInheritObjectId", ancestor)
+    else:
+        return None
+    new["isInherit"] = True
+    return new
+
+
+def _relation_sides(object_id, relations, source):
+    """{本侧关系 id: [对端模型, 出处]}"""
+    sides = OrderedDict()
+    for key, rel in relations.items():
+        if rel.get("left_object_id") == object_id and rel.get("left_id"):
+            sides.setdefault(rel["left_id"], [rel.get("right_object_id"), source[key]])
+        elif rel.get("right_object_id") == object_id and rel.get("right_id"):
+            sides.setdefault(rel["right_id"], [rel.get("left_object_id"), source[key]])
+    return sides
+
+
+def build_models_from_export(models, platform_dir):
+    """返回 (输出详情表 {模型 ID: 详情}, 出处表 {模型 ID: {本侧关系 id: [对端模型, 出处]}}, 缺定义的平台模型列表)。
+
+    出处：user-own 导出里自己定义；user-reverse 导出里别的模型定义、对端是它；inherited:<父模型> 继承来的（取平台内置定义）；platform 平台内置模型。
+    """
+    by_id = OrderedDict()
+    for model in models:
+        by_id.setdefault(model["objectId"], model)
+    reverse = {}
+    for model in by_id.values():
+        for rel in model.get("relation_list") or []:
+            for side in ("left_object_id", "right_object_id"):
+                if rel.get(side) and rel[side] != model["objectId"]:
+                    reverse.setdefault(rel[side], []).append(rel)
+    files, provenance, missing, platform_cache = OrderedDict(), OrderedDict(), [], {}
+
+    def platform_detail(object_id):
+        if object_id not in platform_cache:
+            platform_cache[object_id] = load_model_detail(platform_dir, object_id)
+            if platform_cache[object_id] is None and object_id not in missing:
+                missing.append(object_id)
+        return platform_cache[object_id]
+
+    for oid, model in by_id.items():
+        relations, source = OrderedDict(), {}
+        for rel in model.get("relation_list") or []:
+            key = _rel_key(rel)
+            if key not in relations:
+                relations[key], source[key] = dict(rel), "user-own"
+        for rel in reverse.get(oid, []):
+            key = _rel_key(rel)
+            if key not in relations:
+                relations[key], source[key] = dict(rel), "user-reverse"
+        ancestors, queue, seen = [], [p for p in model.get("parentObjectIds") or [] if p != oid], set()
+        while queue:
+            ancestor = queue.pop(0)
+            if ancestor in seen:
+                continue
+            seen.add(ancestor)
+            ancestors.append(ancestor)
+            if ancestor in by_id:
+                queue.extend(p for p in by_id[ancestor].get("parentObjectIds") or [] if p != ancestor)
+                continue
+            detail = platform_detail(ancestor)
+            if detail is not None:
+                queue.extend(p for p in detail.get("parentObjectIds") or [] if p != ancestor)
+        for ancestor in ancestors:
+            if ancestor in by_id:
+                candidates = [("inherited:%s" % ancestor, rel) for rel in by_id[ancestor].get("relation_list") or []]
+            else:
+                detail = platform_detail(ancestor)
+                candidates = [("inherited:%s" % ancestor, rel) for rel in (detail.get("relation_list") if detail else None) or []]
+            for origin, rel in candidates:
+                key = _rel_key(rel)
+                new = _rebind_to_child(rel, ancestor, oid)
+                if new is not None and key not in relations:
+                    relations[key], source[key] = new, origin
+        files[oid] = OrderedDict(model)
+        files[oid]["relation_list"] = list(relations.values())
+        provenance[oid] = _relation_sides(oid, relations, source)
+    for oid in EXPORT_CHAIN_MODELS:
+        if oid in by_id:
+            continue
+        detail = platform_detail(oid)
+        if detail is None:
+            continue
+        numbered = OrderedDict((str(no), rel) for no, rel in enumerate(detail.get("relation_list") or []))
+        files[oid] = detail
+        provenance[oid] = _relation_sides(oid, numbered, OrderedDict((key, "platform") for key in numbered))
+    return files, provenance, sorted(set(missing))
+
+
+def cmd_models_from_export(args):
+    try:
+        exported = read_json(args.export)
+    except (OSError, ValueError) as exc:
+        print("[E] 读不了模型定义导出 %s：%s" % (args.export, exc))
+        return EXIT_ERROR
+    if isinstance(exported, dict) and isinstance(exported.get("data"), list):
+        exported = exported["data"]
+    if not isinstance(exported, list) or not exported:
+        print("[E] 模型定义导出应是 JSON 数组（每项一个模型）且不能为空：%s" % args.export)
+        return EXIT_INVALID
+    models = [model for model in exported if isinstance(model, dict) and model.get("objectId")]
+    dropped = len(exported) - len(models)
+    try:
+        platform_dir = _resolve_models_dir(args.platform_dir)
+    except ValueError as exc:
+        print("[E] %s" % exc)
+        return EXIT_INVALID
+    if os.path.isdir(args.out) and os.listdir(args.out):
+        print("[E] 输出目录不是空的：%s（新旧模型详情混在一起会让关系算错，换一个空目录）" % args.out)
+        return EXIT_INVALID
+    files, provenance, missing = build_models_from_export(models, platform_dir)
+    if missing and not args.allow_missing:
+        print("== 无法生成：%d 个平台内置模型在 %s 里没有详情（父模型缺了继承关系就定不准，部署链上的模型缺了链路就核对不了）==" % (
+            len(missing), platform_dir))
+        for oid in missing:
+            print("  [E] 缺少 %s 的详情" % oid)
+        print("  处理：object_model detail <模型ID> --ignoreAttrPermission=true 的输出放进该目录再重跑；确认不影响后可加 --allow-missing。")
+        return EXIT_INVALID
+    os.makedirs(args.out, exist_ok=True)
+    for oid, detail in files.items():
+        write_text_atomic(os.path.join(args.out, oid + ".json"),
+                          json.dumps(OrderedDict([("code", 0), ("data", detail)]), ensure_ascii=False) + "\n")
+    if args.provenance:
+        write_text_atomic(args.provenance, json.dumps(provenance, ensure_ascii=False, indent=1) + "\n")
+
+    def count(prefix):
+        return sum(1 for sides in provenance.values() for _target, origin in sides.values()
+                   if origin == prefix or (prefix == "inherited" and origin.startswith("inherited:")))
+
+    copied = [oid for oid in files if oid not in {model["objectId"] for model in models}]
+    print("== 已转换 %d 个模型 → %s ==" % (len(models), args.out))
+    print("  关系共 %d 条：导出里自己定义 %d、导出里别的模型指向它 %d、从父模型继承 %d（继承部分取平台内置模型的定义）" % (
+        count("user-own") + count("user-reverse") + count("inherited"), count("user-own"), count("user-reverse"), count("inherited")))
+    print("  另放入 %d 个平台内置模型（核对部署链用）：%s" % (len(copied), "、".join(copied) or "无"))
+    if dropped:
+        print("  提醒：导出里有 %d 项不是带 objectId 的模型对象，已忽略" % dropped)
+    if missing:
+        print("  提醒：缺少详情、没有补继承关系的平台模型：%s" % "、".join(missing))
+    print("  下一步：own-spec --rule actual --merge --name <策略名> --model-dir %s --object-ids %s --out <规格.json>" % (args.out, args.export))
+    return EXIT_OK
+
+
 def _resolve_models_dir(path):
     """--model-dir 可直接给目录；也接受一个记录了目录路径的文本文件，方便在脚本间传递。"""
     if os.path.isdir(path):
@@ -1577,6 +1751,8 @@ EXAMPLES = """\
       object_model detail "$id" --ignoreAttrPermission=true > "models/$id.json"; done < object-ids.txt
   %(prog)s relations --model-dir models --object-ids object-ids.txt
   %(prog)s own-spec --model-dir models --object-ids object-ids.txt --name-prefix "【E2E】" --out policies.json
+  # 用户给了平台导出的模型定义 JSON 时以它为准：先转成模型详情目录（补上继承来的关系），再按 5b 生成
+  %(prog)s models-from-export --export models-export.json --platform-dir platform-models --out models-from-export
   # 关系人按每个模型实际有的关系找，并合并成一条策略（模型详情目录里还要有部署链上的模型，见文件头 5b）
   %(prog)s own-spec --rule actual --merge --name "全部模型 仅创建者或关系人可操作" \
       --model-dir models --object-ids object-ids.txt --out policies.json
@@ -1816,6 +1992,25 @@ def build_parser():
                    help="--rule actual：其他设备的关系显示名里含哪些词算「负责人之类」。默认 %s" % ",".join(DEFAULT_DEVICE_HINTS))
     p.add_argument("--out", required=True, metavar="OUT.json", help="输出的策略规格 JSON，交给 check / build 的 --spec")
     p.set_defaults(func=cmd_own_spec)
+    p = sub.add_parser(
+        "models-from-export",
+        help="把平台导出的模型定义 JSON 转成 own-spec 要的模型详情目录（补上继承来的关系）",
+        description="用户给了平台导出的模型定义 JSON 时以它为准：把导出（JSON 数组，每项一个模型）转成 own-spec 要的模型详情目录。"
+                    "导出里每个模型只有自己定义的关系，不含从父模型继承来的，父模型的定义也不在导出里——继承关系按导出里登记的父模型，"
+                    "从平台内置模型的详情目录（--platform-dir）补上；部署链上的平台内置模型（系统、应用、服务集、应用服务、主机）"
+                    "不在导出里时也一并放入，供 own-spec 核对链路。系统上有哪些负责人角色以这份导出为准，"
+                    "不要因为手头的环境没有就改用现网模型。退出码：0=已转换；2=无法生成（不写任何文件）；1=读写错误。")
+    p.add_argument("--export", required=True, metavar="JSON",
+                   help="平台导出的模型定义文件（JSON 数组，每项一个模型，含 objectId / parentObjectIds / relation_list）")
+    p.add_argument("--platform-dir", required=True, metavar="DIR",
+                   help="平台内置模型的详情目录（object_model detail 的输出）。导出里没有的父模型、以及部署链上的模型从这里取")
+    p.add_argument("--out", required=True, metavar="DIR", help="输出目录（必须不存在或为空）")
+    p.add_argument("--provenance", metavar="JSON",
+                   help="（可选）把每条关系的出处写成 JSON：user-own 导出里自己定义 / user-reverse 导出里别的模型指向它 / "
+                        "inherited:<父模型> 继承来的 / platform 平台内置模型")
+    p.add_argument("--allow-missing", action="store_true",
+                   help="平台内置模型详情缺失时照常输出（默认拒绝：缺了继承关系就定不准）")
+    p.set_defaults(func=cmd_models_from_export)
     return ap
 
 

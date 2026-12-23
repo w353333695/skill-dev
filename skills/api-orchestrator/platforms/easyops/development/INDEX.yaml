@@ -494,7 +494,7 @@ items:
     name: ABAC 权限策略工具源码与离线回归（规格校验、平台导出格式 Excel）
     category: scripts
     files: [scripts/tools/abac_policy_tool.py, scripts/tools/tests/test_abac_policy_tool.py, scripts/tools/tests/fixtures/abac_policy_platform_export/platform_export_permission_policy_20261223.xlsx]
-    version: "1.0.2"
+    version: "1.0.3"
     history:
       - ver: "1.0.0"
         date: "2026-12-23"
@@ -505,6 +505,9 @@ items:
       - ver: "1.0.2"
         date: "2026-12-23"
         change: "按模型实际关系找关系人：own-spec 新增 --rule actual（系统族沿所属关系往上走到系统取系统负责人角色、其他设备取自身负责人之类的关系、用户组 / 组织架构 / 用户按本人所在范围；链路只往上走）、--merge 合并成一条策略、--system-roles / --device-hints；缺部署链模型详情时拒绝生成；回归 65 → 74 项"
+      - ver: "1.0.3"
+        date: "2026-12-23"
+        change: "用户给了平台导出的模型定义 JSON 时以它为准：新增 models-from-export——把导出转成模型详情目录并补上继承来的关系（导出只含各模型自己定义的关系；继承关系按导出里登记的父模型，从平台内置模型的详情目录补上，并记录每条关系的出处），部署链上的平台内置模型一并放入；配合 own-spec --rule actual，系统上的负责人角色（如负责人 A / B / C）按导出里实际有的取。回归 74 → 79 项，含端到端用例"
     scenario: 自然语言权限需求 → ABAC 策略 → 平台实例导出格式的 Excel（流程见 ../flows/configure-abac-policy.yaml，知识见 ../objects.yaml#permission_policy）；也用来读回、解读、对账平台导出的策略 Excel
-    notes: "运行（编排侧 Python 3 + openpyxl，只读写本地文件）：python3 scripts/tools/abac_policy_tool.py --help。回归：在本目录（development/scripts/tools）执行 PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest tests.test_abac_policy_tool（74 项，约 4 秒；临时目录建在仓库根 .local/ 下）。已验证（2026-12-23，配置环境 192.168.110.24 org1888）：平台规则校验与导入预检（159 份规则、两份 Excel）；用 Excel 导入接口导入 2 条试点策略，读回与规格逐字段一致；权限服务的鉴权诊断按策略给出正确结果（创建者、owner 关系、列表过滤条件）；管理员代建实例时带 importMetadata 可指定创建者。未验证：全量导入、策略生效后的实际表现——试点显示 CMDB 的列表与详情接口没有按策略过滤普通账号，与 CMDB 的策略校验开关未打开一致（见 ../objects.yaml#permission_policy.side_effects 第一条）；策略接口（policy create / update / delete）未真调。成品源码见 ../hub/INDEX.yaml 的 abac-policy-tool-source。"
+    notes: "运行（编排侧 Python 3 + openpyxl，只读写本地文件）：python3 scripts/tools/abac_policy_tool.py --help。回归：在本目录（development/scripts/tools）执行 PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest tests.test_abac_policy_tool（79 项，约 4 秒；临时目录建在仓库根 .local/ 下）。已验证（2026-12-23，配置环境 192.168.110.24 org1888）：平台规则校验与导入预检（159 份规则、两份 Excel）；用 Excel 导入接口导入 2 条试点策略，读回与规格逐字段一致；权限服务的鉴权诊断按策略给出正确结果（创建者、owner 关系、列表过滤条件）；管理员代建实例时带 importMetadata 可指定创建者。未验证：全量导入、策略生效后的实际表现——试点显示 CMDB 的列表与详情接口没有按策略过滤普通账号，与 CMDB 的策略校验开关未打开一致（见 ../objects.yaml#permission_policy.side_effects 第一条）；策略接口（policy create / update / delete）未真调。成品源码见 ../hub/INDEX.yaml 的 abac-policy-tool-source。"
     added: "2026-12-23"

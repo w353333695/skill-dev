@@ -1208,6 +1208,140 @@ class ActualRuleTests(TmpCase):
         self.assertEqual(self.keys(spec, 'REDIS@ONEMODEL'), ['creator', 'owner.name'])
 
 
+class ModelsFromExportTests(TmpCase):
+    """models-from-export：平台导出的模型定义只含各模型自己定义的关系，继承来的要按父模型补上；用户给了它就以其为准。"""
+    SYSTEM, SSET, SVC, HOST = ActualRuleTests.SYSTEM, ActualRuleTests.SSET, ActualRuleTests.SVC, ActualRuleTests.HOST
+    REDIS, ARTIFACT, RESOURCE = 'REDIS@ONEMODEL', 'ARTIFACT_INST@ONEMODEL', 'RESOURCE@ONEMODEL'
+
+    @staticmethod
+    def _exported(object_id, name, parents=(), rels=()):
+        """模拟平台导出里的一个模型：rels = [(对端模型, 本侧关系 id, 对侧关系 id, 显示名)]，各以自己为左端登记。
+        平台把同一条关系在两端模型上各登记一次（同一个 relation_id）；对侧没有自己的关系 id 时对侧模型不登记。"""
+        relation_list = []
+        for far, side, far_side, label in rels:
+            relation_id = 'rel_' + '_'.join(sorted([object_id + '.' + side, far + '.' + far_side]))
+            relation_list.append({'relation_id': relation_id, 'left_object_id': object_id, 'left_id': side, 'left_name': label,
+                                  'right_object_id': far, 'right_id': far_side})
+        return {'objectId': object_id, 'name': name, 'isAbstract': False, 'system': '',
+                'parentObjectIds': list(parents), 'attrList': [], 'relation_list': relation_list}
+
+    def export_models(self):
+        svc, sset, system, host = self.SVC, self.SSET, self.SYSTEM, self.HOST
+        return [
+            self._exported(system, '系统', rels=[('USER', 'owner', 'ownerAppSystem', '运维负责人'),
+                                                ('USER', 'owner_a', 'app_system_a', '负责人A角'),
+                                                (sset, 'serviceSets', 'system', '服务集列表')]),
+            self._exported(sset, '服务集', rels=[(system, 'system', 'serviceSets', '应用系统'),
+                                               (host, 'hosts', '', '主机列表')]),
+            self._exported(host, '主机', parents=(self.RESOURCE,), rels=[(sset, 'serviceSets', '', '服务集'),
+                                                                      (svc, 'deployedServices', '', '部署服务')]),
+            self._exported('USER', '用户', rels=[(system, 'app_system_a', 'owner_a', '负责系统（A角）')]),
+            self._exported(self.REDIS, 'Redis', parents=(self.ARTIFACT, self.RESOURCE),
+                           rels=[('CLOUD_VPC@ONEMODEL', 'cloudVPC', '', '所属VPC')]),
+        ]
+    def platform_dir(self, with_resource=True):
+        """平台内置模型的详情目录：两个父模型，加部署链上的应用服务、应用"""
+        folder = self.tmp / 'platform'
+        folder.mkdir(exist_ok=True)
+        items = [
+            ActualRuleTests._model(self.ARTIFACT, '制品实例', fwd=[('host', self.HOST, '部署主机'), ('deployedServices', self.SVC, '所属应用服务'),
+                                                                  ('owner', 'USER', '负责人'), ('CHILD_INST', self.ARTIFACT, '子实例')]),
+            ActualRuleTests._model(self.SVC, '服务', fwd=[('serviceSets', self.SSET, '所属服务集'), ('relatedHost', self.HOST, '所属主机')]),
+            ActualRuleTests._model(ActualRuleTests.APP, '应用', fwd=[('system', self.SYSTEM, '系统')]),
+        ]
+        if with_resource:
+            items.append(ActualRuleTests._model(self.RESOURCE, '资源', fwd=[('services', self.SVC, '关联服务')]))
+        for item in items:
+            (folder / (item['data']['objectId'] + '.json')).write_text(json.dumps(item, ensure_ascii=False), encoding='utf-8')
+        return folder
+
+    def run_convert(self, *extra, **options):
+        export = self.tmp / 'export.json'
+        export.write_text(json.dumps(options.get('models', self.export_models()), ensure_ascii=False), encoding='utf-8')
+        out, prov = str(self.tmp / 'out'), str(self.tmp / 'provenance.json')
+        code, stdout, stderr = self.run_tool('models-from-export', '--export', str(export),
+                                             '--platform-dir', str(self.platform_dir(options.get('with_resource', True))),
+                                             '--out', out, '--provenance', prov, *extra)
+        provenance = json.loads(Path(prov).read_text(encoding='utf-8')) if Path(prov).is_file() else None
+        return code, stdout, stderr, out, provenance
+
+    def test_child_gets_own_and_inherited_relations_with_sources(self):
+        code, stdout, _stderr, out, provenance = self.run_convert()
+        self.assertEqual(code, 0, stdout)
+        self.assertEqual(provenance[self.REDIS], OrderedDict([
+            ('cloudVPC', ['CLOUD_VPC@ONEMODEL', 'user-own']),
+            ('host', [self.HOST, 'inherited:%s' % self.ARTIFACT]),                 # redis.主机：导出里没有，继承自制品实例
+            ('deployedServices', [self.SVC, 'inherited:%s' % self.ARTIFACT]),
+            ('owner', ['USER', 'inherited:%s' % self.ARTIFACT]),
+            ('services', [self.SVC, 'inherited:%s' % self.RESOURCE]),
+        ]))
+        self.assertNotIn('CHILD_INST', provenance[self.REDIS])                     # 自关系不继承
+        doc = json.loads((Path(out) / (self.REDIS + '.json')).read_text(encoding='utf-8'))['data']
+        host = [rel for rel in doc['relation_list'] if rel.get('left_id') == 'host'][0]
+        self.assertEqual((host['left_object_id'], host.get('isInherit'), host.get('leftInheritObjectId')),
+                         (self.REDIS, True, self.ARTIFACT))
+        self.assertEqual(doc['parentObjectIds'], [self.ARTIFACT, self.RESOURCE])
+        self.assertEqual(provenance[self.SYSTEM]['owner_a'], ['USER', 'user-own'])  # 系统上的负责人角色以导出为准
+        self.assertEqual(provenance['USER']['app_system_a'], [self.SYSTEM, 'user-own'])
+        self.assertIn('已转换 5 个模型', stdout)
+        self.assertIn('从父模型继承 5', stdout)
+
+    def test_platform_chain_models_are_copied_for_hop_checks(self):
+        code, stdout, _stderr, out, provenance = self.run_convert()
+        self.assertEqual(code, 0, stdout)
+        self.assertEqual(provenance[self.SVC]['serviceSets'], [self.SSET, 'platform'])
+        self.assertTrue((Path(out) / (self.SVC + '.json')).is_file())
+        self.assertFalse((Path(out) / (self.ARTIFACT + '.json')).exists())         # 父模型只用来补继承关系，不放进去
+        self.assertEqual(provenance[self.HOST]['serviceSets'], [self.SSET, 'user-own'])
+        self.assertIn('核对部署链用）：APPLICATION@ONEMODEL、SERVICE@ONEMODEL', stdout)
+
+    def test_refuses_while_a_platform_parent_detail_is_missing(self):
+        code, stdout, _stderr, out, _provenance = self.run_convert(with_resource=False)
+        self.assertEqual(code, 2, stdout)
+        self.assertIn('缺少 %s 的详情' % self.RESOURCE, stdout)
+        self.assertFalse(Path(out).exists())
+        code, stdout, _stderr, out, provenance = self.run_convert('--allow-missing', with_resource=False)
+        self.assertEqual(code, 0, stdout)
+        self.assertIn('没有补继承关系的平台模型：%s' % self.RESOURCE, stdout)
+        self.assertNotIn('services', provenance[self.REDIS])
+
+    def test_refuses_bad_export_and_non_empty_output_dir(self):
+        export = self.tmp / 'export.json'
+        export.write_text('{"data": "not a list"}', encoding='utf-8')
+        out = str(self.tmp / 'out')
+        code, stdout, _stderr = self.run_tool('models-from-export', '--export', str(export), '--platform-dir', str(self.platform_dir()), '--out', out)
+        self.assertEqual(code, 2, stdout)
+        self.assertIn('JSON 数组', stdout)
+        code, stdout, _stderr = self.run_tool('models-from-export', '--export', str(self.tmp / 'nope.json'),
+                                              '--platform-dir', str(self.platform_dir()), '--out', out)
+        self.assertEqual(code, 1, stdout)
+        Path(out).mkdir()
+        (Path(out) / 'OLD@ONEMODEL.json').write_text('{}', encoding='utf-8')
+        code, stdout, _stderr, out, _provenance = self.run_convert()
+        self.assertEqual(code, 2, stdout)
+        self.assertIn('输出目录不是空的', stdout)
+
+    def test_own_spec_actual_uses_the_roles_defined_in_the_export(self):
+        """端到端：手头的平台模型上没有负责人 A，但导出里有——生成的关系路径必须带上它。"""
+        code, stdout, _stderr, out, _provenance = self.run_convert()
+        self.assertEqual(code, 0, stdout)
+        spec_path = str(self.tmp / 'policies.json')
+        code, stdout, _stderr = self.run_tool('own-spec', '--rule', 'actual',
+                                              '--model-dir', out, '--object-ids', str(self.tmp / 'export.json'), '--out', spec_path)
+        self.assertEqual(code, 0, stdout)
+        spec = json.loads(Path(spec_path).read_text(encoding='utf-8'))
+        self.assertEqual(spec['systemRoles'], ['owner', 'owner_a'])
+        self.assertEqual(len(spec['policies']), 5)
+        redis = ActualRuleTests.keys(spec, self.REDIS)
+        for chain in ('host.serviceSets.system', 'deployedServices.serviceSets.system', 'services.serviceSets.system'):
+            self.assertIn(chain + '.owner_a.name', redis)
+            self.assertIn(chain + '.owner.name', redis)
+        self.assertEqual(ActualRuleTests.keys(spec, self.SYSTEM), ['creator', 'owner.name', 'owner_a.name'])
+        self.assertEqual(ActualRuleTests.keys(spec, self.HOST), [
+            'creator', 'deployedServices.serviceSets.system.owner.name', 'deployedServices.serviceSets.system.owner_a.name',
+            'serviceSets.system.owner.name', 'serviceSets.system.owner_a.name',
+            'services.serviceSets.system.owner.name', 'services.serviceSets.system.owner_a.name'])
+
 class CommandLineTests(TmpCase):
     def inputs(self):
         return ['--spec', self.write_json('policies.json', {'policies': [
