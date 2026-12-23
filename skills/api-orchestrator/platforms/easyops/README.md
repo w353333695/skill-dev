@@ -43,11 +43,11 @@
 
 自然语言权限需求（谁、对什么资源、能做什么、限定哪些）→ ABAC 策略 → 平台实例导出格式的 Excel。
 
-- 编排步骤（读知识 → 取目录 → 理解需求并核实数据 → 写规格 → 工具校验 → 用户确认 → 生成 Excel → 平台复核 → 可选导入）→ `flows/configure-abac-policy.yaml`
-- 策略模型、判定顺序（配策略对现网权限的影响）、过滤条件语法、各权限点的默认规则、自然语言对照、Excel 格式与导入解析 → `objects.yaml#permission_policy`；权限点目录 → `#permission_resource_action`；策略模板 → `#permission_policy_template`
-- 接入面、已实测 / 未实测的接口清单、导出与导入配方、前端验收地址 → `systems.yaml#easyops-permission`
+- 编排步骤（读知识 → 取目录 → 理解需求并核实数据 → 写规格 → 工具校验 → 用户确认 → 生成 Excel → 平台复核 → 可选导入：留底 → 试点 → 试点验证通过才全量）→ `flows/configure-abac-policy.yaml`
+- 策略模型、CMDB 按策略判定的开关、判定顺序（配策略对现网权限的影响）、过滤条件语法、各权限点的默认规则、自然语言对照、Excel 格式与导入解析 → `objects.yaml#permission_policy`；给一批模型配「只有创建者或关联用户才能增删改查」→ `#permission_policy.api_behavior.own_or_related_pattern`；CMDB 怎么调策略判定 → `#permission_policy.api_behavior.cmdb_enforcement_path`；权限点目录 → `#permission_resource_action`；策略模板 → `#permission_policy_template`
+- 接入面、已实测 / 未实测的接口清单、导出与导入配方、前端验收地址、这个环境里普通账号的功能权限 → `systems.yaml#easyops-permission`
 - 策略名 / 权限点 id / 生效主体的字段锚 → `entities.yaml#permission_policy_name` `#permission_action_id` `#permission_policy_subject`，接力见 transitions 的 `abac_policy_configure`
-- 生成 Excel 的工具（规格校验 + 影响提示 + Excel / 实例 JSON / 平台校验体）→ `development/scripts/tools/abac_policy_tool.py`（成品源码见 `hub/INDEX.yaml` 的 `abac-policy-tool-source`）
+- 生成 Excel 的工具（规格校验 + 影响提示 + Excel / 实例 JSON / 平台校验体；relations / own-spec 给一批模型批量生成规格）→ `development/scripts/tools/abac_policy_tool.py`（成品源码见 `hub/INDEX.yaml` 的 `abac-policy-tool-source`）
 - 前端验收：用户 / 角色管理页 `${EASYOPS_CMDB_FRONTEND_URL}/next/permission-center/user-management/user`、`…/role`；策略管理页地址待取证
 
 ## CMDB 采集任务调试

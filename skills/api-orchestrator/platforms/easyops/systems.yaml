@@ -1585,10 +1585,39 @@ systems:
         同日用 easyops-cmdb.yaml 的 instance_excel export 取到平台真实导出、instance_excel validate（不落库的导入预检）
         解析工具生成的 Excel 得到 4 条待新增策略、关系按显示名解析正确。
       not_verified: |
-        写接口全部未真调（策略是真实权限，共用环境不能拿来做试验）：policy create / update / delete /
-        attach_user_group / detach_user_group、role_policy attach / detach、instance_excel import、
-        object_instance import PERMISSION_POLICY@ONEMODEL。首次经用户确认执行后，把结果回流到
-        objects.yaml#permission_policy.side_effects 对应条目并去掉【未真调】。
+        2026-12-23 用户确认做 e2e 后（先试点再全量）已真调通过：instance_excel import（导入 2 条试点策略，DB2@ONEMODEL、
+        SHARE_DISK@ONEMODEL 各一条，实例 663493f175719 / 663493f1757e1，留在现网）、object_instance import 建测试实例
+        （已清理）、以普通账号调 CMDB 的列表 / 详情 / 更新 / 删除接口。仍未真调：全量导入 155 条、
+        policy create / update / delete、attach_user_group / detach_user_group、role_policy attach / detach——
+        都要用户确认后才能做，首次执行后把结果回流到 objects.yaml#permission_policy.side_effects 并去掉【未真调】。
+      cmdb_policy_switch: |
+        🔴策略只对 CMDB 的「按策略判定」开关打开时才约束 CMDB 接口（开关默认关闭，e2e 试点里 CMDB 没按策略过滤，
+        见 objects.yaml#permission_policy.side_effects 第一条）。铺开策略前先做试点：
+        给一个没有实例、没被其他工作用的模型导入一条策略，建几条不同创建者 / 责任人的测试实例，再用普通账号调列表接口；
+        列表不过滤就是开关没开——停下来告诉用户，不要铺开。
+        开关在 cmdb_service 的配置里（配置项 policy_validate_enable；默认值见源码 cmd/cmdb_service/conf/conf.default.yaml:377，
+        运行时每次请求从配置中心 logic.appconfig 读同名键），打开方式与是否需要重启未核实，需要平台侧处理。
+      config_center_read_gap: |
+        没能只读读到配置中心的键值：/configs/:appId/:clusterName/:namespaceName 报「please specify env」
+        （请求头 env、query env 配 default / prod / test / dev / develop / production / org 号都试过）；/api/v1/appconfig/apps 要
+        businessId；/api/v1/appconfig/keys/_search 要 nextToken。应用标识可从各服务模板里查（cmdb_service 的
+        cmd/cmdb_service/conf/.appconfig/config.yaml：appId=cmdb_service，关联命名空间 common / console / feature-switch 等）。
+        取一个命名空间会返回全部键值（可能含敏感项），必须经管道只取目标键、不落盘不整体打印。
+      rbac_in_this_env: |
+        功能权限是第一道门，普通账号过不了就不会问策略。2026-12-23 在 192.168.110.24 org1888 用权限服务的校验接口实测
+        （GET /api/v1/permission/permission-denied-return-success-validate，不传 instance_id）：
+        · 普通用户角色（wwh1、test1023）：在 DB2@ONEMODEL、SHARE_DISK@ONEMODEL 上没有新建、编辑、删除、导出的功能权限；
+          在 HOST 上有新建，没有编辑、删除、导出；在 USER、USER_GROUP 上只有查看和导出。
+        · 管理员（wwh）全部有。
+        · 普通账号对不是自己的实例发起编辑、删除，CMDB 返回 130600「权限错误」（…permission denied），实例不变；
+          连实例的创建者本人也会被拒——写路径的功能权限就没给普通用户。
+        所以在这个环境里用普通账号做不了「建、改、删」的端到端验证，只能验证查看与列表；写条件的判定看 policy debug。
+        现网 9 个用户：管理员 6 个（api-test、barry、barryhu、easyops、inspection、wwh），普通用户 3 个（probe、test1023、wwh1��。
+      acting_as_user: |
+        以别的用户身份发内部请求（普通账号没有登录态，也没有接口开关可借）：run.sh 用环境变量 API_CLI_ENV_FILE 指向一个
+        临时 env 文件，内容两行——`. /workspace/.api-orchestrator/env.d/demo.env` 与 `export EASYOPS_USER=<用户名>`——
+        其余 header 不变。env 文件放项目内 tmp，用完删除。2026-12-23 实测：wwh1 身份列 USER 模型得 9 条（与管理员一致，策略未生效）。
+        建测试实例要指定创建者时，由管理员调 object_instance import 并带 importMetadata=true（见 objects.yaml#permission_policy.side_effects）。
       excel_export_pitfalls: "openpyxl 要用正常模式读导出文件（read_only 模式对这类文件计数失真）；instance_excel validate / import 的 multipart 字段名固定是 attachment（直接给本地路径，不加 @）"
       not_in_spec: "policy_resource_enable 的旧接口（/api/v1/policy_resource_enable 增删查，其模型在源码里已标 deprecated，internal/dao/consts.go:15-16）与 org 初始化接口（/api/v1/org/*，部署期的系统初始化）未收录：前者已被 V2 查询取代，后者不该在编排里调用"
 
@@ -1601,7 +1630,10 @@ systems:
          --catalog <权限点目录.ndjson> --groups <用户组.ndjson> --roles <角色.ndjson> --xlsx <输出.xlsx>
          [--instances <实例.json>] [--validate-dir <目录>]——校验规格、打印影响提示、生成与平台导出逐项一致的 Excel；
          命名 权限策略_<名称>_<版本>.xlsx。读回 / 解读用 parse / explain / headers 子命令。
-      ③ 导入回去（都未真调，先给用户看影响提示并确认）：instance_excel validate 预检（不落库，已实测）
+         「给一批模型配同一规则（只有创建者或关联用户才能增删改查）」：先把清单里各模型及其父模型的详情取成
+         models/<objectId>.json（object_model detail --ignoreAttrPermission=true），再 own-spec --model-dir models
+         --object-ids <清单> --name-prefix <前缀> --out <策略规格.json>，交给上面的 build；relations 子命令用来先看每个模型有哪些指向用户的关系。
+      ③ 导入回去（Excel 导入 2026-12-23 真调通过；其余未真调；都先给用户看影响提示并确认）：instance_excel validate 预检（不落库）
          → instance_excel import；或 object_instance import PERMISSION_POLICY@ONEMODEL（body = 工具的实例 JSON）；
          或 policy statement_validate → policy create（经平台规则校验并记变更历史）。
       Excel 的格式与平台的解析规则见 objects.yaml#permission_policy.api_behavior.excel_format / excel_import。

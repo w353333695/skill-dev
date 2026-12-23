@@ -2248,6 +2248,13 @@ objects:
     side_effects:
       - op: "任意写入路径（policy.create / policy.update / object_instance.import / instance_excel.import）"
         rule: |
+          🔴策略要约束 CMDB 的读写，前提是 CMDB 打开了「按策略判定」：cmdb_service 的配置项 policy_validate_enable
+             （cmd/cmdb_service/conf/conf.default.yaml:377 默认 false；每次请求从配置中心读同名键，internal/agollo_middleware/middleware.go:26-40）。
+             开关关闭时 CMDB 走旧逻辑（功能权限 + 实例白名单，internal/permission/manage.go），策略对 CMDB 的接口不起作用；
+             但权限服务自己的规则校验、鉴权、诊断接口不看这个开关，照样按策略给结果。所以「诊断接口结果对、实际接口却没变」= 开关没开。
+             2026-12-23 e2e（192.168.110.24 org1888）：给 DB2@ONEMODEL、SHARE_DISK@ONEMODEL 导入策略后，诊断接口的判定全部正确
+             （创建者、owner 关系、列表过滤条件都按策略算），而普通账号 wwh1、test1023 调 CMDB 的实例列表、详情接口仍是全部可见——
+             与开关关闭一致（开关取值未能只读读到：配置中心读取接口要带的环境参数没摸清）。CMDB 侧的完整调用路径见 api_behavior.cmdb_enforcement_path。
           🔴配置策略 = 变更真实权限。判定顺序（policy_validate_service.go:53-176, 370-407；internal/policy_validator/validator.go）：
           ① 管理员直通：内置 defaultUser、角色含「系统管理员」、或所在用户组带「系统管理员」角色的用户，鉴权直接通过，不受任何策略影响
              （internal/user_util/user_v2.go:126-187）。
@@ -2263,7 +2270,10 @@ objects:
           实测佐证（2026-12-23）：现网没有任何策略覆盖主机，普通用户 wwh1 对主机 cmdb:instance:access 的诊断结果是
           Allow，命中的策略名是 actionDefaultPolicy@cmdb:instance:access（即权限点默认规则），filter 为
           {"$or":[{"readAuthorizers":{"$in":["wwh1",":<用户组id>"]}},{"readAuthorizers":{"$exists":false}}]}。
+          同日试点（诊断接口，策略「创建者是本人 或 owner 是本人」）：本人创建的实例 Allow、他人创建的 ImplicitDeny、
+          管理员创建但 owner 是本人的 Allow；列表过滤条件渲染成 {"$or":[{"$or":[{"creator":"wwh1"},{"owner.name":"wwh1"}]}]}。
           所以给一个模型配策略前必须想清楚：原来靠白名单有权限的其他人，要不要也配一条策略，否则他们会失去权限。
+          注意这条「失去权限」只在 CMDB 按策略判定的开关打开后才会发生（见本条开头）。
       - op: policy.create
         rule: |
           新建自定义策略（policyType 固定 custom），经 ③ 的规则校验，并记一条权限变更历史
@@ -2279,12 +2289,18 @@ objects:
           同名覆盖；不经过权限服务的规则校验，也不记权限变更历史，不校验调用者的策略管理权限
           （策略服务的校验与变更历史只在 policy 接口里，policy_service.go:103-147, 526-595）。
           statement 里的 resourceType / accessLevel / systemModule 必须自己按权限点目录填对（策略接口会自动覆盖，这里不会）。
-          关系字段 role / user_group 的值传对端实例 id 数组。tool（abac_policy_tool build --instances）输出的即此 body。【未真调】
+          关系字段 role / user_group 的值传对端实例 id 数组。tool（abac_policy_tool build --instances）输出的即此 body。
+          用它落库策略本身未真调（2026-12-23 e2e 落库策略走的是 instance_excel.import）。
+          同一接口带 importMetadata=true 时，请求体里写的 creator 会原样保留，不被请求头用户覆盖
+          （cmdb_service/internal/cmdb/logic/instance/instance.go fillMetadata；2026-12-23 实测：管理员代建实例、creator 写成普通账号，回读一致）。
+          普通账号没有新建实例的功能权限时，就用这一招造「创建者是某个普通账号」的测试数据；关系字段（如 owner）同时传对端实例 id 即可。
       - op: instance_excel.import
         rule: |
           上传 xlsx 导入（按 showKey=name upsert，multipart 字段名 attachment）。解析规则见 api_behavior.excel_import。
           与 object_instance.import 同属 CMDB 直写：不做规则校验、不记权限变更历史。导入预检 instance_excel.validate
-          不落库，2026-12-23 实测能正确解析工具生成的 Excel（4 条策略、关系按显示名解析到实例）。【导入本身未真调】
+          不落库，2026-12-23 实测能正确解析工具生成的 Excel（4 条策略、关系按显示名解析到实例）。
+          【2026-12-23 真调通过】导入 2 条试点策略：响应 code=0、insert_count=2、update_count=0、failed_count=0；
+          读回（policy get）与导入规格逐字段一致；落库的策略 creator=easyops（请求头用户）、policyType 为表里填的 custom、ctime 有值。
       - op: policy.attach_user_group
         rule: "把策略绑定到用户组（POST /api/v1/policy/attach_policy/{policyId}，body userGroupList[{instanceId}]）；解绑是 detach_policy。源码 policy_service.go:410-502。【未真调】"
       - op: role_policy.attach
@@ -2439,16 +2455,16 @@ objects:
         · 规则逐行往下取，取到整行都空为止；关系列按显示名找对端实例，多个用 ; 分隔。
         · 导入是按策略名 upsert：同名的现网策略（包括 system 类型的）会被整条覆盖。
       write_paths: |
-        把配好的策略落到平台的三条路（都未真调，首次执行后把结果回流到这里）：
-        · A Excel：instance_excel validate（不落库的预检，已实测）→ 用户确认 → instance_excel import（前端 CMDB 实例导入页同理）。
-          优点是有预检、人能直接看；缺点是走 CMDB 直写，不做规则校验、不记权限变更历史。
+        把配好的策略落到平台的三条路：
+        · A Excel：instance_excel validate（不落库的预检）→ 用户确认 → instance_excel import。2026-12-23 真调通过
+          （2 条试点策略，见 side_effects）。优点是有预检、人能直接看；缺点是走 CMDB 直写，不做规则校验、不记权限变更历史。
         · B 实例导入：object_instance import PERMISSION_POLICY@ONEMODEL，body 用 abac_policy_tool build --instances 的输出。
-          适合编排里直接落库；同样是 CMDB 直写。
+          适合编排里直接落库；同样是 CMDB 直写。用它落库策略未真调（接口本身在 2026-12-23 建测试实例时真调通过）。
         · C 策略接口：先 policy statement_validate 让平台校验规则，再 policy create；经完整校验并记变更历史，
-          用户组可在同一请求里绑定，角色要另调 role_policy.attach（有疑点，见 side_effects）。
+          用户组可在同一请求里绑定，角色要另调 role_policy.attach（有疑点，见 side_effects）。未真调。
           没有 Excel 预检环节，但合规性最好。
         默认走 A：先出 Excel 交给用户看，确认后再选导入方式；用户要求留变更历史时走 C。
-        三条路都建议先用 disable=true 落库、在前端核对后启用，避免配置过程中影响现网权限。
+        落库之后策略是否真的生效，取决于 CMDB 的策略校验开关（见 side_effects 第一条）——先做试点，别直接铺开。
       known_gaps: |
         · 策略管理页的前端 URL 没有取证（本地前端源码不含权限中心应用）；只确认了同属权限中心的用户 / 角色管理页
           /next/permission-center/user-management/user 与 /role。见 systems.yaml#easyops-permission.acceptance_urls。
@@ -2456,7 +2472,48 @@ objects:
           只有 $nor 条件）在源码上会让「不满足拒绝条件的实例」通过，而调试路径（validator.go:136-194）给隐式拒绝，两处不一致；未实测。
           配置时不要留「只有拒绝策略」的组合。
         · editMode=highLevel 的用途、columnDB 类资源的完整配置样例：源码可读但未在现网配过。
-        · 写接口全部未真调（见 side_effects 各条的【未真调】）。
+        · CMDB 策略校验开关 policy_validate_enable 的现网取值没能只读读到（配置中心 logic.appconfig 的读取接口
+          /configs/:appId/:clusterName/:namespaceName 报「please specify env」，请求头 env、query env、常见环境名都试过；
+          应用列表接口要 businessId）。打开开关后的实际表现（列表过滤、越权被拒、导出被过滤）因此都未实测。
+        · 策略接口 policy create / update / delete、绑定用户组、角色关联：未真调。
+      cmdb_enforcement_path: |
+        CMDB（cmdb_service）怎么调策略判定（2026-12-23 读源码；行号均为 cmdb_service 下）：
+        · 开关：policy_validate_enable 为真时走 permission/manage_v2.go，为假走 manage.go 的旧逻辑（见 side_effects 第一条）。
+        · 两道门：先过功能权限（client.Validate，ValidateActionOnly），再过数据权限（policy_validate 接口的 PolicyValidate）。
+          功能权限没有就直接拒，不会问策略（manage_v2.go ValidateInstance / ValidateInstanceBatch）。
+        · 动作名怎么对应：CMDB 内部用「cmdb:<模型ID>_instance_<类型>」这种带模型名的动作名，调策略时按类型换成通用的策略动作
+          （manage_v2.go:183-191）：access→cmdb:instance:access、create→cmdb:instance:create、update→cmdb:instance:update、
+          delete→cmdb:instance:delete、export→cmdb:instance:export、apply→cmdb:instance:apply、operate→cmdb:instance:operate。
+        · 特殊模型 USER、USER_GROUP、ROLE@ONEMODEL、PERMISSION@ONEMODEL 不做这个转换，直接用各自的权限点
+          （permission/generator.go）：USER 的查看 / 编辑 / 删除是 permission:access_user / update_user / delete_user，
+          USER_GROUP 是 permission:access_user_group / update_user_group / delete_user_group，新建分别是 cmdb:user_invite、
+          permission:create_user_group。
+        · 列表（所有模型，含特殊模型）：数据过滤条件统一按 cmdb:instance:list 向策略接口要（logic/util/util.go buildSearchPermissionFilterV2，
+          默认只带这一动作），再 $and 进查询条件。所以想让某个模型的列表被过滤，策略里必须有 cmdb:instance:list 这一条——
+          给 USER / USER_GROUP 配策略时容易漏。
+        · 导出：ExportInstanceExcel 自己只校验「导出」这个动作，导出数据复用列表的查询参数构建（IgnorePermission=false），
+          所以导出的数据同样被 cmdb:instance:list 的策略过滤（export_excel/export_excel_service.go parseExportRequest；
+          logic/instance/search.go handleQuery）。源码结论，开关打开后的表现未实测。
+        · 不受策略影响的情况：CMDB 配置里的白名单用户；模型对象上 permissionDenied 为真的模型（manage.go needIgnoreObjectPermission）。
+      own_or_related_pattern: |
+        「只有创建者或与实例有用户关系的用户才能增删改查」这类需求怎么配（2026-12-23 e2e 实际配过，工具 abac_policy_tool own-spec 一键生成）：
+        · 一个模型一条策略：effect=allow、allUser=true（条件本身已经限定了人），策略名带统一前缀便于识别与清理。
+        · 实例级动作（access / apply / list / operate / update / delete）的过滤条件：
+          [{"$or":[{"creator":"{{.Session.User}}"},{"<关系>.name":"{{.Session.User}}"},…]}]——creator 是创建者，
+          <关系> 是该模型上每一个「指向 USER 的关系」的本侧 id（如 owner、assetOwner），要算上从父模型继承来的；
+          模型没有任何指向用户的关系时只留 creator 一项（不要套 $or）。指向 USER_GROUP 的关系不算「用户关系」。
+        · 模型级动作（create / export）条件写 [{}]，对所有人生效：新建时实例还不存在、无从按创建者判断，新建后创建者自然就是本人；
+          导出的数据会被列表权限过滤，不会绕过限制。
+        · 特殊模型 USER / USER_GROUP：用专属权限点 + cmdb:instance:list（见 cmdb_enforcement_path）。
+          它们没有「实例指向用户」的关系，「用户关系」取本人——USER 用 name == 当前用户（能看自己的用户记录），
+          USER_GROUP 用 _members.name == 当前用户（能看自己所在的组）；外加 creator。这两条是 2026-12-23 用户确认纳入时定的口径。
+        · 一个模型被别的模型当父模型时，策略会一并作用到它的子模型——批量生成前先确认清单里的模型有没有清单外的子模型
+          （object_model list 全量，按 parentObjectIds 反查；2026-12-23 那份清单 159 个模型都不是任何模型的父模型）。
+        · 父模型的详情取不到时继承关系无法确定，own-spec 默认拒绝生成——漏掉一条继承来的关系，就会让有关系的人被拒绝。
+        · 这套规则生效后，凡是「不是自己创建、也没有把自己设为责任人」的实例都对普通账号不可见；
+          采集类模型的实例创建者通常是采集或导入账号，等于普通账号看不到存量数据——配之前把这一点讲清楚。
+        · 现网里普通用户角色通常只有查看类功能权限（配置环境的实测见 systems.yaml#easyops-permission.runtime.rbac_in_this_env），
+          所以对普通账号来说，编辑、删除在第一道门就被拒，策略的写条件只体现在诊断接口的结果里。
 
   permission_policy_statement:
     description: |

@@ -1042,9 +1042,10 @@ items:
     name: ABAC 权限策略工具源码
     category: scripts
     files: [EasyOps开发脚本合集/tools/abac_policy_tool.py]
-    version: "1.0.0"
+    version: "1.0.1"
     history:
       - {ver: "1.0.0", date: "2026-12-23", change: "初版归档：把策略规格 JSON 校验并展开成 PERMISSION_POLICY@ONEMODEL 实例，输出与平台实例导出同格式的 Excel、实例 JSON、平台规则校验体；复刻平台创建策略时的规则校验；按资源 × 动作给出影响提示；同名策略防覆盖；写出后回读比对；带 parse / explain / headers 子命令。55 项离线回归，以平台真实导出为夹具；工具生成的 4 条示例策略经平台规则校验与导入预检通过"}
+      - {ver: "1.0.1", date: "2026-12-23", change: "e2e 后补充：新增 relations 与 own-spec——给一批模型批量生成「仅创建者或关联用户可操作」的策略规格（实例级动作按创建者或关联用户过滤，新建、导出对所有人生效；USER / USER_GROUP 用专属权限点并覆盖 cmdb:instance:list；父模型详情缺失时拒绝生成）；回归 65 项；真实模型详情核对 157 条策略 1248 条规则与试点一致"}
     scenario: 自然语言权限需求 → EasyOps ABAC 策略（PERMISSION_POLICY@ONEMODEL）→ 平台实例导出格式的 Excel；也用于读回、解读、对账平台导出的策略 Excel。编排侧运行（Python 3 + openpyxl），只读写本地文件，不访问网络
     notes: "用法：python3 abac_policy_tool.py --help（文件头有规格格式、占位符、权限档位、退出码、安全提示）。开发副本、离线回归与平台真实导出的夹具在 ../development（INDEX id: abac-policy-tool-source），改源码在 development 改并让回归通过，再同步这一份（回归里有逐字节一致的检查）。流程见 ../flows/configure-abac-policy.yaml，知识见 ../objects.yaml#permission_policy。工具自身不向平台写数据；向平台导入策略的各条路径都未真调。"
     added: "2026-12-23"

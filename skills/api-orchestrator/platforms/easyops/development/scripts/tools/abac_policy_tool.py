@@ -28,6 +28,12 @@
   python3 abac_policy_tool.py parse --xlsx export.xlsx --instances parsed.json
   # 4) 用中文解读一份规格 / Excel / 实例 JSON
   python3 abac_policy_tool.py explain --xlsx out.xlsx --catalog actions.ndjson
+  # 5) 给一批模型配「只有创建者或关联用户才能增删改查」：先取模型详情（清单里的模型及其父模型都要），再分析、生成规格
+  mkdir -p models && while read -r id; do scripts/run.sh --spec easyops-cmdb.yaml \\
+    object_model detail "$id" --ignoreAttrPermission=true > "models/$id.json"; done < object-ids.txt
+  python3 abac_policy_tool.py relations --model-dir models --object-ids object-ids.txt
+  python3 abac_policy_tool.py own-spec --model-dir models --object-ids object-ids.txt \\
+    --name-prefix "【E2E】" --out policies.json
 
 策略规格 JSON（--spec）:
   {
@@ -76,6 +82,10 @@
   · Excel 导入 / 实例导入按策略名 upsert：与现网已有策略同名会覆盖对方。用 --existing 传入现网
     策略列表做同名检查；确实要覆盖再加 --allow-overwrite。
   · 想先落库后生效：规格里写 "disable": true，导入后在前端核对无误再启用。
+  · 导入成功不等于生效：CMDB 只在自己的「按策略判定」开关打开时才按策略过滤，而权限服务的校验、诊断接口不看这个
+    开关——诊断接口结果全对、页面和接口却没变化，就是开关没开。所以导入要先拿一两个无关紧要的模型做试点，
+    用普通账号真实调用验证，通过后再铺开。
+  · 功能权限在策略之前：账号没有某个动作的功能权限时走不到策略判定。用普通账号做验证前，先确认它有哪些功能权限。
   · 本工具不向平台写任何数据；导入动作由调用方在用户确认后执行。
 """
 from __future__ import print_function
@@ -88,7 +98,7 @@ import sys
 import traceback
 from collections import OrderedDict
 
-TOOL_VERSION = "1.0.0"
+TOOL_VERSION = "1.0.1"
 TOOL_NAME = "abac_policy_tool"
 
 EXIT_OK, EXIT_ERROR, EXIT_INVALID = 0, 1, 2
@@ -1051,6 +1061,256 @@ def build_validate_bodies(instances):
 
 
 # ---------------------------------------------------------------------------
+# 「仅创建者或关联用户可操作」——给一批模型批量生成同一条规则的策略规格
+# 来源：2026-12-23 e2e（把一份模型清单里的 157 个模型都设置成「有用户关系或创建者是用户才能增删改查」）。
+# ---------------------------------------------------------------------------
+USER_TOKEN = "{{.Session.User}}"
+OWN_INSTANCE_ACTIONS = ["cmdb:instance:access", "cmdb:instance:apply", "cmdb:instance:list",
+                       "cmdb:instance:operate", "cmdb:instance:update", "cmdb:instance:delete"]
+OWN_MODEL_ACTIONS = ["cmdb:instance:create", "cmdb:instance:export"]
+OWN_NAME_SUFFIX = "仅创建者或关联用户可操作"
+MAX_ANCESTOR_DEPTH = 20
+
+# 特殊模型（cmdb_service/internal/permission/generator.go、manage_v2.go）：USER / USER_GROUP 不用通用的实例权限点，
+# 单条查看 / 编辑 / 删除用各自的专属权限点；新建是系统管理员才有的功能权限，不需要数据策略。
+# 列表的数据过滤对所有模型都用 cmdb:instance:list（cmdb_service/internal/cmdb/logic/util/util.go
+# buildSearchPermissionFilterV2），所以这两个模型也要覆盖 cmdb:instance:list。
+# 它们没有「指向 USER 的关系」，把「本人用户记录」「本人所在的用户组」当作各自的用户关系。
+OWN_SPECIAL_MODELS = OrderedDict([
+    ("USER", OrderedDict([
+        ("label", "本人用户记录"),
+        ("actions", ["cmdb:instance:list", "permission:access_user", "permission:update_user", "permission:delete_user"]),
+        ("clauses", [("name", USER_TOKEN), ("creator", USER_TOKEN)]),
+        ("relation_labels", ["name（本人用户记录）"]),
+    ])),
+    ("USER_GROUP", OrderedDict([
+        ("label", "本人所在用户组"),
+        ("actions", ["cmdb:instance:list", "permission:access_user_group", "permission:update_user_group",
+                     "permission:delete_user_group"]),
+        ("clauses", [("_members.name", USER_TOKEN), ("creator", USER_TOKEN)]),
+        ("relation_labels", ["_members（本人所在用户组）"]),
+    ])),
+])
+
+
+def load_model_detail(models_dir, object_id):
+    """读 object_model detail 的输出文件 <models_dir>/<objectId>.json；没有该文件返回 None。"""
+    if not object_id:
+        return None
+    path = os.path.join(models_dir, object_id + ".json")
+    if not os.path.isfile(path):
+        return None
+    doc = read_json(path)
+    if isinstance(doc, dict) and isinstance(doc.get("data"), dict) and "objectId" in doc["data"]:
+        return doc["data"]
+    return doc if isinstance(doc, dict) and "objectId" in doc else None
+
+
+def read_object_ids(path):
+    """模型清单文件：每行一个模型 ID 的文本（# 开头为注释），或平台导出的模型定义 JSON 数组（取 objectId）。去重保序。"""
+    with open(path, "r", encoding="utf-8") as f:
+        text = f.read()
+    stripped = text.lstrip()
+    ids = []
+    if stripped.startswith("["):
+        for item in json.loads(text):
+            if isinstance(item, dict) and item.get("objectId"):
+                ids.append(str(item["objectId"]))
+    else:
+        ids = [line.strip() for line in text.splitlines() if line.strip() and not line.strip().startswith("#")]
+    return sorted(set(ids), key=ids.index) if ids else []
+
+
+def classify_relations(detail):
+    """把模型自己的关系定义分成：指向用户的（模型 → USER，取本侧 id）和指向用户组的。"""
+    user, group = [], []
+    oid = detail.get("objectId")
+    for rel in detail.get("relation_list") or []:
+        left_obj, right_obj = rel.get("left_object_id"), rel.get("right_object_id")
+        left_id, right_id = rel.get("left_id"), rel.get("right_id")
+        if right_obj == "USER" and left_obj == oid and left_id:
+            user.append(left_id)
+        elif right_obj == "USER_GROUP" and left_obj == oid and left_id:
+            group.append(left_id)
+        # USER → 模型（如 USER_GROUP._members 的反方向）不是「实例指向用户」，不计
+    return user, group
+
+
+def analyze_models(models_dir, object_ids):
+    """逐个模型算出实际生效的「指向用户的关系」（自身 + 沿父模型继承）。
+
+    返回 (分析列表, 缺失列表, 需要补取父模型详情的 ID 列表)。分析列表每项：
+    objectId / name / isAbstract / system / ancestors / userRelations / groupRelations / unresolvedParents。
+    父模型详情缺失时继承关系无法确定，记进 unresolvedParents，由调用方决定是否严格。
+    """
+    result, missing, need_parents = [], [], []
+    for oid in object_ids:
+        detail = load_model_detail(models_dir, oid)
+        if detail is None:
+            missing.append(oid)
+            continue
+        user_own, group_own = classify_relations(detail)
+        user_inh, group_inh, ancestors, unresolved = [], [], [], []
+        current, depth, seen = detail, 0, {oid}
+        while depth < MAX_ANCESTOR_DEPTH:
+            parents = [p for p in (current.get("parentObjectIds") or []) if p not in seen]
+            if not parents:
+                break
+            parent = parents[0]
+            parent_detail = load_model_detail(models_dir, parent)
+            if parent_detail is None:
+                unresolved.append(parent)
+                break
+            ancestors.append(parent)
+            seen.add(parent)
+            u, g = classify_relations(parent_detail)
+            user_inh.extend(u)
+            group_inh.extend(g)
+            current, depth = parent_detail, depth + 1
+        if unresolved and unresolved[-1] not in need_parents:
+            need_parents.append(unresolved[-1])
+        result.append(OrderedDict([
+            ("objectId", oid), ("name", detail.get("name") or ""), ("isAbstract", bool(detail.get("isAbstract"))),
+            ("system", detail.get("system") or ""), ("ancestors", ancestors),
+            ("userRelations", sorted(set(user_own + user_inh))), ("groupRelations", sorted(set(group_own + group_inh))),
+            ("unresolvedParents", unresolved),
+        ]))
+    return result, missing, sorted(need_parents)
+
+
+def _own_filters(clauses):
+    if len(clauses) == 1:
+        return OrderedDict(clauses)
+    return OrderedDict([("$or", [OrderedDict([c]) for c in clauses])])
+
+
+def build_own_policy(info, prefix, disable):
+    """一个模型一条策略：实例级动作按「创建者或关联用户」过滤，模型级动作（新建 / 导出）对所有人生效。"""
+    oid = info["objectId"]
+    if oid in OWN_SPECIAL_MODELS:
+        special = OWN_SPECIAL_MODELS[oid]
+        statements = [OrderedDict([("resource", oid), ("actions", list(special["actions"])),
+                                   ("filters", [_own_filters(special["clauses"])])])]
+        relation_labels = list(special["relation_labels"])
+    else:
+        clauses = [("creator", USER_TOKEN)] + [("%s.name" % rel, USER_TOKEN) for rel in info["userRelations"]]
+        statements = [
+            OrderedDict([("resource", oid), ("actions", list(OWN_INSTANCE_ACTIONS)), ("filters", [_own_filters(clauses)])]),
+            OrderedDict([("resource", oid), ("actions", list(OWN_MODEL_ACTIONS)), ("filters", "[{}]")]),
+        ]
+        relation_labels = list(info["userRelations"])
+    return OrderedDict([
+        ("name", "%s%s %s" % (prefix, oid, OWN_NAME_SUFFIX)),
+        ("effect", "allow"),
+        ("memo", "%s（%s）只有创建者或与实例有用户关系的用户才能增删改查；用户关系：%s" % (
+            oid, info["name"], "、".join(relation_labels) or "无")),
+        ("allUser", True),
+        ("disable", bool(disable)),
+        ("statements", statements),
+    ])
+
+
+def _resolve_models_dir(path):
+    """--model-dir 可直接给目录；也接受一个记录了目录路径的文本文件，方便在脚本间传递。"""
+    if os.path.isdir(path):
+        return path
+    if os.path.isfile(path):
+        candidate = open(path, "r", encoding="utf-8").read().strip().splitlines()[0].strip()
+        if os.path.isdir(candidate):
+            return candidate
+    raise ValueError("model-dir 不是目录：%s（应放入 object_model detail 的输出文件 <objectId>.json）" % path)
+
+
+def _select(info_list, only, exclude):
+    selected = []
+    for info in info_list:
+        if only is not None and info["objectId"] not in only:
+            continue
+        if info["objectId"] in exclude:
+            continue
+        selected.append(info)
+    return selected
+
+
+def cmd_relations(args):
+    models_dir = _resolve_models_dir(args.model_dir)
+    object_ids = read_object_ids(args.object_ids)
+    infos, missing, need_parents = analyze_models(models_dir, object_ids)
+    if args.out:
+        write_text_atomic(args.out, json.dumps(OrderedDict([
+            ("missing", missing), ("needParents", need_parents), ("models", infos)]), ensure_ascii=False, indent=1) + "\n")
+    print("模型清单 %d 个；分析 %d 个；没有详情文件的 %d 个%s" % (
+        len(object_ids), len(infos), len(missing), ("：%s" % "、".join(missing[:10]) + ("…" if len(missing) > 10 else "")) if missing else ""))
+    with_user = [i for i in infos if i["userRelations"]]
+    only_group = [i for i in infos if not i["userRelations"] and i["groupRelations"]]
+    neither = [i for i in infos if not i["userRelations"] and not i["groupRelations"] and i["objectId"] not in OWN_SPECIAL_MODELS]
+    print("有指向用户的关系 %d 个；只有用户组关系 %d 个；两类都没有 %d 个（另有特殊模型 %d 个：%s）" % (
+        len(with_user), len(only_group), len(neither),
+        len([i for i in infos if i["objectId"] in OWN_SPECIAL_MODELS]),
+        "、".join(i["objectId"] for i in infos if i["objectId"] in OWN_SPECIAL_MODELS) or "无"))
+    print("%-6s %-44s %-20s %-4s %-30s %-18s %s" % ("序号", "模型 ID", "名称", "隐藏", "指向用户的关系", "用户组关系", "父模型"))
+    for no, info in enumerate(infos, 1):
+        print("%-6d %-44s %-20s %-4s %-30s %-18s %s" % (
+            no, info["objectId"], info["name"][:18], "是" if info["system"] else "",
+            "、".join(info["userRelations"]) or ("（特殊模型）" if info["objectId"] in OWN_SPECIAL_MODELS else "无"),
+            "、".join(info["groupRelations"]) or "无", "、".join(info["ancestors"]) or "无"))
+    if missing:
+        print("提醒：没有详情文件的 %d 个模型无法分析。现网不存在的模型（object_model detail 返回 404）就从清单里去掉。" % len(missing))
+    if need_parents:
+        print("提醒：缺少父模型详情，继承关系未计入：%s（取回后重跑）" % "、".join(need_parents))
+    if args.out:
+        print("分析结果已写入 %s" % args.out)
+    return EXIT_OK if infos else EXIT_INVALID
+
+
+def cmd_own_spec(args):
+    models_dir = _resolve_models_dir(args.model_dir)
+    object_ids = read_object_ids(args.object_ids)
+    only = set(args.only.split(",")) if args.only else None
+    exclude = set(args.exclude.split(",")) if args.exclude else set()
+    infos, missing, need_parents = analyze_models(models_dir, object_ids)
+    selected = _select(infos, only, exclude)
+    blocked = [i["objectId"] for i in selected if i["unresolvedParents"]]
+    if blocked and not args.allow_unresolved:
+        print("== 无法生成：%d 个模型的父模型详情缺失，继承来的用户关系无法确定（漏掉会导致有关系的人被拒绝）==" % len(blocked))
+        for info in selected:
+            if info["unresolvedParents"]:
+                print("  [E] %s 缺少父模型详情：%s" % (info["objectId"], "、".join(info["unresolvedParents"])))
+        print("  处理：先取回这些父模型的详情（object_model detail <父模型ID> --ignoreAttrPermission=true）放进 %s 再重跑；"
+              "确认它们确实没有指向用户的关系后，可加 --allow-unresolved。" % models_dir)
+        return EXIT_INVALID
+    policies = [build_own_policy(info, args.name_prefix, args.disable) for info in selected]
+    # 三类互斥：特殊模型单列，不计入「带关系」「只能靠创建者」
+    special = [p for p, i in zip(policies, selected) if i["objectId"] in OWN_SPECIAL_MODELS]
+    with_user = [p for p, i in zip(policies, selected) if i["userRelations"] and i["objectId"] not in OWN_SPECIAL_MODELS]
+    creator_only = len(policies) - len(with_user) - len(special)
+    rules = sum(len(st["actions"]) for p in policies for st in p["statements"])
+    skipped = [i["objectId"] for i in infos if i not in selected]
+    if not policies:
+        print("== 没有生成任何策略，未写文件 ==")
+        if skipped:
+            print("  按参数跳过 %d 个：%s" % (len(skipped), "、".join(skipped)))
+        if missing:
+            print("  没有详情文件、未生成 %d 个：%s" % (len(missing), "、".join(missing)))
+        return EXIT_INVALID
+    spec = OrderedDict([
+        ("_说明", "由 own-spec 生成：清单里的每个模型一条策略，只有实例的创建者或与实例有用户关系的用户才能增删改查；"
+                  "新建、导出对所有人生效（导出数据按列表权限过滤）。策略名前缀：%r" % args.name_prefix),
+        ("policies", policies),
+    ])
+    write_text_atomic(args.out, json.dumps(spec, ensure_ascii=False, indent=1) + "\n")
+    print("== 已生成 %d 条策略（%d 条规则）→ %s ==" % (len(policies), rules, args.out))
+    print("  带指向用户的关系 %d 个；只能靠创建者的 %d 个；特殊模型 %d 个%s" % (
+        len(with_user), creator_only, len(special), ("（%s）" % "、".join(p["name"].split(" ")[0].replace(args.name_prefix, "") for p in special)) if special else ""))
+    if skipped:
+        print("  按参数跳过 %d 个：%s" % (len(skipped), "、".join(skipped)))
+    if missing:
+        print("  没有详情文件、未生成 %d 个：%s" % (len(missing), "、".join(missing)))
+    print("  下一步：check / build --spec %s --catalog <权限点目录>，让平台校验后再导入。" % args.out)
+    return EXIT_OK
+
+
+# ---------------------------------------------------------------------------
 # 命令行
 # ---------------------------------------------------------------------------
 EXAMPLES = """\
@@ -1070,6 +1330,12 @@ EXAMPLES = """\
 
   # 解读：规格 / 生成的 Excel / 平台导出的 Excel 都可以
   %(prog)s explain --xlsx 权限策略_ABAC策略实例_1.0.0.xlsx --catalog actions.ndjson
+
+  # 给一批模型配「只有创建者或关联用户才能增删改查」：先取模型详情（父模型也要），再分析、生成规格
+  mkdir -p models && while read -r id; do scripts/run.sh --spec $PLATFORMS_ROOT/easyops/easyops-cmdb.yaml \\
+      object_model detail "$id" --ignoreAttrPermission=true > "models/$id.json"; done < object-ids.txt
+  %(prog)s relations --model-dir models --object-ids object-ids.txt
+  %(prog)s own-spec --model-dir models --object-ids object-ids.txt --name-prefix "【E2E】" --out policies.json
 """
 
 
@@ -1259,6 +1525,39 @@ def build_parser():
                     "工具内置的模型布局一致。换环境后平台导出的表头若有变化，以平台为准调整工具里的 COLUMNS。退出码：0。")
     p.add_argument("--xlsx", required=True, metavar="XLSX", help="Excel 文件")
     p.set_defaults(func=cmd_headers)
+
+    p = sub.add_parser(
+        "relations",
+        help="分析一批模型各自「指向用户的关系」（自身定义 + 从父模型继承）",
+        description="分析一批模型各自指向用户的关系：读 object_model detail 的输出文件，沿父模型算出实际生效的关系，"
+                    "并列出指向用户组的关系、是否隐藏模型、父模型。own-spec 的前置步骤，也用来核对「关联用户」该写哪些关系。"
+                    "退出码：0=至少分析出一个模型；2=一个都没分析出来；1=读写错误。")
+    p.add_argument("--model-dir", required=True, metavar="DIR",
+                   help="存放 object_model detail 输出的目录（<objectId>.json；清单里的模型及其全部父模型都要有）")
+    p.add_argument("--object-ids", required=True, metavar="FILE",
+                   help="模型清单：每行一个模型 ID 的文本（# 开头为注释），或平台导出的模型定义 JSON 数组（取 objectId）")
+    p.add_argument("--out", metavar="OUT.json", default=None, help="把分析结果写成 JSON。默认只输出到屏幕")
+    p.set_defaults(func=cmd_relations)
+
+    p = sub.add_parser(
+        "own-spec",
+        help="给一批模型批量生成「仅创建者或关联用户可操作」的策略规格",
+        description="给一批模型批量生成同一条规则的策略规格（每个模型一条）：查看、列表、提交变更、操作、编辑、删除的条件是"
+                    "「创建者是本人，或本人在某个指向用户的关系里」；新建、导出对所有人生效。USER / USER_GROUP 是特殊模型，"
+                    "用各自的专属权限点，「用户关系」取本人用户记录 / 本人所在用户组。父模型详情缺失时默认拒绝生成"
+                    "（继承来的用户关系无法确定），确认无碍可加 --allow-unresolved。"
+                    "退出码：0=已生成；2=没有生成任何策略；1=读写错误。")
+    p.add_argument("--model-dir", required=True, metavar="DIR", help="同 relations：object_model detail 输出的目录")
+    p.add_argument("--object-ids", required=True, metavar="FILE", help="同 relations：模型清单文件")
+    p.add_argument("--only", metavar="ID,ID,…", default=None, help="只处理这些模型（默认处理清单里除 --exclude 外的全部）")
+    p.add_argument("--exclude", metavar="ID,ID,…", default="", help="跳过这些模型，逗号分隔（默认不跳过）")
+    p.add_argument("--name-prefix", metavar="PREFIX", default="",
+                   help="策略名前缀，便于批量识别与清理（如 \"【E2E】\"）。默认不加前缀")
+    p.add_argument("--disable", action="store_true", help="生成的策略设为禁用状态（默认启用）")
+    p.add_argument("--allow-unresolved", action="store_true",
+                   help="父模型详情缺失时照常生成（默认拒绝：漏掉继承来的用户关系会导致有关系的人被拒绝）")
+    p.add_argument("--out", required=True, metavar="OUT.json", help="输出的策略规格 JSON，交给 check / build 的 --spec")
+    p.set_defaults(func=cmd_own_spec)
     return ap
 
 

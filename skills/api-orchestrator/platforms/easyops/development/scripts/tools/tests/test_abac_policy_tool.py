@@ -9,6 +9,7 @@
   cd skills/api-orchestrator/platforms/easyops/development/scripts/tools
   python3 -B -m unittest tests.test_abac_policy_tool
 """
+import argparse
 import contextlib
 import importlib.util
 import io
@@ -57,6 +58,12 @@ DEFAULT_ACTIONS = [
     ('permission:policy:create', 'Write', POLICY_OBJECT, 'cmdbObject', PERMISSION_POLICY, None),
     ('permission:policy:access', 'Read', POLICY_OBJECT, 'cmdbInstance', PERMISSION_POLICY, None),
     ('permission:policy:list', 'List', POLICY_OBJECT, 'cmdbInstance', PERMISSION_POLICY, None),
+    ('permission:access_user', 'Read', 'USER', 'cmdbInstance', 'USER:user', {'effect': 'allow', 'filters': '[{}]'}),
+    ('permission:update_user', 'Write', 'USER', 'cmdbInstance', 'USER:user', None),
+    ('permission:delete_user', 'Write', 'USER', 'cmdbInstance', 'USER:user', None),
+    ('permission:access_user_group', 'Read', 'USER_GROUP', 'cmdbInstance', 'USER:user', {'effect': 'allow', 'filters': '[{}]'}),
+    ('permission:update_user_group', 'Write', 'USER_GROUP', 'cmdbInstance', 'USER:user', None),
+    ('permission:delete_user_group', 'Write', 'USER_GROUP', 'cmdbInstance', 'USER:user', None),
 ]
 ALL_LETTERS = 'ABCDEFGHIJKLMNOPQRSTU'
 
@@ -789,6 +796,222 @@ class ExplainTests(TmpCase):
         self.assertEqual(code, tool.EXIT_OK)
         self.assertIn('生效主体：角色 主机管理人员', stdout)
         self.assertIn('[只读]', stdout)
+
+
+class OwnSpecTests(TmpCase):
+    """relations / own-spec：给一批模型配「仅创建者或关联用户可操作」时的关系分析与规格生成。"""
+    USER_TOKEN = '{{.Session.User}}'
+    INSTANCE_ACTIONS = ['cmdb:instance:access', 'cmdb:instance:apply', 'cmdb:instance:list',
+                        'cmdb:instance:operate', 'cmdb:instance:update', 'cmdb:instance:delete']
+
+    @staticmethod
+    def _model(object_id, name, parents=(), user=(), group=(), reverse=(), system=''):
+        rels = [{'left_object_id': object_id, 'right_object_id': 'USER', 'left_id': side, 'right_id': 'role'} for side in user]
+        rels += [{'left_object_id': object_id, 'right_object_id': 'USER_GROUP', 'left_id': side, 'right_id': 'member'} for side in group]
+        rels += [{'left_object_id': left, 'right_object_id': object_id, 'left_id': left_id, 'right_id': right_id}
+                 for left, left_id, right_id in reverse]
+        return {'code': 0, 'data': {'objectId': object_id, 'name': name, 'isAbstract': False, 'system': system,
+                                   'parentObjectIds': list(parents), 'attrList': [], 'relation_list': rels}}
+
+    def model_dir(self, with_orphan=True):
+        """合成的模型详情目录：RESOURCE 是根（自身也出现在 parentObjectIds 里，模拟现网数据）。"""
+        models = [
+            self._model('RESOURCE@ONEMODEL', '资源', parents=('RESOURCE@ONEMODEL',), user=['owner']),
+            self._model('ARTIFACT_INST@ONEMODEL', '制品实例', parents=('RESOURCE@ONEMODEL',)),
+            self._model('BASE_ASSET@ONEMODEL', '基础资产', parents=('RESOURCE@ONEMODEL',), user=['assetOwner'], group=['someGroup']),
+            self._model('DB2@ONEMODEL', 'DB2实例', parents=('ARTIFACT_INST@ONEMODEL', 'RESOURCE@ONEMODEL')),
+            self._model('SWITCH@ONEMODEL', '交换机', parents=('BASE_ASSET@ONEMODEL', 'RESOURCE@ONEMODEL'), user=['_host_switch']),
+            self._model('SHARE_DISK@ONEMODEL', '共享盘', group=['members']),
+            self._model('USER', '用户', reverse=[('USER_GROUP', '_members', '__members_USER_GROUP')]),
+            self._model('USER_GROUP', '用户组', user=['_members']),
+            self._model('CLOUD_CDN@ONEMODEL', '云内容分发网络', system='cloud'),
+        ]
+        if with_orphan:
+            models.append(self._model('ORPHAN@ONEMODEL', '孤儿', parents=('MISSING_PARENT@ONEMODEL',)))
+        folder = self.tmp / 'models'
+        folder.mkdir(exist_ok=True)
+        for item in models:
+            (folder / (item['data']['objectId'] + '.json')).write_text(json.dumps(item, ensure_ascii=False), encoding='utf-8')
+        return folder
+
+    def ids_file(self, ids):
+        path = self.tmp / 'ids.txt'
+        path.write_text('# 注释行\n' + '\n'.join(ids) + '\n', encoding='utf-8')
+        return str(path)
+
+    def full_ids(self):
+        return ['DB2@ONEMODEL', 'SWITCH@ONEMODEL', 'SHARE_DISK@ONEMODEL', 'USER', 'USER_GROUP', 'ORPHAN@ONEMODEL',
+                'CLOUD_CDN@ONEMODEL', 'GHOST@ONEMODEL', 'DB2@ONEMODEL']
+
+    def test_relations_reports_effective_user_relations(self):
+        out_json = str(self.tmp / 'analysis.json')
+        code, stdout, stderr = self.run_tool('relations', '--model-dir', str(self.model_dir()), '--object-ids', self.ids_file(self.full_ids()),
+                                             '--out', out_json)
+        self.assertEqual(code, tool.EXIT_OK, stderr)
+        lines = stdout.splitlines()
+        self.assertEqual(lines[0], '模型清单 8 个；分析 7 个；没有详情文件的 1 个：GHOST@ONEMODEL')
+        self.assertEqual(lines[1], '有指向用户的关系 3 个；只有用户组关系 1 个；两类都没有 2 个（另有特殊模型 2 个：USER、USER_GROUP）')
+        rows = {ln.split()[1]: ln for ln in lines if ln[:1].isdigit()}
+        self.assertEqual(len(rows), 7)
+        self.assertIn('owner', rows['DB2@ONEMODEL'])
+        self.assertIn('父模型', lines[2])
+        self.assertIn('ARTIFACT_INST@ONEMODEL、RESOURCE@ONEMODEL', rows['DB2@ONEMODEL'], '关系沿父模型继承，父模型链要列出来')
+        self.assertIn('_host_switch、assetOwner、owner', rows['SWITCH@ONEMODEL'])
+        self.assertIn('someGroup', rows['SWITCH@ONEMODEL'], '指向用户组的关系单列，不计入「指向用户」')
+        self.assertIn('members', rows['SHARE_DISK@ONEMODEL'])
+        self.assertIn('（特殊模型）', rows['USER'])
+        self.assertIn('_members', rows['USER_GROUP'], 'USER_GROUP → USER 的 _members 是「组成员指向用户」')
+        self.assertIn('是', rows['CLOUD_CDN@ONEMODEL'], '带 system 标记的是隐藏模型')
+        self.assertTrue(any(ln.startswith('提醒：缺少父模型详情，继承关系未计入：MISSING_PARENT@ONEMODEL') for ln in lines))
+        analysis = json.loads(Path(out_json).read_text(encoding='utf-8'), object_pairs_hook=OrderedDict)
+        self.assertEqual(analysis['missing'], ['GHOST@ONEMODEL'])
+        self.assertEqual(analysis['needParents'], ['MISSING_PARENT@ONEMODEL'])
+        db2 = analysis['models'][0]
+        self.assertEqual(list(db2.keys()), ['objectId', 'name', 'isAbstract', 'system', 'ancestors', 'userRelations', 'groupRelations', 'unresolvedParents'])
+        self.assertEqual((db2['ancestors'], db2['userRelations'], db2['groupRelations'], db2['unresolvedParents']),
+                         (['ARTIFACT_INST@ONEMODEL', 'RESOURCE@ONEMODEL'], ['owner'], [], []))
+        orphan = [m for m in analysis['models'] if m['objectId'] == 'ORPHAN@ONEMODEL'][0]
+        self.assertEqual(orphan['unresolvedParents'], ['MISSING_PARENT@ONEMODEL'])
+
+    def test_relations_accepts_export_json_and_dir_pointer_file(self):
+        folder = self.model_dir()
+        export = self.tmp / 'export.json'
+        export.write_text(json.dumps([{'objectId': 'DB2@ONEMODEL', 'name': 'DB2实例'}, {'objectId': 'SHARE_DISK@ONEMODEL'}]), encoding='utf-8')
+        pointer = self.tmp / 'dir.txt'
+        pointer.write_text(str(folder) + '\n', encoding='utf-8')
+        code, stdout, stderr = self.run_tool('relations', '--model-dir', str(pointer), '--object-ids', str(export))
+        self.assertEqual(code, tool.EXIT_OK, stderr)
+        self.assertEqual(stdout.splitlines()[0], '模型清单 2 个；分析 2 个；没有详情文件的 0 个')
+        self.assertIn('members', stdout, 'SHARE_DISK 的组成员关系')
+        code, _, err = self.run_tool('relations', '--model-dir', str(self.tmp / 'nope'), '--object-ids', str(export))
+        self.assertEqual(code, tool.EXIT_ERROR)
+        self.assertIn('model-dir 不是目录', err)
+
+    def own_spec(self, *extra, with_orphan=False, ids=None):
+        out = str(self.tmp / 'policies.json')
+        code, stdout, stderr = self.run_tool(
+            'own-spec', '--model-dir', str(self.model_dir(with_orphan=with_orphan)), '--object-ids', self.ids_file(ids or self.full_ids()),
+            '--name-prefix', '【E2E】', '--out', out, *extra)
+        spec = json.loads(Path(out).read_text(encoding='utf-8'), object_pairs_hook=OrderedDict) if Path(out).is_file() else None
+        return code, stdout, stderr, spec
+
+    def test_own_spec_generates_one_policy_per_model(self):
+        code, stdout, stderr, spec = self.own_spec()
+        self.assertEqual(code, tool.EXIT_OK, stderr + stdout)
+        self.assertEqual(stdout.splitlines()[0], '== 已生成 6 条策略（40 条规则）→ %s ==' % (self.tmp / 'policies.json'))
+        self.assertEqual(stdout.splitlines()[1], '  带指向用户的关系 2 个；只能靠创建者的 2 个；特殊模型 2 个（USER、USER_GROUP）')
+        self.assertEqual(stdout.splitlines()[2], '  没有详情文件、未生成 2 个：ORPHAN@ONEMODEL、GHOST@ONEMODEL', '这个目录没建孤儿模型，它和清单外的模型一样算「没有详情」')
+        self.assertEqual(stdout.splitlines()[3], '  下一步：check / build --spec %s --catalog <权限点目录>，让平台校验后再导入。' % (self.tmp / 'policies.json'))
+        # 建了孤儿模型并显式排除：算「按参数跳过」
+        code, stdout2, _, spec2 = self.own_spec('--exclude', 'ORPHAN@ONEMODEL', with_orphan=True)
+        self.assertEqual(code, tool.EXIT_OK, stdout2)
+        self.assertEqual(spec2, spec)
+        self.assertEqual(stdout2.splitlines()[2:4], ['  按参数跳过 1 个：ORPHAN@ONEMODEL', '  没有详情文件、未生成 1 个：GHOST@ONEMODEL'])
+        self.assertEqual(list(spec.keys()), ['_说明', 'policies'])
+        policies = OrderedDict((p['name'], p) for p in spec['policies'])
+        self.assertEqual([p['statements'][0]['resource'] for p in spec['policies']],
+                         ['DB2@ONEMODEL', 'SWITCH@ONEMODEL', 'SHARE_DISK@ONEMODEL', 'USER', 'USER_GROUP', 'CLOUD_CDN@ONEMODEL'], '按清单顺序、去重')
+        for p in spec['policies']:
+            self.assertEqual((p['effect'], p['allUser'], p['disable']), ('allow', True, False))
+            self.assertTrue(p['name'].startswith('【E2E】') and p['name'].endswith(' 仅创建者或关联用户可操作'))
+        db2 = policies['【E2E】DB2@ONEMODEL 仅创建者或关联用户可操作']
+        self.assertEqual(db2['memo'], 'DB2@ONEMODEL（DB2实例）只有创建者或与实例有用户关系的用户才能增删改查；用户关系：owner')
+        self.assertEqual([list(s.keys()) for s in db2['statements']], [['resource', 'actions', 'filters']] * 2)
+        self.assertEqual(db2['statements'][0], OrderedDict([
+            ('resource', 'DB2@ONEMODEL'), ('actions', self.INSTANCE_ACTIONS),
+            ('filters', [OrderedDict([('$or', [OrderedDict([('creator', self.USER_TOKEN)]),
+                                                   OrderedDict([('owner.name', self.USER_TOKEN)])])])])]))
+        self.assertEqual(db2['statements'][1], OrderedDict([
+            ('resource', 'DB2@ONEMODEL'), ('actions', ['cmdb:instance:create', 'cmdb:instance:export']), ('filters', '[{}]')]))
+        switch = policies['【E2E】SWITCH@ONEMODEL 仅创建者或关联用户可操作']
+        self.assertEqual([list(c.keys())[0] for c in switch['statements'][0]['filters'][0]['$or']],
+                         ['creator', '_host_switch.name', 'assetOwner.name', 'owner.name'], '自身关系在前，继承的在后')
+        self.assertNotIn('someGroup', json.dumps(switch, ensure_ascii=False), '用户组关系不写进条件')
+        share = policies['【E2E】SHARE_DISK@ONEMODEL 仅创建者或关联用户可操作']
+        self.assertEqual(share['statements'][0]['filters'], [OrderedDict([('creator', self.USER_TOKEN)])], '只有创建者时不套 $or')
+        self.assertEqual(share['memo'], 'SHARE_DISK@ONEMODEL（共享盘）只有创建者或与实例有用户关系的用户才能增删改查；用户关系：无')
+
+    def test_own_spec_special_models_use_their_own_actions_and_cover_list(self):
+        _, _, _, spec = self.own_spec()
+        policies = OrderedDict((p['statements'][0]['resource'], p) for p in spec['policies'])
+        user = policies['USER']
+        self.assertEqual(len(user['statements']), 1)
+        self.assertEqual(user['statements'][0]['actions'], ['cmdb:instance:list', 'permission:access_user',
+                                                          'permission:update_user', 'permission:delete_user'])
+        self.assertEqual(user['statements'][0]['filters'], [OrderedDict([('$or', [OrderedDict([('name', self.USER_TOKEN)]),
+                                                                                      OrderedDict([('creator', self.USER_TOKEN)])])])])
+        self.assertIn('用户关系：name（本人用户记录）', user['memo'])
+        group = policies['USER_GROUP']
+        self.assertEqual(group['statements'][0]['actions'], ['cmdb:instance:list', 'permission:access_user_group',
+                                                           'permission:update_user_group', 'permission:delete_user_group'])
+        self.assertEqual([list(c.keys())[0] for c in group['statements'][0]['filters'][0]['$or']], ['_members.name', 'creator'])
+        self.assertIn('用户关系：_members（本人所在用户组）', group['memo'])
+
+    def test_own_spec_refuses_when_parent_detail_is_missing(self):
+        code, stdout, stderr, spec = self.own_spec(with_orphan=True)
+        self.assertEqual(code, tool.EXIT_INVALID)
+        self.assertIsNone(spec, '拒绝时不落盘')
+        self.assertTrue(stdout.splitlines()[0].startswith('== 无法生成：1 个模型的父模型详情缺失'))
+        self.assertIn('[E] ORPHAN@ONEMODEL 缺少父模型详情：MISSING_PARENT@ONEMODEL', stdout)
+        self.assertIn('可加 --allow-unresolved', stdout)
+        code, stdout, _, spec = self.own_spec('--allow-unresolved', with_orphan=True)
+        self.assertEqual(code, tool.EXIT_OK, stdout)
+        self.assertEqual(len(spec['policies']), 7)
+        orphan = [p for p in spec['policies'] if p['name'].startswith('【E2E】ORPHAN@ONEMODEL')][0]
+        self.assertEqual(orphan['statements'][0]['filters'], [OrderedDict([('creator', self.USER_TOKEN)])])
+
+    def test_own_spec_only_exclude_disable_and_no_prefix(self):
+        code, stdout, stderr, spec = self.own_spec('--only', 'DB2@ONEMODEL,SHARE_DISK@ONEMODEL,ORPHAN@ONEMODEL', '--exclude', 'ORPHAN@ONEMODEL',
+                                                  '--disable', with_orphan=True, ids=['DB2@ONEMODEL', 'SHARE_DISK@ONEMODEL', 'ORPHAN@ONEMODEL', 'USER'])
+        self.assertEqual(code, tool.EXIT_OK, stderr)
+        self.assertIn('  按参数跳过 2 个：ORPHAN@ONEMODEL、USER', stdout, '--only 之外的与 --exclude 的都算跳过')
+        self.assertEqual([p['statements'][0]['resource'] for p in spec['policies']], ['DB2@ONEMODEL', 'SHARE_DISK@ONEMODEL'])
+        self.assertEqual([p['disable'] for p in spec['policies']], [True, True])
+        folder = self.model_dir(with_orphan=False)
+        out = str(self.tmp / 'plain.json')
+        code, stdout, _ = self.run_tool('own-spec', '--model-dir', str(folder), '--object-ids', self.ids_file(['USER', 'CLOUD_CDN@ONEMODEL']),
+                                           '--out', out)
+        self.assertEqual(code, tool.EXIT_OK, stdout)
+        plain = json.loads(Path(out).read_text(encoding='utf-8'), object_pairs_hook=OrderedDict)
+        self.assertEqual([p['name'] for p in plain['policies']], ['USER 仅创建者或关联用户可操作', 'CLOUD_CDN@ONEMODEL 仅创建者或关联用户可操作'])
+        self.assertIn('策略名前缀：\'\'', plain['_说明'])
+
+    def test_own_spec_generates_nothing_exits_2(self):
+        code, stdout, _, spec = self.own_spec(ids=['GHOST@ONEMODEL'])
+        self.assertEqual(code, tool.EXIT_INVALID)
+        self.assertIsNone(spec)
+        self.assertIn('== 没有生成任何策略，未写文件 ==', stdout)
+        self.assertIn('没有详情文件、未生成 1 个：GHOST@ONEMODEL', stdout)
+        code, stdout, _ = self.run_tool('relations', '--model-dir', str(self.model_dir()), '--object-ids', self.ids_file(['GHOST@ONEMODEL']))
+        self.assertEqual(code, tool.EXIT_INVALID)
+        self.assertEqual(stdout.splitlines()[0], '模型清单 1 个；分析 0 个；没有详情文件的 1 个：GHOST@ONEMODEL')
+
+    def test_generated_spec_passes_check(self):
+        _, _, _, spec = self.own_spec()
+        spec_path = str(self.tmp / 'spec.json')
+        Path(spec_path).write_text(json.dumps(spec, ensure_ascii=False), encoding='utf-8')
+        code, stdout, stderr = self.run_tool('check', '--spec', spec_path, '--catalog', self.write_ndjson('a.ndjson', catalog_rows()))
+        self.assertEqual(code, tool.EXIT_OK, stdout + stderr)
+        self.assertEqual(stdout.splitlines()[0], '== 校验结果：通过 ==')
+        self.assertIn('资源 USER（4 个动作改由策略判定）', stdout)
+        self.assertIn('资源 DB2@ONEMODEL（8 个动作改由策略判定）', stdout)
+        instances, report = tool.build_from_spec(spec, tool._make_ctx(argparse.Namespace(catalog=[], groups=None, roles=None, existing=None, allow_overwrite=False)))
+        self.assertEqual(report.of('E'), [])
+        self.assertEqual(len(instances), 6)
+
+    def test_help_explains_both_subcommands(self):
+        for args in (['relations', '--help'], ['own-spec', '--help']):
+            proc = subprocess.run([sys.executable, '-B', str(SOURCE)] + args, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                  universal_newlines=True)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertIn('object_model detail', proc.stdout)
+            self.assertIn('--object-ids', proc.stdout)
+        proc = subprocess.run([sys.executable, '-B', str(SOURCE), 'own-spec', '--help'], stdout=subprocess.PIPE, universal_newlines=True)
+        for expected in ('新建、导出对所有人生效', 'USER/USER_GROUP是特殊模型', '本人用户记录', '默认拒绝', '--allow-unresolved',
+                         '--name-prefix', '退出码：0=已生成；2=没有生成任何策略'):
+            self.assertIn(expected, ''.join(proc.stdout.split()))
+        proc = subprocess.run([sys.executable, '-B', str(SOURCE), '--help'], stdout=subprocess.PIPE, universal_newlines=True)
+        self.assertIn('own-spec --model-dir models --object-ids object-ids.txt --name-prefix "【E2E】" --out policies.json', proc.stdout)
 
 
 class CommandLineTests(TmpCase):

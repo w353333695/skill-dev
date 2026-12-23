@@ -1,17 +1,23 @@
 # 流程模板：自然语言权限需求 → ABAC 策略（PERMISSION_POLICY@ONEMODEL）→「CMDB 实例导出格式」的 Excel。
 # 2026-12-23 接入 permission_service:8269。开走之前必须读 objects.yaml#permission_policy：
-#   side_effects 第 1 条（判定顺序与配策略对现网权限的影响）、api_behavior.filters_grammar（过滤条件怎么写）、
+#   side_effects 第 1 条（CMDB 按策略判定的开关、判定顺序与配策略对现网权限的影响）、api_behavior.filters_grammar（过滤条件怎么写）、
 #   api_behavior.default_rules（各权限点原先的默认规则）、api_behavior.nl_mapping（自然语言到字段的对照）、
+#   api_behavior.own_or_related_pattern（给一批模型配「只有创建者或关联用户才能增删改查」）、
+#   api_behavior.cmdb_enforcement_path（CMDB 怎么调策略判定）、
 #   api_behavior.data_preconditions（先核实数据）、api_behavior.excel_import（Excel 为什么必须有合并区域）。
 # 接入面、实测状态、导出配方 → systems.yaml#easyops-permission；字段锚与接力 → entities.yaml 的 permission_* 与 abac_policy_configure。
 name: configure-abac-policy
 intent: 把一句自然语言权限需求（谁、对什么资源、能做什么、限定哪些）配成 EasyOps 的 ABAC 策略，交付平台实例导出格式的 Excel；用户确认后可以再导入平台
-trigger: ["配置权限策略", "配一条 ABAC 策略", "给 XX 组只读权限", "XX 只能看不能改", "禁止删除 XX", "XX 负责人可以管理", "权限策略导出 Excel", "数据权限", "套用策略模板"]
-guard: 规划挡（出 Excel 不写平台；导入是写操作、直接改变现网权限，必须用户确认）
+trigger: ["配置权限策略", "配一条 ABAC 策略", "给 XX 组只读权限", "XX 只能看不能改", "禁止删除 XX", "XX 负责人可以管理", "权限策略导出 Excel", "数据权限", "套用策略模板", "只有创建者或关联用户才能操作", "给这些模型配上权限策略"]
+guard: 规划挡（出 Excel 不写平台；导入是写操作、直接改变现网权限，必须用户确认；导入后先试点验证，通过才铺开）
 
 key_rule: |
   🔴默认只出交付物、不写平台：自然语言 → 策略规格 → Excel + 影响提示 → 用户确认。导入是单独的一步，
     用户明确要求才做。
+  🔴导入成功不等于生效：CMDB 只在自己的「按策略判定」开关打开时才理会策略（2026-12-23 e2e 的教训：
+    策略导入成功、诊断接口算得全对，CMDB 的列表和详情却原样不变）。所以导入必须分两步——先拿一两个
+    无关紧要的模型做试点、用普通账号真实调用验证，通过后才铺开；试点不过就停下，把情况告诉用户。
+    背景与判断办法见 objects.yaml#permission_policy.side_effects 第 1 条 与 systems.yaml#easyops-permission.runtime.cmdb_policy_switch。
   🔴给用户看的东西有两份，缺一不可：① 每条策略的中文解读（谁、对什么、做什么、什么条件）；
     ② 影响提示——哪些「资源 × 动作」会从默认规则改成由策略判定，原先的默认规则是什么，有没有没被允许策略覆盖到的人。
     判定顺序的全文在 objects.yaml#permission_policy.side_effects 第 1 条，这里不复述；给用户讲的时候用一句话：
@@ -20,23 +26,29 @@ key_rule: |
     （objects.yaml#permission_policy.api_behavior.data_preconditions，有现网的真实反例）。字段全空就告诉用户，
     换一个有数据的字段或先补数据，不要明知匹配不到还照写。
   🔴策略名不能和现网已有策略同名（导入按名字覆盖），工具用 --existing 检查；确实要覆盖须用户确认并加 --allow-overwrite，
-    且覆盖前先导出现网策略留底。
+    且覆盖前先导出现网策略留底。批量配策略时给策略名加统一前缀，之后好识别、好回退。
   🔴一条策略只有一个判定效果。「能看但不能删」用一条只读的允许策略就够；「另外禁止某些人删」是另一条拒绝策略。
   🔴拿不准的就问，不要替用户定：主体范围（哪些组 / 角色 / 是否所有人）、是否包含新建与导出、条件的取值、
-    原先有权限的其他人要不要保留权限。
+    原先有权限的其他人要不要保留权限；清单里混进的 USER、USER_GROUP 这类特殊模型要不要一并配
+    （配了之后普通账号只看得到自己的用户记录、自己所在的用户组）。
+  🔴功能权限在策略之前：普通账号没有某个动作的功能权限时，根本走不到策略判定。想用普通账号实测「新建、编辑、删除」，
+    先查它有没有这些功能权限（systems.yaml#easyops-permission.runtime.rbac_in_this_env）；没有就只验证查看与列表，
+    写条件的判定看诊断接口，并在汇报里说明这一点。
   工具：$PLATFORMS_ROOT/easyops/development/scripts/tools/abac_policy_tool.py（编排侧 Python 3 + openpyxl；
     hub 成品源码见 INDEX 的 abac-policy-tool-source）。它只做确定性的校验与渲染，不访问网络、不写平台；
     「理解自然语言」这一步由你完成——产出策略规格 JSON 交给它。规格格式见工具文件头或 --help。
+    给一批模型配同一规则用它的 relations / own-spec 子命令。
 
 prerequisites:
   env: [EASYOPS_PERMISSION_BACKEND_URL, EASYOPS_ORG, EASYOPS_USER, EASYOPS_CMDB_BACKEND_URL]
   payload: |
     一句自然语言权限需求。至少要说得出「谁」和「对什么资源做什么」；条件（哪些实例）可以没有。
+    给一批模型配规则时，还要一份模型清单（每行一个模型 ID，或平台导出的模型定义 JSON）。
   tool_env: "python3 且装有 openpyxl（本开发机系统 python3 已有）"
 
 steps:
   - n: 1
-    desc: "读 objects.yaml#permission_policy（文件头列的五段），确认这是数据权限（能看到 / 操作哪些实例）而不是功能权限（能不能进菜单）——后者是角色与权限点的事，不在本流程"
+    desc: "读 objects.yaml#permission_policy（文件头列的几段），确认这是数据权限（能看到 / 操作哪些实例）而不是功能权限（能不能进菜单）——后者是角色与权限点的事，不在本流程"
     expect: "能说出需求的四要素各自对应策略的哪个字段"
     on_fail: "需求其实是功能权限 / 角色配置 → 不走本流程，按 RBAC 的方式处理（角色关联权限点）"
 
@@ -86,83 +98,121 @@ steps:
     on_fail: "模板接口失败不影响主流程，按 objects.yaml#permission_policy.api_behavior.action_bundles 的档位自己组合"
 
   - n: 7
-    desc: "写策略规格 JSON 到 tmp/<task>/policies.json（policies[]：name / effect / memo / allUser / user_groups / roles / disable / statements[]，statement：resource + level 或 actions + filters）"
+    desc: "【只在一批模型配同一规则时】取模型详情、分析关系、生成规格。单个模型的策略跳过本步，手工写规格"
+    op: object_model.detail
+    args:
+      - 'mkdir -p tmp/<task>/models && while read -r id; do scripts/run.sh --spec $PLATFORMS_ROOT/easyops/easyops-cmdb.yaml object_model detail "$id" --ignoreAttrPermission=true > "tmp/<task>/models/$id.json"; done < tmp/<task>/object-ids.txt'
+      - 'python3 $PLATFORMS_ROOT/easyops/development/scripts/tools/abac_policy_tool.py relations --model-dir tmp/<task>/models --object-ids tmp/<task>/object-ids.txt --out tmp/<task>/analysis.json'
+      - 'python3 $PLATFORMS_ROOT/easyops/development/scripts/tools/abac_policy_tool.py own-spec --model-dir tmp/<task>/models --object-ids tmp/<task>/object-ids.txt --name-prefix "<前缀>" --out tmp/<task>/policies.json'
+    dataflow: "清单里的模型和它们的父模型都要有详情文件（子模型的关系是从父模型继承的）；relations 提示缺哪个父模型就补取哪个。own-spec 生成的就是第 8 步要的规格"
+    expect: "清单里每个现网存在的模型都分析到（返回 404 的模型不存在，从清单去掉）；own-spec exit 0"
+    on_fail: |
+      own-spec 报「父模型详情缺失」→ 先取回它列出的父模型详情再重跑；确认那些父模型没有指向用户的关系后才可加 --allow-unresolved。
+      规则设计与特殊模型（USER / USER_GROUP）的口径见 objects.yaml#permission_policy.api_behavior.own_or_related_pattern。
+
+  - n: 8
+    desc: "写策略规格 JSON 到 tmp/<task>/policies.json（policies[]：name / effect / memo / allUser / user_groups / roles / disable / statements[]，statement：resource + level 或 actions + filters）。第 7 步已生成的跳过"
     dataflow: "第 5 步的四要素 → 字段，对照 objects.yaml#permission_policy.api_behavior.nl_mapping；档位 → level（read_only / operate / all）；memo 里保留用户的原话"
     expect: "每个需求点都有对应的策略；策略名不与 existing.ndjson 里的重名；用户没要求导入的，这一步之后不写平台"
     on_fail: "一句话里有允许又有拒绝 → 拆成两条策略"
 
-  - n: 8
-    desc: "工具校验（不写文件）：python3 $PLATFORMS_ROOT/easyops/development/scripts/tools/abac_policy_tool.py check --spec tmp/<task>/policies.json --catalog tmp/<task>/actions.ndjson --groups tmp/<task>/groups.ndjson --roles tmp/<task>/roles.ndjson --existing tmp/<task>/existing.ndjson"
-    expect: "exit 0。输出里的 [E] 必须为 0；[W] 逐条判断：『没有覆盖所有用户』『放开了写类动作』『拒绝且不限条件』这些要带到第 9 步给用户看"
-    on_fail: "exit 2 → 按 [E] 的提示改第 7 步的规格；exit 1 → 文件路径 / JSON 格式问题，看 stderr 里的堆栈"
-
   - n: 9
-    desc: "把工具输出的「策略解读」和「影响提示」整理给用户，逐条确认；用户要看文件时先做第 10 步再给"
-    expect: "用户确认策略内容，并明确说要不要导入平台"
-    on_fail: "用户要改 → 回第 7 步；用户不确认 → 到此为止，不留任何平台改动"
+    desc: "工具校验（不写文件）：python3 $PLATFORMS_ROOT/easyops/development/scripts/tools/abac_policy_tool.py check --spec tmp/<task>/policies.json --catalog tmp/<task>/actions.ndjson --groups tmp/<task>/groups.ndjson --roles tmp/<task>/roles.ndjson --existing tmp/<task>/existing.ndjson"
+    expect: "exit 0。输出里的 [E] 必须为 0；[W] 逐条判断：『没有覆盖所有用户』『放开了写类动作』『拒绝且不限条件』这些要带到下一步给用户看"
+    on_fail: "exit 2 → 按 [E] 的提示改规格（手工写的回到上一步）；exit 1 → 文件路径 / JSON 格式问题，看 stderr 里的堆栈"
 
   - n: 10
+    desc: "把工具输出的「策略解读」和「影响提示」整理给用户，逐条确认；用户要看文件时先生成交付物再给"
+    expect: "用户确认策略内容，并明确说要不要导入平台"
+    on_fail: "用户要改 → 回去改规格；用户不确认 → 到此为止，不留任何平台改动"
+
+  - n: 11
     desc: "生成交付物：同一条命令把 check 换成 build，加 --xlsx tmp/权限策略_<名称>_<版本>.xlsx --instances tmp/<task>/instances.json --validate-dir tmp/<task>/validate"
     expect: "exit 0；三个产出都在；工具自己回读比对通过（不一致会报错且不落盘）"
     on_fail: "报『落盘后回读校验失败』→ 工具或 openpyxl 版本问题，把报错原文带回来排查，不要手工改 Excel"
 
-  - n: 11
-    op: policy.statement_validate
-    desc: "让平台再验一遍规则：对 tmp/<task>/validate/ 里的每个文件执行 policy statement_validate --body-file <文件>"
-    args:
-      - 'for f in tmp/<task>/validate/policy_*_validate.json; do scripts/run.sh --spec $PLATFORMS_ROOT/easyops/easyops-permission.yaml policy statement_validate --body-file "$f" > "${f%.json}.result.json"; done'
-    dataflow: "工具按策略逐个生成请求体（文件名里的序号对应策略顺序，build 的输出里有对照）"
-    expect: "每个都 exit 0、code=0。这个接口只校验不回填，返回里 accessLevel / resourceType 为空是正常的"
-    on_fail: "HTTP 400 的 error 里是平台的报错原文（哪条规则、什么原因）→ 回第 7 步改规格；不要把没通过平台校验的 Excel 交给用户"
-
   - n: 12
+    op: policy.statement_validate
+    desc: "让平台再验一遍规则：对 tmp/<task>/validate/ 里的每个文件执行 policy statement_validate --body-file <文件>；策略多时逐个提交、只统计失败"
+    args:
+      - 'for f in tmp/<task>/validate/policy_*_validate.json; do scripts/run.sh --spec $PLATFORMS_ROOT/easyops/easyops-permission.yaml policy statement_validate --body-file "$f" > /dev/null || echo "FAIL $f"; done'
+    dataflow: "工具按策略逐个生成请求体（文件名里的序号对应策略顺序，build 的输出里有对照）"
+    expect: "每个都 exit 0。这个接口只校验不回填，返回里 accessLevel / resourceType 为空是正常的"
+    on_fail: "HTTP 400 的 error 里是平台的报错原文（哪条规则、什么原因）→ 回去改规格；不要把没通过平台校验的 Excel 交给用户"
+
+  - n: 13
     op: instance_excel.validate
     desc: "导入预检（不落库）：平台按导入逻辑解析这份 Excel"
     args:
       - 'scripts/run.sh --spec $PLATFORMS_ROOT/easyops/easyops-cmdb.yaml instance_excel validate PERMISSION_POLICY@ONEMODEL --attachment tmp/权限策略_<名称>_<版本>.xlsx > tmp/<task>/excel_validate.json'
     dataflow: "响应 data.insert_list 是将被新增的策略，update_list 是将与现网同名策略合并更新的，fail_data 是失败的行"
     expect: "insert_list 条数 = 策略数，update_list 为空，没有 fail_data；insert_list 里的 user_group / role 已按显示名解析到实例"
-    on_fail: "有 fail_data → 看每条的错误原文；有 update_list → 与现网策略同名，回第 7 步改名或取得用户对覆盖的确认"
+    on_fail: "有 fail_data → 看每条的错误原文；有 update_list → 与现网策略同名，回去改名或取得用户对覆盖的确认"
 
-  - n: 13
+  - n: 14
     desc: "完结交付：Excel 的 tmp 版本化副本 + .sha256、导入说明（含策略解读、影响提示、三条落地路径与回退办法）、只读验收方式；成品回流 hub（references/hub.md「完结交付」）"
     expect: "用户能直接拿到 Excel 与说明；说明里写明『尚未导入平台』"
     on_fail: "hub 登记失败不影响交付，如实说明"
 
-  - n: 14
+  # ---------------- 导入（仅当用户明确要求）----------------
+  - n: 15
     op: instance_excel.export
-    desc: "【仅当用户要求导入】先导出现网策略留底（导入按策略名覆盖）"
+    desc: "【仅当用户要求导入】先导出现网策略留底，并与用户确认三件事：先试点再全量还是一次全量、测试后策略保留还是清理、USER / USER_GROUP 是否纳入"
     args:
       - 'scripts/run.sh --spec $PLATFORMS_ROOT/easyops/easyops-cmdb.yaml instance_excel export PERMISSION_POLICY@ONEMODEL --body {more_meta_attr:true} -o tmp/<task>/backup_before_import.xlsx'
-    expect: "文件大小不为 0（下载失败时接口会留下 0 字节文件）"
-    on_fail: "导出失败就不要导入，先排查"
-
-  - n: 15
-    op: instance_excel.import
-    desc: "【仅当用户要求导入，且第 14 步已留底】落地策略。默认走 Excel 导入；要留权限变更历史时改走 policy create；取舍与各路径的行为差异见 objects.yaml#permission_policy.api_behavior.write_paths"
-    args:
-      - 'scripts/run.sh --spec $PLATFORMS_ROOT/easyops/easyops-cmdb.yaml instance_excel import PERMISSION_POLICY@ONEMODEL --attachment tmp/权限策略_<名称>_<版本>.xlsx --yes'
-    dataflow: "规格里写了 disable=true 时，导入后策略是禁用状态，不会影响现网权限，适合先落库再核对"
-    expect: "导入结果里成功行数 = Excel 数据行数、失败 0"
-    on_fail: "部分行失败：已成功的行不会自动撤销——按返回的行号定位，修复后只重导失败的那几条（先从规格里去掉已成功的）；【本步未真调，首次执行后把结果回流到 objects.yaml#permission_policy.side_effects】"
+    expect: "文件大小不为 0（下载失败时接口会留下 0 字节文件）；三件事都有用户的明确答复"
+    on_fail: "导出失败就不要导入，先排查；三件事没问清就先问清"
 
   - n: 16
+    op: instance_excel.import
+    desc: "【试点】只为 1～2 个试点模型生成 Excel（规格里用 --only 或手工挑出）并导入。试点模型要选没有实例、没被其他工作使用的，最好一个有指向用户的关系、一个没有"
+    args:
+      - 'scripts/run.sh --spec $PLATFORMS_ROOT/easyops/easyops-cmdb.yaml instance_excel import PERMISSION_POLICY@ONEMODEL --attachment tmp/<task>/pilot.xlsx --yes'
+    dataflow: "响应 data.insert_count / update_count / failed_count；2026-12-23 实测 2 条策略 insert_count=2、失败 0"
+    expect: "insert_count = 试点策略数，update_count=0，failed_count=0"
+    on_fail: "部分行失败：已成功的行不会自动撤销——按返回的行号定位，修复后只重导失败的那几条"
+
+  - n: 17
+    desc: "【试点验证，必须全过才允许铺开】以普通账号真实调用，分三层核对"
+    expect: |
+      ① 读回：policy search --likeName <前缀> 条数对得上；policy get 的内容与规格一致。
+      ② 测试实例：管理员建三条——普通账号 A 创建、普通账号 B 创建、管理员创建并把一个指向用户的关系设为 A
+         （object_instance import，带 importMetadata=true 才能指定创建者）。
+      ③ 诊断接口 policy debug：A 对自己创建的和被设为责任人的实例是 Allow，对 B 创建的是 ImplicitDeny；B 反过来。
+      ④ CMDB 实际表现（以 A、B 的身份调列表接口）：A 只看得到自己创建的和被设为责任人的，看不到 B 的；
+         以 A 的身份读 B 的实例详情应被拒。
+      ⑤ 测试实例清理干净。
+    dataflow: "换身份调用的办法见 systems.yaml#easyops-permission.runtime.acting_as_user"
+    on_fail: |
+      ③ 对、④ 不对（普通账号的列表和详情没有任何变化）→ CMDB 没有按策略判定，停下：不铺开，把结论和依据告诉用户，
+        由平台侧打开开关后再从本步继续。其它不符 → 回去改规格或删掉试点策略。
+
+  - n: 18
+    op: instance_excel.import
+    desc: "【全量，试点验证通过后】导入其余策略。要留权限变更历史时改走 policy create；取舍与各路径的行为差异见 objects.yaml#permission_policy.api_behavior.write_paths"
+    args:
+      - 'scripts/run.sh --spec $PLATFORMS_ROOT/easyops/easyops-cmdb.yaml instance_excel import PERMISSION_POLICY@ONEMODEL --attachment tmp/权限策略_<名称>_<版本>.xlsx --yes'
+    dataflow: "试点已导入的策略会按策略名被同一份 Excel 更新一次（内容相同，无副作用）。规格里写了 disable=true 时，导入后是禁用状态"
+    expect: "成功数 = Excel 策略数，失败 0"
+    on_fail: "部分失败：记录成功的策略名，只重导失败的；不确定是否落库的用 policy search 读回确认"
+
+  - n: 19
     op: policy.debug
-    desc: "【导入后】核对：用 policy get 读回新策略；用 policy debug 看一个有代表性的普通用户对目标资源的判定（带 resourceIds），enable 了的策略应改变结果"
+    desc: "【导入后】核对与汇报：policy search 读回条数；policy debug 抽查代表性用户；用户要求保留就说明策略已生效范围，要求清理则按策略名前缀删除本次策略"
     args:
       - 'scripts/run.sh --spec $PLATFORMS_ROOT/easyops/easyops-permission.yaml policy debug --body {user:<普通用户名>,action:<权限点id>,resource:<模型ID>,resourceIds:[<实例id>,…]}'
-    expect: "读回的策略与 Excel 一致；debug 结果与用户预期一致"
+    expect: "读回的策略数与 Excel 一致；debug 结果与用户预期一致；汇报里写清楚哪些验证做了、哪些没做（例如普通账号没有写权限时写路径只验证了诊断接口）"
     on_fail: "结果不符：先看策略是不是还处于禁用状态；再对照判定顺序逐项排除（管理员账号永远直通，要用普通用户测）"
 
-side_effects: "见 objects.yaml#permission_policy.side_effects（判定顺序、各写接口的行为与实测状态）"
+side_effects: "见 objects.yaml#permission_policy.side_effects（CMDB 按策略判定的开关、判定顺序、各写接口的行为与实测状态）"
 rollback: |
   没有导入就没有需要回滚的东西。
   导入后要撤销：本次新建的策略用 policy delete（或 CMDB 按 instanceId 删除）逐条删掉，删掉之后那个资源上的动作
-  由谁判定见 objects.yaml#permission_policy.side_effects 的 policy.delete 一条；覆盖过同名策略的，用第 14 步的备份
-  Excel 重新导入恢复。
+  由谁判定见 objects.yaml#permission_policy.side_effects 的 policy.delete 一条；覆盖过同名策略的，用第 15 步的备份
+  Excel 重新导入恢复。批量配的策略按策略名前缀用 policy search --likeName 找全，删前把清单给用户看。
   注意绑定了角色的策略不能直接删，要先解绑。
 acceptance: |
-  第 11 步平台规则校验全部通过；第 12 步导入预检的新增条数等于策略数、无失败行。
-  导入后：policy get 读回的内容与 Excel 一致；policy debug 对代表性用户给出预期结果。
+  第 12 步平台规则校验全部通过；第 13 步导入预检的新增条数等于策略数、无失败行。
+  导入后：试点验证的第 17 步五项全过；policy get 读回的内容与 Excel 一致；policy debug 对代表性用户给出预期结果。
   前端策略管理页的地址还没有取证（systems.yaml#easyops-permission.acceptance_urls.policy_management），
   拿到地址后在这里补一条前端核对方式。
