@@ -1,0 +1,394 @@
+# =============================================================================
+# EasyOps 权限中心（permission_service，logic.permission）—— api-cli 集中清单
+# -----------------------------------------------------------------------------
+# 当前覆盖：ABAC 策略（PERMISSION_POLICY@ONEMODEL 实例）的查询 / 详情 / 模板 / 规则校验 /
+#           鉴权诊断，以及【未真调】的写接口（建 / 改 / 删 / 绑定用户组 / 角色关联）。
+#
+# 数据来源（证据）：
+#   • 后端源码 resources/源代码/permission_service（2026-12-23 读）：
+#       路由     policy/route.go · policy_validate/route.go · resource_action/route.go ·
+#                policy_resource_enable/route.go · role/route.go
+#       请求校验树 */validators/request_validate_trees.go（字段名 / 必填 / 正则）
+#       业务校验 policy/policy_service.go:526-659（checkAndFillStatements 等）
+#   • 平台契约库 FLOW_BUILDER_API_CONTRACT@EASYOPS（serviceName=logic.permission，27 条，
+#     2026-12-23 查）：佐证 method+uri；其 request/response schema 为空，请求体字段以源码为准。
+#     契约库里的 /api/v1/abac_policy*、/api/v1/policy_validate/validate、
+#     /api/v1/policy_system_module/:id 在当前源码路由中不存在（旧契约），未收录。
+#   • 真调（只读，2026-12-23，192.168.110.24 org1888，经本清单 run.sh）：见各 operation 的「实测」。
+#
+# 接入面：
+#   • backend —— 直连 permission_service :8269（HTTP，无 path 前缀，每 op 持完整路径）。
+#     端口证据：cmd/permission_service/conf/conf.default.yaml:36、
+#     .pkgbuild/permission_service/deploy/package.conf.yaml:37、ens-routing.json（logic.permission→8269）。
+#     org/user header 必需（orguser 中间件）；cookie 非必需（auth=none，机制同 cmdb/itsm）。
+#
+# ⚠️ 写接口（create/update/delete/attach_*/role_policy.*）仅有源码证据、未在现网真调：
+#   策略是真实权限，给某资源配置策略会让该资源对所有用户不再走权限点默认规则
+#   （见 objects.yaml#permission_policy.side_effects）。调用前必须向用户展示影响面并确认，
+#   先用 --dry-run 核对请求。
+# =============================================================================
+spec: api-cli/v1
+service:
+  name: easyops-permission
+  version: "1.0"
+  default_endpoint: backend
+  endpoints:
+    backend:
+      base_url: ${EASYOPS_PERMISSION_BACKEND_URL}   # 值在部署根 env.d/<dep>.env（含 IP+端口 8269）；端口事实见 systems.yaml runtime.ports.permission
+      host: admin.easyops.local                      # IP 直连，Host 由 endpoint.Host 注入
+      path_prefix: ""                                # 路由挂在 gin root（每 op 写完整路径）
+      auth: none                                     # 直连后端：auth=none 跳过 cookie 加载；org/user 由 endpoint.headers 注入
+      headers:                                       # endpoint 级固定 header（orguser 中间件必需）
+        org: ${EASYOPS_ORG}                          # EasyOps 租户 org；值在部署根 env.d/<dep>.env
+        user: ${EASYOPS_USER}                        # EasyOps 用户标识；值在部署根 env.d/<dep>.env
+
+resources:
+  # ---------------------------------------------------------------------------
+  # 资源：policy —— ABAC 策略（CMDB 模型 PERMISSION_POLICY@ONEMODEL 的实例）。
+  # 策略 = 判定效果(effect) + 规则列表(statement[]) + 生效主体(allUser / user_group / role)。
+  # 规则的字段语义、filters 语法、校验规则见 objects.yaml#permission_policy。
+  # ---------------------------------------------------------------------------
+  policy:
+    description: ABAC 策略（权限中心策略管理）。查（search/get）、模板（template_*）、规则校验（statement_validate）、鉴权诊断（debug/validate），以及未真调的写接口（create/update/delete/attach_*/detach_*）。策略主体绑定：allUser=true 对所有用户生效，否则按 user_group / role 关系匹配。注意：search 的返回项不带规则（statement 恒为空数组），要规则用 get 或 CMDB object_instance.search。
+    path: ""
+
+    operations:
+      # ---------- 查询（GET /api/v1/policy/search）----------
+      search:
+        description: 策略列表（分页；page/pageSize 必填且 ≥1）。返回 data.list[]，每条为策略 + 关系（role[]/userGroup[]）。relationResource 用「资源类型:资源ID」过滤某资源上的策略（如 cmdbInstance:HOST）——给某资源配置策略前先用它查已有策略。本接口自身受 permission:policy:list 鉴权（非管理员按其可见范围过滤）。实测 2026-12-23（.24 org1888，total=1）：流式 NDJSON，每行 {instanceId,name,policyType,effect,memo,allUser,disable,editMode,columnDBSearchPrepare,ctime,mtime,creator,modifier,role[{instanceId,role,oid}],user_group[{instanceId,name}]}。⚠️返回项的 statement 恒为空数组（源码 policy_dao.go:119-133 的列表查询不取规则字段）——要规则用 policy get 或 CMDB object_instance.search；ctime/mtime 为空串。
+        method: GET
+        path: /api/v1/policy/search
+        params:
+          page:                   { in: query, type: integer, required: true, description: "页码，≥1" }
+          pageSize:               { in: query, type: integer, required: true, description: "每页条数，≥1" }
+          likeName:               { in: query, type: string,  description: "策略名模糊匹配" }
+          likeMemo:               { in: query, type: string,  description: "备注模糊匹配" }
+          effect:                 { in: query, type: string, enum: [allow, deny], description: "按判定效果过滤" }
+          policyType:             { in: query, type: string, enum: [system, custom], description: "按策略类型过滤" }
+          relationResource:       { in: query, type: string,  description: "按规则资源过滤，格式「资源类型:资源ID」，如 cmdbInstance:HOST、cmdbObject:PERMISSION_POLICY@ONEMODEL（源码 strings.SplitN(req.RelationResource, \":\", 2)）" }
+          relationUserGroupId:    { in: query, type: string,  description: "只返回关联了该用户组的策略；同时传 allUser=true 时把 allUser 策略一并返回" }
+          allUser:                { in: query, type: string, enum: ["true", "false"], description: "true=只看对所有用户生效的；false=排除对所有用户生效的" }
+          disable:                { in: query, type: string, enum: ["true", "false"], description: "true=只看已禁用；其它值=只看未禁用" }
+          excludeUserGroupId:     { in: query, type: string,  description: "排除关联了该用户组的策略" }
+        response:
+          type: object
+          description: "{ code, data: { page, pageSize, total, list[] } }；list 项字段见 get 的 data 描述"
+          properties:
+            code: { type: integer, description: "0=成功" }
+            data:
+              type: object
+              properties:
+                page:     { type: integer }
+                pageSize: { type: integer }
+                total:    { type: integer, description: "策略总数" }
+                list:
+                  type: array
+                  items: { type: object, additional_properties: true }
+        pagination:
+          type: offset
+          page_in: query
+          items_path: data.list
+          page_param: page
+          size_param: pageSize
+          size: 50
+
+      # ---------- 详情（GET /api/v2/policy/:instanceId）----------
+      get:
+        description: 策略详情（V2：statement 按资源分组返回，带 role[] / userGroup[]）。instanceId 为 13 位实例 id（^[0-9a-z]{13}$）。data 字段：instanceId/name/policyType/effect/memo/allUser/disable/editMode/columnDBSearchPrepare/ctime/mtime/creator/modifier/role[{instanceId,role,oid}]/user_group[]，statement[] 为分组结构 {resource, systemModule, filters, extraFilterType, extraRelationPath[], accessCount[{accessLevel,count}], actions[{id, accessLevel, resourceType}]}（非 CMDB 模块的分组 resource 为空串）。响应外层 {code, codeExplain, data, error}。实测 2026-12-23。
+        method: GET
+        path: /api/v2/policy/{instanceId}
+        params:
+          instanceId: { in: path, type: string, required: true, description: "策略实例 id（13 位 [0-9a-z]）" }
+
+      # ---------- 规则校验（POST /api/v1/policy/statement/validate）----------
+      statement_validate:
+        description: |-
+          校验一组规则是否合法（不落库；POST 但无副作用）。statement 是【YAML 字符串】，内容为按资源分组的规则列表（字段 resource/systemModule/filters/extraFilterType/extraRelationPath[]/actions[{id,accessLevel,resourceType}]）。校验项：action 存在、systemModule 与权限点一致、resource 与权限点定义一致、filters 可解析。⚠️只校验【不回填】：返回的 data.statement[] 是入参原样（actions 的 accessLevel/resourceType 为空串），需要时自行按权限点目录填（create 时后端会按权限点覆盖）。实测 2026-12-23 报错原文（HTTP_400，code 100000）：action 不存在「statement定义action <id> 不存在」；模块不符「statement定义action`<id>`的systemModule不匹配: [传入]`A` != [期望]`B`」；资源不符「statement定义action`<id>`不匹配action规则定义, resource不匹配: [statement]X != [resource]Y」；filters 不可解析「statement定义action`<id>`的filters格式错误，必须是map[string]any或[]map[string]any的json字符串: …」；权限点资源为 * 而 resource 留空「statement定义action`<id>`非法, resource声明为空」。YAML 写法：filters 写成单引号标量（内部单引号翻倍），如 filters: '[{"$or":[{"owner.name":"{{.Session.User}}"}]}]'；用块标量（|）会带尾部换行、被当成自定义条件；filters 缺省也能过校验（空串=不附加条件）。源码 policy_service.go:504-523, 526-621。
+        method: POST
+        path: /api/v1/policy/statement/validate
+        body:
+          type: object
+          required: [statement]
+          description: "规则校验请求。statement 必填，值为 YAML 字符串。"
+          properties:
+            statement:
+              type: string
+              description: "按资源分组的规则列表的 YAML 字符串，如：\n- resource: HOST\n  systemModule: CMDB:instance\n  filters: '[{}]'\n  extraFilterType: all\n  actions:\n    - id: cmdb:instance:list\n"
+
+      # ---------- 鉴权诊断（POST /api/v1/policy_validate/debug）----------
+      debug:
+        description: 诊断某用户对某资源某权限点的判定过程（不落库、无副作用）。必填 user/action/resource；resourceIds 给具体实例 id 时逐个返回 validateStatus（allow / explicitDeny / implicitDeny）与命中的策略 policy。管理员或白名单用户直接返回 is_admin=true。用于：策略配置后核对「谁能不能做什么」，以及配置前排障。实测 2026-12-23（.24）：响应 data = {is_admin, actionDisable, resourceResults[{resourceId, validateStatus, isMatchPolicy, policy, errorMsg}]}；validateStatus 取值 Allow / ExplicitDeny / ImplicitDeny；不带 resourceIds 时 resourceResults 为空数组（只得到 is_admin）；没有显式策略的资源走权限点默认规则时，policy.name 为「actionDefaultPolicy@<权限点id>」、policyType=system。源码 policy_validate_service.go:178-255。
+        method: POST
+        path: /api/v1/policy_validate/debug
+        body:
+          type: object
+          required: [user, action, resource]
+          description: "鉴权诊断请求"
+          properties:
+            user:        { type: string, description: "被诊断的用户名（^[a-zA-Z0-9][.a-zA-Z0-9@_-]{0,99}$）" }
+            action:      { type: string, description: "权限点 id，如 cmdb:instance:list、cmdb:instance:delete" }
+            resource:    { type: string, description: "资源 id：CMDB 实例类权限点填模型 ID（如 HOST）；模型类填模型 ID" }
+            resourceIds: { type: array, items: { type: string }, description: "可选，具体实例 id 列表；不给则无法逐实例判定" }
+            resourceKey: { type: string, description: "可选，resourceIds 对应的键，默认 instanceId" }
+
+      # ---------- 鉴权（POST /api/v1/policy_validate）----------
+      validate:
+        description: 按平台真实判定逻辑校验「用户 user 能否对 resource 执行 action」（不落库）。必填 user/action/resource。通过返回 accepted=true 及列表类权限点的 filter；不通过且未开 noPermissionSuppressError 时返回权限不满足错误。实测 2026-12-23（.24，普通用户 wwh1 / cmdb:instance:list / HOST / onlyFilter=true）：data = {accepted, is_admin, accessLevel:"List", actionDisable, filter, notFoundResourceIds[], noPermissionResourceIds[]}，filter 为渲染后的检索条件，如 {"$or":[{"readAuthorizers":{"$in":["wwh1",":<用户组id>"]}},{"readAuthorizers":{"$exists":false}}]}。源码 policy_validate_service.go:53-176。
+        method: POST
+        path: /api/v1/policy_validate
+        body:
+          type: object
+          required: [user, action, resource]
+          description: "鉴权请求"
+          properties:
+            user:                     { type: string, description: "用户名" }
+            action:                   { type: string, description: "权限点 id" }
+            resource:                 { type: string, description: "资源 id（模型 ID）" }
+            resourceIds:              { type: array, items: { type: string }, description: "可选，具体实例 id 列表" }
+            resourceKey:              { type: string, description: "可选，resourceIds 对应的键，默认 instanceId" }
+            onlyFilter:               { type: boolean, description: "可选，true 且不带 resourceIds 时只返回过滤条件不做数据校验" }
+            collectNoPermissionIds:   { type: boolean, description: "可选，返回无权限 / 不存在的实例 id 列表" }
+            noPermissionSuppressError: { type: boolean, description: "可选，无权限时不报错而返回 accepted=false" }
+
+      # ---------- 模板列表（GET /api/v1/policy/search/template）----------
+      template_list:
+        description: 策略模板列表（平台内置的常用策略范式，如「主机及云资源的管理权限」「资源只读权限」）。page/pageSize 可选。data.list[] 每项含 instanceId/name/effect/memo/icon 及分组后的 statement。模板 = 可套用的规则组合，不绑定主体、不生效。实测 2026-12-23。
+        method: GET
+        path: /api/v1/policy/search/template
+        params:
+          page:     { in: query, type: integer, description: "页码，≥1，默认 1" }
+          pageSize: { in: query, type: integer, description: "每页条数，≥1" }
+          likeName: { in: query, type: string, description: "名称模糊匹配" }
+          likeMemo: { in: query, type: string, description: "描述模糊匹配" }
+        pagination:
+          type: offset
+          page_in: query
+          items_path: data.list
+          page_param: page
+          size_param: pageSize
+          size: 50
+
+      # ---------- 模板详情（GET /api/v1/policy/template/:instanceId）----------
+      template_get:
+        description: 单个策略模板详情（分组后的 statement + icon）。实测 2026-12-23。
+        method: GET
+        path: /api/v1/policy/template/{instanceId}
+        params:
+          instanceId: { in: path, type: string, required: true, description: "模板实例 id（13 位 [0-9a-z]）" }
+
+      # ============================================================================
+      # 以下为写接口：源码路由 + 校验树为证，⚠️未在现网真调（策略是真实权限，见文件头）。
+      # ============================================================================
+
+      # ---------- 新建（POST /api/v2/policy）----------
+      create:
+        description: "【写·未真调】新建自定义策略（policyType 固定 custom）。必填 name（全模型唯一）/effect/statement（按资源分组的规则列表）；可选 memo/allUser/columnDBSearchPrepare/editMode（默认 normal）/disable（默认 false）/userGroupList（新建后同时绑定用户组）。后端校验：action 必须存在于权限点目录、systemModule 必须等于权限点所属模块、resource 必须与权限点定义一致（权限点资源为 * 时填具体资源）、filters 必须是可解析的 JSON 数组或对象；resourceType/accessLevel 由后端按权限点回填。调用前先用 statement_validate 校验。源码 policy_service.go:59-147。"
+        method: POST
+        path: /api/v2/policy
+        body:
+          type: object
+          required: [name, effect, statement]
+          description: "新建策略请求（V2，规则按资源分组）"
+          properties:
+            name:       { type: string, description: "策略名，全模型唯一（索引 u&name）" }
+            effect:     { type: string, enum: [allow, deny], description: "判定效果" }
+            memo:       { type: string, description: "备注" }
+            allUser:    { type: boolean, description: "是否对所有用户生效；false 时需绑定 userGroupList 或角色" }
+            disable:    { type: boolean, description: "是否禁用，默认 false" }
+            editMode:   { type: string, enum: [normal, highLevel], description: "编辑模式，默认 normal" }
+            columnDBSearchPrepare:
+              type: object
+              description: "columnDB 类资源的辅助关联查询（仅 columnDB 资源需要）：{name, resource, filter, fields[]}"
+            userGroupList:
+              type: array
+              description: "同时绑定的用户组列表"
+              items:
+                type: object
+                properties:
+                  instanceId: { type: string, description: "用户组实例 id（13 位 [0-9a-z]）" }
+            statement:
+              type: array
+              description: "按资源分组的规则列表，每项 {resource, systemModule, filters, extraFilterType, extraRelationPath[], actions[{id, accessLevel, resourceType}]}"
+              items:
+                type: object
+                additional_properties: true
+
+      # ---------- 修改（PUT /api/v2/policy/:instanceId）----------
+      update:
+        description: "【写·未真调】修改自定义策略（system 类型不可改）。路径 instanceId；body 可改 memo/effect/allUser/disable/editMode/statement（分组规则，非空才覆盖）。规则校验同 create。源码 policy_service.go:277-369。"
+        method: PUT
+        path: /api/v2/policy/{instanceId}
+        params:
+          instanceId: { in: path, type: string, required: true, description: "策略实例 id（13 位 [0-9a-z]）" }
+        body:
+          type: object
+          description: "修改策略请求（字段缺省则不改）"
+          properties:
+            memo:     { type: string, description: "备注；空串不改" }
+            effect:   { type: string, enum: [allow, deny], description: "判定效果；空串不改" }
+            allUser:  { type: boolean, description: "是否对所有用户生效" }
+            disable:  { type: string, enum: ["true", "false"], description: "是否禁用；空串不改" }
+            editMode: { type: string, enum: [normal, highLevel], description: "编辑模式；空串不改" }
+            statement:
+              type: array
+              description: "按资源分组的规则列表（结构同 create）；非空才覆盖"
+              items: { type: object, additional_properties: true }
+
+      # ---------- 删除（DELETE /api/v1/policy/:instanceId）----------
+      delete:
+        description: "【写·未真调】删除自定义策略。system 类型不可删；绑定了角色的策略须先解绑角色。源码 policy_service.go:149-191, 644-652。"
+        method: DELETE
+        path: /api/v1/policy/{instanceId}
+        params:
+          instanceId: { in: path, type: string, required: true, description: "策略实例 id（13 位 [0-9a-z]）" }
+
+      # ---------- 绑定用户组（POST /api/v1/policy/attach_policy/:policyId）----------
+      attach_user_group:
+        description: "【写·未真调】把策略绑定到用户组（一个策略可绑多个组）。路径 policyId；body userGroupList[{instanceId}]。返回 data.failedUserGroupIdList 为失败的用户组。源码 policy_service.go:410-455。"
+        method: POST
+        path: /api/v1/policy/attach_policy/{policyId}
+        params:
+          policyId: { in: path, type: string, required: true, description: "策略实例 id（13 位 [0-9a-z]）" }
+        body:
+          type: object
+          description: "绑定用户组请求"
+          properties:
+            userGroupList:
+              type: array
+              items:
+                type: object
+                properties:
+                  instanceId: { type: string, description: "用户组实例 id（13 位 [0-9a-z]）" }
+
+      # ---------- 解绑用户组（POST /api/v1/policy/detach_policy/:policyId）----------
+      detach_user_group:
+        description: "【写·未真调】把策略从用户组解绑。路径 policyId；body userGroupList[{instanceId}]。源码 policy_service.go:457-502。"
+        method: POST
+        path: /api/v1/policy/detach_policy/{policyId}
+        params:
+          policyId: { in: path, type: string, required: true, description: "策略实例 id（13 位 [0-9a-z]）" }
+        body:
+          type: object
+          description: "解绑用户组请求"
+          properties:
+            userGroupList:
+              type: array
+              items:
+                type: object
+                properties:
+                  instanceId: { type: string, description: "用户组实例 id（13 位 [0-9a-z]）" }
+
+  # ---------------------------------------------------------------------------
+  # 资源：resource_action —— 权限点（动作目录，PERMISSION_RESOURCE_ACTION@ONEMODEL）。
+  # 策略 statement.action / resourceType / accessLevel / systemModule 的权威来源；
+  # 各服务会注册自己的权限点，目录以现网为准（2026-12-23 实测 70 个 / 14 模块）。
+  # ---------------------------------------------------------------------------
+  resource_action:
+    description: 权限点目录（策略可用的动作）。每条定义 id、所属模块 systemModule、资源类型 resourceType、动作点类型 accessLevel、默认规则 defaultPolicy。配置策略前先在这里查动作 id 及其模块/资源类型。
+    path: ""
+
+    operations:
+      # ---------- 查询（GET /api/v1/resource_action/search）----------
+      search:
+        description: 权限点列表（分页；page/pageSize 必填且 ≥1）。返回 data.list[]，每条含 id/accessLevel/resource/resourceType/filterKeys/memo/disable/system_module[{instanceId,id,name}]。systemModuleId 按模块过滤（如 CMDB:instance）。实测 2026-12-23（.24：total=70）。⚠️返回项的 isDefaultPolicy 恒为 false、defaultPolicy 恒为 null（源码 resource_action_dao.go:73-89 的查询不取这两列，不代表真实值）——要看权限点的默认规则走 CMDB object_instance.search PERMISSION_RESOURCE_ACTION@ONEMODEL。
+        method: GET
+        path: /api/v1/resource_action/search
+        params:
+          page:           { in: query, type: integer, required: true, description: "页码，≥1" }
+          pageSize:       { in: query, type: integer, required: true, description: "每页条数，≥1" }
+          likeId:         { in: query, type: string, description: "权限点 id 模糊匹配" }
+          resourceType:   { in: query, type: string, enum: [cmdbInstance, cmdbObject, columnDB], description: "按资源数据类型过滤" }
+          accessLevel:    { in: query, type: string, enum: [Read, Write, List], description: "按动作点类型过滤" }
+          systemModuleId: { in: query, type: string, description: "按所属模块过滤，如 CMDB:instance、CMDB:model" }
+          disable:        { in: query, type: string, enum: ["true", "false"], description: "按是否禁用过滤" }
+        response:
+          type: object
+          description: "{ code, data: { page, pageSize, total, list[] } }"
+          properties:
+            code: { type: integer, description: "0=成功" }
+            data:
+              type: object
+              properties:
+                total: { type: integer, description: "权限点总数" }
+                list:
+                  type: array
+                  items: { type: object, additional_properties: true }
+        pagination:
+          type: offset
+          page_in: query
+          items_path: data.list
+          page_param: page
+          size_param: pageSize
+          size: 100
+
+  # ---------------------------------------------------------------------------
+  # 资源：policy_resource —— 已配置策略的资源清单（哪些模型/资源上有策略）。
+  # 给某资源新增策略前用它看现状（配置策略会替换该资源的默认规则，见 objects.yaml）。
+  # ---------------------------------------------------------------------------
+  policy_resource:
+    description: 已配置策略的资源清单。列出现网所有未禁用策略覆盖到的资源（按 模块+资源 聚合），并带上各资源关联的策略列表；CMDB 实例类资源会把子模型也列出来。
+    path: ""
+
+    operations:
+      # ---------- 查询（POST /api/v2/policy_resource_enable/search）----------
+      search:
+        description: 已配置策略的资源列表（分页；page/pageSize 必填且 ≥1）。可按 moduleId（如 CMDB:instance）、resourceLike（资源 ID 或名称包含）、resourceCategory{name,child} 过滤。返回 data.list[] 每项 {moduleId, moduleName, resource, resourceName, resourceCategory, policyList[{policyId, policyName}]}（流式 NDJSON，total 在 stderr）。实测 2026-12-23（.24）：total=1，仅 PERMISSION_POLICY@ONEMODEL 上有「策略管理默认策略」，resourceLike=HOST 无结果（现网没有策略覆盖主机）。源码 policy_resource_enable_service.go:125-320；POST 但只读。分页参数在 body 里：--body '{"page":1,"pageSize":50,…}'（没有 --page 旗子）。
+        method: POST
+        path: /api/v2/policy_resource_enable/search
+        body:
+          type: object
+          required: [page, pageSize]
+          description: "查询请求"
+          properties:
+            page:             { type: integer, description: "页码，≥1" }
+            pageSize:         { type: integer, description: "每页条数，≥1" }
+            moduleId:         { type: string, description: "按模块过滤，如 CMDB:instance" }
+            resourceLike:     { type: string, description: "资源 ID 或资源名称包含（不区分大小写）" }
+            resourceCategory:
+              type: object
+              description: "按模型分类过滤"
+              properties:
+                name:  { type: string, description: "一级分类，如 基础设施" }
+                child: { type: string, description: "二级分类，如 网络资源" }
+        pagination:
+          type: offset
+          page_in: body
+          items_path: data.list
+          page_param: page
+          size_param: pageSize
+          size: 50
+
+  # ---------------------------------------------------------------------------
+  # 资源：role_policy —— 角色与策略的关联。【写·未真调】
+  # ⚠️ 源码内部不一致：接口实现用的关系 ID 是
+  #   PERMISSION_POLICY@ONEMODEL_role_abac_policy_ROLE@ONEMODEL（internal/dao/consts.go:36），
+  #   而模型上（源码模型定义 permission_object.go:791 与现网 2026-12-23 实测）的关系 ID 是
+  #   PERMISSION_POLICY@ONEMODEL_role_policy_ROLE@ONEMODEL。真调结果不可预期，调用前必须
+  #   --dry-run 并征得用户确认；角色绑定也可走策略实例的 role 关系（CMDB 实例导入的关系字段）。
+  # ---------------------------------------------------------------------------
+  role_policy:
+    description: "角色与策略的关联/解除关联。【写·未真调】源码里接口使用的关系 ID 与模型关系 ID 不一致（见 easyops-permission.yaml 文件内注释），真调结果不可预期。"
+    path: ""
+
+    operations:
+      attach:
+        description: "【写·未真调】把策略关联到角色。body：id（角色实例 id）、policyIdList[]（策略实例 id，13 位）。源码 role/role_service.go AttachPolicy、role_dao.go:493-503。"
+        method: POST
+        path: /api/v1/permission_role/attach_policy
+        body:
+          type: object
+          description: "角色关联策略请求"
+          properties:
+            id:           { type: string, description: "角色实例 id（13 位 [0-9a-z]）" }
+            policyIdList: { type: array, items: { type: string }, description: "策略实例 id 列表" }
+
+      detach:
+        description: "【写·未真调】把策略从角色解除关联。body：id（角色实例 id）、policyIdList[]。源码 role/role_service.go DetachPolicy、role_dao.go:505-515。"
+        method: POST
+        path: /api/v1/permission_role/detach_policy
+        body:
+          type: object
+          description: "角色解除关联策略请求"
+          properties:
+            id:           { type: string, description: "角色实例 id（13 位 [0-9a-z]）" }
+            policyIdList: { type: array, items: { type: string }, description: "策略实例 id 列表" }
