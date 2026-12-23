@@ -1014,6 +1014,200 @@ class OwnSpecTests(TmpCase):
         self.assertIn('own-spec --model-dir models --object-ids object-ids.txt --name-prefix "【E2E】" --out policies.json', proc.stdout)
 
 
+class ActualRuleTests(TmpCase):
+    """own-spec --rule actual：关系人按每个模型实际有的关系找，不统一套某个关系。"""
+    SYSTEM, APP, SSET, SVC, HOST = 'APP_SYSTEM@ONEMODEL', 'APPLICATION@ONEMODEL', 'SERVICE_SET@ONEMODEL', 'SERVICE@ONEMODEL', 'HOST'
+
+    @staticmethod
+    def _model(object_id, name, parents=(), fwd=(), rev=()):
+        rels = [{'left_object_id': object_id, 'right_object_id': target, 'left_id': side, 'right_id': 'far', 'left_name': label}
+                for side, target, label in fwd]
+        rels += [{'left_object_id': left, 'left_id': left_id, 'left_name': label, 'right_object_id': object_id, 'right_id': right_id}
+                 for left, left_id, right_id, label in rev]
+        return {'code': 0, 'data': {'objectId': object_id, 'name': name, 'isAbstract': False, 'system': '',
+                                   'parentObjectIds': list(parents), 'attrList': [], 'relation_list': rels}}
+
+    def models(self):
+        """合成的部署链：系统 ← 服务集 ← 主机 / 应用服务；Redis 部署在主机上。"""
+        return [
+            self._model(self.SYSTEM, '系统', fwd=[('developer', 'USER', '开发负责人'), ('owner', 'USER', '运维负责人'),
+                                                 ('ownership', 'USER', '产权归属单位负责人'), ('serviceSets', self.SSET, '服务集列表')]),
+            self._model(self.SSET, '服务集', fwd=[('system', self.SYSTEM, '应用系统'), ('hosts', self.HOST, '主机列表'),
+                                                ('services', self.SVC, '关联服务'), ('owners', 'USER', '运维负责人')]),
+            self._model(self.APP, '应用', fwd=[('system', self.SYSTEM, '系统'), ('services', self.SVC, '应用服务'),
+                                            ('owner', 'USER', '运维负责人')]),
+            self._model(self.SVC, '服务', fwd=[('serviceSets', self.SSET, '所属服务集'), ('relatedHost', self.HOST, '所属主机'),
+                                            ('owner', 'USER', '负责人')]),
+            self._model(self.HOST, '主机', fwd=[('serviceSets', self.SSET, '服务集'), ('system', self.SYSTEM, '所属系统'),
+                                            ('deployedServices', self.SVC, '部署服务'), ('services', self.SVC, '关联服务'),
+                                            ('LOGICAL_HOST', self.HOST, '虚拟机'), ('owner', 'USER', '运维负责人')]),
+            self._model('ARTIFACT_INST@ONEMODEL', '制品实例', parents=('RESOURCE@ONEMODEL',), fwd=[('owner', 'USER', '负责人')]),
+            self._model('REDIS@ONEMODEL', 'Redis', parents=('ARTIFACT_INST@ONEMODEL', 'RESOURCE@ONEMODEL'),
+                        fwd=[('host', self.HOST, '部署主机'), ('relat_host', self.HOST, '关联主机'),
+                             ('deployedServices', self.SVC, '所属应用服务'), ('services', self.SVC, '关联服务'), ('owner', 'USER', '负责人')]),
+            self._model('SWITCH@ONEMODEL', '交换机', fwd=[('assetOwner', 'USER', '负责人'), ('_switch_host', self.HOST, '关联交换机')]),
+            self._model('WEBSITE@ONEMODEL', '网站', fwd=[('administrators', 'USER', '管理员'), ('maintainer', 'USER', '维护人')]),
+            self._model('API@ONEMODEL', '接口'),
+            self._model('USER_GROUP', '用户组', fwd=[('_members', 'USER', '用户组成员')]),
+            self._model('ORGANIZATION@EASYOPS', '组织架构', fwd=[('_DEPARTMENT_MEMBER', 'USER', '组织架构部门成员'),
+                                                            ('_UNIT_MEMBER', 'USER', '组织架构单位成员')]),
+            # 这个用户模型只有「部门」一侧的关系，没有「单位」：对应的路径应被去掉并提醒
+            self._model('USER', '用户', rev=[('ORGANIZATION@EASYOPS', '_DEPARTMENT_MEMBER', '_ORGANIZATION_DEPARTMENT', '组织架构部门成员')]),
+        ]
+
+    def write_models(self, models=None):
+        folder = self.tmp / 'models'
+        folder.mkdir(exist_ok=True)
+        for item in (models if models is not None else self.models()):
+            (folder / (item['data']['objectId'] + '.json')).write_text(json.dumps(item, ensure_ascii=False), encoding='utf-8')
+        return folder
+
+    def run_actual(self, models=None, *extra):
+        folder = self.write_models(models)
+        ids = [item['data']['objectId'] for item in (models if models is not None else self.models())]
+        ids_path = self.tmp / 'ids.txt'
+        ids_path.write_text('\n'.join(ids) + '\n', encoding='utf-8')
+        out = str(self.tmp / 'policies.json')
+        code, stdout, stderr = self.run_tool('own-spec', '--rule', 'actual', '--model-dir', str(folder),
+                                             '--object-ids', str(ids_path), '--out', out, *extra)
+        spec = json.loads(Path(out).read_text(encoding='utf-8')) if Path(out).is_file() else None
+        return code, stdout, stderr, spec
+
+    @staticmethod
+    def keys(spec, object_id):
+        """某模型实例级规则的过滤条件里并列的各子句（保留顺序）"""
+        policy = [p for p in spec['policies'] if p['statements'][0]['resource'] == object_id][0]
+        filters = policy['statements'][0]['filters'][0]
+        return [next(iter(clause)) if isinstance(clause, dict) else clause for clause in (filters['$or'] if '$or' in filters else [filters])]
+
+    @staticmethod
+    def actions(spec, object_id):
+        return [p for p in spec['policies'] if p['statements'][0]['resource'] == object_id][0]['statements'][0]['actions']
+
+    def test_middleware_follows_every_upward_chain_to_the_system_owner(self):
+        code, stdout, _stderr, spec = self.run_actual()
+        self.assertEqual(code, 0, stdout)
+        self.assertEqual(self.keys(spec, 'REDIS@ONEMODEL'), [
+            'creator',
+            'deployedServices.serviceSets.system.owner.name',
+            'host.serviceSets.system.owner.name',      # redis.主机.服务集.系统.负责人
+            'host.system.owner.name',
+            'relat_host.serviceSets.system.owner.name',
+            'relat_host.system.owner.name',
+            'services.serviceSets.system.owner.name'])
+        self.assertEqual(spec['systemRoles'], ['owner'])
+
+    def test_downward_relations_are_not_chains(self):
+        code, stdout, _stderr, spec = self.run_actual()
+        self.assertEqual(code, 0, stdout)
+        self.assertEqual(self.keys(spec, self.HOST), [
+            'creator', 'deployedServices.serviceSets.system.owner.name', 'serviceSets.system.owner.name',
+            'services.serviceSets.system.owner.name', 'system.owner.name'])          # 不含「虚拟机」和主机自己的负责人
+        self.assertEqual(self.keys(spec, self.SSET), ['creator', 'system.owner.name'])  # 不含「主机列表」「关联服务」和自己的运维负责人
+        self.assertEqual(self.keys(spec, self.APP), ['creator', 'system.owner.name'])
+        self.assertEqual(self.keys(spec, self.SYSTEM), ['creator', 'owner.name'])    # 不含开发负责人、产权归属单位负责人
+
+    def test_devices_use_owner_like_relations_only(self):
+        code, stdout, _stderr, spec = self.run_actual()
+        self.assertEqual(code, 0, stdout)
+        self.assertEqual(self.keys(spec, 'SWITCH@ONEMODEL'), ['creator', 'assetOwner.name'])
+        self.assertEqual(self.keys(spec, 'WEBSITE@ONEMODEL'), ['creator', 'administrators.name'])   # 「维护人」不算
+        self.assertEqual(self.keys(spec, 'API@ONEMODEL'), ['creator'])
+        reminder = [line for line in stdout.splitlines() if '没有使用这条链路' in line]
+        self.assertEqual(len(reminder), 1, stdout)
+        self.assertIn('SWITCH@ONEMODEL', reminder[0])
+        self.assertNotIn('API@ONEMODEL', reminder[0])
+        self.assertIn('只能靠创建者判断的 1 个：API@ONEMODEL', stdout)
+
+    def test_group_organization_and_user_models(self):
+        code, stdout, _stderr, spec = self.run_actual()
+        self.assertEqual(code, 0, stdout)
+        self.assertEqual(self.keys(spec, 'USER_GROUP'), ['creator', '_members.name'])
+        self.assertIn('permission:access_user_group', self.actions(spec, 'USER_GROUP'))
+        self.assertEqual(self.keys(spec, 'ORGANIZATION@EASYOPS'), ['creator', '_DEPARTMENT_MEMBER.name', '_UNIT_MEMBER.name'])
+        self.assertIn('cmdb:instance:update', self.actions(spec, 'ORGANIZATION@EASYOPS'))
+        self.assertEqual(self.keys(spec, 'USER'), ['creator', 'name', '_ORGANIZATION_DEPARTMENT._DEPARTMENT_MEMBER.name'])
+        self.assertIn('permission:access_user', self.actions(spec, 'USER'))
+        self.assertIn('已去掉：USER 上的 _ORGANIZATION_UNIT._UNIT_MEMBER.name', stdout)
+        for oid in ('USER', 'USER_GROUP', 'ORGANIZATION@EASYOPS'):
+            self.assertEqual(self.actions(spec, oid).count('cmdb:instance:list'), 1)
+
+    def test_system_roles_are_limited_to_those_on_the_system(self):
+        _code, _stdout, _stderr, spec = self.run_actual(None, '--system-roles', 'owner,owner_a')
+        self.assertEqual(spec['systemRoles'], ['owner'])
+        models = self.models()
+        system = models[0]
+        system['data']['relation_list'].insert(0, {'left_object_id': self.SYSTEM, 'right_object_id': 'USER',
+                                                   'left_id': 'owner_a', 'right_id': 'far', 'left_name': '负责人A'})
+        _code, _stdout, _stderr, spec = self.run_actual(models)
+        self.assertEqual(spec['systemRoles'], ['owner', 'owner_a'])
+        self.assertIn('relat_host.serviceSets.system.owner_a.name', self.keys(spec, 'REDIS@ONEMODEL'))
+        self.assertEqual(len(self.keys(spec, 'REDIS@ONEMODEL')), 1 + 6 * 2)
+        self.assertEqual(self.keys(spec, self.SYSTEM), ['creator', 'owner.name', 'owner_a.name'])
+
+    def test_blocked_while_a_chain_model_detail_is_missing(self):
+        folder = self.write_models()
+        (folder / (self.SVC + '.json')).unlink()
+        ids_path = self.tmp / 'ids.txt'
+        ids_path.write_text('REDIS@ONEMODEL\n' + self.HOST + '\n', encoding='utf-8')
+        out = str(self.tmp / 'policies.json')
+        code, stdout, _stderr = self.run_tool('own-spec', '--rule', 'actual', '--model-dir', str(folder),
+                                              '--object-ids', str(ids_path), '--out', out)
+        self.assertEqual(code, 2, stdout)
+        self.assertIn('缺少 %s 的详情' % self.SVC, stdout)
+        self.assertFalse(Path(out).exists())
+        code, stdout, _stderr = self.run_tool('own-spec', '--rule', 'actual', '--model-dir', str(folder),
+                                              '--object-ids', str(ids_path), '--out', out, '--allow-unresolved')
+        self.assertEqual(code, 0, stdout)
+        keys = self.keys(json.loads(Path(out).read_text(encoding='utf-8')), 'REDIS@ONEMODEL')
+        self.assertEqual(keys, ['creator', 'host.serviceSets.system.owner.name', 'host.system.owner.name',
+                                'relat_host.serviceSets.system.owner.name', 'relat_host.system.owner.name'])
+
+    def test_blocked_without_system_detail_or_matching_role(self):
+        folder = self.write_models()
+        (folder / (self.SYSTEM + '.json')).unlink()
+        ids_path = self.tmp / 'ids.txt'
+        ids_path.write_text(self.HOST + '\n', encoding='utf-8')
+        out = str(self.tmp / 'policies.json')
+        code, stdout, _stderr = self.run_tool('own-spec', '--rule', 'actual', '--model-dir', str(folder),
+                                              '--object-ids', str(ids_path), '--out', out)
+        self.assertEqual(code, 2, stdout)
+        self.assertIn('缺少系统模型的详情', stdout)
+        code, stdout, _stderr, _spec = self.run_actual(None, '--system-roles', 'boss')
+        self.assertEqual(code, 2, stdout)
+        self.assertIn('boss', stdout)
+        self.assertFalse((self.tmp / 'policies.json').exists())
+
+    def test_merge_produces_one_policy_and_needs_a_name(self):
+        code, _stdout, _stderr, spec = self.run_actual(None, '--name-prefix', '【E2E】')
+        self.assertEqual(code, 0)
+        self.assertEqual(len(spec['policies']), 13)
+        self.assertEqual(spec['policies'][0]['name'], '【E2E】APP_SYSTEM@ONEMODEL 仅创建者或关系人可操作')
+        self.assertEqual(spec['policies'][0]['disable'], False)
+        code, stdout, _stderr, _spec = self.run_actual(None, '--merge')
+        self.assertEqual(code, 2, stdout)
+        self.assertIn('--name', stdout)
+        code, stdout, _stderr, spec = self.run_actual(None, '--merge', '--name', '全部模型 仅创建者或关系人可操作', '--disable')
+        self.assertEqual(code, 0, stdout)
+        self.assertEqual([p['name'] for p in spec['policies']], ['全部模型 仅创建者或关系人可操作'])
+        self.assertEqual(len(spec['policies'][0]['statements']), 13 * 2)
+        self.assertEqual(spec['policies'][0]['disable'], True)
+        self.assertEqual(len({st['resource'] for st in spec['policies'][0]['statements']}), 13)
+
+    def test_default_rule_is_unchanged(self):
+        """不加 --rule 时仍是原来的口径：模型全部指向用户的关系。"""
+        folder = self.write_models()
+        ids_path = self.tmp / 'ids.txt'
+        ids_path.write_text('REDIS@ONEMODEL\n', encoding='utf-8')
+        out = str(self.tmp / 'policies.json')
+        code, stdout, _stderr = self.run_tool('own-spec', '--model-dir', str(folder), '--object-ids', str(ids_path), '--out', out,
+                                          '--allow-unresolved')
+        self.assertEqual(code, 0, stdout)
+        spec = json.loads(Path(out).read_text(encoding='utf-8'))
+        self.assertEqual(spec['policies'][0]['name'], 'REDIS@ONEMODEL 仅创建者或关联用户可操作')
+        self.assertEqual(self.keys(spec, 'REDIS@ONEMODEL'), ['creator', 'owner.name'])
+
+
 class CommandLineTests(TmpCase):
     def inputs(self):
         return ['--spec', self.write_json('policies.json', {'policies': [

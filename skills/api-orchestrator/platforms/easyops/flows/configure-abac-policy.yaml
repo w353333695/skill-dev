@@ -104,11 +104,17 @@ steps:
       - 'mkdir -p tmp/<task>/models && while read -r id; do scripts/run.sh --spec $PLATFORMS_ROOT/easyops/easyops-cmdb.yaml object_model detail "$id" --ignoreAttrPermission=true > "tmp/<task>/models/$id.json"; done < tmp/<task>/object-ids.txt'
       - 'python3 $PLATFORMS_ROOT/easyops/development/scripts/tools/abac_policy_tool.py relations --model-dir tmp/<task>/models --object-ids tmp/<task>/object-ids.txt --out tmp/<task>/analysis.json'
       - 'python3 $PLATFORMS_ROOT/easyops/development/scripts/tools/abac_policy_tool.py own-spec --model-dir tmp/<task>/models --object-ids tmp/<task>/object-ids.txt --name-prefix "<前缀>" --out tmp/<task>/policies.json'
-    dataflow: "清单里的模型和它们的父模型都要有详情文件（子模型的关系是从父模型继承的）；relations 提示缺哪个父模型就补取哪个。own-spec 生成的就是第 8 步要的规格"
-    expect: "清单里每个现网存在的模型都分析到（返回 404 的模型不存在，从清单去掉）；own-spec exit 0"
+      - 'python3 $PLATFORMS_ROOT/easyops/development/scripts/tools/abac_policy_tool.py own-spec --rule actual --merge --name "<策略名>" --model-dir tmp/<task>/models --object-ids tmp/<task>/object-ids.txt --out tmp/<task>/policies.json'
+    dataflow: "清单里的模型和它们的父模型都要有详情文件（子模型的关系是从父模型继承的）；relations 提示缺哪个父模型就补取哪个。own-spec 生成的就是第 8 步要的规格。两种规则二选一：默认规则是「模型全部指向用户的关系」；--rule actual 是「按每个模型实际有的关系」（系统族沿所属关系取系统负责人、其他设备取自身负责人之类的关系、用户组 / 组织架构 / 用户各按本人所在范围），此时详情目录里还要有部署链上的模型 APP_SYSTEM@ONEMODEL、APPLICATION@ONEMODEL、SERVICE_SET@ONEMODEL、SERVICE@ONEMODEL、HOST，--merge 把全部模型合并成一条策略"
+    expect: "清单里每个现网存在的模型都分析到（返回 404 的模型不存在，从清单去掉）；own-spec exit 0。--rule actual 的输出里有「系统上用到的负责人角色」——和用户说的角色对不上（比如用户说有负责人 A / B / C，这里只有 owner）就先停下告诉用户：那是目标环境模型不一样，路径必须按导入的环境重新生成"
     on_fail: |
       own-spec 报「父模型详情缺失」→ 先取回它列出的父模型详情再重跑；确认那些父模型没有指向用户的关系后才可加 --allow-unresolved。
-      规则设计与特殊模型（USER / USER_GROUP）的口径见 objects.yaml#permission_policy.api_behavior.own_or_related_pattern。
+      own-spec --rule actual 报「部署链上的模型缺少详情」→ 补取它列出的模型再重跑。
+      输出里「能沿所属关系走到系统、但按规则没有使用这条链路」的提醒要转给用户定（2026-12-23 那次是 78 个云资源 / K8s 对象等）。
+      --rule actual 生成后、导入前，逐条核实关系路径在目标环境真实存在：对每个（模型, 路径）以管理员发只读查询
+      scripts/run.sh --spec $PLATFORMS_ROOT/easyops/easyops-cmdb.yaml object_instance search <模型> --body
+      '{"fields":["instanceId"],"page":1,"page_size":1,"query":{"<路径>":{"$exists":true}}}'，报 Invalid query field 的路径说明该环境没有这个关系，去掉后重新生成。
+      规则设计与特殊模型（USER / USER_GROUP / 组织架构）的口径见 objects.yaml#permission_policy.api_behavior.own_or_related_pattern。
 
   - n: 8
     desc: "写策略规格 JSON 到 tmp/<task>/policies.json（policies[]：name / effect / memo / allUser / user_groups / roles / disable / statements[]，statement：resource + level 或 actions + filters）。第 7 步已生成的跳过"

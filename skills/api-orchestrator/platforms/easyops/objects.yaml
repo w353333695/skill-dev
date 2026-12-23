@@ -2516,6 +2516,23 @@ objects:
           采集类模型的实例创建者通常是采集或导入账号，等于普通账号看不到存量数据——配之前把这一点讲清楚。
         · 现网里普通用户角色通常只有查看类功能权限（配置环境的实测见 systems.yaml#easyops-permission.runtime.rbac_in_this_env），
           所以对普通账号来说，编辑、删除在第一道门就被拒，策略的写条件只体现在诊断接口的结果里。
+        · 关系人要「按每个模型实际有的关系」找时（2026-12-23 用户否掉了「全部套 owner.name」的口径），用 own-spec --rule actual，分三类：
+          系统族（系统、应用、服务集、主机、数据库 / 中间件实例即 ARTIFACT_INST@ONEMODEL 的子模型）沿「所属」关系往上走到系统，
+          取系统的负责人角色 owner / owner_a / owner_b / owner_c（--system-roles，目标环境的系统上有哪几个用哪几个）。
+          链路只认：实例→系统、→服务集→系统、→应用→系统、→应用服务→服务集→系统、→主机→系统、→主机→服务集→系统；
+          第一跳必须往上走，服务集的「主机列表」「关联服务」、主机的「虚拟机」这类往下指的关系不算链路。
+          例：REDIS 用 host.serviceSets.system.owner.name，即 redis.主机.服务集.系统.负责人。
+          其他设备取自身显示名含「负责人 / 责任人 / 管理员」的关系（--device-hints 可改），没有的只剩创建者；
+          工具会提醒有多少设备其实能走到系统但按规则没用这条链路（2026-12-23 那份清单有 78 个，是否纳入由用户定）。
+          用户组 _members.name；组织架构 _DEPARTMENT_MEMBER.name、_UNIT_MEMBER.name；用户 name 及
+          _ORGANIZATION_DEPARTMENT._DEPARTMENT_MEMBER.name、_ORGANIZATION_UNIT._UNIT_MEMBER.name（同一部门 / 单位下的用户）。
+          --merge --name 把全部模型合并成一条策略：一条策略装 1252 条规则，平台规则校验、导入预检、导入读回都通过。
+        · 关系路径必须和导入的目标环境一致。配置环境的系统上只有 owner（运维负责人），没有负责人 A / B / C
+          （用户那份模型清单来自别的环境）。生成的每条路径都要在目标环境核实：对该模型发只读查询
+          query={<路径>: {$exists: true}}，路径不存在时 CMDB 报 Invalid query field（2026-12-23 共 273 组，全部存在）。
+          有数据的链路再核对一遍含义：手工逐级取数与平台按路径查的结果应当一致。
+        · 配置环境的数据没维护负责人：108 个系统 owner 有值 0 个，1927 台主机挂了服务集的只有 1 台——系统链路在这里走不到任何人，
+          这类规则要到负责人有维护的环境才看得到效果；用户规则、用户组规则在配置环境用真实数据核对通过（2026-12-23）。
 
   permission_policy_statement:
     description: |

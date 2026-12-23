@@ -1585,10 +1585,11 @@ systems:
         同日用 easyops-cmdb.yaml 的 instance_excel export 取到平台真实导出、instance_excel validate（不落库的导入预检）
         解析工具生成的 Excel 得到 4 条待新增策略、关系按显示名解析正确。
       not_verified: |
-        2026-12-23 用户确认做 e2e 后（先试点再全量）已真调通过：instance_excel import（导入 2 条试点策略，DB2@ONEMODEL、
-        SHARE_DISK@ONEMODEL 各一条，实例 663493f175719 / 663493f1757e1，留在现网）、object_instance import 建测试实例
-        （已清理）、以普通账号调 CMDB 的列表 / 详情 / 更新 / 删除接口。仍未真调：全量导入 155 条、
-        policy create / update / delete、attach_user_group / detach_user_group、role_policy attach / detach——
+        2026-12-23 用户确认做 e2e 后（先试点再全量）已真调通过：instance_excel import（先是导入 2 条试点策略，
+        后按用户确认的「按模型实际关系」规则导入 1 条合并策略「【E2E】全部模型 仅创建者或关系人可操作」，
+        实例 6634dfde595d5、157 个模型 1252 条规则，读回与规格逐条一致，留在现网）、policy delete（删掉旧口径的试点策略）、
+        object_instance import 建测试实例（已清理）、以普通账号调 CMDB 的列表 / 详情 / 更新 / 删除接口。
+        仍未真调：policy create / update、attach_user_group / detach_user_group、role_policy attach / detach——
         都要用户确认后才能做，首次执行后把结果回流到 objects.yaml#permission_policy.side_effects 并去掉【未真调】。
       cmdb_policy_switch: |
         🔴策略只对 CMDB 的「按策略判定」开关打开时才约束 CMDB 接口，而且打开之后要实测确认它真的生效

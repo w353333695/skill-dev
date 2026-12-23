@@ -34,6 +34,13 @@
   python3 abac_policy_tool.py relations --model-dir models --object-ids object-ids.txt
   python3 abac_policy_tool.py own-spec --model-dir models --object-ids object-ids.txt \\
     --name-prefix "【E2E】" --out policies.json
+  # 5b) 关系人按每个模型实际有的关系找（系统族沿所属关系取系统负责人、其他设备取自身负责人之类的关系、
+  #     用户组 / 组织架构 / 用户各按本人所在范围），并可合并成一条策略。模型详情目录里还要有部署链上的模型：
+  #     APP_SYSTEM@ONEMODEL、APPLICATION@ONEMODEL、SERVICE_SET@ONEMODEL、SERVICE@ONEMODEL、HOST
+  python3 abac_policy_tool.py own-spec --rule actual --merge --name "全部模型 仅创建者或关系人可操作" \
+    --model-dir models --object-ids object-ids.txt --out policies.json
+  #     生成的每条关系路径都要在目标环境核实：对该模型发一次只读查询 query={<路径去掉末段>: {$exists: true}}，
+  #     路径不存在时 CMDB 报 Invalid query field。换环境必须用那个环境的模型详情重新生成。
 
 策略规格 JSON（--spec）:
   {
@@ -98,7 +105,7 @@ import sys
 import traceback
 from collections import OrderedDict
 
-TOOL_VERSION = "1.0.1"
+TOOL_VERSION = "1.0.2"
 TOOL_NAME = "abac_policy_tool"
 
 EXIT_OK, EXIT_ERROR, EXIT_INVALID = 0, 1, 2
@@ -1210,6 +1217,236 @@ def build_own_policy(info, prefix, disable):
     ])
 
 
+# ---------------------------------------------------------------------------
+# 规则 actual：关系人按每个模型实际有的关系找，不统一套某个关系。
+#   系统族（系统、应用、服务集、主机、数据库 / 中间件实例）：沿「所属」关系往上走到系统，取系统的负责人角色；
+#   其他设备：自身名称含「负责人 / 责任人 / 管理员」的关系；
+#   用户组 / 组织架构 / 用户：本人所在的用户组、部门 / 单位，以及同一部门 / 单位下的用户。
+# 以上都另加「创建者是本人」；新建、导出对所有人生效。
+# ---------------------------------------------------------------------------
+CHAIN_SYSTEM = "APP_SYSTEM@ONEMODEL"
+CHAIN_APPLICATION = "APPLICATION@ONEMODEL"
+CHAIN_SERVICE_SET = "SERVICE_SET@ONEMODEL"
+CHAIN_SERVICE = "SERVICE@ONEMODEL"
+CHAIN_HOST = "HOST"
+CHAIN_ARTIFACT_INST = "ARTIFACT_INST@ONEMODEL"
+CHAIN_ORGANIZATION = "ORGANIZATION@EASYOPS"
+ACTUAL_NAME_SUFFIX = "仅创建者或关系人可操作"
+# 系统上「负责人及 A / B / C 角色」的关系 id：目标环境的系统上有哪几个就用哪几个
+DEFAULT_SYSTEM_ROLES = ["owner", "owner_a", "owner_b", "owner_c"]
+# 「负责人之类」：按关系的显示名判断
+DEFAULT_DEVICE_HINTS = ["负责人", "责任人", "管理员"]
+# 部署链上各模型往上走的跳法：{模型: {关系 id: 目标模型}}
+CHAIN_HOPS = {
+    CHAIN_SERVICE_SET: {"system": CHAIN_SYSTEM},
+    CHAIN_APPLICATION: {"system": CHAIN_SYSTEM},
+    CHAIN_SERVICE: {"serviceSets": CHAIN_SERVICE_SET},
+    CHAIN_HOST: {"serviceSets": CHAIN_SERVICE_SET, "system": CHAIN_SYSTEM},
+}
+# 部署链上的层级：系统在最上，往下是服务集 / 应用，再往下是主机 / 应用服务
+CHAIN_LEVEL = {CHAIN_SYSTEM: 0, CHAIN_SERVICE_SET: 1, CHAIN_APPLICATION: 1, CHAIN_HOST: 2, CHAIN_SERVICE: 2}
+# 用户组 / 组织架构 / 用户：[(路径, 标签)]。路径首段必须是该模型上实际存在的关系，缺的会去掉并提醒
+ACTUAL_SPECIAL_CLAUSES = OrderedDict([
+    ("USER_GROUP", [("_members.name", "本人所在用户组")]),
+    (CHAIN_ORGANIZATION, [("_DEPARTMENT_MEMBER.name", "本人所在部门"), ("_UNIT_MEMBER.name", "本人所在单位")]),
+    ("USER", [("name", "本人用户记录"),
+              ("_ORGANIZATION_DEPARTMENT._DEPARTMENT_MEMBER.name", "同一组织架构部门下的用户"),
+              ("_ORGANIZATION_UNIT._UNIT_MEMBER.name", "同一组织架构单位下的用户")]),
+])
+ACTUAL_CATEGORY_LABELS = OrderedDict([("system", "系统族"), ("device", "其他设备"), ("special", "用户组 / 组织架构 / 用户")])
+
+
+def model_edges(models_dir, object_id):
+    """模型实际有的关系边：[(本侧关系 id, 对端模型, 显示名)]，含从父模型继承的（detail 已展开）。没有详情返回 None。"""
+    detail = load_model_detail(models_dir, object_id)
+    if detail is None:
+        return None
+    edges = []
+    for rel in detail.get("relation_list") or []:
+        left_obj, right_obj = rel.get("left_object_id"), rel.get("right_object_id")
+        left_id, right_id = rel.get("left_id"), rel.get("right_id")
+        if left_obj == object_id and left_id:
+            edges.append((left_id, right_obj, rel.get("left_name") or rel.get("left_description") or ""))
+        elif right_obj == object_id and right_id:
+            edges.append((right_id, left_obj, rel.get("right_name") or rel.get("right_description") or ""))
+    return edges
+
+
+def _chain_first_hop_allowed(object_id, target):
+    """第一跳只能往上走：实例可以指向部署链上任何模型；系统族成员只能指向层级更高的模型（主机的部署 / 关联服务除外）。"""
+    if object_id not in CHAIN_LEVEL:
+        return True
+    if target not in CHAIN_LEVEL:
+        return target == CHAIN_SYSTEM
+    if target == object_id or CHAIN_LEVEL[target] >= CHAIN_LEVEL[object_id]:
+        return object_id == CHAIN_HOST and target == CHAIN_SERVICE
+    return True
+
+
+def actual_system_roles(models_dir, roles):
+    """系统模型上实际存在的负责人角色，按 roles 的顺序。"""
+    sides = set(side for side, target, _name in model_edges(models_dir, CHAIN_SYSTEM) or [] if target == "USER")
+    return [role for role in roles if role in sides]
+
+
+def actual_system_chains(models_dir, object_id):
+    """沿「所属」关系走到系统的链路 [关系路径]（系统本身是 [""]）。返回 (链路列表, 缺少详情的中间模型列表)。"""
+    if object_id == CHAIN_SYSTEM:
+        return [""], []
+    chains, missing = [], []
+    for side, target, _name in model_edges(models_dir, object_id) or []:
+        if not _chain_first_hop_allowed(object_id, target):
+            continue
+        if target == CHAIN_SYSTEM:
+            chains.append(side)
+        elif target in CHAIN_HOPS:
+            hops = model_edges(models_dir, target)
+            if hops is None:
+                missing.append(target)
+                continue
+            own_sides = set(hop_side for hop_side, _t, _n in hops)
+            for hop, hop_target in CHAIN_HOPS[target].items():
+                if hop in own_sides:
+                    chains.append(side + "." + hop + (".system" if hop_target != CHAIN_SYSTEM else ""))
+    return sorted(set(chains)), sorted(set(missing))
+
+
+def analyze_actual(models_dir, infos, roles, hints):
+    """按规则 actual 逐个模型算出关系路径。返回 (条目列表, 需要补取详情的部署链模型列表)。
+
+    条目：objectId / name / category(system|device|special) / relationPaths / labels / unusedChains / dropped。
+      unusedChains：其他设备虽然能沿所属关系走到系统、但按规则没有使用的链路（只用于汇报）；
+      dropped：特殊模型的路径在目标环境找不到对应关系、已去掉的。
+    """
+    entries, need_chain = [], []
+    for info in infos:
+        oid = info["objectId"]
+        edges = model_edges(models_dir, oid) or []
+        parents = (load_model_detail(models_dir, oid) or {}).get("parentObjectIds") or []
+        entry = OrderedDict([("objectId", oid), ("name", info["name"]), ("category", ""), ("relationPaths", []),
+                             ("labels", []), ("unusedChains", []), ("dropped", [])])
+        if oid in ACTUAL_SPECIAL_CLAUSES:
+            entry["category"] = "special"
+            sides = set(side for side, _t, _n in edges)
+            kept, dropped = [], []
+            for path, label in ACTUAL_SPECIAL_CLAUSES[oid]:
+                (kept if path == "name" or path.split(".")[0] in sides else dropped).append((path, label))
+            entry["dropped"] = [path for path, _label in dropped]
+            entry["relationPaths"] = [path for path, _label in kept]
+            entry["labels"] = [label for _path, label in kept]
+        elif oid in CHAIN_LEVEL or CHAIN_ARTIFACT_INST in parents:
+            entry["category"] = "system"
+            chains, missing = actual_system_chains(models_dir, oid)
+            need_chain.extend(m for m in missing if m not in need_chain)
+            entry["relationPaths"] = [((chain + ".") if chain else "") + role + ".name" for chain in chains for role in roles]
+            entry["labels"] = sorted(set(((chain + " → ") if chain else "") + "系统的" + "/".join(roles) for chain in chains))
+        else:
+            entry["category"] = "device"
+            found = sorted(set((side, name) for side, target, name in edges if target == "USER" and any(h in (name or "") for h in hints)))
+            entry["relationPaths"] = ["%s.name" % side for side, _name in found]
+            entry["labels"] = ["%s（%s）" % (side, name) for side, name in found]
+            entry["unusedChains"] = [chain for chain in actual_system_chains(models_dir, oid)[0] if chain]
+        entries.append(entry)
+    return entries, need_chain
+
+
+def build_actual_policy(entry, prefix, disable):
+    """规则 actual 的一个模型一条策略：实例级动作按「创建者或关系人」过滤，模型级动作（新建 / 导出）对所有人生效。"""
+    oid = entry["objectId"]
+    special = OWN_SPECIAL_MODELS.get(oid)
+    actions = list(special["actions"]) if special else list(OWN_INSTANCE_ACTIONS)
+    clauses = [("creator", USER_TOKEN)] + [(path, USER_TOKEN) for path in entry["relationPaths"]]
+    statements = [
+        OrderedDict([("resource", oid), ("actions", actions), ("filters", [_own_filters(clauses)])]),
+        OrderedDict([("resource", oid), ("actions", list(OWN_MODEL_ACTIONS)), ("filters", "[{}]")]),
+    ]
+    return OrderedDict([
+        ("name", "%s%s %s" % (prefix, oid, ACTUAL_NAME_SUFFIX)),
+        ("effect", "allow"),
+        ("memo", "%s（%s）只有创建者或关系人才能增删改查；关系人：%s" % (oid, entry["name"], "、".join(entry["labels"]) or "无（仅创建者）")),
+        ("allUser", True),
+        ("disable", bool(disable)),
+        ("statements", statements),
+    ])
+
+
+def actual_memo(roles):
+    return ("关系人按每个模型实际有的关系确定：系统、应用、服务集、主机、数据库 / 中间件实例取所属系统的%s；"
+            "其他设备取自身的负责人之类的关系；用户组取本人所在组，组织架构取本人所在部门 / 单位，"
+            "用户取本人及同一部门 / 单位下的用户；另加创建者本人。新建、导出对所有有功能权限的用户开放。" % "、".join(roles))
+
+
+def _cmd_own_spec_actual(args, models_dir, object_ids, only, exclude):
+    roles = [role.strip() for role in args.system_roles.split(",") if role.strip()]
+    hints = [hint.strip() for hint in args.device_hints.split(",") if hint.strip()]
+    if model_edges(models_dir, CHAIN_SYSTEM) is None:
+        print("== 无法生成：缺少系统模型的详情（%s.json），系统的负责人角色无法确定 ==" % CHAIN_SYSTEM)
+        print("  处理：object_model detail %s --ignoreAttrPermission=true 的输出放进 %s 再重跑。" % (CHAIN_SYSTEM, models_dir))
+        return EXIT_INVALID
+    if args.merge and not (args.name or "").strip():
+        print("== 无法生成：--merge 合并成一条策略时必须用 --name 给出策略名 ==")
+        return EXIT_INVALID
+    roles = actual_system_roles(models_dir, roles)
+    if not roles:
+        print("== 无法生成：系统（%s）上没有这些负责人角色里的任何一个：%s ==" % (CHAIN_SYSTEM, args.system_roles))
+        print("  处理：用 --system-roles 指定目标环境的系统上实际存在的角色关系 id。")
+        return EXIT_INVALID
+    infos, missing, _need_parents = analyze_models(models_dir, object_ids)
+    selected = _select(infos, only, exclude)
+    entries, need_chain = analyze_actual(models_dir, selected, roles, hints)
+    if need_chain and not args.allow_unresolved:
+        print("== 无法生成：%d 个部署链上的模型缺少详情，所属关系是否成立无法确定 ==" % len(need_chain))
+        for oid in need_chain:
+            print("  [E] 缺少 %s 的详情" % oid)
+        print("  处理：先取回这些模型的详情（object_model detail <模型ID> --ignoreAttrPermission=true）放进 %s 再重跑；"
+              "确认不影响后可加 --allow-unresolved（缺详情的链路不会生成）。" % models_dir)
+        return EXIT_INVALID
+    policies = [build_actual_policy(entry, args.name_prefix, args.disable) for entry in entries]
+    if args.merge:
+        policies = [OrderedDict([
+            ("name", args.name.strip()), ("effect", "allow"), ("memo", actual_memo(roles)), ("allUser", True),
+            ("disable", bool(args.disable)), ("statements", [st for p in policies for st in p["statements"]]),
+        ])]
+    skipped = [i["objectId"] for i in infos if i not in selected]
+    if not policies:
+        print("== 没有生成任何策略，未写文件 ==")
+        if skipped:
+            print("  按参数跳过 %d 个：%s" % (len(skipped), "、".join(skipped)))
+        if missing:
+            print("  没有详情文件、未生成 %d 个：%s" % (len(missing), "、".join(missing)))
+        return EXIT_INVALID
+    rules = sum(len(st["actions"]) for p in policies for st in p["statements"])
+    spec = OrderedDict([
+        ("_说明", "由 own-spec --rule actual 生成：关系人按每个模型实际有的关系确定（%s）；新建、导出对所有人生效（导出数据按列表权限过滤）。%s"
+                  % (actual_memo(roles), "全部模型合并为一条策略。" if args.merge else "策略名前缀：%r" % args.name_prefix)),
+        ("systemRoles", roles),
+        ("policies", policies),
+    ])
+    write_text_atomic(args.out, json.dumps(spec, ensure_ascii=False, indent=1) + "\n")
+    print("== 已生成 %d 条策略（%d 条规则）→ %s ==" % (len(policies), rules, args.out))
+    print("  系统上用到的负责人角色：%s" % "、".join(roles))
+    print("  " + "；".join("%s %d 个" % (ACTUAL_CATEGORY_LABELS[key], len([e for e in entries if e["category"] == key]))
+                           for key in ACTUAL_CATEGORY_LABELS))
+    creator_only = [e for e in entries if not e["relationPaths"]]
+    if creator_only:
+        print("  只能靠创建者判断的 %d 个：%s%s" % (
+            len(creator_only), "、".join(e["objectId"] for e in creator_only[:12]), "…" if len(creator_only) > 12 else ""))
+    unused = [e for e in entries if e["unusedChains"]]
+    if unused:
+        print("  提醒：%d 个其他设备能沿所属关系走到系统，但按规则没有使用这条链路（需要的话把它们的链路也加上）：%s%s" % (
+            len(unused), "、".join(e["objectId"] for e in unused[:8]), "…" if len(unused) > 8 else ""))
+    dropped = [(e["objectId"], path) for e in entries for path in e["dropped"]]
+    if dropped:
+        print("  提醒：%d 条路径在目标环境的模型上找不到对应关系，已去掉：%s" % (
+            len(dropped), "、".join("%s 上的 %s" % (oid, path) for oid, path in dropped)))
+    if skipped:
+        print("  按参数跳过 %d 个：%s" % (len(skipped), "、".join(skipped)))
+    if missing:
+        print("  没有详情文件、未生成 %d 个：%s" % (len(missing), "、".join(missing)))
+    print("  下一步：逐条核实关系路径在目标环境真实存在（用法见文件头 5b），再 check / build --spec %s --catalog <权限点目录>。" % args.out)
+    return EXIT_OK
+
+
 def _resolve_models_dir(path):
     """--model-dir 可直接给目录；也接受一个记录了目录路径的文本文件，方便在脚本间传递。"""
     if os.path.isdir(path):
@@ -1264,6 +1501,10 @@ def cmd_relations(args):
 
 
 def cmd_own_spec(args):
+    if args.rule == "actual":
+        return _cmd_own_spec_actual(args, _resolve_models_dir(args.model_dir), read_object_ids(args.object_ids),
+                                    set(args.only.split(",")) if args.only else None,
+                                    set(args.exclude.split(",")) if args.exclude else set())
     models_dir = _resolve_models_dir(args.model_dir)
     object_ids = read_object_ids(args.object_ids)
     only = set(args.only.split(",")) if args.only else None
@@ -1336,6 +1577,9 @@ EXAMPLES = """\
       object_model detail "$id" --ignoreAttrPermission=true > "models/$id.json"; done < object-ids.txt
   %(prog)s relations --model-dir models --object-ids object-ids.txt
   %(prog)s own-spec --model-dir models --object-ids object-ids.txt --name-prefix "【E2E】" --out policies.json
+  # 关系人按每个模型实际有的关系找，并合并成一条策略（模型详情目录里还要有部署链上的模型，见文件头 5b）
+  %(prog)s own-spec --rule actual --merge --name "全部模型 仅创建者或关系人可操作" \
+      --model-dir models --object-ids object-ids.txt --out policies.json
 """
 
 
@@ -1546,6 +1790,8 @@ def build_parser():
                     "「创建者是本人，或本人在某个指向用户的关系里」；新建、导出对所有人生效。USER / USER_GROUP 是特殊模型，"
                     "用各自的专属权限点，「用户关系」取本人用户记录 / 本人所在用户组。父模型详情缺失时默认拒绝生成"
                     "（继承来的用户关系无法确定），确认无碍可加 --allow-unresolved。"
+                    "--rule actual 按每个模型实际有的关系找关系人（系统族沿所属关系取系统负责人、其他设备取自身负责人之类的关系、"
+                    "用户组 / 组织架构 / 用户取本人所在范围），--merge 可合并成一条策略；此时缺的是部署链上模型的详情。"
                     "退出码：0=已生成；2=没有生成任何策略；1=读写错误。")
     p.add_argument("--model-dir", required=True, metavar="DIR", help="同 relations：object_model detail 输出的目录")
     p.add_argument("--object-ids", required=True, metavar="FILE", help="同 relations：模型清单文件")
@@ -1556,6 +1802,18 @@ def build_parser():
     p.add_argument("--disable", action="store_true", help="生成的策略设为禁用状态（默认启用）")
     p.add_argument("--allow-unresolved", action="store_true",
                    help="父模型详情缺失时照常生成（默认拒绝：漏掉继承来的用户关系会导致有关系的人被拒绝）")
+    p.add_argument("--rule", choices=["all-relations", "actual"], default="all-relations",
+                   help="关系人怎么找。all-relations（默认）：模型全部「指向用户的关系」；actual：按每个模型实际有的关系分三类——"
+                        "系统族（系统 / 应用 / 服务集 / 主机 / 数据库中间件实例）沿所属关系取系统负责人，其他设备取自身负责人之类的关系，"
+                        "用户组 / 组织架构 / 用户取本人所在范围。actual 需要模型详情目录里另有部署链上的模型（见文件头 5b）")
+    p.add_argument("--merge", action="store_true",
+                   help="把所有模型的规则合并成一条策略（必须同时给 --name；此时不用 --name-prefix）")
+    p.add_argument("--name", metavar="NAME", default="",
+                   help="--merge 时合并后那一条策略的名称（全模型唯一，导入后不能修改）")
+    p.add_argument("--system-roles", metavar="ID,ID,…", default=",".join(DEFAULT_SYSTEM_ROLES),
+                   help="--rule actual：系统上算作负责人的关系 id，目标环境有哪几个就用哪几个。默认 %s" % ",".join(DEFAULT_SYSTEM_ROLES))
+    p.add_argument("--device-hints", metavar="词,词,…", default=",".join(DEFAULT_DEVICE_HINTS),
+                   help="--rule actual：其他设备的关系显示名里含哪些词算「负责人之类」。默认 %s" % ",".join(DEFAULT_DEVICE_HINTS))
     p.add_argument("--out", required=True, metavar="OUT.json", help="输出的策略规格 JSON，交给 check / build 的 --spec")
     p.set_defaults(func=cmd_own_spec)
     return ap
