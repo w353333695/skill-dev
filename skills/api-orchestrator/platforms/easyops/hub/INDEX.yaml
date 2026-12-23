@@ -1061,3 +1061,15 @@ items:
     scenario: ABAC 策略配置能力的交付样例——EasyOps 权限中心策略（CMDB 模型 PERMISSION_POLICY@ONEMODEL）的实例 Excel，格式与平台 instance_excel export 一致
     notes: "⚠️是示例策略，不是现网的真实权限需求，策略名带【示例】前缀，未导入任何环境。原样导入会改变现网普通用户的权限：示例涉及的资源（主机、交换机、路由器）上相应动作会从白名单改成由策略判定，没有被允许策略覆盖到的用户会失去权限，导入说明第五节逐行列了影响。导入预检（instance_excel validate）已在 192.168.110.24 org1888 实测通过；导入本身未执行。拿到真实需求后用同一条能力重新生成并替换本商品。"
     added: "2026-12-23"
+
+  - id: abac-policy-own-related-excel
+    name: ABAC 策略实例 Excel（关系人和创建者可操作，157 个模型）
+    category: other
+    files: [权限策略_关系人和创建者可操作_1.0.0.zip]
+    version: "1.0.0"
+    history:
+      - {ver: "1.0.0", date: "2026-12-23", change: "初版入库：按用户给的模型清单（159 个，现网存在 157 个）每个模型一条策略——实例的创建者、或被设在实例指向用户的关系里的用户才能查看、列表、提交变更、操作、编辑、删除；新建、导出对所有有功能权限的用户开放；USER / USER_GROUP 按确认纳入（本人用户记录 / 本人所在用户组）；共 1248 条规则；平台规则校验 157/157 通过，导入预检零失败"}
+    based_on: abac-policy-tool-source
+    scenario: 给一批 CMDB 模型批量配「关系人和创建者才能增删改查」的数据权限；交付格式为平台实例导出 Excel（PERMISSION_POLICY@ONEMODEL）
+    notes: "⚠️未导入任何环境，导入后是否生效未验证：CMDB 只在策略校验开关 policy_validate_enable 打开时才按策略过滤，配置环境里开关打开后仍未生效、原因未查清。导入后普通账号在这些模型上只能看到自己创建的或被设为关系人的实例，存量数据基本看不到；策略名带【E2E】前缀，导入后不可修改。包内：xlsx 与导入说明.md（规则设计、影响、导入与回退命令）。"
+    added: "2026-12-23"
