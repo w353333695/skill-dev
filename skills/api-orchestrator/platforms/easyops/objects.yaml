@@ -2472,9 +2472,11 @@ objects:
           只有 $nor 条件）在源码上会让「不满足拒绝条件的实例」通过，而调试路径（validator.go:136-194）给隐式拒绝，两处不一致；未实测。
           配置时不要留「只有拒绝策略」的组合。
         · editMode=highLevel 的用途、columnDB 类资源的完整配置样例：源码可读但未在现网配过。
-        · CMDB 策略校验开关 policy_validate_enable 的现网取值没能只读读到（配置中心 logic.appconfig 的读取接口
+        · CMDB 策略校验开关 policy_validate_enable：现网取值没能只读读到（配置中心 logic.appconfig 的读取接口
           /configs/:appId/:clusterName/:namespaceName 报「please specify env」，请求头 env、query env、常见环境名都试过；
-          应用列表接口要 businessId）。打开开关后的实际表现（列表过滤、越权被拒、导出被过滤）因此都未实测。
+          应用列表、应用配置接口的 appId / businessId 都要求 13 位实例 id，BUSINESS 模型没有实例）。
+          2026-12-23 用户告知开关已开启后复测，CMDB 对普通账号的列表、详情仍不过滤，原因未查清，见
+          systems.yaml#easyops-permission.runtime.cmdb_policy_switch。开关真正生效后的表现（列表过滤、越权被拒、导出被过滤）都未实测。
         · 策略接口 policy create / update / delete、绑定用户组、角色关联：未真调。
       cmdb_enforcement_path: |
         CMDB（cmdb_service）怎么调策略判定（2026-12-23 读源码；行号均为 cmdb_service 下）：

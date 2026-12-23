@@ -1591,12 +1591,17 @@ systems:
         policy create / update / delete、attach_user_group / detach_user_group、role_policy attach / detach——
         都要用户确认后才能做，首次执行后把结果回流到 objects.yaml#permission_policy.side_effects 并去掉【未真调】。
       cmdb_policy_switch: |
-        🔴策略只对 CMDB 的「按策略判定」开关打开时才约束 CMDB 接口（开关默认关闭，e2e 试点里 CMDB 没按策略过滤，
-        见 objects.yaml#permission_policy.side_effects 第一条）。铺开策略前先做试点：
-        给一个没有实例、没被其他工作用的模型导入一条策略，建几条不同创建者 / 责任人的测试实例，再用普通账号调列表接口；
-        列表不过滤就是开关没开——停下来告诉用户，不要铺开。
+        🔴策略只对 CMDB 的「按策略判定」开关打开时才约束 CMDB 接口，而且打开之后要实测确认它真的生效
+        （2026-12-23 e2e，192.168.110.24 org1888）：
+        · 16:55 导入试点策略，当时开关未开 → CMDB 没按策略过滤；
+        · 用户告知开关已开启，18:09–18:15 复测：权限服务的判定 30/30 正确，CMDB 的列表、详情对普通账号仍不过滤——
+          打开后也没生效，原因没查清（配置有没有同步到运行中的服务、要不要重启、现网 cmdb_service 是否含这段逻辑，
+          从外部都确认不了）。测试身份是有效的：普通账号发起的编辑、删除被拒，只有管理员能成功。
+        所以铺开策略前必须做试点：给一个没有实例、没被其他工作用的模型导入一条策略，建几条不同创建者 / 责任人的
+        测试实例，用普通账号调列表与详情接口；只要没被过滤就停下告诉用户，不要铺开。
         开关在 cmdb_service 的配置里（配置项 policy_validate_enable；默认值见源码 cmd/cmdb_service/conf/conf.default.yaml:377，
-        运行时每次请求从配置中心 logic.appconfig 读同名键），打开方式与是否需要重启未核实，需要平台侧处理。
+        运行时每次请求从配置中心 logic.appconfig 读同名键）。按源码：改在配置中心不需要重启，改服务本地配置文件才需要重启；
+        这两条是源码结论，未实测。需要平台侧处理。
       config_center_read_gap: |
         没能只读读到配置中心的键值：/configs/:appId/:clusterName/:namespaceName 报「please specify env」
         （请求头 env、query env 配 default / prod / test / dev / develop / production / org 号都试过）；/api/v1/appconfig/apps 要
