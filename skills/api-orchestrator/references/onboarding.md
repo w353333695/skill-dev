@@ -160,6 +160,7 @@ uncovered:                            # 强制输出「我覆盖到了什么 / �
   - **`required` 双义**——`params.required` 是 bool；schema 的 `required` 是 `[]string`（父列必填子字段名）。在 schema 属性上写 `required: true` 会解析报错。
   - **资源级 `path:` 一律留空 `""`，完整 path 只在 operation 级写**——api-cli 会把 resource.path 和 operation.path **拼接**，资源级非空 + 操作级写完整路径 = URL 双倍（实测 `/metric-groups/api/v1/inspection/.../metric-groups` → 404）。无论路由 disparate 还是统一，资源级都留空，统一在每 operation 写完整路径。修复/自查：`explain R V` 的 path 字段应只有一份完整路径；`R V --dry-run` 的 URL 不含重复段。
   - **每个 resource/operation 写 `description`**——它进 MCP tool description，决定 LLM 抉择准不准。
+  - **`description` 里出现「冒号+空格」必须用块标量**（2026-12-23 接入权限中心时踩到）：报错原文（`…不匹配: [传入]…`）、`filters: '[{}]'` 这类示例、`key: value` 形式的说明都带「: 」，写在裸标量里会让**整份清单**解析失败——api-cli 报 `YAML 解析失败: … mapping values are not allowed in this context`，该系统全部命令不可用；lint 不带 `--api-cli` 时发现不了。写法：`description: |-` 后换行缩进。改完清单立刻用 `--help` 或 lint 的 `--api-cli` 复核。
   - **二进制（文件上传/下载）用声明式三字段，别写 `type: file`**（踩坑：`type:file` api-cli 不认 → 走 JSON decode 损坏字节，误判「不支持二进制」）：
     - 上传：operation `content_type: multipart-form-data` + `params.<name>: { in: formData, format: binary }` → CLI 自动生成 `--<name> @路径` flag（如 `--file @pkg.tar.gz`）
     - 下载：operation `response: { format: binary }` → CLI 用 `-o/--output <path>` 字节直写落盘
@@ -192,6 +193,9 @@ uncovered:                            # 强制输出「我覆盖到了什么 / �
 
 ### 步 7：交付 + 自检
 - **跑 lint**：`scripts/lint-platforms.py <deployment>`——校验 platforms 符合 asset-schema + 引用闭合（spec 文件存在 / api 指向 resource / ref 指向 object / flows 的 op 在 spec verbs 里）+ **source 证据门禁**（每个有 `api:` 的 object 必须有非空 `source:`，防步 3 被跳）。**0 ERR 才算产物合格**；WARN 逐条确认是否可接受。可加 `--api-cli <bin>` 额外校验 spec 能被 api-cli 解析。
+  - 参数口径（2026-12-23 两次传错后确认）：`--base` 给 **platforms 根目录**（脚本自己再拼部署名；给成 `…/platforms/<部署>` 会报「部署目录不存在」）；`--api-cli` 给仓库里的多平台二进制（如 `<skill>/bin/api-cli-linux-amd64`），`bin/api-cli` 是本机构建产物，新 worktree 里没有。
+  - 在 worktree 里改时先取改动前的基线、改完比 ERR / WARN 集合，以「不新增」为准；复述规则类 WARN 的引号文字会抖，按「文件:行号」归一化后再比。
+  - 往 `objects.yaml` / `entities.yaml` 这类既有大文件追加内容时，写盘前校验用「收集重复键、只对本次新增的报错」：一报错就停的严格加载器会被**文件里既有的重复键**卡住（这类遗留问题单独报告给用户，不在本次顺手改）；其余断言照常——既有条目逐项不变、新条目都带 `source:`、整体可解析。
 - **成品回流 hub**：本次交付若产出可导入/可部署成品（套件包/脚本/工具），按 `references/hub.md` 回流流程落 `hub/<category>/` + 登记 INDEX.yaml（新商品 history 首行"初版入库"；命名中文三段式 `{类别}_{名称}_{版本}.{ext}`，包内附导入说明）。
 - README 作资料地图索引（指向各文件）。
 - e2e 场景逐条标注用哪个 resource.verb（覆盖标尺）。
