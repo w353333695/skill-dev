@@ -132,6 +132,30 @@ resources:
               description: "完整模型定义（CmdbObject）"
               additional_properties: true
 
+      # ---------- 直接子模型（GET /object/{object_id}/child）—— 「某个模型的全部子模型」这类分组场景 ----------
+      children:
+        description: "列出模型的直接子模型（不含孙模型，也不含它自己）。data 是数组，元素是模型基本信息（objectId、name、category、isAbstract 等）。每个环境装的子模型不一样（部署实例 ARTIFACT_INST@ONEMODEL 在 172.30.0.90 上 66 个、192.168.110.24 上 67 个），要覆盖全部就在运行时展开，不要写死。"
+        method: GET
+        path: /object/{object_id}/child
+        params:
+          object_id: { in: path, type: string, required: true, description: "模型 ID（如 ARTIFACT_INST@ONEMODEL）" }
+        response:
+          type: object
+          description: "标准 wrapper：{ code, message, data: [ { objectId, name, icon, category, memo, protected, ... }, ... ] }——data 直接是数组，没有 list 包装"
+          properties:
+            code:    { type: integer, description: "0=成功" }
+            message: { type: string }
+            data:
+              type: array
+              description: "直接子模型列表；没有子模型时是空数组"
+              items:
+                type: object
+                description: "模型基本信息"
+                additional_properties: true
+                properties:
+                  objectId: { type: string, description: "子模型 ID" }
+                  name:     { type: string, description: "模型名称（各环境不同，如 ClickHouse实例 / ClickHouse部署实例）" }
+                  category: { type: string, description: "分类（点分多级）" }
       # ---------- 删除（DELETE /object/{object_id}）—— 场景4 ----------
       delete:
         description: 删除模型。受保护(protected=true)模型不可删。query forceDelete=true 强删（慎用）。

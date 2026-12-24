@@ -120,6 +120,9 @@ scripts/run.sh --spec platforms/demo/easyops-cmdb.yaml object_instance search PH
 沿关系链路取到末级对象（如按「部署主机.服务集.系统.负责人」找实例的负责人）：v3 search 的 `fields` 写点分路径 `host.serviceSets.system.owner.name`，一次取到末级的 instanceId 与 name；
 每一段是本模型这一侧的边 ID，模型名称映射用新登记的 `object_name_map.list`。实测细节见 `objects.yaml#api_behavior.relation_path_owner_lookup`。
 
+工具入参的默认值：执行表单直接填进输入框（多行文本也行），接口调用时入参缺失才由平台补、传空串不补——脚本里要自带同一份默认值兜底，见 `objects.yaml#api_behavior.tool_input_default`。
+模型的直接子模型用新登记的 `object_model.children`（部署实例是抽象模型，子模型清单每个环境都不一样，运行时展开，见 `objects.yaml#api_behavior.model_children_group`）。
+
 ## cmdb-instance e2e 场景 → resource.verb 映射
 
 | 场景 | 挡位 | 流程 |

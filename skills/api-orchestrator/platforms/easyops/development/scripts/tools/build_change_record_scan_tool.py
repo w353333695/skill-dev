@@ -11,7 +11,7 @@ u"""打包「实例变更记录扫描」EasyOps 工具（.tool.tar.gz）。
         script                    脚本正文（原样，逐字节）
 
 用法：
-    python3 build_change_record_scan_tool.py --out <输出目录> [--version 1.3.0] [--version-id <32位16进制>]
+    python3 build_change_record_scan_tool.py --out <输出目录> [--version 1.4.1] [--version-id <32位16进制>]
 
 选项：
     --out 目录          输出目录（必填）。产物名：工具_实例变更记录扫描_<版本>.tool.tar.gz；验证后 cp 到 hub/tools/
@@ -33,13 +33,15 @@ import sys
 import tarfile
 
 TOOL_NAME = u'实例变更记录扫描'
-VERSION = '1.3.0'
+VERSION = '1.4.1'
 PACKAGE_ID = 'f332eb95816c392f321a37e5555241fa'                 # toolId = packageId，不可变
-VERSION_ID = 'b0d65567bdc795c47cc7ee667bf516a4'                 # 本版的版本 ID，改版时换新
+VERSION_ID = '25f4751886cd9c6560dc6ea96b5fe5a0'                 # 本版的版本 ID，改版时换新
 CATEGORY = 'CMDB.变更管理'
 MEMO = (u'扫描指定模型在时间范围内的实例变更（CMDB 变更历史）——属性的值变化、关联关系的增减、实例的新增和删除，'
         u'把每条变更连同负责人和「详情说明」写入「变更记录」模型；再查出所有未确认的记录，通知它们的负责人去确认；'
         u'并清理过期的记录（已确认、且变更时间在保留期之前，默认一年）。'
+        u'「配置」留空时用默认配置：主机、静态IP、各种数据库中间件（新增删除，以及 agent 状态 / IP 状态 / 可达性扫描状态 / '
+        u'监听端口 / 版本），负责人沿 CMDB 关系找。'
         u'默认预览，不写入、不发通知、不删除；选「执行」才写入、通知、清理。沙箱运行。')
 V_DESC = [
     u'初版：按配置逐个「模型 × 属性」查询 CMDB 变更历史（GET /change/history，含子事件），负责人按「配置里属性下的 owner → '
@@ -60,37 +62,42 @@ V_DESC = [
     u'1.3.0：模型这一级新增 owner_path——沿 CMDB 关系链路找实例的负责人，支持多条路径'
     u'（如数据库中间件的「部署主机.服务集.系统.负责人」）；每段可写边 ID、侧名或对端模型名。'
     u'负责人取值顺序：配置里各项的 owner → 实例负责人（owner_path）→ 模型的 owner → 总负责人。',
+    u'1.4.0：① 「配置」留空时用默认配置——主机、静态IP、各种数据库中间件（新增删除、agent 状态 / IP 状态 / '
+    u'可达性扫描状态 / 监听端口 / 版本），负责人沿 CMDB 关系找；② 配置支持 children_only：只扫某个模型的全部'
+    u'直接子模型（exclude_children 排除），默认配置里的中间件按当前环境实际有的子模型展开；'
+    u'③ 关注点很多时报告只列有变更的；属性找不到时列出相近的属性。',
+    u'1.4.1：默认配置的开头两行改成一眼能看懂的摘要（执行表单上这个文本框默认只露出两行）；'
+    u'工具描述写明「配置」留空时用默认配置。功能与 1.4.0 相同。',
 ]
 # 「配置」入参的说明。平台上入参的说明显示在输入框里（占位文字）：多行文本框默认只露出头两行（54px 高），
-# 用户把文本框拉高才能看到后面的内容（2026-12-24 在 192.168.110.24 的执行表单上实测）。所以头两行放最要紧的：
-# 第一行说清三段的含义，第二行给一个最简示例（⏎ 表示换行）；两行都要在 628px 内不折行。
+# 用户把文本框拉高才能看到后面的内容（2026-12-24 在 192.168.110.24 的执行表单上实测）。入参有了默认值后，
+# 文本框里是默认配置，这段说明只在用户清空文本框时显示。所以头两行放最要紧的：第一行说清「留空 = 默认配置」
+# 和自己写时的要点，第二行给一个最简示例（⏎ 表示换行）；两行都要在 628px 内不折行。
 CONFIG_MEMO = u'\n'.join([
-u'每项一个模型；attr=属性值变化 relation=关联增删 instance=实例新增/删除（拉高本框看示例）。',
-    u'示例：- object_id: HOST ⏎ attr: ⏎ - id: _agentStatus ⏎ name: Agent状态变化 ⏎ owner: 张三',
+    u'留空=默认配置（主机/静态IP/各种数据库中间件）。每项一个模型，三段按需写，拉高看示例',
+    u'示例：- object_id: HOST ⏎ attr: ⏎ - id: _agentStatus ⏎ owner_path: 服务集.系统.负责人A',
     u'',
     u'完整写法（attr / relation / instance 三段按需写，至少写一段；name、owner 都可以不写）：',
     u'- object_id: HOST              # 模型 ID',
     u'  object_name: 主机             # 记录「模型」列显示的名称，可不写',
     u'  owner: 王五                    # 模型负责人（各项没写 owner 时用它）',
     u'  owner_path: 部署主机.服务集.系统.负责人   # 实例负责人：沿 CMDB 关系找到的人；可写多条，见示例 5',
+    u'  children_only: true           # 只扫这个模型的全部直接子模型，见示例 6',
+    u'  exclude_children: [模型ID]     # children_only 时其中不要的子模型',
     u'  attr:                          # ① 属性的值变了',
     u'    - id: _agentStatus           #    属性 ID',
-    u'      name: Agent状态变化         #    记录「变更内容」列显示的名称，可不写',
+    u'      name: Agent状态变化         #    记录「变更内容」列显示的名称，可不写（用属性的显示名）',
     u'      owner: 张三                 #    这一项的负责人，优先级最高',
     u'  relation:                      # ② 增加 / 删除了关联',
     u'    - id: artifactInsts          #    关系在本模型这一侧的边 ID；填整条关系的 ID 也行',
-    u'      name: 部署实例变化',
     u'  instance:                      # ③ 实例本身新增 / 删除',
     u'    - id: create                 #    create = 新增，delete = 删除',
-    u'      name: 新建主机',
     u'    - id: delete',
-    u'      name: 删除主机',
     u'',
     u'【示例 1】只关注属性的值变化',
     u'- object_id: HOST',
     u'  attr:',
     u'    - id: _agentStatus',
-    u'      name: Agent状态变化',
     u'      owner: 张三',
     u'',
     u'【示例 2】只关注关联关系的增加和删除',
@@ -119,31 +126,53 @@ u'每项一个模型；attr=属性值变化 relation=关联增删 instance=实�
     u'  object_name: 应用系统',
     u'  attr:',
     u'    - id: status',
-    u'      name: 状态变化',
     u'      owner: 赵六',
     u'',
     u'【示例 5】沿关系链路找实例负责人（owner_path）——以数据库中间件为例',
     u'- object_id: CLICKHOUSE@ONEMODEL',
-    u'  object_name: ClickHouse',
     u'  owner_path:',
-    u'    - 部署主机.服务集.系统.负责人     # 部署实例 → 主机 → 服务集 → 系统 → 系统的负责人',
-    u'    - 负责人                         # 上一条找不到人时，用部署实例自己的负责人',
+    u'    - 部署主机.服务集.系统.负责人       # 部署实例 → 主机 → 服务集 → 系统 → 系统的负责人',
+    u'    - 负责人                           # 上一条找不到人时，用部署实例自己的负责人',
     u'  attr:',
     u'    - id: version',
-    u'      name: 版本变化',
+    u'',
+    u'【示例 6】一组模型：某个模型的全部直接子模型（children_only）',
+    u'- object_id: ARTIFACT_INST@ONEMODEL',
+    u'  children_only: true',
+    u'  exclude_children: [GENERAL_ARTIFACT_INSTANCE@ONEMODEL]    # 不要通用实例',
+    u'  owner_path: 部署主机.服务集.系统.负责人A',
+    u'  attr:',
+    u'    - id: ports',
+    u'    - id: version',
+    u'  instance:',
+    u'    - id: create',
+    u'    - id: delete',
     u'',
     u'说明：',
     u'· 负责人依次取：配置里各项的 owner → 实例负责人（owner_path）→ 模型的 owner → 「总负责人」，取第一个人。',
     u'· owner_path 写在模型这一级，对这个模型的全部关注点生效；多条路径按顺序取第一条找得到人的。',
     u'· owner_path 每一段可以写边 ID、侧名（如 部署主机、服务集）或对端模型名（如 系统）；',
     u'  写「负责人」取平台标准的负责人关系。某一段匹配不到或有歧义时，报告的「问题」里会列出可用的关系。',
-    u'· 行尾可以写 # 注释；每一行都要换行写，不要写成一行（中括号）的形式。',
+    u'· children_only 按当前环境实际有的子模型展开（每个环境装的中间件不一样）；展开结果在报告里有一行。',
+    u'· 行尾可以写 # 注释；每一行都要换行写，不要写成一行（中括号）的形式（exclude_children 的中括号写法可以）。',
     u'· 关系的边 ID 在「模型管理 → 该模型 → 关系」里看，取本模型这一侧的。',
-    u'· 更多说明见工具详情页的脚本说明（Script Info）。',
+    u'· 更多说明和默认配置的全文见工具详情页的脚本说明（Script Info）。',
 ])
 
 SCRIPT_SOURCE = os.path.join('..', '..', '..', 'hub', 'scripts', 'EasyOps开发脚本合集', 'tools',   # 相对本文件：Hub 归档的脚本源码
                         'change_record_scan.py')
+
+
+def _default_config():
+    u"""「配置」入参的默认值：取脚本里的 DEFAULT_CONFIG——脚本在这个入参留空时用的也是这一份，
+    所以页面上显示的默认配置和脚本实际用的不会不一致。取不到时返回 None（打包自检会报出来）。"""
+    here = os.path.dirname(os.path.abspath(__file__))
+    with open(os.path.join(here, SCRIPT_SOURCE), 'rb') as stream:
+        found = re.search(br'(?ms)^DEFAULT_CONFIG = u"""(.*?)^"""', stream.read())
+    return found.group(1).decode('utf-8') if found else None
+
+
+DEFAULT_CONFIG = _default_config()
 TIMEOUT = 600
 
 
@@ -155,6 +184,7 @@ def inputs():
         {'name': 'end_time', 'type': 'string', 'label': u'结束时间', 'memo': u'留空 = 现在。只写日期时指当天 23:59:59',
          'multiple': False, 'required': False, 'primitive': True, 'hidden': False, 'cascade': False, 'default': ''},
         {'name': 'config', 'type': 'strings', 'label': u'配置', 'required': True, 'multiple': False, 'primitive': True, 'hidden': False, 'cascade': False,
+         'default': DEFAULT_CONFIG,      # 留空时的默认配置（主机、静态IP、各种数据库中间件）；脚本里也有同一份
          'memo': CONFIG_MEMO},
         {'name': 'general_owner', 'type': 'cmdbInstances', 'label': u'总负责人', 'memo': u'可选。配置里的 owner 都匹配不到 CMDB 用户时，通知这里选的人（按选择顺序取第一个）',
          'cmdbAttrId': 'instanceId', 'cmdbObjectId': 'USER', 'multiple': True, 'required': False, 'primitive': False,
@@ -216,6 +246,8 @@ def build(out_dir, version, version_id):
     head = script.split(b'\n', 2)
     if not head[0].startswith(b'#!') or not re.search(br'coding[:=]\s*utf-?8', head[1]):
         problems.append(u'脚本前两行必须是 shebang 与 utf-8 编码声明')
+    if not DEFAULT_CONFIG or u'children_only: true' not in DEFAULT_CONFIG or not DEFAULT_CONFIG.endswith(u'\n'):
+        problems.append(u'取不到脚本里的 DEFAULT_CONFIG（「配置」的默认值），或它的内容不对')
     declared = re.search(br"(?m)^TOOL_VERSION = '([^']+)'", script)      # 包里的版本名必须等于脚本自己声明的版本
     if not declared or declared.group(1).decode('utf-8') != version:
         problems.append(u'包的版本名「%s」与脚本里声明的 TOOL_VERSION「%s」不一致（改了脚本忘了改版本号，或反过来）'

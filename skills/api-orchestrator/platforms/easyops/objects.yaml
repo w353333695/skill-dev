@@ -269,7 +269,7 @@ objects:
       type:         { type: string, desc: "类型：string/strings/int/enum/enums/ips/encryptedString/cmdbInstance/cmdbInstances/keyManagement/secretKey/autofill/selector/customSelector 等" }
       label:        { type: string, desc: "展示标签" }
       required:     { type: bool, desc: "是否必填" }
-      default:      { type: any, desc: "默认值" }
+      default:      { type: any, desc: "默认值。执行表单把它直接填进输入框，strings（多行文本）也可以带多行默认值；接口调用时入参缺失才由平台补、传空串不补——机制与坑见 #api_behavior.tool_input_default" }
       enum:         { type: array, items: string, desc: "枚举可选值" }
       regex:        { type: string, desc: "正则校验" }
       multiple:     { type: bool, desc: "多选" }
@@ -282,6 +282,7 @@ objects:
       cmdbOptionSetting: { type: object, desc: "simple-select 样式的列配置：{displayFields: [展示属性id...], sortFields: [排序属性id...], sort: \"asc|desc|\"}，应配合 cmdbSelector=simple-select 显式使用。CMDB 实例选择器的显示字段默认简洁、可读，通常 1–2 个业务字段；不要默认展示内部 ID、长哈希或重复信息。文件包版本优先 description、versionName；工具优先 name；主机优先 ip、hostname。" }
       primitive:    { type: bool, desc: "是否原始类型入参（string/enum 等为 true；cmdbInstance(s) 为 false）" }
     constraints:
+      - "默认值（default）：页面上直接填进输入框；执行接口只在入参缺失时才补默认值，传空串不补——要让「留空 = 默认值」在接口调用时也成立，脚本里得自带同一份默认值兜底（2026-12-24 实测，见 #api_behavior.tool_input_default）"
       - "cmdbQuery.query 用 $like 做包含匹配（'%xxx%'），不支持 mongo $regex（实测静默失效）"
       - "脚本类型标记在 ToolVersion 层 type 字段（python/shell/...，tool_version.go:108 export:\"config\"）——打包 config 漏了它平台按默认类型渲染脚本（2026-08-26 fintech 工具踩坑）"
 
@@ -2947,8 +2948,50 @@ api_behavior:
       · 实例的显示名不一定是 name 属性（CLICKHOUSE、REDIS、STATIC_IP 等的 show_key 是别的字段）：根实例的 fields
         带 name 会整请求报 133116「Can not find name relation」——点分路径末级的 .name 不受影响。
       · 模型 ID → 模型名称用 GET /object_id_map_name?objectIds=a,b 一次取（object_name_map.list）。
+      · 常用关系在各模型上的真实名称（172.30.0.90，括号里是侧名）：主机的 serviceSets（服务集）→ 服务集；
+        服务集的 system（应用系统，对端模型名是「系统」）→ 系统，另有 owners（运维负责人）→ 用户；
+        系统到用户有 owner（运维负责人）、developer（开发负责人）、ownership（产权归属单位负责人）、
+        owner_a / owner_b / owner_c（负责人A角 / B角 / C角）——写「负责人A」是按包含匹配到 owner_a 的，
+        .24 上没有这三条关系；部署实例的 host（部署主机）→ 主机；静态IP 的 host（主机）→ 主机、
+        device（设备）→ 设备（BASE_ASSET@ONEMODEL，模型名「基础硬件设备」），设备的 assetOwner 侧名就是「负责人」。
+        .24 上系统的 owner 为空、服务集只有 owners 有人的情况都见过，所以默认配置里一条路径找不到人
+        就要看下一条，再落到模型 owner 或总负责人。
       参考实现：hub/scripts/EasyOps开发脚本合集/tools/change_record_scan.py 的 owner_path
       （_relation_sides / _resolve_segment / _resolve_path / _path_users）。
+  tool_input_default:
+    rule: |
+      给工具入参配默认值（2026-12-24 在 192.168.110.24 上用「实例变更记录扫描」1.4.x 实测）：
+      · 打包的 config 里给入参加 "default"，执行表单会把它直接填进输入框——strings（多行文本）也行：
+        带换行的默认值原样填入（834 字 / 38 行，换行、缩进、行尾的换行都保留），提交时原样发回。
+      · 有了默认值后占位说明（memo）就看不见了（文本框里有内容时不显示占位文字），只在用户清空文本框时显示。
+        所以默认值的头两行要让人看懂「里面是什么」；长篇说明放脚本文档字符串（Script Info）或工具说明里。
+      · 多行默认值的头两行要短：文本框默认只露出两行，一行能排 628px（14px 字号，约 44 个汉字；中英文混排
+        先在页面上量，别按字数估——一行 54 个字符的注释量出来 638px，超了就折行）。
+      · 执行接口（tool_execution.run）：入参【缺失】时平台才补默认值；传了空串不补、原样交给脚本
+        （tool_service/internal/execution/execute/tool_execute.go parseInputsWithEncryptInfo：只在 rawInputs
+        里没有这个键时才取 inputDefine.Default）。实测：不带 config → 平台记下的入参是 834 字的默认值；
+        config="" → 平台记下长度 0。所以脚本里要自带同一份默认值做兜底，页面上和接口调用才一致。
+      · 同一份默认值别抄两遍：参考实现把默认值放在脚本的常量里（change_record_scan.py 的 DEFAULT_CONFIG），
+        打包脚本 build_change_record_scan_tool.py 从脚本源码里把它取出来填成入参的 default，并在自检里核对。
+      · 脚本兜底时报告里写明「配置来源：默认配置」，让用户知道这次跑的不是自己填的内容。
+  model_children_group:
+    rule: |
+      「某个模型的全部子模型」这类分组（2026-12-24 在 172.30.0.90 / 192.168.110.24 实测）：
+      · GET /object/<模型ID>/child（object_model.children）返回【直接】子模型的数组，不含孙模型、不含自己。
+      · 部署实例 ARTIFACT_INST@ONEMODEL 是抽象模型（isAbstract=true），不能直接拿它当查询目标去查实例
+        或变更历史（抽象模型当目标会报错，BASE_IP@ONEMODEL 也是这样）。它的直接子模型 .90 上有 66 个、
+        .24 上有 67 个，两个环境的清单不一样（.24 多宝兰德的 BCS / BWS，.90 多 WEBSPHERE）——要覆盖
+        「所有数据库、中间件」就在运行时按当前环境的子模型展开，不要把几十个模型 ID 写死。
+      · 「通用实例」= GENERAL_ARTIFACT_INSTANCE@ONEMODEL（.90 上叫「通用部署实例」）。
+      · 部署实例的全部子模型都有属性 version（版本）和 ports（监听端口），没有 port；CLICKHOUSE 另有
+        publicJdbcPort（公网的JDBC端口）、vpcJdbcPort（VPC的JDBC端口），TOMCAT 另有 tport（服务端口）。
+      · 子模型到主机的标准关系是边 host（侧名「部署主机」）。个别环境里有的模型上还有第二条到主机的关系
+        （.24 上 REDIS 是 relat_host「关联主机」，DM、ORACLE 的边 ID 就叫 HOST「关联主机」）——写「主机」
+        去匹配关系会有歧义，要写完整的侧名「部署主机」或边 ID host。
+      · 模型的显示名各环境也不同（.24 是「ClickHouse实例」，.90 是「ClickHouse部署实例」），写给人看的
+        名称在运行时取，不要写死。
+      参考实现：hub/scripts/EasyOps开发脚本合集/tools/change_record_scan.py 的 children_only
+      （_expand_children），默认配置里「各种数据库、中间件」那一组。
   package_format:
     rule: |
       工具包（导入导出的 .tar.gz）文件结构（源码 import_export/export.go + import_tool/import.go）：
