@@ -20,7 +20,17 @@
       "name": "变更内容",
       "unique": "false",
       "required": "true",
-      "description": "发生变化的属性（取配置里 attr 的 name）；一次变更命中多个属性时用「、」连接",
+      "description": "关注的变更点（取配置里 attr / relation / instance 各项的 name）；同一条变更命中多项时用「、」连接",
+      "value": {
+        "type": "str"
+      }
+    },
+    {
+      "id": "detail",
+      "name": "详情说明",
+      "unique": "false",
+      "required": "false",
+      "description": "用一句话说清变了什么，如：agent状态\"正常\"变为\"已卸载\"、新建实例\"xxx\"、删除实例\"xxx\"、增加关联部署实例\"xxx\"、删除关联服务集\"xxx\"",
       "value": {
         "type": "str"
       }
@@ -109,6 +119,7 @@
       "change_time",
       "model",
       "content",
+      "detail",
       "owner",
       "confirmed",
       "instance_url",

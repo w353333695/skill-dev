@@ -178,7 +178,7 @@ systems:
         delete: "删单个仪表盘（DELETE /object/_DASHBOARD/instance/:id）"
         search: "查仪表盘 → 用 object_instance.search（object_id=_DASHBOARD）；配置结构/建盘流程见 flows/build-dashboard.yaml"
       change_history:
-        list:   "查 CMDB 变更历史（GET /change/history）——按模型 / 属性 / 时间范围取实例变更明细；system=cmdb 且 with_children、without_total 必传（缺省 400）；同一事件可能有多份记录须按 event_id 去重；字段语义与坑见 objects.yaml#cmdb_change_history"
+        list:   "查 CMDB 变更历史（GET /change/history）——属性的值变化（field_id=属性 ID）、关联关系的增加和删除（field_id=关系在本模型这一侧的边 ID）、实例的新增和删除（event=事件名，只支持单值）；system=cmdb 且 with_children、without_total 必传（缺省 400）；同一变更可能有多份记录（关系事件的各份 event_id 不同），去重办法见 objects.yaml#cmdb_change_history"
 
     # 常用模型速查表（本 deployment 的 CMDB 高频资源「自然语言→objectId」映射）
     # 编排直通挡/计数场景优先匹配此处 → 直出 objectId，省 object_model.list 搜索；
@@ -512,6 +512,7 @@ systems:
       tool_list:   "${EASYOPS_AUTOOPS_FRONTEND_URL}/next/tool/management?page=1&category=ITSM&display=card&pageSize=50&type=&q=cmdb"   # q 是后端 name 的别名（模糊匹配 name+memo）；category 含子类
       tool_detail: "${EASYOPS_AUTOOPS_FRONTEND_URL}/next/tool/management/{toolId}/detail?vId={vId}"   # toolId=32hex（≠CMDB instanceId）；vId 不填=最新版本
       tool_execution_history: "${EASYOPS_AUTOOPS_FRONTEND_URL}/next/tool/task/{execId}"   # execId=POST /tools/execution 返回的执行 ID；示例 /next/tool/task/202610_task18e379cc928e932cb430
+      tool_execute: "${EASYOPS_AUTOOPS_FRONTEND_URL}/next/tool/management/execute/instance/{toolId}?vId={vId}"   # 执行表单。只核对入参说明时打开它，不要点 Start Execute；入参说明是输入框里的占位文字
       flow_list:   "${EASYOPS_AUTOOPS_FRONTEND_URL}/next/flow/management"
       flow_detail: "${EASYOPS_AUTOOPS_FRONTEND_URL}/next/flow/{flowId}/detail?version={version}"
       flow_package_format: "formats/flow-kit/package-format.yaml"

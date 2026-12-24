@@ -128,28 +128,40 @@ scripts/run.sh --spec platforms/demo/easyops-cmdb.yaml object_instance search PH
 
 ## CMDB 变更历史（change_history，2026-12-24 接入）
 
-实例 / 模型 / 关系每次变更都会记一条事件，前端页面是 `/next/cmdb-changelog`。查「某模型某属性在某段时间改过什么」用
-`change_history.list`（`GET /change/history`，cmdb_service:8079）：
+实例的属性变化、新增、删除，以及关联关系的增减，每次都会记一条事件，前端页面是 `/next/cmdb-changelog`。
+查「某模型在某段时间改过什么」用 `change_history.list`（`GET /change/history`，cmdb_service:8079）：
 
 ```bash
 scripts/run.sh --spec $PLATFORMS_ROOT/easyops/easyops-cmdb.yaml change_history list \
-  --system cmdb --with_children true --without_total false \
-  --target_category HOST --field_id memo \
-  --start_time '2026-12-17 00:00:00' --end_time '2026-12-24 00:00:00' [--all]
+  --system cmdb --with_children true --without_total false --target_category HOST \
+  --field_id memo --start_time '2026-12-17 00:00:00' --end_time '2026-12-24 00:00:00' [--all]
 # 流式 NDJSON，一行一个事件；总数在 stderr 的 _meta.total
 ```
 
+三种变更的查法：
+
+| 要查什么 | 参数 |
+|---|---|
+| 属性的值变化 | `target_category=<模型ID>` + `field_id=<属性ID>` |
+| 关联关系的增加和删除 | `target_category=<模型ID>` + `field_id=<关系在本模型这一侧的边 ID>`（如 HOST 的 `serviceSets`） |
+| 实例的新增、删除 | `target_category=<模型ID>` + `event=event.instance.create`（或 `.delete`），分两次查 |
+
 - 🔴`system=cmdb`、`with_children`、`without_total` 必传：后两个不传直接 400「with_children不是bool」（校验器里 `ParseBool("")` 报错）。
   实例级明细在**子事件**里，所以要 `with_children=true`；顶层事件只是批量操作的汇总。
-- 🔴同一事件可能有多份记录：192.168.110.24 上每个事件存了 5 份内容相同的记录（790 行只有 158 个事件），172.30.0.90 上是 1 份。
-  调用方必须按 `event_id` 去重。
-- 变更发生的时间取 `ext_info._ts`；事件上的 `ctime` 是历史落库的时间，.24 实测晚 51 分钟到 6.5 小时。接口的时间过滤按落库时间。
-- `_agentStatus` 在两个环境近 8 个月都没有变更记录（osRelease、diskSize、memo 等有），原因未查明。
+- 🔴`event` 只支持单值：逗号分隔多个事件名实测返回 0。`exclude_event`、`event_id`、`target_id` 的多值可用。
+- 🔴同一个环境里同一次变更可能有多份记录：192.168.110.24 上历史写入器会重复处理（通常 5 份，间隔约 21 秒）。
+  实例编辑、新增的多份共用 `event_id`，按 `event_id` 去重；**关系事件的多份连 `event_id` 都不同**，
+  要按「同一对实例的同一种事件不会相邻发生两次」合并。172.30.0.90 上每个事件 1 份。
+- 变更发生的时间取 `ext_info._ts`；事件上的 `ctime` 是历史落库的时间，.24 实测晚 51 分钟到 6.5 小时。
+  例外：删除实例的事件里 `_ts` 是实例最后一次更新的时间，删除要取 `ctime`。
+- `_agentStatus`：172.30.0.90 上只有 2026-04-28 / 29 手工编辑产生的 9 条，之后近 8 个月没有；192.168.110.24 近 400 天 0 条。
+  推断自动刷新的 Agent 状态切换不进变更历史（未证实）。
 - 详情页：`<前端地址>/next/cmdb-changelog/detail/<event_id>`。
 
 字段语义、全部参数与坑：`objects.yaml#cmdb_change_history`。基于它的成品：hub 的「实例变更记录扫描」工具
-（按配置扫描「模型 × 属性」的变更，写入「变更记录」模型 `CHANGE_RECORD@ONEMODEL` 并通知负责人）。
+（按配置扫描属性变化、关联增删、实例新增删除，写入「变更记录」模型 `CHANGE_RECORD@ONEMODEL` 并通知负责人）。
 
+## EasyOps AutoOps 工具管理（tool_service）
 ## EasyOps AutoOps 工具管理（tool_service）
 
 三层体系 + 两配套层（16 verb）：`tool`（工具 CRUD：list/get/create/update/delete）· `tool_version`（list；新建版本走 tool.update）· `tool_lib`（库 create/update/delete）· `tool_execution`（run + get_result/get_table/get_status 轮询）· `tool_package`（export_check + export/import，后两者走 Python SDK）。
@@ -167,6 +179,8 @@ scripts/run.sh --spec $PLATFORMS_ROOT/easyops/easyops-cmdb.yaml change_history l
 | ⑥ 删工具 | 确认 | `tool.delete`（软删；force/versionId 可选）→ flows/delete-tool.yaml |
 
 ⚠️ e2e 实测坑（详见 `systems.yaml#easyops-autoops.runtime.e2e_findings`）：① list NDJSON 流式（非 wrapper）；② update body flat（非 `{tool:{}}`，否则假成功）；③ run inputs 是 map（非数组）；④ run vId 对 development 工具用具体/$latest_development；⑤ update 响应只返 toolId（派生须 version.list 复查）；⑥ 直连后端 cookie 非必需（org+user 够）。
+
+工具入参的说明在执行表单里是**输入框里的占位文字**：单行入参完整显示，多行入参（strings）的文本框默认只露出头两行（拉高后全部可见）——多行入参的说明要把最要紧的放在头两行，长篇说明另放进脚本开头的文档字符串（工具详情页 Script Info）。核对办法与实测尺寸见 `objects.yaml#api_behavior.tool_param_memo_placeholder`。
 
 ## 数据来源
 

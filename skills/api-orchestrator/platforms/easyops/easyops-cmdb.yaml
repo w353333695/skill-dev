@@ -804,12 +804,12 @@ resources:
   # 字段语义、坑与调用配方见 objects.yaml#cmdb_change_history。
   # -----------------------------------------------------------------------------
   change_history:
-    description: CMDB 变更历史（列存的操作日志）。list 按系统 / 模型 / 属性 / 事件 / 时间范围查变更事件；实例级明细在子事件里（with_children=true）。🔴system 必须传 cmdb，with_children 与 without_total 必须传合法布尔（true/false），缺省直接 400。
+    description: CMDB 变更历史（列存的操作日志）。list 按模型 / 属性 / 关系 / 事件 / 时间范围查变更事件——属性的值变化（field_id=属性 ID）、实例关系的增加和删除（field_id=关系在本模型这一侧的边 ID）、实例的新增和删除（event=事件名）；实例级明细在子事件里（with_children=true）。🔴system 必须传 cmdb，with_children 与 without_total 必须传合法布尔（true / false），缺省直接 400；event 只支持单值（逗号分隔多个实测返回 0）。
     path: ""
     operations:
       # ---------- 查询（GET /change/history）----------
       list:
-        description: 查询变更历史。返回事件列表（流式 NDJSON，一行一个事件；total 在 stderr 的 _meta 里）。调用方需要 permission:access_resource_change_log 权限。实例属性变更 = target_category（模型 ID）+ field_id（属性 ID）+ with_children=true；同一次变更可能有多份内容相同的记录，按 event_id 去重。
+        description: 查询变更历史。返回事件列表（流式 NDJSON，一行一个事件；total 在 stderr 的 _meta 里）。调用方需要 permission:access_resource_change_log 权限。同一次变更可能有多份记录：实例编辑、新增的多份共用 event_id，关系事件的多份连 event_id 都不同——去重办法见 objects.yaml#cmdb_change_history。
         method: GET
         path: /change/history
         params:
@@ -819,16 +819,16 @@ resources:
           page:            { in: query, type: integer, description: "页码，从 1 起；与 pageSize 同时大于 0 才走分页（带 total）" }
           pageSize:        { in: query, type: integer, description: "每页条数，上限 3000（如 1000）" }
           target_category: { in: query, type: string, description: "目标模型 ID（如 HOST、APP_SYSTEM@ONEMODEL）。精确匹配，不含子模型" }
-          target_id:       { in: query, type: string, description: "目标实例 ID；逗号分隔多个时对 target_id / target_category 做 $or" }
-          field_id:        { in: query, type: string, description: "模型属性 ID 或关系的边 ID——只返回改了它的变更（匹配 change_fields；只有实例编辑与实例关系事件带这个字段）" }
-          event:           { in: query, type: string, description: "事件名（topic），如 event.instance.modify、event.instance_relation.create；逗号分隔多个=任一" }
-          event_id:        { in: query, type: string, description: "按事件 ID 精确查" }
+          target_id:       { in: query, type: string, description: "目标实例 ID；逗号分隔多个时对 target_id / target_category 做 $in（实测可用，也可以放模型 ID）" }
+          field_id:        { in: query, type: string, description: "只返回改了它的变更（匹配 change_fields）：属性的值变化填属性 ID，关联关系的增加和删除填关系在本模型这一侧的边 ID（事件里的 relation_side_id；整条关系的 ID 要先换成边 ID）。实例新增、删除事件不带 change_fields，这个参数对它们无效" }
+          event:           { in: query, type: string, description: "事件名（topic），只支持单值：event.instance.modify（编辑实例）、event.instance.create / delete（新增 / 删除实例）、event.instance_relation.create / delete（增加 / 删除关联）。🔴逗号分隔多个值实测返回 0——新增和删除要分两次查" }
+          event_id:        { in: query, type: string, description: "按事件 ID 精确查；逗号分隔多个也可以（实测可用）" }
           parent_event_id: { in: query, type: string, description: "父事件 ID（配合 with_children=true 查某次批量操作的子事件）" }
           operator:        { in: query, type: string, description: "操作人（CMDB 用户名）" }
-          start_time:      { in: query, type: string, description: "开始时间，格式 YYYY-MM-DD HH:MM:SS，服务端本地时区；不传=近 1 个月" }
+          start_time:      { in: query, type: string, description: "开始时间，格式 YYYY-MM-DD HH:MM:SS，服务端本地时区；不传=近 1 个月。按历史记录的落库时间过滤" }
           end_time:        { in: query, type: string, description: "截止时间，格式同上；不传=现在" }
           ctime_order:     { in: query, type: string, description: "排序，asc=升序；其余（含不传）=降序" }
-          exclude_event:   { in: query, type: string, description: "排除的事件名，逗号分隔多个" }
+          exclude_event:   { in: query, type: string, description: "排除的事件名；逗号分隔多个实测可用" }
           maxResults:      { in: query, type: integer, description: "每页条数（上限 3000），与 nextToken 搭配做游标分页；此时 page/pageSize/total 无意义" }
           nextToken:       { in: query, type: string, description: "游标，取上次返回的 nextToken；为空=末页" }
         response:

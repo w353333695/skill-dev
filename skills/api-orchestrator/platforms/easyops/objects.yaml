@@ -2672,9 +2672,11 @@ objects:
   # ---------- CMDB 变更历史（前端「变更日志」/next/cmdb-changelog；列存的操作日志） ----------
   cmdb_change_history:
     description: |
-      CMDB 变更历史里的一条事件：模型 / 属性 / 关系 / 实例的一次变更。一次变更由 event_id 唯一标识（实例编辑为 40 位 sha1），
-      详情页是 <前端地址>/next/cmdb-changelog/detail/<event_id>。实例级明细在「子事件」里（parent_event_id 指向所属的顶层事件）。
-      基于它做出来的成品：hub/tools 的「实例变更记录扫描」工具（按模型 × 属性扫描变更、写入「变更记录」模型并通知负责人）。
+      CMDB 变更历史里的一条事件：实例的属性变化、新增、删除，或实例关系的增加、删除。一次变更由 event_id 标识
+      （实例编辑与关系事件为 40 位 sha1；批量操作的顶层事件为 32 位 hex），详情页是
+      <前端地址>/next/cmdb-changelog/detail/<event_id>。实例级明细在「子事件」里（parent_event_id 指向所属的顶层事件）。
+      基于它做出来的成品：hub/tools 的「实例变更记录扫描」工具（按配置扫描属性变化、关联增删、实例新增删除，
+      写入「变更记录」模型并通知负责人）。
     source: |
       后端源码 resources/源代码/cmdb_service：history/route.go:11、history/validators/ListChangeHistory_validator.go、
       history/history_service.go:384（ListChangeHistory）与 :658（genFilter）、internal/data_log/const.go（事件名）、
@@ -2682,18 +2684,18 @@ objects:
       2026-12-24 在 192.168.110.24（org 1888）与 172.30.0.90（org 8888）真调实测。
     api: change_history
     fields:
-      event_id:         { type: string, anchor: true, desc: "事件 ID。实例编辑与关系事件为 40 位 sha1；批量操作的顶层事件为 32 位 hex" }
+      event_id:         { type: string, anchor: true, desc: "事件 ID。实例编辑、关系事件、实例新增为 40 位 sha1；批量操作的顶层事件为 32 位 hex" }
       parent_event_id:  { type: string, desc: "所属顶层事件的 ID；顶层事件自身为空" }
       parent_event:     { type: object, ref: cmdb_change_history, desc: "with_children=true 时带出的父事件（批量操作的汇总）" }
       system:           { type: string, desc: "系统名，CMDB 的变更固定为 cmdb" }
-      topic:            { type: string, desc: "事件名，与 event 字段相同。如 event.instance.modify（编辑实例）、event.instance.create / delete、event.instance.batch_modify（批量编辑导入）、event.instance_relation.create / delete、event.instance.auto_discovery" }
+      topic:            { type: string, desc: "事件名，与 event 字段相同。实例：event.instance.modify（编辑）、create（新增）、delete（删除）、batch_modify（批量编辑导入的汇总）；关系：event.instance_relation.create / delete（增加 / 删除关联）、batch_create（批量汇总）；另有 auto_discovery、archive、active" }
       event:            { type: string, desc: "事件名（与 topic 相同）" }
       operator:         { type: string, desc: "操作人（CMDB 用户名）；自动发现与平台代执行时是 defaultUser" }
       target_category:  { type: string, ref: cmdb_object, desc: "变更对象所属的模型 ID（如 HOST）；顶层批量事件这里就是模型 ID" }
       target_id:        { type: string, ref: cmdb_instance, desc: "变更的实例 ID；顶层批量事件没有实例，这里为空" }
       target_name:      { type: string, desc: "『模型名-实例名』" }
-      memo:             { type: string, desc: "变更摘要，如『编辑了\"主机(10.0.0.1)\"：备注、CPU信息』" }
-      ext_info:         { type: object, desc: "扩展信息：object_id、object_name、_version、_ts、_pre_ts、_change_fields（改了哪些属性）、diff_data（每个属性的 old 与 new）、instance_id、instance_name；关系事件另有 relation_id、relation_side_id、dst_instance_id 等" }
+      memo:             { type: string, desc: "平台给的变更摘要：编辑了\"主机(10.0.0.1)\"：备注、CPU信息 / 新增了\"变更记录\"实例：xxx / 删除了\"共享盘\"实例：xxx / 新增了与\"服务集\"实例\"xxx\"的关系，所属关系：主机——服务集（服务集）" }
+      ext_info:         { type: object, desc: "扩展信息。公共：object_id、object_name、_version、_ts、instance_id、instance_name。属性变化另有 _change_fields（改了哪些属性）和 diff_data（每个属性的 old 与 new；枚举的值本身就是显示名）；关系事件另有 relation_id、relation_side_id（关系在本实例这一侧的边 ID）、relation_description（对端相对本实例的叫法，如 服务集、已部署的蓝图、负责人）、relation_instance_id、dst_object_id、dst_object_name、dst_instance_id、dst_instance_name（对端已删除时是实例 ID），对端是用户时另有 dst_user_name；新增、删除事件只有公共字段" }
       ctime:            { type: integer, desc: "这条历史记录的落库时间（秒）——⚠️不是变更发生的时间，见 side_effects" }
       mtime:            { type: integer, desc: "同 ctime" }
     relations:
@@ -2702,16 +2704,25 @@ objects:
     side_effects:
       - op: change_history.list（必传参数）
         rule: "只读。🔴system 必须传 cmdb（传别的报 request system is not cmdb）；with_children 与 without_total 必须传合法的 true / false——不传或传空，校验器里的 ParseBool 直接报 400『参数格式错误，with_children不是bool』（2026-12-24 实测）。调用方需要 permission:access_resource_change_log 权限。"
-      - op: change_history.list（查某模型某属性的实例变更）
-        rule: "配方：system=cmdb + with_children=true + without_total=false + target_category=<模型ID> + field_id=<属性ID> + start_time / end_time（YYYY-MM-DD HH:MM:SS，服务端本地时区）+ page / pageSize（上限 3000，按 total 翻页）。target_category 精确匹配、不含子模型；field_id 匹配的是 change_fields，只有实例编辑与实例关系事件带这个字段——实例新增 / 删除 / 自动发现的事件查不出来。api-cli 调法：change_history list --system cmdb --with_children true --without_total false --target_category HOST --field_id memo（加 --all 自动翻页；流式 NDJSON，total 在 stderr）。"
+      - op: change_history.list（查某模型某属性的值变化）
+        rule: "配方：system=cmdb + with_children=true + without_total=false + target_category=<模型ID> + field_id=<属性ID> + start_time / end_time（YYYY-MM-DD HH:MM:SS，服务端本地时区）+ page / pageSize（上限 3000，按 total 翻页）。target_category 精确匹配、不含子模型。api-cli 调法：change_history list --system cmdb --with_children true --without_total false --target_category HOST --field_id memo（加 --all 自动翻页；流式 NDJSON，total 在 stderr）。"
+      - op: change_history.list（查关联关系的增加和删除）
+        rule: "field_id 填【关系在本模型这一侧的边 ID】（如 HOST 的 serviceSets、deployedBlueprints；也就是事件里的 relation_side_id），一次返回增加和删除两种事件。整条关系的 ID（relation_id）不能直接当 field_id，要先换成边 ID（GET /object/<模型ID> 的 relation_list：本模型是左端取 left_id，是右端取 right_id）。一条关系两侧各记一条事件，目标模型各是自己——按 target_category 取到的是本模型这一侧。2026-12-24 实测：CHANGE_RECORD@ONEMODEL × field_id=owner 返回 30 条增加 + 5 条删除；HOST × field_id=serviceSets 命中 event.instance_relation.create。"
+      - op: change_history.list（查实例的新增和删除）
+        rule: "用 event=event.instance.create（或 event.instance.delete）+ target_category + with_children=true。不能用 field_id——新增、删除事件不带 change_fields（实测 HOST × field_id=serviceSets × event=instance.create 返回 0）。新增和删除要分两次查（event 只支持单值，见下）。新增事件既有顶层的也有挂在批量操作下面的；删除事件实测都是顶层的。"
+      - op: change_history.list（参数多值）
+        rule: "🔴event 只支持单值：传逗号分隔的两个事件名，实测返回 0（连两个都确定有数据的事件名也一样，2026-12-24）。exclude_event、event_id、target_id 的逗号分隔多值可用（target_id 的多值是对 target_id / target_category 做 $in：两个各 10 条的实例 ID 合起来查返回 20 条）。"
       - op: change_history.list（时间）
-        rule: "变更发生的时间取 ext_info._ts（实例的更新时间，秒）；事件上的 ctime 是这条历史落库的时间，落库有延迟时会晚很多——.24 实测晚 51 分钟到 6.5 小时，.90 晚 2～3 秒。接口的 start_time / end_time 按落库时间过滤，所以刚发生的变更可能要等一会儿才查得到（周期扫描时下一次才会出现）。"
-      - op: change_history.list（同一事件多份记录）
-        rule: "🔴必须按 event_id 去重：192.168.110.24 上每个事件存了 5 份内容相同的记录（event_id、_ts、diff_data 都相同，只有 ctime 相差几十秒）——790 行只有 158 个事件；172.30.0.90 上每个事件 1 份。原因未查明（没去查列存的写入链路）。"
-      - op: change_history.list（没有记录的字段）
-        rule: "_agentStatus（主机 Agent 状态）在 .24 与 .90 近 8 个月都没有变更记录（同期的 osRelease、diskSize、cpu、memo 等有）。原因未查明：cmdb_service 源码里没找到按字段跳过的开关，推测是 Agent 状态的更新路径不经过变更历史。按字段做扫描类工具前，先用 field_id 查一下这个字段到底有没有记录。"
+        rule: "变更发生的时间取 ext_info._ts（实例的更新时间，秒）；事件上的 ctime 是这条历史落库的时间，落库有延迟时会晚很多——.24 实测晚 51 分钟到 6.5 小时，.90 晚 2～3 秒。接口的 start_time / end_time 按落库时间过滤，所以刚发生的变更可能要等一会儿才查得到（周期扫描时下一次才会出现）。例外是【删除实例】：被删的实例带的 _ts 是它最后一次更新的时间，不是删除的时间（删掉两年前建的实例会显示成两年前），删除类要取 ctime。关系事件的 _ts 就是变更发生的时间。"
+      - op: change_history.list（同一变更多份记录）
+        rule: "🔴192.168.110.24 上，历史写入器会把同一条变更重复处理多次——实测每份间隔约 21 秒、通常是 5 份，5 份的跨度最长到 17 分钟。去重要分两种：① 实例编辑、实例新增事件的多份记录共用同一个 event_id（_ts、diff_data 都相同）→ 按 event_id 去重即可（实测 980 行 = 348 个事件，组内内容完全相同）；② 关系事件的多份记录连 event_id 和时间都各不相同 → 按 event_id 去不了重，依据是「同一对实例的同一种事件不会相邻发生两次」（增加之后要先删除才能再增加，反过来也一样）：按时间排序，一对实例相邻两次是同一种事件时只留最早的一份。172.30.0.90 上每个事件 1 份。重复处理的原因没查（列存的写入链路）。参考实现：hub/scripts/EasyOps开发脚本合集/tools/change_record_scan.py 的 _merge_relation_copies。"
+      - op: change_history.list（没有自动刷新记录的字段）
+        rule: "_agentStatus（主机 Agent 状态）：172.30.0.90 近 400 天只有 9 条，全部在 2026-04-28 / 29、操作人 easyops、顶层事件——是手工编辑产生的；此后近 8 个月一条都没有，而同期主机其他属性（自动采集更新的）照常有变更。192.168.110.24 近 400 天 0 条。推断：手工改 Agent 状态会进变更历史，自动刷新的状态切换（心跳驱动的正常 / 异常 / 未安装）不进——没在 cmdb_service 源码里找到对应的开关，未证实。按字段做扫描类工具前，先用 field_id 查一下这个字段到底有没有数据。"
       - op: change_history.list（顶层事件）
         rule: "event.instance.batch_modify 与 event.instance.auto_discovery 是批量操作的汇总：target 是模型、没有实例、没有 change_fields，memo 形如『批量修改实例：新增记录1条，更新记录0条…』。要实例级明细必须 with_children=true。"
+      - op: change_history.list（用一句话描述变了什么）
+        rule: "属性变化：diff_data[属性ID] 的 old / new，值是空写「空」、布尔写「是 / 否」，列表或字典不展开；属性的显示名取模型定义（GET /object/<模型ID> 的 attrList[].name——_agentStatus 的显示名是「agent状态」），枚举的值本身就是显示名，不用再映射，如 agent状态\"异常\"变为\"未安装\"。实例新增 / 删除：新建实例\"instance_name\" / 删除实例\"instance_name\"。关系：增加关联 + relation_description + \"dst_instance_name\"（如 增加关联服务集\"easyops-visual-builder\"、增加关联已部署的蓝图\"mysql-query-console-standalone-NA\"、删除关联负责人\"wwh\"）。较长的文本去掉相同的前后缀再显示，否则两边截断后看起来一样。"
+
 
 api_behavior:
   pagination:
@@ -2863,6 +2874,21 @@ api_behavior:
       只发 GET、或请求体是纯 ASCII 时不会暴露——「之前的工具能跑」不代表这条路径没问题。
       对策：py2 下给 urllib2.Request 的 URL 一律 encode('utf-8') 成字节串（URL 里非 ASCII 的部分先做 URL 编码）。
       沙箱是 Python 2.7.5：本地只有 py3 时，至少用 PyPy 2.7 对真实接口跑一次，这类问题只看语法检查发现不了。
+  tool_param_memo_placeholder:
+    rule: |
+      EasyOps 工具入参的说明（ToolInput.memo）在执行表单里是【输入框里的占位文字】，不是单独的帮助文本
+      （2026-12-24 用无头浏览器在 192.168.110.24 的执行表单上实测）：
+      · 单行入参（string）：说明完整显示在输入框里；667px 宽（视口 1440px、14px 字号）时一行约 45 个汉字。
+      · 多行入参（strings）：文本框默认 667×54px、行高 22px，只露出头两行；white-space 是 pre-wrap（保留换行和缩进），
+        可以纵向拉伸，拉高后占位文字全部可见。
+      · 所以多行入参的说明要把最要紧的放在头两行（内部可用宽度 628px，先量再定稿），完整的写法和示例排在后面，
+        并在头两行里写明「拉高本框可看完整说明」。
+      · 长篇说明另放两处：脚本开头的文档字符串——工具详情页「Script Info」里带行号完整显示；
+        工具自身的说明——详情页「View Detail」展开后显示。
+      · 核对办法：带登录凭据打开 /next/tool/management/execute/instance/<toolId>?vId=<版本ID>（只打开表单、不点
+        Start Execute），量 textarea 的尺寸和 placeholder，再截图；无头浏览器里界面是英文（按钮叫 Execute）。
+      参考实现：development/scripts/tools/build_change_record_scan_tool.py 的 CONFIG_MEMO（多行入参）与
+      hub/scripts/EasyOps开发脚本合集/tools/change_record_scan.py 开头的文档字符串。
   package_format:
     rule: |
       工具包（导入导出的 .tar.gz）文件结构（源码 import_export/export.go + import_tool/import.go）：

@@ -3,41 +3,131 @@
 u"""EasyOps 工具：实例变更记录扫描。
 
 功能：
-    扫描指定「模型 × 属性」在时间范围内的实例变更（CMDB 变更历史），把每条变更
-    连同负责人写入「变更记录」模型，并通知负责人去查看、确认。
+    扫描指定模型在时间范围内的实例变更（CMDB 变更历史）——属性的值变了、关联关系增加或删除、
+    实例新增或删除——把每条变更连同负责人和「详情说明」写入「变更记录」模型，并通知负责人去查看、确认。
+
+配置怎么写（入参「配置」：多行，每项一个模型；attr / relation / instance 三段按需写，至少写一段）：
+
+    - object_id: HOST                    # 模型 ID
+      object_name: 主机                   # 写进记录的「模型」列；不写用模型 ID
+      owner: 王五                          # 模型负责人（下面各项没写 owner 时用它）
+      attr:                               # ① 属性的值变了
+        - id: _agentStatus                #    属性 ID
+          name: Agent状态变化              #    写进「变更内容」列；不写用属性的显示名
+          owner: 张三                      #    这一项的负责人，优先级最高
+      relation:                           # ② 增加 / 删除了关联
+        - id: artifactInsts               #    关系在本模型这一侧的边 ID；填整条关系的 ID 也行
+          name: 部署实例变化
+      instance:                           # ③ 实例本身新增 / 删除
+        - id: create                      #    create（新增）或 delete（删除）
+          name: 新建主机
+        - id: delete
+          name: 删除主机
+
+    负责人（只取一个人，取到第一个就停）：配置里各项的 owner → 配置里模型的 owner → 入参「总负责人」。
+
+配置示例（各种情况）：
+
+    ① 只关注某几个属性的值变化
+        - object_id: HOST
+          attr:
+            - id: _agentStatus
+              name: Agent状态变化
+              owner: 张三
+            - id: memo
+              name: 备注变化
+
+    ② 只关注关联关系的增加和删除（以主机上的「部署实例」「服务集」为例）
+        - object_id: HOST
+          relation:
+            - id: artifactInsts
+              name: 部署实例变化
+              owner: 李四
+            - id: SERVICE_SET@ONEMODEL_hosts_serviceSets_HOST     # 整条关系的 ID 也可以
+              name: 服务集变化
+
+    ③ 只关注实例的新增和删除
+        - object_id: HOST
+          instance:
+            - id: create
+              name: 新建主机
+            - id: delete
+              name: 删除主机
+              owner: 王五
+
+    ④ 一个模型三段都写
+        - object_id: HOST
+          object_name: 主机
+          owner: 王五
+          attr:
+            - id: _agentStatus
+          relation:
+            - id: artifactInsts
+          instance:
+            - id: create
+            - id: delete
+
+    ⑤ 多个模型
+        - object_id: HOST
+          attr:
+            - id: _agentStatus
+        - object_id: APP_SYSTEM@ONEMODEL
+          object_name: 应用系统
+          attr:
+            - id: status
+              name: 状态变化
+              owner: 赵六
+
+    ⑥ 最简写法（名称、负责人都不写：名称用默认值，负责人用模型 owner 或「总负责人」）
+        - object_id: HOST
+          relation:
+            - id: artifactInsts
+          instance:
+            - id: create
+
+    写法说明：按上面的逐行写法写（也可以直接写 JSON）。name、owner 都可以不写；行尾可以写 # 注释。
+    关系的边 ID 在「模型管理 → 该模型 → 关系」里看，取本模型这一侧的。
+
+「详情说明」怎么写（记录里的一列，通知里也用它）：
+    新建实例"造价数据库管理系统(最大磁盘使用率)"        删除实例"qa-host-5-32-alpha"
+    agent状态"正常"变为"已卸载"                          备注"空"变为"hahaah"
+    增加关联部署实例"mysql-query-console-standalone-NA"    删除关联服务集"easyops-visual-builder"
+    · 属性的名称取模型里的显示名；值是空写「空」，布尔写「是」「否」。
+    · 新旧值是列表或字典时不展开，只写「已变更」（列表带项数变化）；完整的新旧值看变更记录URL。
+    · 同一条变更命中配置里的多项时用「；」连接，最多描述 5 项，其余合并成「等 N 项」。
+    · 值超过 60 个字符时只显示不同的部分（相同的前后缀用省略号代替）；差别没法用一句话说清时写「已变更（内容较长）」。
 
 处理过程：
-    解析入参与时间 → 解析配置 → 逐个「模型 × 属性」查变更历史 → 定负责人 →
-    去掉已写入过的变更 →〔执行〕核对通知方式 → 写入「变更记录」→ 按负责人发通知。
+    解析入参与时间 → 解析配置 → 读模型定义（属性的显示名、关系的边 ID）→ 逐个配置项查变更历史 →
+    定负责人 → 去掉已写入过的变更 →〔执行〕核对通知方式 → 写入「变更记录」→ 按负责人发通知。
 
-负责人（只取一个人，取到第一个就停）：
-    配置里属性下的 owner  →  配置里模型的 owner  →  入参「总负责人」。
+负责人：
     写的姓名按 CMDB 用户（USER 模型）的用户名或昵称匹配；这一级匹配不到就看下一级。
     昵称重名（同一个昵称对应多个用户）时没法确定是谁，不按昵称取，在报告里列出来——请改填用户名。
     三级都匹配不到的变更【不写入、不通知】，在报告里列出来；修正配置后重跑即可补上。
 
 「变更记录」模型每条记录：
-    模型 / 变更内容 / 变更时间 / 变更记录URL（唯一键）/ 实例URL / 负责人 / 是否确认（新建为「否」）。
-    同一条变更命中多个属性时合成一条，变更内容用「、」连接。
+    模型 / 变更内容 / 详情说明 / 变更时间 / 变更记录URL（唯一键）/ 实例URL / 负责人 / 是否确认（新建为「否」）。
     已写入过的变更（按变更记录URL 里的事件 ID 判断）再次扫描时跳过：不改「是否确认」等
     人工修改，也不重复通知。平台地址变了也不会重复写入。
 
+扫描口径：
+    · object_id 精确匹配，不含子模型。
+    · attr 只记「属性被修改」的变更；relation 记关系的增加和删除；instance 记实例的新增和删除。
+    · 变更时间取实例的更新时间（变更真正发生的时刻）。删除实例的事件里带的是实例最后一次更新的时间，
+      所以删除用这条历史的落库时间。
+    · 同一条变更在变更历史里可能有多份内容相同的记录，按事件 ID 合并。
+    · 配置里的 ID 在模型上找不到时会当作一个问题列在报告里（退出码 1），其余项照常处理。
+
 动作：
-    预览（默认）：只列出会写入的记录、会通知谁；不写 CMDB，不发通知。
+    预览（默认）：只列出会写入的记录、会通知谁、通知正文是什么；不写 CMDB，不发通知。
     执行：写入新增记录，并给每位负责人发一条通知（其名下的新增记录 + 变更记录实例列表 URL）。
-          通知正文最多列 NOTICE_MAX_LINES 条明细，完整清单在执行报告里。
+          通知正文最多列 30 条明细，完整清单在执行报告里。
 
 入参（平台执行时注入同名变量；本地调试用环境变量 EASYOPS_TOOL_<名称大写> 或命令行 名称=值）：
     start_time      开始时间，留空 = 结束时间的 7 天前。格式 2026-12-17 或 2026-12-17 10:00:00
     end_time        结束时间，留空 = 现在。只写日期时指当天 23:59:59
-    config          必填。多行配置，每项一个模型，attr 下每项一个关注的属性：
-                        - object_id: HOST
-                          object_name: 主机
-                          owner: 王五
-                          attr:
-                            - id: _agentStatus
-                              name: Agent状态变化
-                              owner: 张三
+    config          必填。配置，写法见上
     general_owner   总负责人：CMDB 用户，可多选；按选择顺序取第一个匹配到的
     notify_method   必填。通知方式（通知管理里已启用的方式）
     action          预览（默认）或 执行
@@ -45,13 +135,14 @@ u"""EasyOps 工具：实例变更记录扫描。
 
 输出：
     PutStr("summary", ...)  一行汇总，第一行就是结论
-    PutStr("report", ...)   完整报告（各属性的命中数、逐条变更与负责人、写入与通知结果）
+    PutStr("report", ...)   完整报告（各配置项的命中数、逐条变更与详情说明、负责人、写入与通知结果）
     失败时原因与报告同时写进标准错误日志（平台执行详情的「脚本输出」），默认日志级别可见。
 
 接口（全部是内部 API：请求头 org / user / Host，不需要登录 Cookie）：
     CMDB（默认端口 8079）：
         GET  /change/history                              变更历史（system=cmdb 必填；
                                                            with_children / without_total 必传，缺省接口直接 400）
+        GET  /object/<模型ID>                             模型定义（属性的显示名、关系的边 ID）
         POST /v3/object/USER/instance/_search             按用户名、昵称、实例 ID 找负责人
         POST /v3/object/<变更记录模型>/instance/_search     查已写入的变更
         POST /object/<变更记录模型>/instance/_import       写入变更记录（按 变更记录URL upsert）
@@ -78,8 +169,8 @@ u"""EasyOps 工具：实例变更记录扫描。
 
 退出码：
     0  完成：预览；或执行且没有遗留问题
-    1  执行了但有遗留问题（看报告里的「问题」）：有变更定不到负责人（未写入）、写入后回读数量对不上、
-       有负责人没收到通知
+    1  有遗留问题（看报告里的「问题」）：配置里的 ID 在模型上找不到、有变更定不到负责人（未写入）、
+       写入后回读数量对不上、有负责人没收到通知
     2  没有写入任何记录就中止：参数错误、配置解析失败、接口报错、变更记录模型不存在、通知方式无效
 
 示例：
@@ -122,19 +213,36 @@ else:
     from urllib.error import HTTPError as _HTTPError
     from urllib.error import URLError as _URLError
 
+_NUMBER_TYPES = (int, long, float) if IS_PY2 else (int, float)   # noqa: F821（py2 才有 long）
+_STRING_TYPES = (str, unicode) if IS_PY2 else (str,)           # noqa: F821（py2 才有 unicode）
+
 TOOL_NAME = u'实例变更记录扫描'
-TOOL_VERSION = '1.0.1'
+TOOL_VERSION = '1.1.1'
 
 # ---- 写入目标：「变更记录」模型 ----
 RECORD_MODEL = 'CHANGE_RECORD@ONEMODEL'   # 模型 ID
 RECORD_UNIQUE_KEY = 'change_url'          # 唯一键：变更记录URL
 RECORD_OWNER_FIELD = 'owner'              # 模型上指向 USER 的关系字段（负责人）
+RECORD_DETAIL_FIELD = 'detail'            # 模型上放「详情说明」的属性
 RECORD_CONFIRMED = u'否'                  # 新建记录的「是否确认」
+
+# ---- 配置的三段与对应的事件 ----
+SECTION_KEYS = ('attr', 'relation', 'instance')
+SECTION_LABELS = {'attr': u'属性', 'relation': u'关系', 'instance': u'实例'}
+OWNER_LABELS = {'attr': u'属性负责人', 'relation': u'关系负责人', 'instance': u'实例负责人'}
+TOPIC_MODIFY = 'event.instance.modify'                      # 编辑实例
+TOPIC_RELATION_CREATE = 'event.instance_relation.create'    # 新增实例关系
+TOPIC_RELATION_DELETE = 'event.instance_relation.delete'    # 删除实例关系
+INSTANCE_EVENTS = {'create': 'event.instance.create', 'delete': 'event.instance.delete',
+                   u'新增': 'event.instance.create', u'删除': 'event.instance.delete'}
+INSTANCE_VERBS = {'event.instance.create': u'新建实例', 'event.instance.delete': u'删除实例'}
 
 # ---- 扫描范围与批量大小 ----
 DEFAULT_DAYS = 7          # 开始时间留空时，取结束时间的几天前
 PAGE_SIZE = 1000          # 变更历史每页条数（接口上限 3000）
-MAX_PAGES = 1000          # 每个「模型 × 属性」最多翻多少页
+MAX_PAGES = 1000          # 每个配置项最多翻多少页
+DETAIL_ITEMS_MAX = 5      # 详情说明里一条变更最多描述几项，其余合并成「等 N 项」
+DETAIL_VALUE_MAX = 60     # 详情说明里单个值最多保留多少个字符，超出的截断
 EXISTING_CHUNK = 200      # 查「已写入的变更」时，一批比对多少个事件 ID
 WRITE_BATCH = 200         # 每批写入多少条记录
 NOTICE_MAX_LINES = 30     # 通知正文最多列多少条明细（完整清单在报告里）
@@ -145,6 +253,7 @@ CMDB_PORT = 8079
 MSGSENDER_PORT = 8095
 HOST_HEADER = 'admin.easyops.local'
 HISTORY_PATH = '/change/history'
+MODEL_PATH = '/object/%s'
 SEARCH_PATH = '/v3/object/%s/instance/_search'
 IMPORT_PATH = '/object/%s/instance/_import'
 NOTIFY_CONFIG_MODEL = '_MSGSENDER_NOTIFY_CONFIG@EASYOPS'
@@ -162,6 +271,7 @@ SEND_FLAG_TEXT = {
 AGENT_CONF_PATH = (r'C:\easyOps\agent\conf\conf.yaml' if platform.system().lower() == 'windows'
                    else '/usr/local/easyops/agent/conf/conf.yaml')   # 平台主机与组织号优先从这里取
 AGENT_CONFIG_CACHE = None
+CONFIG_PARSER = u''       # 这次的配置是按什么解析的（报告里写明，排障用）
 CLI = {'cmdb_url': '', 'msg_url': '', 'console_url': '', 'config_file': None}
 INPUT_NAMES = ('start_time', 'end_time', 'config', 'general_owner', 'notify_method', 'action', 'log_level')
 CLI_FLAGS = ('h', 'help', 'version', 'config-file', 'cmdb-url', 'msg-url', 'console-url')
@@ -245,6 +355,12 @@ def _pick(item, *names):
 
 def _fmt_time(seconds):
     return _text(time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(seconds)))
+
+
+def _short(text, limit=DETAIL_VALUE_MAX):
+    u"""超过 limit 个字符时截断并加省略号（详情说明是一句话的摘要，完整的新旧值看变更记录URL）。"""
+    text = _text(text)
+    return text if len(text) <= limit else text[:limit] + u'…'
 
 
 class _Utf8Stream(object):
@@ -415,60 +531,88 @@ def _unquote(text):
     return text
 
 
+def _strip_comment(text):
+    u"""去掉行尾的 # 注释（# 在行首或前面是空白；引号里的 # 不算）。"""
+    quote = None
+    for index, char in enumerate(text):
+        if quote:
+            if char == quote:
+                quote = None
+        elif char in (u'"', u"'"):
+            quote = char
+        elif char == u'#' and (index == 0 or text[index - 1].isspace()):
+            return text[:index].rstrip()
+    return text
+
+
 def _parse_config_lines(text):
-    u"""没有 yaml / json 可用时，按固定格式逐行解析：顶层「- 」开头的行是一个模型，模型里 attr 下面
-    缩进的「- 」行是一个属性，其余行写进最近的一项。解析不了的行报 GuardError（带行号）。"""
-    models, target, model, attr_open, base = [], None, None, False, None
+    u"""没有 yaml / json 可用时，按固定格式逐行解析（只支持逐行的块写法；写成一行的中括号形式要有 yaml 库）：
+    顶层「- 」开头的行是一个模型；模型里 attr / relation / instance 下面缩进的「- 」行是它的一项；其余行写进最近的一项。
+    列表项比段落名再缩进一级、或与段落名齐平（attr: 的下一行直接写「- 」）两种写法都认。
+    行尾的 # 注释忽略。解析不了的行报 GuardError（带行号）。"""
+    models, model, item, item_indent, list_key, base = [], None, None, -1, None, None
+    model_indent = -1                    # 最近一行写在模型上的键的缩进：缩进不比它深的行都属于模型，不属于某一项
     for number, raw in enumerate(text.splitlines(), 1):
         line = raw.expandtabs(2).rstrip()
-        body = line.strip()
-        if not body or body.startswith('#'):
+        body = _strip_comment(line.strip()).strip()
+        if not body:
             continue
         indent = len(line) - len(line.lstrip())
         if base is None:
             base = indent
-        parts = re.split(u'[:：]', body.lstrip('-').strip(), 1)
+        parts = re.split(u'[:：]', body.lstrip(u'-').strip(), 1)
         if len(parts) != 2:
             raise GuardError(u'配置第 %d 行不是「名称: 值」的写法：%s' % (number, _text(raw).strip()))
         key, value = parts[0].strip(), _unquote(parts[1].strip())
-        if body.startswith('-'):
-            if attr_open and indent > base:               # attr 列表里的一项：一个属性
-                target = {}
-                model['attr'].append(target)
-            else:                                         # 顶层列表项：一个模型
-                model, target, attr_open = {'attr': []}, None, False
-                target = model
-                models.append(model)
-        elif target is None:
-            raise GuardError(u'配置第 %d 行不属于任何模型项（第一行要以「- 」开头）：%s' % (number, _text(raw).strip()))
+        fresh = False
+        if body.startswith(u'-') and model is not None and indent > base:
+            if not list_key:                 # attr / relation / instance 列表里的一项
+                raise GuardError(u'配置第 %d 行的列表项要放在 attr、relation 或 instance 下面：%s'
+                                 % (number, _text(raw).strip()))
+            item, item_indent, fresh = {}, indent - 1, True
+            model[list_key].append(item)
+        elif body.startswith(u'-') or model is None:      # 一个模型（整份配置不带「- 」时也当作一个模型）
+            model, list_key = {'attr': [], 'relation': [], 'instance': []}, None
+            models.append(model)
+            item, item_indent = model, indent - 1
+        # 新建列表项的那一行写进这一项；其余的行：缩进比这一项深、也比模型上的键深，才属于这一项
+        target = item if (fresh or (item is not model and indent > item_indent and indent > model_indent)) else model
         target[key] = value
-        if target is model and key == 'attr' and not value:
-            target['attr'] = []
-            attr_open = True
+        if target is model:
+            model_indent = indent
+            if key in SECTION_KEYS and not value:
+                model[key] = []               # 这一段下面是列表项
+                list_key = key
+                item, item_indent = model, indent - 1
     return models
 
 
 def _config(raw):
-    u"""配置 → [{object_id, object_name, owner: [姓名], attr: [{id, name, owner: [姓名]}]}]。
-    依次按 JSON、YAML（有 yaml 库时）、固定格式逐行解析。"""
+    u"""配置 → [{object_id, object_name, owner: [姓名], attr: [...], relation: [...], instance: [...]}]，
+    每一项是 {id, name, named, owner, kind, topic, field}。依次按 JSON、YAML（有 yaml 库时）、固定格式逐行解析。"""
+    global CONFIG_PARSER
     if isinstance(raw, (list, tuple, dict)):
-        data = raw
+        data, CONFIG_PARSER = raw, u'结构化数据'
     else:
         text = _text(raw).strip()
         if not text:
-            raise GuardError(u'「配置」为空。请按下面的格式填写，每项一个模型：\n- object_id: HOST\n  attr:\n    - id: _agentStatus')
+            raise GuardError(u'「配置」为空。请按下面的格式填写，每项一个模型：\n'
+                             u'- object_id: HOST\n  attr:\n    - id: _agentStatus')
         data = None
         try:
             data = json.loads(text)
+            CONFIG_PARSER = u'JSON'
         except ValueError:
             data = None
         if data is None and yaml is not None:
             try:
                 data = yaml.safe_load(text.encode('utf-8') if IS_PY2 else text)
+                CONFIG_PARSER = u'yaml 库'
             except Exception:
                 data = None
         if data is None:
             data = _parse_config_lines(text)
+            CONFIG_PARSER = u'逐行解析'
     if isinstance(data, dict):
         data = [data]
     if not isinstance(data, list) or not data:
@@ -477,27 +621,43 @@ def _config(raw):
     for number, item in enumerate(data, 1):
         if not isinstance(item, dict):
             raise GuardError(u'配置第 %d 项不是模型定义（应写成「- object_id: ...」）。' % number)
-        object_id = _text(item.get('object_id') or item.get('objectId') or '').strip()
+        object_id = _text(item.get('object_id') or item.get('objectId') or u'').strip()
         if not object_id:
             raise GuardError(u'配置第 %d 项缺少 object_id。' % number)
-        attrs_raw = item.get('attr') or []
-        if isinstance(attrs_raw, dict):
-            attrs_raw = [dict(v, id=k) if isinstance(v, dict) else {'id': k, 'name': v} for k, v in attrs_raw.items()]
-        if not isinstance(attrs_raw, list) or not attrs_raw:
-            raise GuardError(u'配置第 %d 项（%s）没有 attr。每个模型至少要有一个关注的属性。' % (number, object_id))
-        attrs = []
-        for item_attr in attrs_raw:
-            attr_id = _text(item_attr.get('id') or '').strip() if isinstance(item_attr, dict) else ''
-            if not attr_id:
-                raise GuardError(u'配置第 %d 项（%s）的 attr 里有缺少 id 的属性。' % (number, object_id))
-            attrs.append({'id': attr_id,
-                          'name': _text(item_attr.get('name') or '').strip() or attr_id,
-                          'owner': _names(item_attr.get('owner'))})
-        models.append({'object_id': object_id,
-                       'object_name': _text(item.get('object_name') or item.get('objectName') or '').strip() or object_id,
-                       'owner': _names(item.get('owner')),
-                       'attr': attrs})
+        model = {'object_id': object_id,
+                 'object_name': _text(item.get('object_name') or item.get('objectName') or u'').strip(),
+                 'owner': _names(item.get('owner'))}
+        total = 0
+        for kind in SECTION_KEYS:
+            raw_items = item.get(kind) or []
+            if isinstance(raw_items, dict):      # 简写：{属性ID: 名称} 或 {属性ID: {name, owner}}
+                raw_items = [(dict(v, id=k) if isinstance(v, dict) else {'id': k, 'name': v})
+                             for k, v in raw_items.items()]
+            if not isinstance(raw_items, list):
+                hint = u'（当前环境没有 yaml 库，请按逐行的写法写，不要写成一行的中括号形式）' if yaml is None else u''
+                raise GuardError(u'配置第 %d 项（%s）的 %s 要写成列表%s。' % (number, object_id, kind, hint))
+            model[kind] = []
+            for one in raw_items:
+                one_id = _text(one.get('id') or u'').strip() if isinstance(one, dict) else u''
+                if not one_id:
+                    raise GuardError(u'配置第 %d 项（%s）的 %s 里有缺少 id 的项。' % (number, object_id, kind))
+                if kind == 'instance' and one_id not in INSTANCE_EVENTS:
+                    raise GuardError(u'配置第 %d 项（%s）的 instance 里 id 只能是 create（新增）或 delete（删除），当前：「%s」。'
+                                     % (number, object_id, one_id))
+                named = _text(one.get('name') or u'').strip()
+                model[kind].append({'id': one_id, 'name': named, 'named': bool(named), 'owner': _names(one.get('owner')),
+                                    'kind': kind, 'topic': INSTANCE_EVENTS.get(one_id, u''), 'field': one_id})
+            total += len(model[kind])
+        if not total:
+            raise GuardError(u'配置第 %d 项（%s）什么都没写：attr、relation、instance 至少要写一段。' % (number, object_id))
+        model['object_name'] = model['object_name'] or object_id
+        models.append(model)
     return models
+
+
+def _items(model):
+    u"""一个模型配置里的全部关注点，按 attr、relation、instance 的顺序。"""
+    return [item for kind in SECTION_KEYS for item in model[kind]]
 
 
 # ---------------------------------------------------------------------------
@@ -686,13 +846,18 @@ def _failure_hint(error):
 # ---------------------------------------------------------------------------
 # 扫描：变更历史 → 记录
 # ---------------------------------------------------------------------------
-def _fetch_events(cmdb, object_id, attr_id, start_text, end_text):
-    u"""拉某个「模型 × 属性」在时间范围内的全部变更事件（实例级明细在子事件里，所以 with_children=true）。"""
+def _fetch_events(cmdb, object_id, start_text, end_text, field_id=u'', topic=u''):
+    u"""拉某个模型在时间范围内的变更事件（实例级明细在子事件里，所以 with_children=true），按 total 翻页拉全。
+    field_id 是属性 ID 或关系的边 ID（只返回改了它的变更）；topic 是事件名（只返回这一种事件——
+    接口的 event 参数只支持单值，传逗号分隔的多个值实测返回 0）。"""
     events, page = [], 1
-    base = HISTORY_PATH + '?' + _query([
-        ('system', 'cmdb'), ('with_children', 'true'), ('without_total', 'false'),
-        ('pageSize', str(PAGE_SIZE)), ('target_category', object_id), ('field_id', attr_id),
-        ('start_time', start_text), ('end_time', end_text)])
+    pairs = [('system', 'cmdb'), ('with_children', 'true'), ('without_total', 'false'), ('pageSize', str(PAGE_SIZE)),
+             ('target_category', object_id), ('start_time', start_text), ('end_time', end_text)]
+    if field_id:
+        pairs.append(('field_id', field_id))
+    if topic:
+        pairs.append(('event', topic))
+    base = HISTORY_PATH + '?' + _query(pairs)
     while page <= MAX_PAGES:
         data = _call('GET', cmdb, '%s&page=%d' % (base, page)).get('data') or {}
         rows = data.get('list') or []
@@ -717,35 +882,235 @@ def _event_id(event):
     return event_id if event_id and _text(_pick(event, 'target_id', 'targetId')).strip() else u''
 
 
-def _build_records(groups, general):
-    u"""事件 → 记录（按事件 ID 去重；同一条变更命中多个属性时合成一条）。
-    每条记录的 levels 是按顺序排好的负责人候选 [(级别名, [姓名])]：命中它的各属性的 owner（按配置顺序）→ 模型 owner → 总负责人。
+def _topic(event):
+    u"""事件名（topic 与 event 两个键的值相同）。"""
+    return _text(_pick(event, 'topic', 'event')).strip()
+
+
+def _model_defs(cmdb, models):
+    u"""读每个模型的定义（属性的显示名、关系两侧的边 ID），并给配置里的 ID 对上号：
+    attr 的默认名称用属性的显示名；relation 填的是整条关系的 ID 时，换成本模型这一侧的边 ID；
+    instance 的默认名称用「新建实例」「删除实例」。
+    返回 (defs, problems)：defs 是 {模型ID: {names, sides, own_side} 或 None}；problems 是读不到的模型定义、
+    在模型上找不到的属性或关系（不让它们中断，其余项照常处理）。"""
+    defs, problems = {}, []
+    for object_id in set([model['object_id'] for model in models]):
+        try:
+            data = _call('GET', cmdb, MODEL_PATH % _quote(object_id, u'@')).get('data') or {}
+        except ApiError as error:
+            defs[object_id] = None
+            problems.append(u'读不到模型 %s 的定义（%s）：属性名用 ID 代替，也没有核对配置里的 ID。'
+                            % (object_id, _exception_text(error)))
+            continue
+        names, sides, own_side = {}, {}, {}
+        for attr in data.get('attrList') or []:
+            if isinstance(attr, dict) and attr.get('id'):
+                names[_text(attr['id'])] = _text(attr.get('name') or u'')
+        for relation in data.get('relationList') or data.get('relation_list') or []:
+            if not isinstance(relation, dict):
+                continue
+            own = [_text(relation[side]) for side, obj in (('left_id', 'left_object_id'), ('right_id', 'right_object_id'))
+                   if relation.get(side) and _text(relation.get(obj) or u'') == object_id]
+            for side in ('left_id', 'right_id'):
+                if relation.get(side):
+                    sides[_text(relation[side])] = True
+            if relation.get('relation_id') and len(own) == 1:      # 这条关系在本模型这一侧的边 ID
+                own_side[_text(relation['relation_id'])] = own[0]
+        defs[object_id] = {'names': names, 'sides': sides, 'own_side': own_side}
+    for model in models:
+        info = defs[model['object_id']]
+        for item in _items(model):
+            if item['kind'] == 'instance':
+                item['name'] = item['name'] or INSTANCE_VERBS[item['topic']]
+            elif info is None:
+                item['name'] = item['name'] or item['id']
+            elif item['kind'] == 'attr':
+                item['name'] = item['name'] or info['names'].get(item['id']) or item['id']
+                if item['id'] not in info['names']:
+                    problems.append(u'模型 %s 上找不到属性「%s」：这一项扫不到任何变更，请核对属性 ID。'
+                                    % (model['object_id'], item['id']))
+            else:
+                item['field'] = info['own_side'].get(item['id']) or item['id']
+                if item['field'] not in info['sides']:
+                    problems.append(u'模型 %s 上找不到关系「%s」：请填这条关系在本模型这一侧的边 ID，或整条关系的 ID。'
+                                    % (model['object_id'], item['id']))
+    return defs, problems
+
+
+def _scan(cmdb, models, start_text, end_text):
+    u"""逐个配置项查变更历史，只留这一类该记的事件。返回 (groups, stats)：groups 是 [(model, item, events)]。"""
+    groups, stats, cache = [], [], {}
+    for model in models:
+        object_id = model['object_id']
+        for item in _items(model):
+            if item['kind'] == 'instance':
+                key = (object_id, item['topic'])
+                if key not in cache:                # 同一个模型的新增、删除各查一次，配置了多项时共用
+                    cache[key] = _fetch_events(cmdb, object_id, start_text, end_text, topic=item['topic'])
+                fetched, events = len(cache[key]), cache[key]
+            else:
+                rows = _fetch_events(cmdb, object_id, start_text, end_text, field_id=item['field'])
+                wanted = (TOPIC_MODIFY,) if item['kind'] == 'attr' else (TOPIC_RELATION_CREATE, TOPIC_RELATION_DELETE)
+                events = [row for row in rows if _topic(row) in wanted]
+                fetched = len(rows)
+                if item['kind'] == 'relation':
+                    events = _merge_relation_copies(events)
+            unique = len(set([key for key in [_event_id(row) for row in events] if key]))
+            stats.append(u'%s · %s %s（%s）：%d 条%s' % (
+                object_id, SECTION_LABELS[item['kind']], item['field'], item['name'] or u'名称用事件里的关系名', unique,
+                u'' if unique == fetched else u'（变更历史返回 %d 行，同一事件的多份记录已合并）' % fetched))
+            groups.append((model, item, events))
+    return groups, stats
+
+
+def _merge_relation_copies(events):
+    u"""合并关系变更的重复记录。同一次关系变更在变更历史里可能存了多份（实测 192.168.110.24 上是 5 份）：
+    实例编辑事件的几份记录共用一个事件 ID，按 ID 去重就行；关系事件的几份记录连事件 ID 和时间都各不相同
+    （每份晚约 21 秒，5 份的跨度最长到 17 分钟），按 ID 去不了重。
+    依据：同一对实例的同一种事件不可能连续发生——增加之后要先删除才能再增加，反过来也一样。
+    所以按时间排序后，一对实例相邻两次是同一种事件，后一份就是重复记录；保留最早的一份（它的时间最接近
+    变更发生的时刻）。只有一个副本的环境里不会有两个相邻的同种事件，这里等于什么都没做。"""
+    ordered = sorted(events, key=lambda row: (_int(_pick(row, 'ctime'), 0), _event_id(row)))
+    kept, previous = [], {}          # previous[一对实例] = (上一次保留下来的事件名)
+    for row in ordered:
+        ext = _event_ext(row)
+        pair = (_text(_pick(row, 'target_id', 'targetId')),
+                _text(ext.get('relation_instance_id') or (ext.get('relation_id'), ext.get('dst_instance_id'))))
+        topic = _topic(row)
+        if pair in previous and previous[pair] == topic:
+            continue
+        previous[pair] = topic
+        kept.append(row)
+    return kept
+
+
+def _value(value):
+    u"""详情说明里一个值的写法：空、是 / 否、数字、文本（换行拍平，超过 DETAIL_VALUE_MAX 个字符截断）。"""
+    if value is None:
+        return u'空'
+    if isinstance(value, bool):
+        return u'是' if value else u'否'
+    if isinstance(value, _NUMBER_TYPES):
+        return _text(int(value)) if isinstance(value, float) and value == int(value) else _text(value)
+    return _short(_text(value).replace(u'\r', u' ').replace(u'\n', u' '))
+
+
+def _count(value):
+    u"""详情说明里一个列表的项数；空值按 0 项。"""
+    return _text(len(value)) if isinstance(value, list) else u'0'
+
+
+def _flat(text):
+    u"""文本里的换行拍平成空格。"""
+    return _text(text).replace(u'\r', u' ').replace(u'\n', u' ')
+
+
+def _side(mid, prefix, suffix):
+    u"""一对文本里一边的写法：只留不同的部分，去掉的前缀、后缀各用一个省略号代替。"""
+    if not mid:
+        return u'…'
+    return (u'…' if prefix else u'') + _short(mid, DETAIL_VALUE_MAX - 2) + (u'…' if suffix else u'')
+
+
+def _value_pair(old, new):
+    u"""详情说明里一对较长文本的写法：去掉相同的前缀和后缀，只留不同的部分，各自不超过 DETAIL_VALUE_MAX 个字符。"""
+    prefix = 0
+    while prefix < len(old) and prefix < len(new) and old[prefix] == new[prefix]:
+        prefix += 1
+    suffix = 0
+    while (suffix < len(old) - prefix and suffix < len(new) - prefix
+           and old[len(old) - 1 - suffix] == new[len(new) - 1 - suffix]):
+        suffix += 1
+    left, right = old[prefix:len(old) - suffix], new[prefix:len(new) - suffix]
+    return _side(left, prefix, suffix), _side(right, prefix, suffix)
+
+
+def _detail(item, event, names):
+    u"""一条「配置项 × 事件」的详情说明：用一句话说清变了什么。
+        实例：新建实例"名称" / 删除实例"名称"
+        关系：增加关联部署实例"对端实例名" / 删除关联服务集"对端实例名"
+        属性：agent状态"正常"变为"已卸载"；新旧值是列表或字典时只写「已变更」（列表带项数变化）。"""
+    kind, ext, topic = item['kind'], _event_ext(event), _topic(event)
+    if kind == 'instance':
+        instance_name = _text(ext.get('instance_name') or u'').strip()
+        verb = INSTANCE_VERBS.get(topic, u'实例变更')
+        if instance_name and instance_name != _text(_pick(event, 'target_id', 'targetId')).strip():
+            return u'%s"%s"' % (verb, _short(instance_name))
+        return verb
+    if kind == 'relation':
+        verb = u'增加关联' if topic == TOPIC_RELATION_CREATE else u'删除关联'
+        label = _text(ext.get('relation_description') or u'').strip() or item['name'] or item['field']
+        target = _text(ext.get('dst_user_name') or ext.get('dst_instance_name') or ext.get('dst_instance_id') or u'').strip()
+        return verb + label + (u'"%s"' % _short(target) if target else u'')
+    label = names.get(item['id']) or item['name'] or item['id']
+    diff = ext.get('diff_data')
+    entry = diff.get(item['id']) if isinstance(diff, dict) else None
+    if not isinstance(entry, dict):
+        return u'%s已变更' % label
+    old, new = entry.get('old'), entry.get('new')
+    if isinstance(old, list) or isinstance(new, list):
+        return u'%s已变更（%s项变为%s项）' % (label, _count(old), _count(new))
+    if isinstance(old, dict) or isinstance(new, dict):
+        return u'%s已变更' % label
+    if isinstance(old, _STRING_TYPES) and isinstance(new, _STRING_TYPES):
+        old, new = _flat(old), _flat(new)
+        if len(old) > DETAIL_VALUE_MAX or len(new) > DETAIL_VALUE_MAX:
+            pair = _value_pair(old, new)        # 较长的文本只显示不同的部分
+            if pair is None or pair[0] == pair[1]:
+                return u'%s已变更（内容较长，见变更记录）' % label
+            return u'%s"%s"变为"%s"' % ((label,) + pair)
+    return u'%s"%s"变为"%s"' % (label, _value(old), _value(new))
+
+
+def _join_details(details):
+    u"""一条变更的详情说明：命中多项时用「；」连接，超过 DETAIL_ITEMS_MAX 项时其余合并成「等 N 项」。"""
+    if len(details) <= DETAIL_ITEMS_MAX:
+        return u'；'.join(details)
+    return u'%s；等 %d 项' % (u'；'.join(details[:DETAIL_ITEMS_MAX]), len(details))
+
+
+def _build_records(groups, general, defs):
+    u"""事件 → 记录（按事件 ID 去重；同一条变更命中多个配置项时合成一条，变更内容和详情说明分别合并）。
+    每条记录的 item_levels 是按顺序排好的负责人候选 [(级别名, [姓名])]：命中它的各配置项的 owner（按配置顺序），
+    levels 是它们加上 模型 owner → 总负责人。
     变更时间取实例的更新时间 ext_info._ts（即变更真正发生的时刻）；事件上的 ctime 是变更历史落库的时间，
-    延迟落库时会晚很多（实测相差近一小时），只在 _ts 缺失时兜底。"""
+    延迟落库时会晚很多（实测相差近一小时），只在 _ts 缺失时兜底。例外是删除实例：被删的实例带的是它最后一次
+    更新的时间，不是删除的时间，所以删除用 ctime。"""
     records, index = [], {}
-    for model, attr, events in groups:
+    for model, item, events in groups:
+        names = (defs.get(model['object_id']) or {}).get('names') or {}
         for event in events:
             event_id = _event_id(event)
             if not event_id:
                 continue
+            ext, topic = _event_ext(event), _topic(event)
             record = index.get(event_id)
             if record is None:
+                change_time = _int(ext.get('_ts'), 0) or _int(_pick(event, 'ctime'), 0)
+                if topic == INSTANCE_EVENTS['delete']:
+                    change_time = _int(_pick(event, 'ctime'), 0) or change_time
                 record = {'event_id': event_id, 'object_id': model['object_id'], 'object_name': model['object_name'],
-                          'instance_id': _text(_pick(event, 'target_id', 'targetId')).strip(),
-                          'change_time': _int(_event_ext(event).get('_ts'), 0) or _int(_pick(event, 'ctime'), 0),
-                          'contents': [], 'attr_levels': [], 'levels': []}
+                          'instance_id': _text(_pick(event, 'target_id', 'targetId')).strip(), 'change_time': change_time,
+                          'contents': [], 'details': [], 'item_levels': [], 'levels': []}
                 index[event_id] = record
                 records.append(record)
-                for label, names in ((u'模型负责人', model['owner']), (u'总负责人', general)):
-                    if names:
-                        record['levels'].append((label, names))
-            if attr['name'] not in record['contents']:
-                record['contents'].append(attr['name'])
-            level = (u'属性负责人', attr['owner'])
-            if attr['owner'] and level not in record['attr_levels']:
-                record['attr_levels'].append(level)
+                for label, names_ in ((u'模型负责人', model['owner']), (u'总负责人', general)):
+                    if names_:
+                        record['levels'].append((label, names_))
+            content = item['name']
+            if item['kind'] == 'relation' and not item['named']:
+                content = _text(ext.get('relation_description') or u'').strip() or item['field']
+            if content not in record['contents']:
+                record['contents'].append(content)
+            detail = _detail(item, event, names)
+            if detail not in record['details']:
+                record['details'].append(detail)
+            if item['owner']:
+                level = (OWNER_LABELS[item['kind']], item['owner'])
+                if level not in record['item_levels']:
+                    record['item_levels'].append(level)
     for record in records:
-        record['levels'] = record['attr_levels'] + record['levels']
+        record['levels'] = record['item_levels'] + record['levels']
     records.sort(key=lambda record: -record['change_time'])     # 最新的变更排最前（稳定排序，同一时刻保持配置顺序）
     return records
 
@@ -818,6 +1183,7 @@ def _existing(cmdb, event_ids):
 
 def _row(record, user, console):
     row = {'model': record['object_name'], 'content': u'、'.join(record['contents']),
+           RECORD_DETAIL_FIELD: _join_details(record['details']),
            'change_time': _fmt_time(record['change_time']),
            RECORD_UNIQUE_KEY: console + CHANGE_URL_PATH % record['event_id'],
            'instance_url': console + INSTANCE_URL_PATH % (record['object_id'], record['instance_id']),
@@ -890,10 +1256,11 @@ def _send(backend, method, user_name, subject, content):
 
 
 def _notice(records, console):
-    u"""一条通知的 (主题, 正文)：其名下的新增记录 + 变更记录实例列表 URL。"""
+    u"""一条通知的 (主题, 正文)：其名下的新增记录（用详情说明描述变了什么）+ 变更记录实例列表 URL。"""
     lines = [u'您名下有 %d 条实例变更待确认，请点击链接查看，并把「是否确认」改为「是」：' % len(records)]
     for record in records[:NOTICE_MAX_LINES]:
-        lines.append(u'· [%s] %s（%s）' % (record['object_name'], u'、'.join(record['contents']), _fmt_time(record['change_time'])))
+        lines.append(u'· [%s] %s（%s）' % (record['object_name'], _join_details(record['details']),
+                                          _fmt_time(record['change_time'])))
         lines.append(u'  实例：%s' % (console + INSTANCE_URL_PATH % (record['object_id'], record['instance_id'])))
     if len(records) > NOTICE_MAX_LINES:
         lines.append(u'……其余 %d 条见下方列表' % (len(records) - NOTICE_MAX_LINES))
@@ -932,7 +1299,7 @@ def _abort(error):
 
 
 def main():
-    u"""入口：入参 → 配置 → 查变更历史 → 定负责人 → 去重 → 预览或（核对通知方式 → 写入 → 通知）→ 报告。返回退出码。"""
+    u"""入口：入参 → 配置 → 读模型定义 → 查变更历史 → 定负责人 → 去重 → 预览或（核对通知方式 → 写入 → 通知）→ 报告。返回退出码。"""
     started = time.time()
     _read_cli_flags()
     _init_logger()
@@ -955,17 +1322,11 @@ def main():
     LOGGER.debug(u'[main] 开始 动作=%s 时间=%s ~ %s 模型=%d python=%s', _text(action), start_text, end_text,
                  len(models), _text(sys.version.split()[0]))
 
-    # 1) 查变更历史
-    groups, stats = [], []
-    for model in models:
-        for attr in model['attr']:
-            events = _fetch_events(cmdb, model['object_id'], attr['id'], start_text, end_text)
-            unique = len(set([key for key in [_event_id(row) for row in events] if key]))
-            stats.append(u'%s × %s（%s）：%d 条%s' % (
-                model['object_id'], attr['id'], attr['name'], unique,
-                u'' if unique == len(events) else u'（变更历史返回 %d 行，同一事件的多份记录已合并）' % len(events)))
-            groups.append((model, attr, events))
-    records = _build_records(groups, general)
+    # 1) 读模型定义（属性的显示名、关系的边 ID）并核对配置里的 ID，再逐个配置项查变更历史
+    defs, problems = _model_defs(cmdb, models)
+    config_problems = len(problems)
+    groups, stats = _scan(cmdb, models, start_text, end_text)
+    records = _build_records(groups, general, defs)
     # 2) 定负责人
     users = _load_users(cmdb, records)
     owners, owner_labels = {}, {}
@@ -985,7 +1346,7 @@ def main():
         targets.setdefault(owners[record['event_id']]['name'], []).append(record)
     notices = [(user_name, len(targets[user_name])) + _notice(targets[user_name], console)
                for user_name in sorted(targets)]
-    problems, notify_results, written, method, counted = [], [], 0, u'', u''
+    notify_results, written, method, counted = [], 0, u'', u''
     if action == u'执行' and new_records:
         method = _method(backend, cmdb, _input('notify_method'))
         written, counted, note = _write(cmdb, new_records, owners, console)
@@ -1018,17 +1379,18 @@ def main():
         u'命中变更=%d' % len(records), u'已写入过=%d' % (len(records) - len(new_records) - len(missing)),
         u'待写入=%d' % len(new_records), u'本次写入=%d' % written,
         u'定不到负责人=%d' % len(missing),
-        u'涉及负责人=%d 人' % len(set([owners[record['event_id']]['name'] for record in new_records]))])
+        u'涉及负责人=%d 人' % len(set([owners[record['event_id']]['name'] for record in new_records]))]
+        + ([u'配置问题=%d' % config_problems] if config_problems else []))
     lines = [u'%s · %s' % (TOOL_NAME, summary)]
-    lines.append(u'配置（%d 项、%d 个属性）：' % (len(models), len(groups)))
+    lines.append(u'配置（%d 项、%d 个关注点；按%s）：' % (len(models), len(groups), CONFIG_PARSER))
     lines.extend([u'  · %s' % item for item in stats])
-    lines.append(u'负责人规则：属性负责人 → 模型负责人 → 总负责人，取第一个人（总负责人：%s）'
+    lines.append(u'负责人规则：配置里各项的 owner → 模型 owner → 总负责人，取第一个人（总负责人：%s）'
                  % (u'、'.join(general) or u'未填'))
     if users[3]:
         lines.append(u'昵称对应多个用户、没法确定是谁、没按它取的：%s'
                      % u'；'.join([u'%s（%s）' % (nickname, u'、'.join(names))
                                   for nickname, names in sorted(users[3].items())]))
-    lines.append(u'逐条变更（状态 | 变更时间 | 模型 | 变更内容 | 负责人 | 实例URL | 变更记录URL）：')
+    lines.append(u'逐条变更（状态 | 变更时间 | 模型 | 变更内容 | 详情说明 | 负责人 | 实例URL | 变更记录URL）：')
     for record in records:
         if record['event_id'] in existing:
             mark = u'已写入过'
@@ -1036,9 +1398,9 @@ def main():
             mark = u'定不到负责人'
         else:
             mark = u'新增' if action == u'执行' else u'待写入'
-        lines.append(u'%s | %s | %s | %s | %s | %s | %s' % (
+        lines.append(u'%s | %s | %s | %s | %s | %s | %s | %s' % (
             mark, _fmt_time(record['change_time']), record['object_name'], u'、'.join(record['contents']),
-            owner_labels[record['event_id']] or u'-',
+            _join_details(record['details']), owner_labels[record['event_id']] or u'-',
             console + INSTANCE_URL_PATH % (record['object_id'], record['instance_id']),
             console + CHANGE_URL_PATH % record['event_id']))
     if action == u'执行' and new_records:
