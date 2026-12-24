@@ -2405,6 +2405,16 @@ objects:
         · 「XX 组 / XX 部门的人」→ user_groups（先查 USER_GROUP 的显示名）；「有 XX 角色的人」→ roles；
           「所有人 / 任何人」→ allUser=true；「自己负责的 / 我是负责人的」→ filters 里用 {{.Session.User}}；
           「本组成员的」→ {"字段":{"$in":{{.Session.Identity}}}}。
+        · 「绑定给指定的人 / 我要分别绑定不同的用户」→ allUser=false + user_groups 或 roles：平台的策略没有「直接绑定单个用户」
+          这种主体（判定时只按 allUser、user_group.instanceId、role.instanceId 匹配，dao/policy/types.go:109-126），
+          要给不同的人分别授权，就把人建成用户组（或角色）再绑；用户名单没给时先把策略生成成「不勾所有用户、不绑主体」
+          （导入后对谁都不生效，工具会提醒「不会对任何人生效」），由管理员在界面上绑定。
+        · 「这些模型、所有实例、所有权限、allow」→ 每个普通模型一条语句：actions=全权限档位的 8 个、filters=[{}]；
+          USER / USER_GROUP 用专属权限点 + cmdb:instance:list。🔴给它们带上「所有权限」时注意：cmdb:user_invite、
+          permission:create_user_group、permission:assign_user_to_user_group 原先走默认规则（允许所有人），一旦进了策略，
+          默认规则就不再生效——没被绑定的人会失去邀请用户、新建用户组、给用户组加成员的权限（abac_policy_tool check 的
+          [I] 提示会逐条报「原默认规则：允许所有人（不再生效）」）。要不要带上先问用户；「这些模型」指哪些也要先确认范围。
+          这类策略与「创建者或关系人可操作」的策略并存时取并集：被绑定的人全部可操作，其余人仍按关系过滤。
         · 「只能看 / 只读 / 不许改」→ level=read_only；「可以管理 / 能增改删」→ level=operate；
           「全部权限 / 完全控制」→ level=all；「不能删除 / 禁止 XX」→ effect=deny + actions=[cmdb:instance:delete] 等。
         · 「主机 / 交换机 / 应用系统…」→ resource=模型 ID（systems.yaml#easyops-cmdb.common_models 查别名，
