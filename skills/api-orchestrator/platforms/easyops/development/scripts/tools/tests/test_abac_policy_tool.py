@@ -1293,7 +1293,7 @@ class ModelsFromExportTests(TmpCase):
         self.assertTrue((Path(out) / (self.SVC + '.json')).is_file())
         self.assertFalse((Path(out) / (self.ARTIFACT + '.json')).exists())         # 父模型只用来补继承关系，不放进去
         self.assertEqual(provenance[self.HOST]['serviceSets'], [self.SSET, 'user-own'])
-        self.assertIn('核对部署链用）：APPLICATION@ONEMODEL、SERVICE@ONEMODEL', stdout)
+        self.assertIn('核对部署链用，含 --also 指定的）：APPLICATION@ONEMODEL、SERVICE@ONEMODEL', stdout)
 
     def test_refuses_while_a_platform_parent_detail_is_missing(self):
         code, stdout, _stderr, out, _provenance = self.run_convert(with_resource=False)
@@ -1341,6 +1341,97 @@ class ModelsFromExportTests(TmpCase):
             'creator', 'deployedServices.serviceSets.system.owner.name', 'deployedServices.serviceSets.system.owner_a.name',
             'serviceSets.system.owner.name', 'serviceSets.system.owner_a.name',
             'services.serviceSets.system.owner.name', 'services.serviceSets.system.owner_a.name'])
+
+class UnderApplicationTests(TmpCase):
+    """own-spec --rule actual --under-application：导出里没有、但挂在应用下的模型（制品、应用服务）经所属应用找系统的负责人角色。"""
+    APP, SVC, SYSTEM = ActualRuleTests.APP, ActualRuleTests.SVC, ActualRuleTests.SYSTEM
+    ARTIFACT = '_ARTIFACT'
+
+    def platform_dir(self):
+        """平台内置模型：应用、服务集、应用服务、制品；应用服务既有指向应用的关系，也有指向服务集的关系"""
+        folder = self.tmp / 'platform'
+        folder.mkdir(exist_ok=True)
+        items = [
+            ActualRuleTests._model(self.SYSTEM, '系统', fwd=[('owner', 'USER', '运维负责人'), ('owner_a', 'USER', '负责人A角')]),
+            ActualRuleTests._model(self.APP, '应用', fwd=[('system', self.SYSTEM, '系统'), ('services', self.SVC, '应用服务'),
+                                                      ('easyopsArtifacts', self.ARTIFACT, 'easyops 制品包')]),
+            ActualRuleTests._model(ActualRuleTests.SSET, '服务集', fwd=[('system', self.SYSTEM, '应用系统')]),
+            ActualRuleTests._model(self.SVC, '应用服务', fwd=[('application', self.APP, '应用'), ('serviceSets', ActualRuleTests.SSET, '所属服务集')]),
+            ActualRuleTests._model(self.ARTIFACT, '制品', fwd=[('apps', self.APP, '关联应用'), ('repository', 'ARTIFACT_REPO@ONEMODEL', '所在仓库')]),
+            ActualRuleTests._model(ActualRuleTests.HOST, '主机', fwd=[('serviceSets', ActualRuleTests.SSET, '服务集')]),
+        ]
+        for item in items:
+            (folder / (item['data']['objectId'] + '.json')).write_text(json.dumps(item, ensure_ascii=False), encoding='utf-8')
+        return folder
+
+    def run_all(self, under_application, *convert_extra):
+        """导出里只有系统、应用；制品和应用服务不在导出里。返回 (规格, 转换输出, own-spec 输出)"""
+        export = self.tmp / 'export.json'
+        system = ActualRuleTests._model(self.SYSTEM, '系统', fwd=[('owner', 'USER', '运维负责人'), ('owner_a', 'USER', '负责人A角')])['data']
+        application = ActualRuleTests._model(self.APP, '应用', fwd=[('system', self.SYSTEM, '系统'), ('services', self.SVC, '应用服务'),
+                                                                   ('easyopsArtifacts', self.ARTIFACT, 'easyops 制品包')])['data']
+        export.write_text(json.dumps([system, application], ensure_ascii=False), encoding='utf-8')
+        out = str(self.tmp / 'models')
+        code, stdout, _stderr = self.run_tool('models-from-export', '--export', str(export), '--platform-dir', str(self.platform_dir()),
+                                              '--out', out, *convert_extra)
+        self.assertEqual(code, 0, stdout)
+        spec_path = str(self.tmp / 'policies.json')
+        code, own_out, _stderr = self.run_tool('own-spec', '--rule', 'actual', '--model-dir', out, '--object-ids', str(export),
+                                               '--under-application', under_application, '--out', spec_path)
+        self.assertEqual(code, 0, own_out)
+        self.assertTrue((Path(out) / (self.SVC + '.json')).is_file())               # 部署链上的应用服务总会放入
+        return json.loads(Path(spec_path).read_text(encoding='utf-8')), stdout, own_out
+
+    def test_also_puts_platform_models_into_the_output(self):
+        _spec, stdout, _own_out = self.run_all(self.ARTIFACT, '--also', self.ARTIFACT)
+        self.assertIn('--also 指定的）：SERVICE_SET@ONEMODEL、SERVICE@ONEMODEL、HOST、%s' % self.ARTIFACT, stdout)
+        self.assertTrue((self.tmp / 'models' / (self.ARTIFACT + '.json')).is_file())
+
+    def test_artifact_and_service_reach_the_system_through_the_application(self):
+        spec, _stdout, own_out = self.run_all('%s,%s' % (self.ARTIFACT, self.SVC), '--also', self.ARTIFACT)
+        by = {p['statements'][0]['resource']: p for p in spec['policies']}
+        self.assertEqual(sorted(by), sorted([self.SYSTEM, self.APP, self.ARTIFACT, self.SVC]))
+        self.assertEqual(ActualRuleTests.keys(spec, self.ARTIFACT), ['creator', 'apps.system.owner.name', 'apps.system.owner_a.name'])
+        # 只经所属应用；应用服务自己指向服务集的那条关系不在这里使用
+        self.assertEqual(ActualRuleTests.keys(spec, self.SVC), ['creator', 'application.system.owner.name', 'application.system.owner_a.name'])
+        self.assertIn('cmdb:instance:update', by[self.ARTIFACT]['statements'][0]['actions'])
+        self.assertIn('挂在应用下的模型 2 个', own_out)
+
+    def test_merge_and_missing_detail(self):
+        spec_path = str(self.tmp / 'merged.json')
+        out = str(self.tmp / 'models')
+        export = self.tmp / 'export.json'
+        export.write_text(json.dumps([ActualRuleTests._model(self.SYSTEM, '系统', fwd=[('owner', 'USER', '运维负责人')])['data'],
+                                      ActualRuleTests._model(self.APP, '应用', fwd=[('system', self.SYSTEM, '系统')])['data']],
+                                     ensure_ascii=False), encoding='utf-8')
+        code, _stdout, _stderr = self.run_tool('models-from-export', '--export', str(export), '--platform-dir', str(self.platform_dir()),
+                                               '--out', out, '--also', self.ARTIFACT)
+        self.assertEqual(code, 0)
+        code, stdout, _stderr = self.run_tool('own-spec', '--rule', 'actual', '--merge', '--name', '全部模型', '--model-dir', out,
+                                              '--object-ids', str(export), '--under-application', '%s,GHOST@ONEMODEL' % self.ARTIFACT,
+                                              '--out', spec_path)
+        self.assertEqual(code, 0, stdout)
+        spec = json.loads(Path(spec_path).read_text(encoding='utf-8'))
+        self.assertEqual([p['name'] for p in spec['policies']], ['全部模型'])
+        resources = {st['resource'] for st in spec['policies'][0]['statements']}
+        self.assertEqual(sorted(resources), sorted([self.SYSTEM, self.APP, self.ARTIFACT]))
+        self.assertIn('没有详情文件、未生成 1 个：GHOST@ONEMODEL', stdout)       # 清单和平台目录里都没有的模型如实说明
+
+    def test_blocked_when_the_application_has_no_way_to_the_system(self):
+        folder = self.platform_dir()
+        (folder / (self.APP + '.json')).write_text(json.dumps(ActualRuleTests._model(self.APP, '应用', fwd=[]), ensure_ascii=False), encoding='utf-8')
+        export = self.tmp / 'export.json'
+        export.write_text(json.dumps([ActualRuleTests._model(self.APP, '应用', fwd=[])['data'],
+                                      ActualRuleTests._model(self.ARTIFACT, '制品', fwd=[('apps', self.APP, '关联应用')])['data']],
+                                     ensure_ascii=False), encoding='utf-8')
+        out, spec_path = str(self.tmp / 'models'), str(self.tmp / 'policies.json')
+        code, _stdout, _stderr = self.run_tool('models-from-export', '--export', str(export), '--platform-dir', str(folder), '--out', out)
+        self.assertEqual(code, 0)
+        code, stdout, _stderr = self.run_tool('own-spec', '--rule', 'actual', '--model-dir', out, '--object-ids', str(export),
+                                              '--under-application', self.ARTIFACT, '--out', spec_path)
+        self.assertEqual(code, 2, stdout)
+        self.assertIn('应用（%s）的详情缺失或它没有指向系统的关系' % self.APP, stdout)
+        self.assertFalse(Path(spec_path).exists())
 
 class CommandLineTests(TmpCase):
     def inputs(self):

@@ -46,6 +46,10 @@
   python3 abac_policy_tool.py models-from-export --export models-export.json --platform-dir platform-models \
     --out models-from-export --provenance provenance.json
   #     系统上有哪些负责人角色以这份 JSON 为准，不要因为手头的环境没有就改用现网模型。
+  #     模型不在导出里、但和导出里的模型有关联时（如制品、应用服务挂在应用下）：--also 把它们的平台内置定义一并放入；
+  #     own-spec --under-application 让它们只经「所属应用 → 系统」找系统的负责人角色（外加创建者）。
+  python3 abac_policy_tool.py own-spec --rule actual --merge --name <策略名> --model-dir models-from-export \
+      --object-ids models-export.json --under-application _ARTIFACT,SERVICE@ONEMODEL --out policies.json
 
 策略规格 JSON（--spec）:
   {
@@ -110,7 +114,7 @@ import sys
 import traceback
 from collections import OrderedDict
 
-TOOL_VERSION = "1.0.3"
+TOOL_VERSION = "1.0.4"
 TOOL_NAME = "abac_policy_tool"
 
 EXIT_OK, EXIT_ERROR, EXIT_INVALID = 0, 1, 2
@@ -1258,7 +1262,8 @@ ACTUAL_SPECIAL_CLAUSES = OrderedDict([
               ("_ORGANIZATION_DEPARTMENT._DEPARTMENT_MEMBER.name", "同一组织架构部门下的用户"),
               ("_ORGANIZATION_UNIT._UNIT_MEMBER.name", "同一组织架构单位下的用户")]),
 ])
-ACTUAL_CATEGORY_LABELS = OrderedDict([("system", "系统族"), ("device", "其他设备"), ("special", "用户组 / 组织架构 / 用户")])
+ACTUAL_CATEGORY_LABELS = OrderedDict([("system", "系统族"), ("application", "挂在应用下的模型"), ("device", "其他设备"),
+                                         ("special", "用户组 / 组织架构 / 用户")])
 
 
 def model_edges(models_dir, object_id):
@@ -1316,12 +1321,14 @@ def actual_system_chains(models_dir, object_id):
     return sorted(set(chains)), sorted(set(missing))
 
 
-def analyze_actual(models_dir, infos, roles, hints):
+def analyze_actual(models_dir, infos, roles, hints, under_application=()):
     """按规则 actual 逐个模型算出关系路径。返回 (条目列表, 需要补取详情的部署链模型列表)。
 
     条目：objectId / name / category(system|device|special) / relationPaths / labels / unusedChains / dropped。
       unusedChains：其他设备虽然能沿所属关系走到系统、但按规则没有使用的链路（只用于汇报）；
       dropped：特殊模型的路径在目标环境找不到对应关系、已去掉的。
+    under_application：挂在应用下的模型（如制品、应用服务），只经「所属应用 → 系统」找系统的负责人角色，
+      应用上找不到指向系统的关系时记进需要补取详情的列表。
     """
     entries, need_chain = [], []
     for info in infos:
@@ -1339,6 +1346,17 @@ def analyze_actual(models_dir, infos, roles, hints):
             entry["dropped"] = [path for path, _label in dropped]
             entry["relationPaths"] = [path for path, _label in kept]
             entry["labels"] = [label for _path, label in kept]
+        elif oid in under_application:
+            # 挂在应用下的模型（如制品、应用服务）：只经「所属应用 → 系统」找系统的负责人角色
+            entry["category"] = "application"
+            application = model_edges(models_dir, CHAIN_APPLICATION)
+            if application is None or "system" not in set(side for side, _t, _n in application):
+                need_chain.append(CHAIN_APPLICATION)
+            app_sides = sorted(set(side for side, target, _name in edges if target == CHAIN_APPLICATION))
+            for side in app_sides:
+                for role in roles:
+                    entry["relationPaths"].append(side + ".system." + role + ".name")
+            entry["labels"] = [side + " → 所属应用 → 系统的" + "/".join(roles) for side in app_sides]
         elif oid in CHAIN_LEVEL or CHAIN_ARTIFACT_INST in parents:
             entry["category"] = "system"
             chains, missing = actual_system_chains(models_dir, oid)
@@ -1396,9 +1414,16 @@ def _cmd_own_spec_actual(args, models_dir, object_ids, only, exclude):
         print("== 无法生成：系统（%s）上没有这些负责人角色里的任何一个：%s ==" % (CHAIN_SYSTEM, args.system_roles))
         print("  处理：用 --system-roles 指定目标环境的系统上实际存在的角色关系 id。")
         return EXIT_INVALID
+    under_application = [oid.strip() for oid in (args.under_application or "").split(",") if oid.strip()]
+    object_ids = object_ids + [oid for oid in under_application if oid not in object_ids]
     infos, missing, _need_parents = analyze_models(models_dir, object_ids)
     selected = _select(infos, only, exclude)
-    entries, need_chain = analyze_actual(models_dir, selected, roles, hints)
+    entries, need_chain = analyze_actual(models_dir, selected, roles, hints, under_application)
+    if need_chain and CHAIN_APPLICATION in need_chain and not args.allow_unresolved:
+        print("== 无法生成：挂在应用下的模型要经「所属应用 → 系统」找关系人，但应用（%s）的详情缺失或它没有指向系统的关系 =="
+              % CHAIN_APPLICATION)
+        print("  处理：把应用的详情（object_model detail %s --ignoreAttrPermission=true）放进 %s 再重跑。" % (CHAIN_APPLICATION, models_dir))
+        return EXIT_INVALID
     if need_chain and not args.allow_unresolved:
         print("== 无法生成：%d 个部署链上的模型缺少详情，所属关系是否成立无法确定 ==" % len(need_chain))
         for oid in need_chain:
@@ -1496,7 +1521,7 @@ def _relation_sides(object_id, relations, source):
     return sides
 
 
-def build_models_from_export(models, platform_dir):
+def build_models_from_export(models, platform_dir, also=()):
     """返回 (输出详情表 {模型 ID: 详情}, 出处表 {模型 ID: {本侧关系 id: [对端模型, 出处]}}, 缺定义的平台模型列表)。
 
     出处：user-own 导出里自己定义；user-reverse 导出里别的模型定义、对端是它；inherited:<父模型> 继承来的（取平台内置定义）；platform 平台内置模型。
@@ -1556,7 +1581,7 @@ def build_models_from_export(models, platform_dir):
         files[oid] = OrderedDict(model)
         files[oid]["relation_list"] = list(relations.values())
         provenance[oid] = _relation_sides(oid, relations, source)
-    for oid in EXPORT_CHAIN_MODELS:
+    for oid in list(EXPORT_CHAIN_MODELS) + [oid for oid in also if oid not in EXPORT_CHAIN_MODELS]:
         if oid in by_id:
             continue
         detail = platform_detail(oid)
@@ -1589,7 +1614,8 @@ def cmd_models_from_export(args):
     if os.path.isdir(args.out) and os.listdir(args.out):
         print("[E] 输出目录不是空的：%s（新旧模型详情混在一起会让关系算错，换一个空目录）" % args.out)
         return EXIT_INVALID
-    files, provenance, missing = build_models_from_export(models, platform_dir)
+    also = [oid.strip() for oid in (args.also or "").split(",") if oid.strip()]
+    files, provenance, missing = build_models_from_export(models, platform_dir, also)
     if missing and not args.allow_missing:
         print("== 无法生成：%d 个平台内置模型在 %s 里没有详情（父模型缺了继承关系就定不准，部署链上的模型缺了链路就核对不了）==" % (
             len(missing), platform_dir))
@@ -1612,7 +1638,7 @@ def cmd_models_from_export(args):
     print("== 已转换 %d 个模型 → %s ==" % (len(models), args.out))
     print("  关系共 %d 条：导出里自己定义 %d、导出里别的模型指向它 %d、从父模型继承 %d（继承部分取平台内置模型的定义）" % (
         count("user-own") + count("user-reverse") + count("inherited"), count("user-own"), count("user-reverse"), count("inherited")))
-    print("  另放入 %d 个平台内置模型（核对部署链用）：%s" % (len(copied), "、".join(copied) or "无"))
+    print("  另放入 %d 个平台内置模型（核对部署链用，含 --also 指定的）：%s" % (len(copied), "、".join(copied) or "无"))
     if dropped:
         print("  提醒：导出里有 %d 项不是带 objectId 的模型对象，已忽略" % dropped)
     if missing:
@@ -1752,6 +1778,8 @@ EXAMPLES = """\
   %(prog)s relations --model-dir models --object-ids object-ids.txt
   %(prog)s own-spec --model-dir models --object-ids object-ids.txt --name-prefix "【E2E】" --out policies.json
   # 用户给了平台导出的模型定义 JSON 时以它为准：先转成模型详情目录（补上继承来的关系），再按 5b 生成
+  #     导出里没有、但挂在应用下的模型（如制品、应用服务）用 --also 放进来，生成时用 --under-application 让它们经所属应用找系统
+  %(prog)s models-from-export --export models-export.json --platform-dir platform-models --out models-from-export --also _ARTIFACT
   %(prog)s models-from-export --export models-export.json --platform-dir platform-models --out models-from-export
   # 关系人按每个模型实际有的关系找，并合并成一条策略（模型详情目录里还要有部署链上的模型，见文件头 5b）
   %(prog)s own-spec --rule actual --merge --name "全部模型 仅创建者或关系人可操作" \
@@ -1990,6 +2018,9 @@ def build_parser():
                    help="--rule actual：系统上算作负责人的关系 id，目标环境有哪几个就用哪几个。默认 %s" % ",".join(DEFAULT_SYSTEM_ROLES))
     p.add_argument("--device-hints", metavar="词,词,…", default=",".join(DEFAULT_DEVICE_HINTS),
                    help="--rule actual：其他设备的关系显示名里含哪些词算「负责人之类」。默认 %s" % ",".join(DEFAULT_DEVICE_HINTS))
+    p.add_argument("--under-application", metavar="ID,ID,…", default="",
+                   help="--rule actual：挂在应用下的模型（如制品 _ARTIFACT、应用服务 SERVICE@ONEMODEL）。它们只经「所属应用 → 系统」"
+                        "找系统的负责人角色，外加创建者；清单里没有的会一并处理（详情要在 --model-dir 里）")
     p.add_argument("--out", required=True, metavar="OUT.json", help="输出的策略规格 JSON，交给 check / build 的 --spec")
     p.set_defaults(func=cmd_own_spec)
     p = sub.add_parser(
@@ -2008,6 +2039,9 @@ def build_parser():
     p.add_argument("--provenance", metavar="JSON",
                    help="（可选）把每条关系的出处写成 JSON：user-own 导出里自己定义 / user-reverse 导出里别的模型指向它 / "
                         "inherited:<父模型> 继承来的 / platform 平台内置模型")
+    p.add_argument("--also", metavar="ID,ID,…", default="",
+                   help="导出里没有、但要一并放进输出的平台内置模型（如制品 _ARTIFACT），从 --platform-dir 取；"
+                        "之后用 own-spec --under-application 让它们经所属应用找系统的负责人角色")
     p.add_argument("--allow-missing", action="store_true",
                    help="平台内置模型详情缺失时照常输出（默认拒绝：缺了继承关系就定不准）")
     p.set_defaults(func=cmd_models_from_export)

@@ -2533,6 +2533,12 @@ objects:
           转成模型详情目录（继承关系按导出里登记的父模型，从平台内置模型的详情目录补上，并记录每条关系的出处），
           再 own-spec --rule actual；系统上有哪些负责人角色按导出里实际有的（用户那份是 owner 运维负责人、
           owner_a / owner_b / owner_c 负责人 A / B / C 角，另有 developer、ownership 不算负责人角色）。
+        · 挂在应用下、但不在用户模型 JSON 里的模型（2026-12-24 用户要求加制品 _ARTIFACT、应用服务 SERVICE@ONEMODEL）：
+          它们和应用的关联出自用户 JSON 里「应用」模型上的关系（应用.easyopsArtifacts → _ARTIFACT.apps、
+          应用.services → SERVICE@ONEMODEL.application），模型本身取平台内置定义（models-from-export --also）；
+          规则是「创建者，或经所属应用找到的系统的负责人角色」：own-spec --rule actual
+          --under-application _ARTIFACT,SERVICE@ONEMODEL → apps.system.owner_a.name、application.system.owner_a.name。
+          用户说的是「和应用关联」，所以应用服务自己指向服务集的那条关系没有使用（要的话说一声）。
         · 关系路径最终要在导入的目标环境核实（手头环境只能核实它也有的关系）：对该模型发只读查询
           query={<路径>: {$exists: true}}，路径不存在时 CMDB 报 Invalid query field。2026-12-23 按用户 JSON 生成的 768 条路径
           逐跳对照模型定义全部成立；在配置环境能查的 206 条全部存在，负责人 A / B / C 的 558 条配置环境没有、查不了。
