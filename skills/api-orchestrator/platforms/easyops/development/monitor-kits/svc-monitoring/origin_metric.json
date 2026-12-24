@@ -1,0 +1,502 @@
+[
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "m_svc_pool_overalloc",
+    "labels": [],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "ip",
+        "readOnly": false
+      },
+      {
+        "name": "pool_name",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "m_svc_pool_real_capacity",
+    "labels": [],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "ip",
+        "readOnly": false
+      },
+      {
+        "name": "pool_name",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "m_svc_pool_free",
+    "labels": [],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "ip",
+        "readOnly": false
+      },
+      {
+        "name": "pool_name",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "m_svc_pool_capacity",
+    "labels": [],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "ip",
+        "readOnly": false
+      },
+      {
+        "name": "pool_name",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "m_svc_used_volume_capacity",
+    "labels": [],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "ip",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "m_svc_pool_status",
+    "labels": [],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "ip",
+        "readOnly": false
+      },
+      {
+        "name": "pool_name",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "m_svc_total_iops",
+    "labels": [],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "ip",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "m_svc_node_status",
+    "labels": [],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "ip",
+        "readOnly": false
+      },
+      {
+        "name": "node_name",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "m_svc_cpu_pct",
+    "labels": [],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "ip",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "m_svc_node_cpu_pct",
+    "labels": [],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "ip",
+        "readOnly": false
+      },
+      {
+        "name": "node_name",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "m_svc_status",
+    "labels": [],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "ip",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "m_svc_fc_port_status",
+    "labels": [],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "ip",
+        "readOnly": false
+      },
+      {
+        "name": "port_name",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "m_svc_total_capacity",
+    "labels": [],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "ip",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "m_svc_write_latency",
+    "labels": [],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "ip",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "m_svc_cache_hit_pct",
+    "labels": [],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "ip",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "m_svc_fc_port_speed",
+    "labels": [],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "ip",
+        "readOnly": false
+      },
+      {
+        "name": "port_name",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "m_svc_cache_iops",
+    "labels": [],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "ip",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "m_svc_alerts_critical",
+    "labels": [],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "ip",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "m_svc_volume_capacity",
+    "labels": [],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "ip",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "m_svc_node_throughput",
+    "labels": [],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "ip",
+        "readOnly": false
+      },
+      {
+        "name": "node_name",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "m_svc_alerts_info",
+    "labels": [],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "ip",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "m_svc_pool_used",
+    "labels": [],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "ip",
+        "readOnly": false
+      },
+      {
+        "name": "pool_name",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "m_svc_read_iops",
+    "labels": [],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "ip",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "m_svc_free_capacity",
+    "labels": [],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "ip",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "m_svc_write_iops",
+    "labels": [],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "ip",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "m_svc_alerts_warning",
+    "labels": [],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "ip",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "m_svc_write_throughput",
+    "labels": [],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "ip",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "m_svc_read_latency",
+    "labels": [],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "ip",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "m_svc_used_capacity",
+    "labels": [],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "ip",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "m_svc_node_iops",
+    "labels": [],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "ip",
+        "readOnly": false
+      },
+      {
+        "name": "node_name",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "double",
+    "instanceId": "",
+    "key": "m_svc_read_throughput",
+    "labels": [],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "ip",
+        "readOnly": false
+      }
+    ]
+  },
+  {
+    "agentType": "easyops",
+    "dataType": "string",
+    "instanceId": "",
+    "key": "m_svc_pool_state",
+    "labels": [],
+    "metricType": "gauge",
+    "tagDefine": [
+      {
+        "name": "ip",
+        "readOnly": false
+      },
+      {
+        "name": "pool_name",
+        "readOnly": false
+      }
+    ]
+  }
+]

@@ -1,0 +1,3 @@
+id,name,status,mdisk_count,vdisk_count,capacity,extent_size,free_capacity,virtual_capacity,used_capacity,real_capacity,overallocation,warning,easy_tier,easy_tier_status
+0,mdiskgrp0,degraded,4,0,34.2GB,16,34.2GB,0,0,0,0,0,auto,inactive
+1,mdiskgrp1,online,4,6,200GB,16,100GB,400GB,75GB,100GB,200,80,on,active

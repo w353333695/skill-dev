@@ -1,0 +1,29 @@
+id,000002007A00A0FE
+name,build1
+location,local
+partnership,
+bandwidth,
+total_mdisk_capacity,90.7GB
+space_in_mdisk_grps,90.7GB
+space_allocated_to_vdisks,14.99GB
+total_free_space,75.7GB
+statistics_status,on
+statistics_frequency,15
+required_memory,0
+cluster_locale,en_US
+time_zone,522 UTC
+code_level,6.1.0.0 (build 47.3.1009031000)
+FC_port_speed,2Gb
+console_IP,9.71.46.186:443
+id_alias,000002007A00A0FE
+gm_link_tolerance,300
+gm_inter_cluster_delay_simulation,0
+gm_intra_cluster_delay_simulation,0
+email_reply,
+email_contact,
+email_contact_primary,
+email_contact_alternate,
+email_contact_location,
+email_state,stopped
+inventory_mail_interval,0
+total_vdiskcopy_capacity,15.71GB

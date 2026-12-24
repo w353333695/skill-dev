@@ -1,0 +1,92 @@
+type: simple-script
+name: SVC监控套件
+version: "1.0.12"
+command:
+    collect:
+        interpreter: ""
+        scriptPath:
+            - src
+            - SVC监控.py
+        type: python
+        user: ""
+params:
+    - ip
+    - username
+    - password
+    - ssh_port
+    - api_port
+paramDefine:
+    - name: ip
+      valueType: string
+      defaultValue: $.ip
+      display: true
+      displayName: "管理IP"
+      description: "SVC集群管理IP地址"
+      use: collectParams
+      optional: false
+      isFromSecret: false
+      isEncrypt: false
+      extraArgs: null
+    - name: username
+      valueType: string
+      defaultValue: superuser
+      display: true
+      displayName: "管理员用户名"
+      description: "SVC管理员用户名"
+      use: collectParams
+      optional: false
+      isFromSecret: false
+      isEncrypt: false
+      extraArgs: null
+    - name: password
+      valueType: password
+      defaultValue: ""
+      display: true
+      displayName: "管理员密码"
+      description: "SVC管理员密码"
+      use: collectParams
+      optional: false
+      isFromSecret: true
+      isEncrypt: true
+      extraArgs: null
+    - name: ssh_port
+      valueType: string
+      defaultValue: "22"
+      display: true
+      displayName: "SSH端口"
+      description: "SSH端口"
+      use: collectParams
+      optional: true
+      isFromSecret: false
+      isEncrypt: false
+      extraArgs: null
+    - name: api_port
+      valueType: string
+      defaultValue: "7443"
+      display: true
+      displayName: "API端口"
+      description: "REST API端口(HTTPS)"
+      use: collectParams
+      optional: true
+      isFromSecret: false
+      isEncrypt: false
+      extraArgs: null
+agentType: easyops
+category: 存储相关
+scriptType: python
+interpreter: ""
+memo: IBM SVC / Spectrum Virtualize 双通道监控（API优先，SSH回退），兼容 v7/v8
+icon: null
+relateObjectId: STORAGE@ONEMODEL
+installPath: SVC监控套件
+samplerType: metric_sampler
+jobFilter: null
+protected: false
+noPackage: false
+collectType: []
+collectAgent: ""
+group: []
+rating: 0
+metricbeatName: ""
+processors: []
+extInfo: null

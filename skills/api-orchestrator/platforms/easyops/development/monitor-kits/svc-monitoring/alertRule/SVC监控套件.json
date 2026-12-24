@@ -1,0 +1,623 @@
+{
+  "alertConditionStrategy": [
+    {
+      "alertInterval": 60,
+      "conditionType": "metricThreshold",
+      "conditionsOperator": "or",
+      "effectiveTime": {
+        "static": {
+          "dayEndTime": "23:59:59",
+          "dayOfWeek": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            0
+          ],
+          "dayStartTime": "00:00:00"
+        },
+        "type": "static"
+      },
+      "eventFilterQuery": {
+        "filter": {
+          "conditionGroup": [
+            {
+              "conditionList": []
+            }
+          ]
+        },
+        "type": "filter"
+      },
+      "instanceId": "alertConditions-strategy-4f2dfffb7c2a",
+      "multiConditions": [
+        {
+          "alertCount": 3,
+          "alertDims": null,
+          "comparators": [
+            {
+              "level": "warning",
+              "threshold": 1,
+              "displayThreshold": 1,
+              "tolerance": 0,
+              "type": "smaller_than"
+            },
+            {
+              "level": "critical",
+              "threshold": 1,
+              "displayThreshold": 1,
+              "tolerance": 0,
+              "type": "smaller_than"
+            }
+          ],
+          "detectWindow": 3,
+          "metricName": "m_svc_status",
+          "mode": "static",
+          "recoverCount": 3,
+          "type": "smaller_than"
+        },
+        {
+          "alertCount": 3,
+          "alertDims": null,
+          "comparators": [
+            {
+              "level": "warning",
+              "threshold": 1,
+              "displayThreshold": 1,
+              "tolerance": 0,
+              "type": "smaller_than"
+            },
+            {
+              "level": "critical",
+              "threshold": 1,
+              "displayThreshold": 1,
+              "tolerance": 0,
+              "type": "smaller_than"
+            }
+          ],
+          "detectWindow": 3,
+          "metricName": "m_svc_node_status",
+          "mode": "static",
+          "recoverCount": 3,
+          "type": "smaller_than"
+        },
+        {
+          "alertCount": 3,
+          "alertDims": null,
+          "comparators": [
+            {
+              "level": "warning",
+              "threshold": 1,
+              "displayThreshold": 1,
+              "tolerance": 0,
+              "type": "smaller_than"
+            },
+            {
+              "level": "critical",
+              "threshold": 1,
+              "displayThreshold": 1,
+              "tolerance": 0,
+              "type": "smaller_than"
+            }
+          ],
+          "detectWindow": 3,
+          "metricName": "m_svc_pool_status",
+          "mode": "static",
+          "recoverCount": 3,
+          "type": "smaller_than"
+        },
+        {
+          "alertCount": 3,
+          "alertDims": null,
+          "comparators": [
+            {
+              "level": "warning",
+              "threshold": 1,
+              "displayThreshold": 1,
+              "tolerance": 0,
+              "type": "smaller_than"
+            },
+            {
+              "level": "critical",
+              "threshold": 1,
+              "displayThreshold": 1,
+              "tolerance": 0,
+              "type": "smaller_than"
+            }
+          ],
+          "detectWindow": 3,
+          "metricName": "m_svc_vol_status",
+          "mode": "static",
+          "recoverCount": 3,
+          "type": "smaller_than"
+        },
+        {
+          "alertCount": 3,
+          "alertDims": null,
+          "comparators": [
+            {
+              "level": "warning",
+              "threshold": 1,
+              "displayThreshold": 1,
+              "tolerance": 0,
+              "type": "smaller_than"
+            },
+            {
+              "level": "critical",
+              "threshold": 1,
+              "displayThreshold": 1,
+              "tolerance": 0,
+              "type": "smaller_than"
+            }
+          ],
+          "detectWindow": 3,
+          "metricName": "m_svc_canister_status",
+          "mode": "static",
+          "recoverCount": 3,
+          "type": "smaller_than"
+        },
+        {
+          "alertCount": 3,
+          "alertDims": null,
+          "comparators": [
+            {
+              "level": "warning",
+              "threshold": 1,
+              "displayThreshold": 1,
+              "tolerance": 0,
+              "type": "smaller_than"
+            },
+            {
+              "level": "critical",
+              "threshold": 1,
+              "displayThreshold": 1,
+              "tolerance": 0,
+              "type": "smaller_than"
+            }
+          ],
+          "detectWindow": 3,
+          "metricName": "m_svc_psu_status",
+          "mode": "static",
+          "recoverCount": 3,
+          "type": "smaller_than"
+        },
+        {
+          "alertCount": 3,
+          "alertDims": null,
+          "comparators": [
+            {
+              "level": "warning",
+              "threshold": 1,
+              "displayThreshold": 1,
+              "tolerance": 0,
+              "type": "smaller_than"
+            },
+            {
+              "level": "critical",
+              "threshold": 1,
+              "displayThreshold": 1,
+              "tolerance": 0,
+              "type": "smaller_than"
+            }
+          ],
+          "detectWindow": 3,
+          "metricName": "m_svc_battery_status",
+          "mode": "static",
+          "recoverCount": 3,
+          "type": "smaller_than"
+        },
+        {
+          "alertCount": 3,
+          "alertDims": null,
+          "comparators": [
+            {
+              "level": "warning",
+              "threshold": 1,
+              "displayThreshold": 1,
+              "tolerance": 0,
+              "type": "smaller_than"
+            },
+            {
+              "level": "critical",
+              "threshold": 1,
+              "displayThreshold": 1,
+              "tolerance": 0,
+              "type": "smaller_than"
+            }
+          ],
+          "detectWindow": 3,
+          "metricName": "m_svc_drive_status",
+          "mode": "static",
+          "recoverCount": 3,
+          "type": "smaller_than"
+        },
+        {
+          "alertCount": 3,
+          "alertDims": null,
+          "comparators": [
+            {
+              "level": "warning",
+              "threshold": 1,
+              "displayThreshold": 1,
+              "tolerance": 0,
+              "type": "smaller_than"
+            },
+            {
+              "level": "critical",
+              "threshold": 1,
+              "displayThreshold": 1,
+              "tolerance": 0,
+              "type": "smaller_than"
+            }
+          ],
+          "detectWindow": 3,
+          "metricName": "m_svc_fc_port_status",
+          "mode": "static",
+          "recoverCount": 3,
+          "type": "smaller_than"
+        },
+        {
+          "alertCount": 3,
+          "alertDims": null,
+          "comparators": [
+            {
+              "level": "warning",
+              "threshold": 1,
+              "displayThreshold": 1,
+              "tolerance": 0,
+              "type": "smaller_than"
+            },
+            {
+              "level": "critical",
+              "threshold": 1,
+              "displayThreshold": 1,
+              "tolerance": 0,
+              "type": "smaller_than"
+            }
+          ],
+          "detectWindow": 3,
+          "metricName": "m_svc_ip_port_status",
+          "mode": "static",
+          "recoverCount": 3,
+          "type": "smaller_than"
+        },
+        {
+          "alertCount": 1,
+          "alertDims": null,
+          "comparators": [
+            {
+              "level": "warning",
+              "threshold": 0,
+              "displayThreshold": 0,
+              "tolerance": 0,
+              "type": "bigger_than"
+            },
+            {
+              "level": "critical",
+              "threshold": 0,
+              "displayThreshold": 0,
+              "tolerance": 0,
+              "type": "bigger_than"
+            }
+          ],
+          "detectWindow": 3,
+          "metricName": "m_svc_canister_fault",
+          "mode": "static",
+          "recoverCount": 3,
+          "type": "bigger_than"
+        },
+        {
+          "alertCount": 1,
+          "alertDims": null,
+          "comparators": [
+            {
+              "level": "warning",
+              "threshold": 0,
+              "displayThreshold": 0,
+              "tolerance": 0,
+              "type": "bigger_than"
+            },
+            {
+              "level": "critical",
+              "threshold": 0,
+              "displayThreshold": 0,
+              "tolerance": 0,
+              "type": "bigger_than"
+            }
+          ],
+          "detectWindow": 3,
+          "metricName": "m_svc_psu_fault",
+          "mode": "static",
+          "recoverCount": 3,
+          "type": "bigger_than"
+        },
+        {
+          "alertCount": 1,
+          "alertDims": null,
+          "comparators": [
+            {
+              "level": "warning",
+              "threshold": 0,
+              "displayThreshold": 0,
+              "tolerance": 0,
+              "type": "bigger_than"
+            },
+            {
+              "level": "critical",
+              "threshold": 0,
+              "displayThreshold": 0,
+              "tolerance": 0,
+              "type": "bigger_than"
+            }
+          ],
+          "detectWindow": 3,
+          "metricName": "m_svc_battery_fault",
+          "mode": "static",
+          "recoverCount": 3,
+          "type": "bigger_than"
+        },
+        {
+          "alertCount": 1,
+          "alertDims": null,
+          "comparators": [
+            {
+              "level": "warning",
+              "threshold": 0,
+              "displayThreshold": 0,
+              "tolerance": 0,
+              "type": "bigger_than"
+            },
+            {
+              "level": "critical",
+              "threshold": 0,
+              "displayThreshold": 0,
+              "tolerance": 0,
+              "type": "bigger_than"
+            }
+          ],
+          "detectWindow": 3,
+          "metricName": "m_svc_drive_fault",
+          "mode": "static",
+          "recoverCount": 3,
+          "type": "bigger_than"
+        },
+        {
+          "alertCount": 1,
+          "alertDims": null,
+          "comparators": [
+            {
+              "level": "critical",
+              "threshold": 0,
+              "displayThreshold": 0,
+              "tolerance": 0,
+              "type": "bigger_than"
+            }
+          ],
+          "detectWindow": 3,
+          "metricName": "m_svc_battery_eol",
+          "mode": "static",
+          "recoverCount": 3,
+          "type": "bigger_than"
+        },
+        {
+          "alertCount": 3,
+          "alertDims": null,
+          "comparators": [
+            {
+              "level": "warning",
+              "threshold": 85,
+              "displayThreshold": 85,
+              "tolerance": 0,
+              "type": "bigger_than"
+            },
+            {
+              "level": "critical",
+              "threshold": 95,
+              "displayThreshold": 95,
+              "tolerance": 0,
+              "type": "bigger_than"
+            }
+          ],
+          "detectWindow": 3,
+          "metricName": "m_svc_cpu_pct",
+          "mode": "static",
+          "recoverCount": 3,
+          "type": "bigger_than"
+        },
+        {
+          "alertCount": 3,
+          "alertDims": null,
+          "comparators": [
+            {
+              "level": "warning",
+              "threshold": 85,
+              "displayThreshold": 85,
+              "tolerance": 0,
+              "type": "bigger_than"
+            },
+            {
+              "level": "critical",
+              "threshold": 95,
+              "displayThreshold": 95,
+              "tolerance": 0,
+              "type": "bigger_than"
+            }
+          ],
+          "detectWindow": 3,
+          "metricName": "m_svc_node_cpu_pct",
+          "mode": "static",
+          "recoverCount": 3,
+          "type": "bigger_than"
+        },
+        {
+          "alertCount": 3,
+          "alertDims": null,
+          "comparators": [
+            {
+              "level": "warning",
+              "threshold": 100,
+              "displayThreshold": 100,
+              "tolerance": 0,
+              "type": "bigger_than"
+            },
+            {
+              "level": "critical",
+              "threshold": 150,
+              "displayThreshold": 150,
+              "tolerance": 0,
+              "type": "bigger_than"
+            }
+          ],
+          "detectWindow": 3,
+          "metricName": "m_svc_pool_overalloc",
+          "mode": "static",
+          "recoverCount": 3,
+          "type": "bigger_than"
+        },
+        {
+          "alertCount": 3,
+          "alertDims": null,
+          "comparators": [
+            {
+              "level": "warning",
+              "threshold": 60,
+              "displayThreshold": 60,
+              "tolerance": 0,
+              "type": "bigger_than"
+            },
+            {
+              "level": "critical",
+              "threshold": 75,
+              "displayThreshold": 75,
+              "tolerance": 0,
+              "type": "bigger_than"
+            }
+          ],
+          "detectWindow": 3,
+          "metricName": "m_svc_canister_temp",
+          "mode": "static",
+          "recoverCount": 3,
+          "type": "bigger_than"
+        },
+        {
+          "alertCount": 3,
+          "alertDims": null,
+          "comparators": [
+            {
+              "level": "warning",
+              "threshold": 15,
+              "displayThreshold": 15,
+              "tolerance": 0,
+              "type": "bigger_than"
+            },
+            {
+              "level": "critical",
+              "threshold": 30,
+              "displayThreshold": 30,
+              "tolerance": 0,
+              "type": "bigger_than"
+            }
+          ],
+          "detectWindow": 3,
+          "metricName": "m_svc_read_latency",
+          "mode": "static",
+          "recoverCount": 3,
+          "type": "bigger_than"
+        },
+        {
+          "alertCount": 3,
+          "alertDims": null,
+          "comparators": [
+            {
+              "level": "warning",
+              "threshold": 15,
+              "displayThreshold": 15,
+              "tolerance": 0,
+              "type": "bigger_than"
+            },
+            {
+              "level": "critical",
+              "threshold": 30,
+              "displayThreshold": 30,
+              "tolerance": 0,
+              "type": "bigger_than"
+            }
+          ],
+          "detectWindow": 3,
+          "metricName": "m_svc_write_latency",
+          "mode": "static",
+          "recoverCount": 3,
+          "type": "bigger_than"
+        },
+        {
+          "alertCount": 1,
+          "alertDims": null,
+          "comparators": [
+            {
+              "level": "critical",
+              "threshold": 0,
+              "displayThreshold": 0,
+              "tolerance": 0,
+              "type": "bigger_than"
+            }
+          ],
+          "detectWindow": 3,
+          "metricName": "m_svc_alerts_critical",
+          "mode": "static",
+          "recoverCount": 3,
+          "type": "bigger_than"
+        },
+        {
+          "alertCount": 3,
+          "alertDims": null,
+          "comparators": [
+            {
+              "level": "warning",
+              "threshold": 10,
+              "displayThreshold": 10,
+              "tolerance": 0,
+              "type": "bigger_than"
+            },
+            {
+              "level": "critical",
+              "threshold": 30,
+              "displayThreshold": 30,
+              "tolerance": 0,
+              "type": "bigger_than"
+            }
+          ],
+          "detectWindow": 3,
+          "metricName": "m_svc_alerts_warning",
+          "mode": "static",
+          "recoverCount": 3,
+          "type": "bigger_than"
+        }
+      ],
+      "name": "SVC存储设备通用告警规则",
+      "objectId": "STORAGE@ONEMODEL",
+      "upgradeCondition": {
+        "enable": false
+      }
+    }
+  ],
+  "alertGroupStrategy": null,
+  "alertMetricFillStrategy": null,
+  "alertNotifyStrategy": null,
+  "cmdbInstanceStrategy": [
+    {
+      "instanceId": "instances-strategy-4f2dfffb7c2a",
+      "instances": {
+        "objectId": "STORAGE@ONEMODEL",
+        "type": "all"
+      },
+      "name": "{appSystemName}{serviceSetName}目标资源",
+      "objectId": "STORAGE@ONEMODEL"
+    }
+  ],
+  "name": "SVC存储设备初始化模板",
+  "objectId": "STORAGE@ONEMODEL",
+  "priority": 50,
+  "_source_template": "SVC监控套件_告警规则模板.xlsx",
+  "_rule_name_format": "{objectName}{appSystemName}{serviceSetName}通用告警规则"
+}

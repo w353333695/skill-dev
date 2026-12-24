@@ -1,0 +1,64 @@
+[
+  {
+    "name": "系统概况",
+    "metrics": [
+      "m_svc_status",
+      "m_svc_total_capacity",
+      "m_svc_used_capacity",
+      "m_svc_free_capacity",
+      "m_svc_volume_capacity",
+      "m_svc_used_volume_capacity"
+    ]
+  },
+  {
+    "name": "系统性能",
+    "metrics": [
+      "m_svc_cpu_pct",
+      "m_svc_cache_hit_pct",
+      "m_svc_total_iops",
+      "m_svc_cache_iops",
+      "m_svc_read_iops",
+      "m_svc_write_iops",
+      "m_svc_read_throughput",
+      "m_svc_write_throughput",
+      "m_svc_read_latency",
+      "m_svc_write_latency"
+    ]
+  },
+  {
+    "name": "节点性能",
+    "metrics": [
+      "m_svc_node_status",
+      "m_svc_node_cpu_pct",
+      "m_svc_node_iops",
+      "m_svc_node_throughput"
+    ]
+  },
+  {
+    "name": "存储池",
+    "metrics": [
+      "m_svc_pool_status",
+      "m_svc_pool_state",
+      "m_svc_pool_capacity",
+      "m_svc_pool_free",
+      "m_svc_pool_used",
+      "m_svc_pool_real_capacity",
+      "m_svc_pool_overalloc"
+    ]
+  },
+  {
+    "name": "端口状态",
+    "metrics": [
+      "m_svc_fc_port_status",
+      "m_svc_fc_port_speed"
+    ]
+  },
+  {
+    "name": "告警",
+    "metrics": [
+      "m_svc_alerts_critical",
+      "m_svc_alerts_warning",
+      "m_svc_alerts_info"
+    ]
+  }
+]

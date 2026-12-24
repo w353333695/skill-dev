@@ -1,0 +1,848 @@
+[
+  {
+    "dataType": "double",
+    "description": "集群运行状态(1=online,0=offline)",
+    "dims": [
+      {
+        "dimDisplayName": "ip",
+        "dimName": "ip",
+        "isArray": false,
+        "originDimName": "ip"
+      }
+    ],
+    "displayName": "运行状态",
+    "expression": "",
+    "metricSet": [
+      "系统概况"
+    ],
+    "name": "m_svc_status",
+    "objectId": "STORAGE@ONEMODEL",
+    "originalMetrics": [
+      "m_svc_status"
+    ],
+    "type": "normal",
+    "unit": ""
+  },
+  {
+    "dataType": "double",
+    "description": "MDisk总容量(GB)",
+    "dims": [
+      {
+        "dimDisplayName": "ip",
+        "dimName": "ip",
+        "isArray": false,
+        "originDimName": "ip"
+      }
+    ],
+    "displayName": "总容量",
+    "expression": "",
+    "metricSet": [
+      "系统概况"
+    ],
+    "name": "m_svc_total_capacity",
+    "objectId": "STORAGE@ONEMODEL",
+    "originalMetrics": [
+      "m_svc_total_capacity"
+    ],
+    "type": "normal",
+    "unit": ""
+  },
+  {
+    "dataType": "double",
+    "description": "已用容量(GB)",
+    "dims": [
+      {
+        "dimDisplayName": "ip",
+        "dimName": "ip",
+        "isArray": false,
+        "originDimName": "ip"
+      }
+    ],
+    "displayName": "已用容量",
+    "expression": "",
+    "metricSet": [
+      "系统概况"
+    ],
+    "name": "m_svc_used_capacity",
+    "objectId": "STORAGE@ONEMODEL",
+    "originalMetrics": [
+      "m_svc_used_capacity"
+    ],
+    "type": "normal",
+    "unit": ""
+  },
+  {
+    "dataType": "double",
+    "description": "空闲容量(GB)",
+    "dims": [
+      {
+        "dimDisplayName": "ip",
+        "dimName": "ip",
+        "isArray": false,
+        "originDimName": "ip"
+      }
+    ],
+    "displayName": "空闲容量",
+    "expression": "",
+    "metricSet": [
+      "系统概况"
+    ],
+    "name": "m_svc_free_capacity",
+    "objectId": "STORAGE@ONEMODEL",
+    "originalMetrics": [
+      "m_svc_free_capacity"
+    ],
+    "type": "normal",
+    "unit": ""
+  },
+  {
+    "dataType": "double",
+    "description": "VDisk总容量(GB)",
+    "dims": [
+      {
+        "dimDisplayName": "ip",
+        "dimName": "ip",
+        "isArray": false,
+        "originDimName": "ip"
+      }
+    ],
+    "displayName": "卷总容量",
+    "expression": "",
+    "metricSet": [
+      "系统概况"
+    ],
+    "name": "m_svc_volume_capacity",
+    "objectId": "STORAGE@ONEMODEL",
+    "originalMetrics": [
+      "m_svc_volume_capacity"
+    ],
+    "type": "normal",
+    "unit": ""
+  },
+  {
+    "dataType": "double",
+    "description": "VDisk已用容量(GB)",
+    "dims": [
+      {
+        "dimDisplayName": "ip",
+        "dimName": "ip",
+        "isArray": false,
+        "originDimName": "ip"
+      }
+    ],
+    "displayName": "卷副本已用容量",
+    "expression": "",
+    "metricSet": [
+      "系统概况"
+    ],
+    "name": "m_svc_used_volume_capacity",
+    "objectId": "STORAGE@ONEMODEL",
+    "originalMetrics": [
+      "m_svc_used_volume_capacity"
+    ],
+    "type": "normal",
+    "unit": ""
+  },
+  {
+    "dataType": "double",
+    "description": "CPU使用率(%)",
+    "dims": [
+      {
+        "dimDisplayName": "ip",
+        "dimName": "ip",
+        "isArray": false,
+        "originDimName": "ip"
+      }
+    ],
+    "displayName": "CPU使用率",
+    "expression": "",
+    "metricSet": [
+      "系统性能"
+    ],
+    "name": "m_svc_cpu_pct",
+    "objectId": "STORAGE@ONEMODEL",
+    "originalMetrics": [
+      "m_svc_cpu_pct"
+    ],
+    "type": "normal",
+    "unit": ""
+  },
+  {
+    "dataType": "double",
+    "description": "缓存命中率(%)",
+    "dims": [
+      {
+        "dimDisplayName": "ip",
+        "dimName": "ip",
+        "isArray": false,
+        "originDimName": "ip"
+      }
+    ],
+    "displayName": "缓存命中率",
+    "expression": "",
+    "metricSet": [
+      "系统性能"
+    ],
+    "name": "m_svc_cache_hit_pct",
+    "objectId": "STORAGE@ONEMODEL",
+    "originalMetrics": [
+      "m_svc_cache_hit_pct"
+    ],
+    "type": "normal",
+    "unit": ""
+  },
+  {
+    "dataType": "double",
+    "description": "总IOPS",
+    "dims": [
+      {
+        "dimDisplayName": "ip",
+        "dimName": "ip",
+        "isArray": false,
+        "originDimName": "ip"
+      }
+    ],
+    "displayName": "总IOPS",
+    "expression": "",
+    "metricSet": [
+      "系统性能"
+    ],
+    "name": "m_svc_total_iops",
+    "objectId": "STORAGE@ONEMODEL",
+    "originalMetrics": [
+      "m_svc_total_iops"
+    ],
+    "type": "normal",
+    "unit": ""
+  },
+  {
+    "dataType": "double",
+    "description": "缓存IOPS",
+    "dims": [
+      {
+        "dimDisplayName": "ip",
+        "dimName": "ip",
+        "isArray": false,
+        "originDimName": "ip"
+      }
+    ],
+    "displayName": "缓存IOPS",
+    "expression": "",
+    "metricSet": [
+      "系统性能"
+    ],
+    "name": "m_svc_cache_iops",
+    "objectId": "STORAGE@ONEMODEL",
+    "originalMetrics": [
+      "m_svc_cache_iops"
+    ],
+    "type": "normal",
+    "unit": ""
+  },
+  {
+    "dataType": "double",
+    "description": "读IOPS",
+    "dims": [
+      {
+        "dimDisplayName": "ip",
+        "dimName": "ip",
+        "isArray": false,
+        "originDimName": "ip"
+      }
+    ],
+    "displayName": "读IOPS",
+    "expression": "",
+    "metricSet": [
+      "系统性能"
+    ],
+    "name": "m_svc_read_iops",
+    "objectId": "STORAGE@ONEMODEL",
+    "originalMetrics": [
+      "m_svc_read_iops"
+    ],
+    "type": "normal",
+    "unit": ""
+  },
+  {
+    "dataType": "double",
+    "description": "写IOPS",
+    "dims": [
+      {
+        "dimDisplayName": "ip",
+        "dimName": "ip",
+        "isArray": false,
+        "originDimName": "ip"
+      }
+    ],
+    "displayName": "写IOPS",
+    "expression": "",
+    "metricSet": [
+      "系统性能"
+    ],
+    "name": "m_svc_write_iops",
+    "objectId": "STORAGE@ONEMODEL",
+    "originalMetrics": [
+      "m_svc_write_iops"
+    ],
+    "type": "normal",
+    "unit": ""
+  },
+  {
+    "dataType": "double",
+    "description": "读吞吐量(MB/s)",
+    "dims": [
+      {
+        "dimDisplayName": "ip",
+        "dimName": "ip",
+        "isArray": false,
+        "originDimName": "ip"
+      }
+    ],
+    "displayName": "读吞吐量",
+    "expression": "",
+    "metricSet": [
+      "系统性能"
+    ],
+    "name": "m_svc_read_throughput",
+    "objectId": "STORAGE@ONEMODEL",
+    "originalMetrics": [
+      "m_svc_read_throughput"
+    ],
+    "type": "normal",
+    "unit": ""
+  },
+  {
+    "dataType": "double",
+    "description": "写吞吐量(MB/s)",
+    "dims": [
+      {
+        "dimDisplayName": "ip",
+        "dimName": "ip",
+        "isArray": false,
+        "originDimName": "ip"
+      }
+    ],
+    "displayName": "写吞吐量",
+    "expression": "",
+    "metricSet": [
+      "系统性能"
+    ],
+    "name": "m_svc_write_throughput",
+    "objectId": "STORAGE@ONEMODEL",
+    "originalMetrics": [
+      "m_svc_write_throughput"
+    ],
+    "type": "normal",
+    "unit": ""
+  },
+  {
+    "dataType": "double",
+    "description": "读延迟(ms)",
+    "dims": [
+      {
+        "dimDisplayName": "ip",
+        "dimName": "ip",
+        "isArray": false,
+        "originDimName": "ip"
+      }
+    ],
+    "displayName": "读延迟",
+    "expression": "",
+    "metricSet": [
+      "系统性能"
+    ],
+    "name": "m_svc_read_latency",
+    "objectId": "STORAGE@ONEMODEL",
+    "originalMetrics": [
+      "m_svc_read_latency"
+    ],
+    "type": "normal",
+    "unit": ""
+  },
+  {
+    "dataType": "double",
+    "description": "写延迟(ms)",
+    "dims": [
+      {
+        "dimDisplayName": "ip",
+        "dimName": "ip",
+        "isArray": false,
+        "originDimName": "ip"
+      }
+    ],
+    "displayName": "写延迟",
+    "expression": "",
+    "metricSet": [
+      "系统性能"
+    ],
+    "name": "m_svc_write_latency",
+    "objectId": "STORAGE@ONEMODEL",
+    "originalMetrics": [
+      "m_svc_write_latency"
+    ],
+    "type": "normal",
+    "unit": ""
+  },
+  {
+    "dataType": "double",
+    "description": "严重告警数",
+    "dims": [
+      {
+        "dimDisplayName": "ip",
+        "dimName": "ip",
+        "isArray": false,
+        "originDimName": "ip"
+      }
+    ],
+    "displayName": "严重告警数",
+    "expression": "",
+    "metricSet": [
+      "告警"
+    ],
+    "name": "m_svc_alerts_critical",
+    "objectId": "STORAGE@ONEMODEL",
+    "originalMetrics": [
+      "m_svc_alerts_critical"
+    ],
+    "type": "normal",
+    "unit": ""
+  },
+  {
+    "dataType": "double",
+    "description": "警告告警数",
+    "dims": [
+      {
+        "dimDisplayName": "ip",
+        "dimName": "ip",
+        "isArray": false,
+        "originDimName": "ip"
+      }
+    ],
+    "displayName": "警告告警数",
+    "expression": "",
+    "metricSet": [
+      "告警"
+    ],
+    "name": "m_svc_alerts_warning",
+    "objectId": "STORAGE@ONEMODEL",
+    "originalMetrics": [
+      "m_svc_alerts_warning"
+    ],
+    "type": "normal",
+    "unit": ""
+  },
+  {
+    "dataType": "double",
+    "description": "信息告警数",
+    "dims": [
+      {
+        "dimDisplayName": "ip",
+        "dimName": "ip",
+        "isArray": false,
+        "originDimName": "ip"
+      }
+    ],
+    "displayName": "信息告警数",
+    "expression": "",
+    "metricSet": [
+      "告警"
+    ],
+    "name": "m_svc_alerts_info",
+    "objectId": "STORAGE@ONEMODEL",
+    "originalMetrics": [
+      "m_svc_alerts_info"
+    ],
+    "type": "normal",
+    "unit": ""
+  },
+  {
+    "dataType": "double",
+    "description": "节点状态(1=online,0=offline)",
+    "dims": [
+      {
+        "dimDisplayName": "ip",
+        "dimName": "ip",
+        "isArray": false,
+        "originDimName": "ip"
+      },
+      {
+        "dimDisplayName": "node_name",
+        "dimName": "node_name",
+        "isArray": false,
+        "originDimName": "node_name"
+      }
+    ],
+    "displayName": "节点状态",
+    "expression": "",
+    "metricSet": [
+      "节点性能"
+    ],
+    "name": "m_svc_node_status",
+    "objectId": "STORAGE@ONEMODEL",
+    "originalMetrics": [
+      "m_svc_node_status"
+    ],
+    "type": "normal",
+    "unit": ""
+  },
+  {
+    "dataType": "double",
+    "description": "节点CPU使用率(%)",
+    "dims": [
+      {
+        "dimDisplayName": "ip",
+        "dimName": "ip",
+        "isArray": false,
+        "originDimName": "ip"
+      },
+      {
+        "dimDisplayName": "node_name",
+        "dimName": "node_name",
+        "isArray": false,
+        "originDimName": "node_name"
+      }
+    ],
+    "displayName": "节点CPU使用率",
+    "expression": "",
+    "metricSet": [
+      "节点性能"
+    ],
+    "name": "m_svc_node_cpu_pct",
+    "objectId": "STORAGE@ONEMODEL",
+    "originalMetrics": [
+      "m_svc_node_cpu_pct"
+    ],
+    "type": "normal",
+    "unit": ""
+  },
+  {
+    "dataType": "double",
+    "description": "节点IOPS",
+    "dims": [
+      {
+        "dimDisplayName": "ip",
+        "dimName": "ip",
+        "isArray": false,
+        "originDimName": "ip"
+      },
+      {
+        "dimDisplayName": "node_name",
+        "dimName": "node_name",
+        "isArray": false,
+        "originDimName": "node_name"
+      }
+    ],
+    "displayName": "节点IOPS",
+    "expression": "",
+    "metricSet": [
+      "节点性能"
+    ],
+    "name": "m_svc_node_iops",
+    "objectId": "STORAGE@ONEMODEL",
+    "originalMetrics": [
+      "m_svc_node_iops"
+    ],
+    "type": "normal",
+    "unit": ""
+  },
+  {
+    "dataType": "double",
+    "description": "节点吞吐量(MB/s)",
+    "dims": [
+      {
+        "dimDisplayName": "ip",
+        "dimName": "ip",
+        "isArray": false,
+        "originDimName": "ip"
+      },
+      {
+        "dimDisplayName": "node_name",
+        "dimName": "node_name",
+        "isArray": false,
+        "originDimName": "node_name"
+      }
+    ],
+    "displayName": "节点吞吐量",
+    "expression": "",
+    "metricSet": [
+      "节点性能"
+    ],
+    "name": "m_svc_node_throughput",
+    "objectId": "STORAGE@ONEMODEL",
+    "originalMetrics": [
+      "m_svc_node_throughput"
+    ],
+    "type": "normal",
+    "unit": ""
+  },
+  {
+    "dataType": "double",
+    "description": "存储池状态码(1=online,0=其它：degraded/offline/未知；具体是哪种看「存储池实际状态」)",
+    "dims": [
+      {
+        "dimDisplayName": "ip",
+        "dimName": "ip",
+        "isArray": false,
+        "originDimName": "ip"
+      },
+      {
+        "dimDisplayName": "pool_name",
+        "dimName": "pool_name",
+        "isArray": false,
+        "originDimName": "pool_name"
+      }
+    ],
+    "displayName": "存储池状态",
+    "expression": "",
+    "metricSet": [
+      "存储池"
+    ],
+    "name": "m_svc_pool_status",
+    "objectId": "STORAGE@ONEMODEL",
+    "originalMetrics": [
+      "m_svc_pool_status"
+    ],
+    "type": "normal",
+    "unit": ""
+  },
+  {
+    "dataType": "double",
+    "description": "存储池总容量(GB)",
+    "dims": [
+      {
+        "dimDisplayName": "ip",
+        "dimName": "ip",
+        "isArray": false,
+        "originDimName": "ip"
+      },
+      {
+        "dimDisplayName": "pool_name",
+        "dimName": "pool_name",
+        "isArray": false,
+        "originDimName": "pool_name"
+      }
+    ],
+    "displayName": "存储池总容量",
+    "expression": "",
+    "metricSet": [
+      "存储池"
+    ],
+    "name": "m_svc_pool_capacity",
+    "objectId": "STORAGE@ONEMODEL",
+    "originalMetrics": [
+      "m_svc_pool_capacity"
+    ],
+    "type": "normal",
+    "unit": ""
+  },
+  {
+    "dataType": "double",
+    "description": "存储池空闲容量(GB)",
+    "dims": [
+      {
+        "dimDisplayName": "ip",
+        "dimName": "ip",
+        "isArray": false,
+        "originDimName": "ip"
+      },
+      {
+        "dimDisplayName": "pool_name",
+        "dimName": "pool_name",
+        "isArray": false,
+        "originDimName": "pool_name"
+      }
+    ],
+    "displayName": "存储池空闲容量",
+    "expression": "",
+    "metricSet": [
+      "存储池"
+    ],
+    "name": "m_svc_pool_free",
+    "objectId": "STORAGE@ONEMODEL",
+    "originalMetrics": [
+      "m_svc_pool_free"
+    ],
+    "type": "normal",
+    "unit": ""
+  },
+  {
+    "dataType": "double",
+    "description": "存储池已用容量(GB)",
+    "dims": [
+      {
+        "dimDisplayName": "ip",
+        "dimName": "ip",
+        "isArray": false,
+        "originDimName": "ip"
+      },
+      {
+        "dimDisplayName": "pool_name",
+        "dimName": "pool_name",
+        "isArray": false,
+        "originDimName": "pool_name"
+      }
+    ],
+    "displayName": "存储池已用容量",
+    "expression": "",
+    "metricSet": [
+      "存储池"
+    ],
+    "name": "m_svc_pool_used",
+    "objectId": "STORAGE@ONEMODEL",
+    "originalMetrics": [
+      "m_svc_pool_used"
+    ],
+    "type": "normal",
+    "unit": ""
+  },
+  {
+    "dataType": "double",
+    "description": "存储池实际容量(GB)",
+    "dims": [
+      {
+        "dimDisplayName": "ip",
+        "dimName": "ip",
+        "isArray": false,
+        "originDimName": "ip"
+      },
+      {
+        "dimDisplayName": "pool_name",
+        "dimName": "pool_name",
+        "isArray": false,
+        "originDimName": "pool_name"
+      }
+    ],
+    "displayName": "存储池实际容量",
+    "expression": "",
+    "metricSet": [
+      "存储池"
+    ],
+    "name": "m_svc_pool_real_capacity",
+    "objectId": "STORAGE@ONEMODEL",
+    "originalMetrics": [
+      "m_svc_pool_real_capacity"
+    ],
+    "type": "normal",
+    "unit": ""
+  },
+  {
+    "dataType": "double",
+    "description": "存储池超分配比例",
+    "dims": [
+      {
+        "dimDisplayName": "ip",
+        "dimName": "ip",
+        "isArray": false,
+        "originDimName": "ip"
+      },
+      {
+        "dimDisplayName": "pool_name",
+        "dimName": "pool_name",
+        "isArray": false,
+        "originDimName": "pool_name"
+      }
+    ],
+    "displayName": "存储池超分配比",
+    "expression": "",
+    "metricSet": [
+      "存储池"
+    ],
+    "name": "m_svc_pool_overalloc",
+    "objectId": "STORAGE@ONEMODEL",
+    "originalMetrics": [
+      "m_svc_pool_overalloc"
+    ],
+    "type": "normal",
+    "unit": ""
+  },
+  {
+    "dataType": "double",
+    "description": "FC端口状态(1=active,0=inactive)",
+    "dims": [
+      {
+        "dimDisplayName": "ip",
+        "dimName": "ip",
+        "isArray": false,
+        "originDimName": "ip"
+      },
+      {
+        "dimDisplayName": "port_name",
+        "dimName": "port_name",
+        "isArray": false,
+        "originDimName": "port_name"
+      }
+    ],
+    "displayName": "FC端口状态",
+    "expression": "",
+    "metricSet": [
+      "端口状态"
+    ],
+    "name": "m_svc_fc_port_status",
+    "objectId": "STORAGE@ONEMODEL",
+    "originalMetrics": [
+      "m_svc_fc_port_status"
+    ],
+    "type": "normal",
+    "unit": ""
+  },
+  {
+    "dataType": "double",
+    "description": "FC端口速率(Gbps)",
+    "dims": [
+      {
+        "dimDisplayName": "ip",
+        "dimName": "ip",
+        "isArray": false,
+        "originDimName": "ip"
+      },
+      {
+        "dimDisplayName": "port_name",
+        "dimName": "port_name",
+        "isArray": false,
+        "originDimName": "port_name"
+      }
+    ],
+    "displayName": "FC端口速率",
+    "expression": "",
+    "metricSet": [
+      "端口状态"
+    ],
+    "name": "m_svc_fc_port_speed",
+    "objectId": "STORAGE@ONEMODEL",
+    "originalMetrics": [
+      "m_svc_fc_port_speed"
+    ],
+    "type": "normal",
+    "unit": ""
+  },
+  {
+    "dataType": "string",
+    "description": "存储池实际状态，设备返回的原始状态：online=在线，degraded=降级（池内有降级的MDisk，冗余不足），offline=离线（到存储池的所有路径都断开）；状态缺失记unknown，其它取值原样输出",
+    "dims": [
+      {
+        "dimDisplayName": "ip",
+        "dimName": "ip",
+        "isArray": false,
+        "originDimName": "ip"
+      },
+      {
+        "dimDisplayName": "pool_name",
+        "dimName": "pool_name",
+        "isArray": false,
+        "originDimName": "pool_name"
+      }
+    ],
+    "displayName": "存储池实际状态",
+    "expression": "",
+    "metricSet": [
+      "存储池"
+    ],
+    "name": "m_svc_pool_state",
+    "objectId": "STORAGE@ONEMODEL",
+    "originalMetrics": [
+      "m_svc_pool_state"
+    ],
+    "type": "normal",
+    "unit": ""
+  }
+]

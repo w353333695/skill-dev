@@ -369,3 +369,7 @@ object_model.list(查证objectId) → [按属性判定类：实例字段填写�
 ## 应用服务端口拨测：端口状态指标（2026-12-18）
 
 现网「应用服务端口拨测」1.0.0（`SERVICE@ONEMODEL`，TCP 连接 `$.ip:$.port`）的「拨测响应信息」只有 success / fail：带超时的 `connect_ex` 超时后不抛异常而是返回错误码，timeout 分支走不到。按用户要求（加一个 string 类型的端口状态指标，方便判断不通的原因）在 1.0.0 导出包上做成 1.1.0：新增文本指标 `socket_port_state`「端口状态」，与原有的 `socket_detect_code` 同行输出，取值 正常 / 连接超时 / 连接被拒绝 / 主机不可达 / 网络不可达 / 连接被重置 / 域名解析失败 / 参数错误，未归类记 `其他错误(<码>)`；超时现在报 `timeout`；参数错误改为输出状态是「参数错误」的数据点，不再崩溃。原有三个指标、参数、仪表盘不变；入库包去掉了导出包里的 `SERVICE@ONEMODEL.json`。37 项离线回归通过（含真实 Python 2.7 回放）；成功、被拒绝、超时、解析失败、参数错误、IPv6 地址与主机名拨测在沙箱里用 CPython 3.11.2 与 PyPy 2.7.18 真实跑通，主机不可达 / 网络不可达 / 连接被重置只有桩覆盖。未导入配置环境，未在平台上查看文本值，没有配套告警规则。细节见 `development/docs/monitor-kits/应用服务端口拨测_端口状态指标_2026-12-18.md`。
+
+## SVC 监控：存储池实际状态指标（2026-12-24）
+
+Hub 里的「SVC监控套件」1.0.11 升级到 1.0.12（`STORAGE@ONEMODEL`，脚本型，SSH / REST 双通道）。存储池状态（`m_svc_pool_status`）是数值，`online` 记 1，`degraded` 和 `offline` 都是 0；按用户要求新增文本指标 `m_svc_pool_state`「存储池实际状态」，与状态码同行输出，取设备 `lsmdiskgrp` 返回的原文 online / degraded / offline，状态缺失记 unknown。依据是 IBM CLI 手册（4.1.0 版写明取值 online、degraded、offline；6.4.0 版的定义是池内优先级最高的 MDisk 状态，示例输出里有 degraded）。原有 31 个指标、告警规则、告警规则模板不变。打包按公共规范整理（`.py` 与 `.orig` 相同、默认 ASCII 转义、ZIP 根目录条目）。34 项离线回归通过（Python 3 与真实 Python 2.7）；`validate_monitor_kit.py` 仍报 1 项 1.0.11 就有的问题——告警规则 23 条条件里 12 条引用了套件没有的指标，没有处理。配置环境里没有导入过这个套件，本次也没有导入，未真机采集。细节见 `development/docs/monitor-kits/SVC监控_存储池实际状态指标_2026-12-24.md`。
