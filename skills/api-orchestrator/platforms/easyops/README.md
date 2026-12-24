@@ -159,6 +159,9 @@ scripts/run.sh --spec $PLATFORMS_ROOT/easyops/easyops-cmdb.yaml change_history l
 - `_agentStatus`：172.30.0.90 上只有 2026-04-28 / 29 手工编辑产生的 9 条，之后近 8 个月没有；192.168.110.24 近 400 天 0 条。
   推断自动刷新的 Agent 状态切换不进变更历史（未证实）。
 - 详情页：`<前端地址>/next/cmdb-changelog/detail/<event_id>`。
+- 🔴变更历史是「显式记日志 + 异步落库」：只有页面编辑、导入、按条件更新这些路径会记（upsert 不记）；改完约 100 秒后才查得到；
+  模型或属性设了「不记变更历史」的不记；模型当月记录数超过阈值（默认 50 万）后整月不再记——大模型查不到、小模型查得到时先查这一条。
+  细节见 `objects.yaml#cmdb_change_history`。
 
 字段语义、全部参数与坑：`objects.yaml#cmdb_change_history`。基于它的成品：hub 的「实例变更记录扫描」工具
 （按配置扫描属性变化、关联增删、实例新增删除，写入「变更记录」模型 `CHANGE_RECORD@ONEMODEL` 并通知负责人）。
