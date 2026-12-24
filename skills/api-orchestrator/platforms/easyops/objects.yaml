@@ -2889,6 +2889,40 @@ api_behavior:
         Start Execute），量 textarea 的尺寸和 placeholder，再截图；无头浏览器里界面是英文（按钮叫 Execute）。
       参考实现：development/scripts/tools/build_change_record_scan_tool.py 的 CONFIG_MEMO（多行入参）与
       hub/scripts/EasyOps开发脚本合集/tools/change_record_scan.py 开头的文档字符串。
+  tool_execute_form_request:
+    rule: |
+      从工具执行表单（/next/tool/management/execute/instance/<toolId>?vId=<版本ID>）点 Start Execute 时，
+      页面发给平台的原样（2026-12-24 用无头浏览器在 192.168.110.24 上点选后抓到的 POST /tools/execution 请求体）：
+        {"toolId": "...", "vId": "...", "batchStrategy": {"enabled": false, "failedStop": true},
+         "inputs": {"start_time": "...", "config": "...",
+                    "general_owner": {"objectId": "USER",
+                                      "instances": {"type": "constant", "query": {"instanceId": {"$in": ["<USER实例ID>"]}}}},
+                    "notify_method": "<通知配置的实例ID>",
+                    "action": "预览", "retention_days": "365", "log_level": "ERROR",
+                    "cmdbInstanceType": "cmdbInstanceFilterForm"},
+         "windowsOnlyActiveSession": false}
+      · 多选实例入参（cmdbInstances）传的不是实例 ID 列表，是上面的筛选表单对象；单选实例入参（cmdbInstance）传的是
+        实例 ID，不是 cmdbAttrId 指定的那个字段的值。两者都靠 inputs 里的 cmdbInstanceType=cmdbInstanceFilterForm
+        让平台去解析（tool_service internal/execution/param/parser.go 的 parseInstanceInput / fetchInstanceInput）。
+      · 平台解析后注入脚本的：cmdbInstances → 实例 ID 的数组（cmdbAttrId=instanceId 时）；cmdbInstance → 该实例上
+        cmdbAttrId 字段的值（cmdbAttrId=name 时就是方式名）。实测注入结果：general_owner=["65daee…"]、
+        notify_method="easyops_site_message"。所以脚本里按「实例 ID 或名称都认」来写就两种调用方式都通。
+      · 表单里的默认值（如 365）和隐藏入参（log_level=ERROR）也会原样传。执行身份是页面上登录的用户，不是 easyops。
+      · 经执行接口直接调用（不经页面）时 inputs 传字符串就行，不需要筛选表单。
+      · 自动化核对的做法：点 .ant-select → Input.insertText 输入关键字 → 点 [role=option]；用 Network.requestWillBeSent
+        抓请求体。通知方式的下拉项显示成「方式名-描述」，总负责人的下拉项显示成「昵称-用户名」。
+      参考实现：hub/scripts/EasyOps开发脚本合集/tools/change_record_scan.py（_values、_method 对两种形态都认）。
+  instance_list_url:
+    rule: |
+      CMDB 实例列表页的链接可以直接带条件（2026-12-24 用无头浏览器在 192.168.110.24 上以 wwh 打开核对，
+      放了「没有负责人的未确认记录」「已确认的记录」两条探针，三个链接显示的总数分别是 21 / 23 / 22）：
+        /next/next-cmdb-instance-management/next/<模型ID>/list                                  全部记录
+        /next/next-cmdb-instance-management/next/<模型ID>/list?relatedToMe=1                    与我相关：只留关系里有当前登录用户的实例
+        /next/next-cmdb-instance-management/next/<模型ID>/list?relatedToMe=1&aq=<转义后的JSON>     再叠加查询条件
+      · aq 是 url 编码后的查询 JSON，数组形式，如 [{"$or":[{"confirmed":{"$eq":"否"}}]}]；页面顶部会显示
+        「Current filter requirements」。
+      · 模型 ID 里的 @ 不用转义。
+      · 给某人发「你需要处理的事项」时用 relatedToMe=1 + 条件，链接打开就是他自己的清单。
   package_format:
     rule: |
       工具包（导入导出的 .tar.gz）文件结构（源码 import_export/export.go + import_tool/import.go）：

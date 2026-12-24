@@ -519,13 +519,14 @@ items:
     name: 实例变更记录扫描工具（打包脚本与导入说明）
     category: scripts
     files: [scripts/tools/build_change_record_scan_tool.py, scripts/tools/change_record_scan.导入说明.md]
-    version: "1.1.1"
+    version: "1.2.0"
     history:
       - {ver: "1.0.1", date: "2026-12-24", change: "初版：打包脚本（从 Hub 归档的源码取脚本正文，生成 dat/config/script 三件套并自检）与导入说明（模型与工具的导入顺序、curl、验收地址、依赖与注意、验证记录）"}
       - {ver: "1.1.0", date: "2026-12-24", change: "打包脚本：入参里写明配置分 attr / relation / instance 三段；导入说明补三段配置的写法与示例、详情说明的写法、关系事件的重复记录、删除事件的时间取法，以及 Agent 状态只有手工编辑的变更记录"}
-      - {ver: "1.1.1", date: "2026-12-24", change: "打包脚本：「配置」入参的说明重排——平台把入参说明显示在输入框里，多行文本框默认只露出头两行，头两行放三段含义和最简示例，完整写法和示例 1～4 排在后面；自检加一条「包的版本名必须等于脚本声明的版本」。导入说明同步"}
+      - {ver: "1.1.1", date: "2026-12-24", change: "打包脚本：「配置」入参的说明重排（多行文本框默认只露出头两行）；自检加一条「包的版本名必须等于脚本声明的版本」。导入说明同步"}
+      - {ver: "1.2.0", date: "2026-12-24", change: "打包脚本：新增入参「已确认记录保留天数」（retention_days，默认 365），工具说明和动作说明补上通知与清理；导入说明新增「通知与清理」一节，验证记录补上在真实页面上点选后执行的两次"}
     scenario: 开发、重新打包或排查「实例变更记录扫描」工具时用；成品包与模型定义在 Hub
-    notes: "脚本源码只有一份，在 ../hub/scripts/EasyOps开发脚本合集/tools/change_record_scan.py；成品包查 ../hub/INDEX.yaml（change-record-scan-tool）。改版：改 Hub 里的脚本与脚本内的 TOOL_VERSION → 换 build_change_record_scan_tool.py 里的 VERSION 与 VERSION_ID → 运行打包脚本 → 导入预检 → 导入 → 线上脚本与包内脚本逐字节比对。改多行入参的说明时，用无头浏览器在执行表单上核对头两行是否各自不折行（见 objects.yaml#api_behavior.tool_param_memo_placeholder）。"
+    notes: "脚本源码只有一份，在 ../hub/scripts/EasyOps开发脚本合集/tools/change_record_scan.py；成品包查 ../hub/INDEX.yaml（change-record-scan-tool）。改版：改 Hub 里的脚本与脚本内的 TOOL_VERSION → 换 build_change_record_scan_tool.py 里的 VERSION 与 VERSION_ID → 运行打包脚本 → 导入预检 → 导入 → 线上脚本与包内脚本逐字节比对。改多行入参的说明时，用无头浏览器在执行表单上核对头两行是否各自不折行（见 objects.yaml#api_behavior.tool_param_memo_placeholder）；要看页面上点选后实际注入什么，见 objects.yaml#api_behavior.tool_execute_form_request。"
     added: "2026-12-24"
   - id: svc-monitor-source
     name: SVC监控套件源码与离线回归

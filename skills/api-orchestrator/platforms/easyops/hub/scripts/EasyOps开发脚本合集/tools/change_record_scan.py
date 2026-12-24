@@ -4,7 +4,26 @@ u"""EasyOps 工具：实例变更记录扫描。
 
 功能：
     扫描指定模型在时间范围内的实例变更（CMDB 变更历史）——属性的值变了、关联关系增加或删除、
-    实例新增或删除——把每条变更连同负责人和「详情说明」写入「变更记录」模型，并通知负责人去查看、确认。
+    实例新增或删除——把每条变更连同负责人和「详情说明」写入「变更记录」模型；然后查出全部未确认的记录，
+    通知它们的负责人去确认；最后清理过期的记录（已确认、且变更时间在保留期之前）。
+
+处理过程：
+    解析入参与时间 → 解析配置 → 读模型定义（属性的显示名、关系的边 ID）→ 逐个配置项查变更历史 →
+    定负责人 → 去掉已写入过的变更 →
+        〔预览〕列出会写入的变更、会通知谁、会清理哪些记录
+        〔执行〕核对通知方式 → 写入新增记录 → 查出全部未确认的记录、按负责人发通知 → 删除过期记录 → 报告
+
+通知（执行时）：
+    写入完后查「变更记录」里所有「是否确认」为「否」的记录，按记录上的负责人分组，给每位负责人发一条通知。
+    每次执行都会通知：即使这次没有新增，名下还有未确认记录的负责人也会收到提醒。
+    通知里的链接打开后直接显示这个人自己需要确认的记录（与我相关 + 是否确认 = 否）：
+        <平台地址>/next/next-cmdb-instance-management/next/CHANGE_RECORD@ONEMODEL/list?relatedToMe=1&aq=[{"$or":[{"confirmed":{"$eq":"否"}}]}]
+    没有负责人的未确认记录没法通知，会在报告里列出来。
+
+清理（执行时）：
+    删除「是否确认」为「是」、且「变更时间」早于保留期的记录。保留期由入参「已确认记录保留天数」决定，
+    默认 365 天（一年），从运行时刻往前算。删除不可恢复；预览时会列出将被删除的记录，执行后的报告里
+    逐条列出已删除的记录。按「变更时间」算而不是按确认的时间算——模型里没有确认时间这个字段。
 
 配置怎么写（入参「配置」：多行，每项一个模型；attr / relation / instance 三段按需写，至少写一段）：
 
@@ -25,6 +44,7 @@ u"""EasyOps 工具：实例变更记录扫描。
           name: 删除主机
 
     负责人（只取一个人，取到第一个就停）：配置里各项的 owner → 配置里模型的 owner → 入参「总负责人」。
+    入参「总负责人」选了人，就一定能定到负责人——除非选的用户在 CMDB 的 USER 模型里已经不存在。
 
 配置示例（各种情况）：
 
@@ -88,7 +108,7 @@ u"""EasyOps 工具：实例变更记录扫描。
     写法说明：按上面的逐行写法写（也可以直接写 JSON）。name、owner 都可以不写；行尾可以写 # 注释。
     关系的边 ID 在「模型管理 → 该模型 → 关系」里看，取本模型这一侧的。
 
-「详情说明」怎么写（记录里的一列，通知里也用它）：
+「详情说明」怎么写（记录里的一列）：
     新建实例"造价数据库管理系统(最大磁盘使用率)"        删除实例"qa-host-5-32-alpha"
     agent状态"正常"变为"已卸载"                          备注"空"变为"hahaah"
     增加关联部署实例"mysql-query-console-standalone-NA"    删除关联服务集"easyops-visual-builder"
@@ -97,32 +117,28 @@ u"""EasyOps 工具：实例变更记录扫描。
     · 同一条变更命中配置里的多项时用「；」连接，最多描述 5 项，其余合并成「等 N 项」。
     · 值超过 60 个字符时只显示不同的部分（相同的前后缀用省略号代替）；差别没法用一句话说清时写「已变更（内容较长）」。
 
-处理过程：
-    解析入参与时间 → 解析配置 → 读模型定义（属性的显示名、关系的边 ID）→ 逐个配置项查变更历史 →
-    定负责人 → 去掉已写入过的变更 →〔执行〕核对通知方式 → 写入「变更记录」→ 按负责人发通知。
-
 负责人：
     写的姓名按 CMDB 用户（USER 模型）的用户名或昵称匹配；这一级匹配不到就看下一级。
     昵称重名（同一个昵称对应多个用户）时没法确定是谁，不按昵称取，在报告里列出来——请改填用户名。
-    三级都匹配不到的变更【不写入、不通知】，在报告里列出来；修正配置后重跑即可补上。
+    三级都匹配不到的变更【不写入】，在报告里列出来；修正配置后重跑即可补上。
 
 「变更记录」模型每条记录：
     模型 / 变更内容 / 详情说明 / 变更时间 / 变更记录URL（唯一键）/ 实例URL / 负责人 / 是否确认（新建为「否」）。
     已写入过的变更（按变更记录URL 里的事件 ID 判断）再次扫描时跳过：不改「是否确认」等
-    人工修改，也不重复通知。平台地址变了也不会重复写入。
+    人工修改，也不重复写入。平台地址变了也不会重复写入。
 
 扫描口径：
     · object_id 精确匹配，不含子模型。
     · attr 只记「属性被修改」的变更；relation 记关系的增加和删除；instance 记实例的新增和删除。
     · 变更时间取实例的更新时间（变更真正发生的时刻）。删除实例的事件里带的是实例最后一次更新的时间，
       所以删除用这条历史的落库时间。
-    · 同一条变更在变更历史里可能有多份内容相同的记录，按事件 ID 合并。
+    · 同一条变更在变更历史里可能有多份内容相同的记录，按事件 ID 合并；关系事件的几份记录事件 ID 各不相同，
+      按「同一对实例的同一种事件不会相邻发生两次」合并。
     · 配置里的 ID 在模型上找不到时会当作一个问题列在报告里（退出码 1），其余项照常处理。
 
 动作：
-    预览（默认）：只列出会写入的记录、会通知谁、通知正文是什么；不写 CMDB，不发通知。
-    执行：写入新增记录，并给每位负责人发一条通知（其名下的新增记录 + 变更记录实例列表 URL）。
-          通知正文最多列 30 条明细，完整清单在执行报告里。
+    预览（默认）：列出会写入的记录、会通知谁、会清理哪些记录；不写 CMDB，不发通知，不删除。
+    执行：写入新增记录 → 按未确认记录通知负责人 → 删除过期记录。
 
 入参（平台执行时注入同名变量；本地调试用环境变量 EASYOPS_TOOL_<名称大写> 或命令行 名称=值）：
     start_time      开始时间，留空 = 结束时间的 7 天前。格式 2026-12-17 或 2026-12-17 10:00:00
@@ -131,11 +147,13 @@ u"""EasyOps 工具：实例变更记录扫描。
     general_owner   总负责人：CMDB 用户，可多选；按选择顺序取第一个匹配到的
     notify_method   必填。通知方式（通知管理里已启用的方式）
     action          预览（默认）或 执行
+    retention_days  已确认记录保留天数（执行时清理用）：删除「变更时间」在这个天数之前、且已确认的记录。
+                    留空 = 365 天（一年）；必须是 ≥ 1 的整数
     log_level       日志级别（隐藏）：ERROR（默认）/ INFO / WARN / DEBUG。DEBUG 输出每次请求的请求体和完整响应体
 
 输出：
     PutStr("summary", ...)  一行汇总，第一行就是结论
-    PutStr("report", ...)   完整报告（各配置项的命中数、逐条变更与详情说明、负责人、写入与通知结果）
+    PutStr("report", ...)   完整报告（各配置项的命中数、逐条变更与详情说明、未确认记录与通知对象、清理结果）
     失败时原因与报告同时写进标准错误日志（平台执行详情的「脚本输出」），默认日志级别可见。
 
 接口（全部是内部 API：请求头 org / user / Host，不需要登录 Cookie）：
@@ -144,8 +162,9 @@ u"""EasyOps 工具：实例变更记录扫描。
                                                            with_children / without_total 必传，缺省接口直接 400）
         GET  /object/<模型ID>                             模型定义（属性的显示名、关系的边 ID）
         POST /v3/object/USER/instance/_search             按用户名、昵称、实例 ID 找负责人
-        POST /v3/object/<变更记录模型>/instance/_search     查已写入的变更
+        POST /v3/object/<变更记录模型>/instance/_search     查已写入的变更、未确认的记录、过期的记录
         POST /object/<变更记录模型>/instance/_import       写入变更记录（按 变更记录URL upsert）
+        DELETE /object/<变更记录模型>/instance_batch        删除过期的记录
     通知服务 msgsender（默认端口 8095）：
         GET  /api/v1/message_sender/method                启用中的通知方式
         POST /api/v1/message_sender/send_message          发送
@@ -170,18 +189,19 @@ u"""EasyOps 工具：实例变更记录扫描。
 退出码：
     0  完成：预览；或执行且没有遗留问题
     1  有遗留问题（看报告里的「问题」）：配置里的 ID 在模型上找不到、有变更定不到负责人（未写入）、
-       写入后回读数量对不上、有负责人没收到通知
-    2  没有写入任何记录就中止：参数错误、配置解析失败、接口报错、变更记录模型不存在、通知方式无效
+       有未确认记录没有负责人、写入后回读数量对不上、有负责人没收到通知、有过期记录没删掉
+    2  没有写入、删除任何记录就中止：参数错误（含保留天数不合法）、配置解析失败、接口报错、
+       变更记录模型不存在、通知方式无效
 
 示例：
-    # 1) 预览：看最近 7 天会写入哪些变更、通知谁
+    # 1) 预览：看最近 7 天会写入哪些变更、通知谁、清理哪些记录
     EASYOPS_ORG=1888 EASYOPS_USER=easyops EASYOPS_CMDB_BACKEND_URL=http://10.0.0.1:8079 \\
         EASYOPS_MSGSENDER_BACKEND_URL=http://10.0.0.1:8095 EASYOPS_CONSOLE_URL=http://10.0.0.1 \\
         python change_record_scan.py --config-file config.yaml notify_method=easyops_site_message
 
-    # 2) 执行：写入并发通知，打开调试日志
+    # 2) 执行：写入、通知、清理（已确认记录保留 180 天），打开调试日志
     python change_record_scan.py --config-file config.yaml notify_method=easyops_site_message \\
-        general_owner=wwh action=执行 log_level=DEBUG
+        general_owner=wwh action=执行 retention_days=180 log_level=DEBUG
 """
 import json
 import logging
@@ -217,7 +237,7 @@ _NUMBER_TYPES = (int, long, float) if IS_PY2 else (int, float)   # noqa: F821（
 _STRING_TYPES = (str, unicode) if IS_PY2 else (str,)           # noqa: F821（py2 才有 unicode）
 
 TOOL_NAME = u'实例变更记录扫描'
-TOOL_VERSION = '1.1.1'
+TOOL_VERSION = '1.2.0'
 
 # ---- 写入目标：「变更记录」模型 ----
 RECORD_MODEL = 'CHANGE_RECORD@ONEMODEL'   # 模型 ID
@@ -225,6 +245,8 @@ RECORD_UNIQUE_KEY = 'change_url'          # 唯一键：变更记录URL
 RECORD_OWNER_FIELD = 'owner'              # 模型上指向 USER 的关系字段（负责人）
 RECORD_DETAIL_FIELD = 'detail'            # 模型上放「详情说明」的属性
 RECORD_CONFIRMED = u'否'                  # 新建记录的「是否确认」
+RECORD_CONFIRMED_YES = u'是'                  # 已确认（清理的对象）
+PENDING_FILTER = '[{"$or":[{"confirmed":{"$eq":"%s"}}]}]'   # 列表页 aq 参数里的过滤条件：是否确认 = 否
 
 # ---- 配置的三段与对应的事件 ----
 SECTION_KEYS = ('attr', 'relation', 'instance')
@@ -245,7 +267,9 @@ DETAIL_ITEMS_MAX = 5      # 详情说明里一条变更最多描述几项，其�
 DETAIL_VALUE_MAX = 60     # 详情说明里单个值最多保留多少个字符，超出的截断
 EXISTING_CHUNK = 200      # 查「已写入的变更」时，一批比对多少个事件 ID
 WRITE_BATCH = 200         # 每批写入多少条记录
-NOTICE_MAX_LINES = 30     # 通知正文最多列多少条明细（完整清单在报告里）
+RECORD_PAGE_SIZE = 3000   # 查「变更记录」时每页条数（上限 3000）
+DELETE_BATCH = 100        # 删除过期记录时，每批删多少条
+DEFAULT_RETENTION_DAYS = 365  # 已确认记录的默认保留天数（一年）
 HTTP_TIMEOUT = 30         # 单次请求超时秒数
 READBACK_RETRY = 3        # 写入后回读数量对不上时，隔几秒再读一次
 
@@ -262,6 +286,8 @@ SEND_PATH = '/api/v1/message_sender/send_message'
 CHANGE_URL_PATH = '/next/cmdb-changelog/detail/%s'
 INSTANCE_URL_PATH = '/next/next-cmdb-instance-management/next/%s/instance/%s'
 LIST_URL_PATH = '/next/next-cmdb-instance-management/next/%s/list'
+PENDING_LIST_PATH = '/next/next-cmdb-instance-management/next/%s/list?relatedToMe=1&aq=%s'   # 与我相关 + aq 过滤
+DELETE_PATH = '/object/%s/instance_batch'
 SEND_FLAG_TEXT = {
     'not support': u'通知服务里没有这种通知方式（接口返回 not support）',
     'disable': u'这种通知方式已被停用（接口返回 disable）',
@@ -273,7 +299,8 @@ AGENT_CONF_PATH = (r'C:\easyOps\agent\conf\conf.yaml' if platform.system().lower
 AGENT_CONFIG_CACHE = None
 CONFIG_PARSER = u''       # 这次的配置是按什么解析的（报告里写明，排障用）
 CLI = {'cmdb_url': '', 'msg_url': '', 'console_url': '', 'config_file': None}
-INPUT_NAMES = ('start_time', 'end_time', 'config', 'general_owner', 'notify_method', 'action', 'log_level')
+INPUT_NAMES = ('start_time', 'end_time', 'config', 'general_owner', 'notify_method', 'action', 'retention_days',
+               'log_level')
 CLI_FLAGS = ('h', 'help', 'version', 'config-file', 'cmdb-url', 'msg-url', 'console-url')
 
 
@@ -457,6 +484,18 @@ def _action():
     if action not in (u'预览', u'执行'):
         raise GuardError(u'「动作」只支持 预览 或 执行，当前：%s。没有写入任何记录，也没有发通知。' % action)
     return action
+
+
+def _retention_days():
+    u"""入参「已确认记录保留天数」→ 整数。留空 = 365 天（一年）；必须是 1～36500 的整数（上限 100 年，
+    免得算出没法表示的日期）。"""
+    raw = _text(_input('retention_days', '')).strip()
+    if not raw:
+        return DEFAULT_RETENTION_DAYS
+    if not re.match(r'^\d+$', raw) or not 1 <= int(raw) <= 36500:
+        raise GuardError(u'「已确认记录保留天数」必须是 1～36500 的整数（留空 = 365 天，即一年），当前：「%s」。'
+                         u'没有写入、删除任何记录，也没有发通知。' % raw)
+    return int(raw)
 
 
 TIME_RE = re.compile(r'^(\d{4})-(\d{1,2})-(\d{1,2})(?:[ T](\d{1,2}):(\d{1,2})(?::(\d{1,2}))?)?$')
@@ -791,6 +830,8 @@ def _call(method, base_url, path, body=None, timeout=HTTP_TIMEOUT):
     # py2 的 httplib 把请求行原样拼进请求头缓冲区：URL 是 unicode 时请求头也成了 unicode，
     # 再拼接含中文的 utf-8 请求体就按 ascii 解码报错（实测 PyPy 2.7）。所以 py2 下 URL 必须是字节串。
     request = _urlrequest.Request(url.encode('utf-8') if IS_PY2 else url, data=payload, headers=headers)
+    if method != ('POST' if payload is not None else 'GET'):      # DELETE 等方法：urllib 不带请求体时默认发 GET，要显式指定
+        request.get_method = lambda: method
     unverified = getattr(ssl, '_create_unverified_context', None) if ssl is not None else None
     try:
         if url.lower().startswith('https://') and unverified is not None:
@@ -1181,6 +1222,61 @@ def _existing(cmdb, event_ids):
     return found
 
 
+def _query_records(cmdb, query, fields):
+    u"""分页查「变更记录」模型里符合条件的全部记录。"""
+    path = SEARCH_PATH % _quote(RECORD_MODEL, u'@')
+    rows, page = [], 1
+    while page <= MAX_PAGES:
+        body = {'page': page, 'page_size': RECORD_PAGE_SIZE, 'fields': fields, 'query': query}
+        data = _call('POST', cmdb, path, body).get('data') or {}
+        chunk = [row for row in (data.get('list') or []) if isinstance(row, dict)]
+        rows.extend(chunk)
+        if not chunk or len(rows) >= _int(data.get('total')):
+            break
+        page += 1
+    return rows
+
+
+def _pending_records(cmdb):
+    u"""「变更记录」里所有还没确认的记录（是否确认 = 否）——通知的依据。"""
+    return _query_records(cmdb, {'confirmed': RECORD_CONFIRMED},
+                          ['instanceId', 'model', 'content', 'detail', 'change_time', 'owner'])
+
+
+def _expired_records(cmdb, cutoff_text):
+    u"""过期的记录：已确认，且变更时间早于保留期的截止时刻。"""
+    return _query_records(cmdb, {'confirmed': RECORD_CONFIRMED_YES, 'change_time': {'$lt': cutoff_text}},
+                          ['instanceId', 'model', 'content', 'change_time', 'owner'])
+
+
+def _group_owners(records):
+    u"""记录按它们自己的负责人分组。返回 ({用户名: [记录...]}, [没有负责人的记录...])。"""
+    groups, no_owner = {}, []
+    for record in records:
+        names = sorted(set([_text(user.get('name')) for user in (record.get('owner') or [])
+                            if isinstance(user, dict) and _text(user.get('name'))]))
+        if not names:
+            no_owner.append(record)
+            continue
+        for name in names:
+            groups.setdefault(name, []).append(record)
+    return groups, no_owner
+
+
+def _cleanup(cmdb, records, cutoff_text):
+    u"""删除过期记录：每批 DELETE instance_batch，删完回查还剩多少符合条件的。
+    返回 (已删除的条数, 没删掉的实例 ID, 回查仍符合条件的记录)。"""
+    ids = [_text(record.get('instanceId')) for record in records if record.get('instanceId')]
+    failed = []
+    for offset in range(0, len(ids), DELETE_BATCH):
+        chunk = ids[offset:offset + DELETE_BATCH]
+        path = '%s?instanceIds=%s' % (DELETE_PATH % _quote(RECORD_MODEL, u'@'), u';'.join(chunk))
+        data = _call('DELETE', cmdb, path).get('data') or {}
+        for item in (data.get('deleteFailedInstances') or []):
+            failed.append(_text(item.get('instanceId') if isinstance(item, dict) else item))
+    return len(ids) - len(failed), failed, _expired_records(cmdb, cutoff_text)
+
+
 def _row(record, user, console):
     row = {'model': record['object_name'], 'content': u'、'.join(record['contents']),
            RECORD_DETAIL_FIELD: _join_details(record['details']),
@@ -1255,17 +1351,19 @@ def _send(backend, method, user_name, subject, content):
     return True, u'成功（接口返回：%s）' % _json_text(value)
 
 
-def _notice(records, console):
-    u"""一条通知的 (主题, 正文)：其名下的新增记录（用详情说明描述变了什么）+ 变更记录实例列表 URL。"""
-    lines = [u'您名下有 %d 条实例变更待确认，请点击链接查看，并把「是否确认」改为「是」：' % len(records)]
-    for record in records[:NOTICE_MAX_LINES]:
-        lines.append(u'· [%s] %s（%s）' % (record['object_name'], _join_details(record['details']),
-                                          _fmt_time(record['change_time'])))
-        lines.append(u'  实例：%s' % (console + INSTANCE_URL_PATH % (record['object_id'], record['instance_id'])))
-    if len(records) > NOTICE_MAX_LINES:
-        lines.append(u'……其余 %d 条见下方列表' % (len(records) - NOTICE_MAX_LINES))
-    lines.append(u'变更记录列表：%s' % (console + LIST_URL_PATH % RECORD_MODEL))
-    return u'【变更记录待确认】%d 条实例变更' % len(records), u'\n'.join(lines)
+def _pending_list_url(console):
+    u"""「变更记录」列表页的链接：与我相关 + 是否确认 = 否。打开后直接显示当前登录用户自己需要确认的记录
+    （2026-12-24 在 192.168.110.24 上核对：没有负责人的记录、已确认的记录都不显示）。"""
+    return console + PENDING_LIST_PATH % (RECORD_MODEL, _quote(PENDING_FILTER % RECORD_CONFIRMED, u''))
+
+
+def _notice(user_name, count, added, console):
+    u"""给一位负责人的通知 (主题, 正文)：名下未确认记录的条数 + 待确认记录列表的链接。added 是其中本次新增的条数。"""
+    subject = u'【变更记录待确认】您有 %d 条变更记录待确认' % count
+    lines = [u'您名下有 %d 条变更记录还没确认%s。请打开下面的链接查看，确认后把「是否确认」改为「是」：'
+             % (count, (u'（其中本次新增 %d 条）' % added) if added else u''),
+             _pending_list_url(console)]
+    return subject, u'\n'.join(lines)
 
 
 # ---------------------------------------------------------------------------
@@ -1299,15 +1397,18 @@ def _abort(error):
 
 
 def main():
-    u"""入口：入参 → 配置 → 读模型定义 → 查变更历史 → 定负责人 → 去重 → 预览或（核对通知方式 → 写入 → 通知）→ 报告。返回退出码。"""
+    u"""入口：入参 → 配置 → 读模型定义 → 查变更历史 → 定负责人 → 去重 → 查未确认记录与过期记录 →
+    预览，或（核对通知方式 → 写入 → 按未确认记录通知负责人 → 删除过期记录）→ 报告。返回退出码。"""
     started = time.time()
     _read_cli_flags()
     _init_logger()
     action = _action()
+    retention = _retention_days()
+    cutoff_text = _fmt_time(time.time() - retention * 86400)      # 过期的截止时刻：从运行时刻往前算保留期
     end_stamp = _parse_time(_input('end_time'), time.time(), True)
     start_stamp = _parse_time(_input('start_time'), end_stamp - DEFAULT_DAYS * 86400, False)
     if start_stamp >= end_stamp:
-        raise GuardError(u'开始时间不能晚于或等于结束时间：%s ~ %s。没有写入任何记录，也没有发通知。'
+        raise GuardError(u'开始时间不能晚于或等于结束时间：%s ~ %s。没有写入、删除任何记录，也没有发通知。'
                          % (_fmt_time(start_stamp), _fmt_time(end_stamp)))
     start_text, end_text = _fmt_time(start_stamp), _fmt_time(end_stamp)
     models = _config(CLI['config_file'] if CLI['config_file'] is not None else _input('config'))
@@ -1319,8 +1420,8 @@ def main():
     if not console:
         raise GuardError(u'拿不到平台访问地址，无法拼变更记录URL。需要 agent 配置文件 %s 里的平台主机，或环境变量 '
                          u'EASYOPS_CONSOLE_URL / EASYOPS_CMDB_FRONTEND_URL。' % _text(AGENT_CONF_PATH))
-    LOGGER.debug(u'[main] 开始 动作=%s 时间=%s ~ %s 模型=%d python=%s', _text(action), start_text, end_text,
-                 len(models), _text(sys.version.split()[0]))
+    LOGGER.debug(u'[main] 开始 动作=%s 时间=%s ~ %s 模型=%d 保留=%d天 python=%s', _text(action), start_text, end_text,
+                 len(models), retention, _text(sys.version.split()[0]))
 
     # 1) 读模型定义（属性的显示名、关系的边 ID）并核对配置里的 ID，再逐个配置项查变更历史
     defs, problems = _model_defs(cmdb, models)
@@ -1339,39 +1440,57 @@ def main():
     missing = [record for record in records
                if record['event_id'] not in existing and owners[record['event_id']] is None]
     unresolved = sorted(set([name for record in missing for _label, names in record['levels'] for name in names]))
-
-    # 4) 按负责人分组生成通知（预览也生成：报告里能看到会发出什么），执行时先核对通知方式，再写入，最后发送
-    targets = {}
+    added = {}                                   # 本次新增的记录里，每位负责人名下各有多少条
     for record in new_records:
-        targets.setdefault(owners[record['event_id']]['name'], []).append(record)
-    notices = [(user_name, len(targets[user_name])) + _notice(targets[user_name], console)
-               for user_name in sorted(targets)]
+        name = owners[record['event_id']]['name']
+        added[name] = added.get(name, 0) + 1
+
+    # 4) 未确认的记录（通知的依据）与过期的记录（清理的对象）；预览也查，报告里列出
+    pending = _pending_records(cmdb)
+    notify_groups, no_owner = _group_owners(pending)
+    expired = _expired_records(cmdb, cutoff_text)
     notify_results, written, method, counted = [], 0, u'', u''
-    if action == u'执行' and new_records:
-        method = _method(backend, cmdb, _input('notify_method'))
-        written, counted, note = _write(cmdb, new_records, owners, console)
-        if note:
-            problems.append(note)
-        for user_name, count, subject, content in notices:
-            try:
-                passed, detail = _send(backend, method, user_name, subject, content)
-            except ApiError as error:
-                LOGGER.error(u'[main] 发送失败 负责人=%s：\n%s', _text(user_name), _text(traceback.format_exc()))
-                passed, detail = False, u'%s。建议：%s' % (_exception_text(error), _failure_hint(error))
-            if passed:
-                continue
-            notify_results.append((user_name, detail))
-            problems.append(u'已写入，但负责人 %s 没收到通知（%s）。已写入的变更不会再次通知，请手动提醒。'
-                            % (user_name, detail))
+    cleaned, clean_failed, clean_left = 0, [], []
+    if action == u'执行':
+        if new_records:
+            method = _method(backend, cmdb, _input('notify_method'))     # 先核对通知方式，再写入
+            written, counted, note = _write(cmdb, new_records, owners, console)
+            if note:
+                problems.append(note)
+            pending = _pending_records(cmdb)                             # 写完再查一次：未确认记录里含刚写入的
+            notify_groups, no_owner = _group_owners(pending)
+        if notify_groups:                                                # 按未确认记录上的负责人，每人发一条通知
+            method = method or _method(backend, cmdb, _input('notify_method'))
+            for user_name in sorted(notify_groups):
+                subject, content = _notice(user_name, len(notify_groups[user_name]), added.get(user_name, 0), console)
+                try:
+                    passed, detail = _send(backend, method, user_name, subject, content)
+                except ApiError as error:
+                    LOGGER.error(u'[main] 发送失败 负责人=%s：\n%s', _text(user_name), _text(traceback.format_exc()))
+                    passed, detail = False, u'%s。建议：%s' % (_exception_text(error), _failure_hint(error))
+                if passed:
+                    continue
+                notify_results.append((user_name, detail))
+                problems.append(u'负责人 %s 名下有 %d 条未确认记录，但通知没发成（%s）。下次执行会再提醒，也可以先手动提醒。'
+                                % (user_name, len(notify_groups[user_name]), detail))
+        if expired:                                                      # 删除过期的记录
+            cleaned, clean_failed, clean_left = _cleanup(cmdb, expired, cutoff_text)
+            if clean_failed or clean_left:
+                problems.append(u'过期记录没删干净：应删 %d 条，已删除 %d 条，删除失败 %d 条，回查仍有 %d 条符合条件。'
+                                u'请打开「变更记录」模型核对后手动处理。'
+                                % (len(expired), cleaned, len(clean_failed), len(clean_left)))
     if missing:
-        problems.append(u'有 %d 条变更定不到负责人，没有写入也没有通知（%s）。'
-                        u'请修正配置里的 owner 或「总负责人」后重跑，这几条会补上。%s'
+        problems.append(u'有 %d 条变更定不到负责人，没有写入（%s）。'
+                        u'请修正配置里的 owner 或选上「总负责人」后重跑，这几条会补上。%s'
                         % (len(missing), u'匹配不到的姓名：%s' % u'、'.join(unresolved) if unresolved else u'配置里没写任何负责人，也没选总负责人',
                            u'昵称重名的请改填用户名（见报告）。' if users[3] else u''))
+    if no_owner:
+        problems.append(u'有 %d 条未确认记录没有负责人，没法通知：%s。请给这些记录补上负责人。'
+                        % (len(no_owner), u'、'.join([_text(record.get('instanceId')) for record in no_owner])))
 
     # 5) 汇总与报告
     if action == u'预览':
-        prefix = u'结果=预览（未写入、未通知）'
+        prefix = u'结果=预览（未写入、未通知、未删除）'
     else:
         prefix = u'结果=成功' if not problems else u'结果=完成，但有 %d 个问题' % len(problems)
     summary = u'；'.join([
@@ -1379,7 +1498,8 @@ def main():
         u'命中变更=%d' % len(records), u'已写入过=%d' % (len(records) - len(new_records) - len(missing)),
         u'待写入=%d' % len(new_records), u'本次写入=%d' % written,
         u'定不到负责人=%d' % len(missing),
-        u'涉及负责人=%d 人' % len(set([owners[record['event_id']]['name'] for record in new_records]))]
+        u'未确认=%d' % len(pending), u'通知=%d 人' % len(notify_groups), u'通知失败=%d' % len(notify_results),
+        u'将清理=%d 条' % len(expired) if action == u'预览' else u'已清理=%d 条' % cleaned]
         + ([u'配置问题=%d' % config_problems] if config_problems else []))
     lines = [u'%s · %s' % (TOOL_NAME, summary)]
     lines.append(u'配置（%d 项、%d 个关注点；按%s）：' % (len(models), len(groups), CONFIG_PARSER))
@@ -1405,16 +1525,28 @@ def main():
             console + CHANGE_URL_PATH % record['event_id']))
     if action == u'执行' and new_records:
         lines.append(u'写入「%s」：应写 %d 条，接口返回 %s，回读到 %d 条' % (RECORD_MODEL, len(new_records), counted, written))
-        lines.append(u'通知（方式 %s）：%d 人，成功 %d，失败 %d' % (
-            method, len(notices), len(notices) - len(notify_results), len(notify_results)))
-    elif notices:
-        lines.append(u'将发出的通知（预览，未发送）：%d 人' % len(notices))
+    lines.append(u'未确认记录（通知的依据：是否确认 = 否）：共 %d 条，涉及 %d 位负责人，没有负责人的 %d 条'
+                 % (len(pending), len(notify_groups), len(no_owner)))
     sent = dict(notify_results)                 # 没发成的负责人 → 原因
-    for user_name, count, subject, content in notices:
+    for user_name in sorted(notify_groups):
         state = (u'没发成——%s' % sent[user_name]) if user_name in sent else (u'已发送' if action == u'执行' else u'未发送')
-        lines.append(u'  · 负责人 %s（%d 条）：%s' % (user_name, count, state))
+        subject, content = _notice(user_name, len(notify_groups[user_name]), added.get(user_name, 0), console)
+        lines.append(u'  · 负责人 %s：%d 条（本次新增 %d 条）：%s' % (user_name, len(notify_groups[user_name]), added.get(user_name, 0), state))
         lines.append(u'    主题：%s' % subject)
         lines.append(u'\n'.join([u'    ' + item for item in content.split(u'\n')]))
+    if no_owner:
+        lines.append(u'  没有负责人的未确认记录：%s' % u'、'.join([_text(record.get('instanceId')) for record in no_owner]))
+    left_ids = set([_text(record.get('instanceId')) for record in clean_left] + clean_failed)
+    if action == u'执行':
+        lines.append(u'清理过期记录（已确认，且变更时间早于 %s；保留 %d 天）：应删 %d 条，已删除 %d 条，删除失败 %d 条，回查仍有 %d 条'
+                     % (cutoff_text, retention, len(expired), cleaned, len(clean_failed), len(clean_left)))
+    else:
+        lines.append(u'清理预览（已确认，且变更时间早于 %s；保留 %d 天）：执行时将删除 %d 条' % (cutoff_text, retention, len(expired)))
+    for record in expired:
+        instance_id = _text(record.get('instanceId'))
+        state = u'将删除' if action == u'预览' else (u'没删掉' if instance_id in left_ids else u'已删除')
+        lines.append(u'  %s | %s | %s | %s | %s' % (state, record.get('change_time'), record.get('model'),
+                                                   record.get('content'), instance_id))
     lines.extend([u'问题：%s' % item for item in problems])
     lines.append(u'变更记录模型：%s；变更记录列表：%s' % (RECORD_MODEL, console + LIST_URL_PATH % RECORD_MODEL))
     lines.append(u'CMDB：%s；通知服务：%s；执行身份：org=%s user=%s；运行环境：Python %s，%s；耗时：%.1f 秒' % (

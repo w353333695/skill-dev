@@ -126,6 +126,8 @@ scripts/run.sh --spec platforms/demo/easyops-cmdb.yaml object_instance search PH
 | ③ 给所有实例补属性 | 规划 | search 取列表 → import 定向改（keys=[instanceId]）→ flows/update-instances-batch.yaml |
 | ④ 按 ip 范围删实例 | 规划 | search 取 instanceIds → `object_instance.delete`（分号串）→ flows/delete-instances-by-range.yaml |
 
+实例列表页的链接可以带条件：`…/next/<模型ID>/list?relatedToMe=1&aq=<转义后的查询JSON>` 打开后直接显示当前登录用户自己相关的记录（给别人发「你需要处理的事项」时用）。实测与写法见 `objects.yaml#api_behavior.instance_list_url`。
+
 ## CMDB 变更历史（change_history，2026-12-24 接入）
 
 实例的属性变化、新增、删除，以及关联关系的增减，每次都会记一条事件，前端页面是 `/next/cmdb-changelog`。
@@ -180,7 +182,7 @@ scripts/run.sh --spec $PLATFORMS_ROOT/easyops/easyops-cmdb.yaml change_history l
 
 ⚠️ e2e 实测坑（详见 `systems.yaml#easyops-autoops.runtime.e2e_findings`）：① list NDJSON 流式（非 wrapper）；② update body flat（非 `{tool:{}}`，否则假成功）；③ run inputs 是 map（非数组）；④ run vId 对 development 工具用具体/$latest_development；⑤ update 响应只返 toolId（派生须 version.list 复查）；⑥ 直连后端 cookie 非必需（org+user 够）。
 
-工具入参的说明在执行表单里是**输入框里的占位文字**：单行入参完整显示，多行入参（strings）的文本框默认只露出头两行（拉高后全部可见）——多行入参的说明要把最要紧的放在头两行，长篇说明另放进脚本开头的文档字符串（工具详情页 Script Info）。核对办法与实测尺寸见 `objects.yaml#api_behavior.tool_param_memo_placeholder`。
+工具入参的说明在执行表单里是**输入框里的占位文字**：单行入参完整显示，多行入参（strings）的文本框默认只露出头两行（拉高后全部可见）——多行入参的说明要把最要紧的放在头两行，长篇说明另放进脚本开头的文档字符串（工具详情页 Script Info）。核对办法与实测尺寸见 `objects.yaml#api_behavior.tool_param_memo_placeholder`。从页面提交执行时入参的真实形态（多选实例是筛选表单、单选实例是实例 ID，平台解析后再注入脚本）见 `objects.yaml#api_behavior.tool_execute_form_request`。
 
 ## 数据来源
 

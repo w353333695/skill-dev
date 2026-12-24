@@ -11,7 +11,7 @@ u"""打包「实例变更记录扫描」EasyOps 工具（.tool.tar.gz）。
         script                    脚本正文（原样，逐字节）
 
 用法：
-    python3 build_change_record_scan_tool.py --out <输出目录> [--version 1.1.1] [--version-id <32位16进制>]
+    python3 build_change_record_scan_tool.py --out <输出目录> [--version 1.2.0] [--version-id <32位16进制>]
 
 选项：
     --out 目录          输出目录（必填）。产物名：工具_实例变更记录扫描_<版本>.tool.tar.gz；验证后 cp 到 hub/tools/
@@ -33,13 +33,14 @@ import sys
 import tarfile
 
 TOOL_NAME = u'实例变更记录扫描'
-VERSION = '1.1.1'
+VERSION = '1.2.0'
 PACKAGE_ID = 'f332eb95816c392f321a37e5555241fa'                 # toolId = packageId，不可变
-VERSION_ID = 'fc6b4909da5bcfd5b07a2afff894592a'                 # 本版的版本 ID，改版时换新
+VERSION_ID = 'aca107a476ebe7cec1a582bcdfa0fa76'                 # 本版的版本 ID，改版时换新
 CATEGORY = 'CMDB.变更管理'
 MEMO = (u'扫描指定模型在时间范围内的实例变更（CMDB 变更历史）——属性的值变化、关联关系的增减、实例的新增和删除，'
-        u'把每条变更连同负责人和「详情说明」写入「变更记录」模型，并通知负责人去查看、确认。'
-        u'默认预览，不写入不发通知；选「执行」才写入并发通知。沙箱运行。')
+        u'把每条变更连同负责人和「详情说明」写入「变更记录」模型；再查出所有未确认的记录，通知它们的负责人去确认；'
+        u'并清理过期的记录（已确认、且变更时间在保留期之前，默认一年）。'
+        u'默认预览，不写入、不发通知、不删除；选「执行」才写入、通知、清理。沙箱运行。')
 V_DESC = [
     u'初版：按配置逐个「模型 × 属性」查询 CMDB 变更历史（GET /change/history，含子事件），负责人按「配置里属性下的 owner → '
     u'配置里模型的 owner → 总负责人」取第一个人，按变更记录URL 去重后写入「变更记录」模型（CHANGE_RECORD@ONEMODEL），'
@@ -52,6 +53,10 @@ V_DESC = [
     u'⚠️模型要先导入 1.0.1（加了「详情说明」字段）。',
     u'1.1.1：「配置」入参的说明重排——平台把入参说明显示在输入框里，多行文本框默认只露出头两行，所以把三段的含义和'
     u'最简示例放到头两行，完整的写法和示例排在后面（拉高文本框可见）。功能与 1.1.0 相同。',
+    u'1.2.0：① 通知改为——写入完后查出所有未确认的记录，按记录上的负责人发通知，通知里的链接打开后直接显示这个人'
+    u'自己需要确认的记录（与我相关 + 是否确认=否）；每次执行都会提醒名下还有未确认记录的负责人。'
+    u'② 新增清理：删除已确认、且变更时间早于保留期的记录；保留天数是新入参，默认 365 天（一年）。'
+    u'③ 请求方法为 DELETE 等时显式指定（urllib 不带请求体时默认发 GET）。',
 ]
 # 「配置」入参的说明。平台上入参的说明显示在输入框里（占位文字）：多行文本框默认只露出头两行（54px 高），
 # 用户把文本框拉高才能看到后面的内容（2026-12-24 在 192.168.110.24 的执行表单上实测）。所以头两行放最要紧的：
@@ -142,9 +147,12 @@ def inputs():
          'cmdbAttrId': 'name', 'cmdbObjectId': '_MSGSENDER_NOTIFY_CONFIG@EASYOPS', 'multiple': False, 'required': True, 'primitive': False,
          'hidden': False, 'cascade': False, 'cmdbSelector': 'simple-select',
          'cmdbOptionSetting': {'displayFields': ['name', 'description'], 'sortFields': ['name'], 'sort': 'asc'}},
-        {'name': 'action', 'type': 'enum', 'label': u'动作', 'memo': u'预览=只列出会写入的变更、会通知谁，不写 CMDB 不发通知；执行=写入「变更记录」并发通知',
+        {'name': 'action', 'type': 'enum', 'label': u'动作', 'memo': u'预览=只列出会写入的变更、会通知谁、会清理哪些记录，不写不发不删除；执行=写入「变更记录」、按未确认记录通知负责人、删除过期记录',
          'multiple': False, 'required': False, 'primitive': True, 'hidden': False, 'cascade': False,
          'enum': [u'预览', u'执行'], 'default': u'预览'},
+        {'name': 'retention_days', 'type': 'string', 'label': u'已确认记录保留天数',
+         'memo': u'执行时清理：删除「变更时间」在这个天数之前、且「是否确认」为「是」的记录。留空 = 365 天（一年）',
+         'multiple': False, 'required': False, 'primitive': True, 'hidden': False, 'cascade': False, 'default': '365'},
         {'name': 'log_level', 'type': 'enum', 'label': u'日志级别', 'memo': u'排障时改为 DEBUG：输出每次请求的地址、请求体和完整响应体（默认只输出错误）',
          'multiple': False, 'required': False, 'primitive': True, 'hidden': True, 'cascade': False,
          'enum': ['ERROR', 'WARN', 'INFO', 'DEBUG'], 'default': 'ERROR'},
