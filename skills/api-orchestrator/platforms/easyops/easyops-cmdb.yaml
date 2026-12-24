@@ -843,3 +843,26 @@ resources:
           page_param: page
           size_param: pageSize
           size: 1000
+
+  # -----------------------------------------------------------------------------
+  # 资源：object_name_map —— 模型 ID → 模型名称（按一批 ID 取显示名，不用逐个读模型详情）。
+  # 2026-12-24 在 172.30.0.90 / 192.168.110.24 实测。
+  # -----------------------------------------------------------------------------
+  object_name_map:
+    description: 模型 ID → 模型名称的映射。list 按一批模型 ID 取显示名（一次请求），也可以分页浏览全量；读不到的 ID 不在返回里。
+    path: ""
+    operations:
+      # ---------- 查询（GET /object_id_map_name）----------
+      list:
+        description: "按模型 ID 批量取模型名称（如把关系路径里的「系统」对上 APP_SYSTEM@ONEMODEL）。data 是一个映射（模型ID → 模型名称），没有 list 包装，api-cli 原样输出这个映射；不传 objectIds 时按 page / page_size 浏览全量。"
+        method: GET
+        path: /object_id_map_name
+        params:
+          objectIds:  { in: query, type: string, description: "模型 ID，逗号分隔（如 HOST,SERVICE_SET@ONEMODEL）；不传则浏览全量" }
+          page:       { in: query, type: integer, description: "页码，从 1 起（浏览全量时用）" }
+          page_size: { in: query, type: integer, description: "每页条数，上限 3000（浏览全量时用）" }
+        response:
+          type: object
+          description: "标准 wrapper：{ code, data: { <模型ID>: <模型名称>, ... } }"
+          properties:
+            code: { type: integer }

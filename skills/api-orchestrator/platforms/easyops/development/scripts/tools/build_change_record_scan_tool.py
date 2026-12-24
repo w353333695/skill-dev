@@ -11,7 +11,7 @@ u"""打包「实例变更记录扫描」EasyOps 工具（.tool.tar.gz）。
         script                    脚本正文（原样，逐字节）
 
 用法：
-    python3 build_change_record_scan_tool.py --out <输出目录> [--version 1.2.0] [--version-id <32位16进制>]
+    python3 build_change_record_scan_tool.py --out <输出目录> [--version 1.3.0] [--version-id <32位16进制>]
 
 选项：
     --out 目录          输出目录（必填）。产物名：工具_实例变更记录扫描_<版本>.tool.tar.gz；验证后 cp 到 hub/tools/
@@ -33,9 +33,9 @@ import sys
 import tarfile
 
 TOOL_NAME = u'实例变更记录扫描'
-VERSION = '1.2.0'
+VERSION = '1.3.0'
 PACKAGE_ID = 'f332eb95816c392f321a37e5555241fa'                 # toolId = packageId，不可变
-VERSION_ID = 'aca107a476ebe7cec1a582bcdfa0fa76'                 # 本版的版本 ID，改版时换新
+VERSION_ID = 'b0d65567bdc795c47cc7ee667bf516a4'                 # 本版的版本 ID，改版时换新
 CATEGORY = 'CMDB.变更管理'
 MEMO = (u'扫描指定模型在时间范围内的实例变更（CMDB 变更历史）——属性的值变化、关联关系的增减、实例的新增和删除，'
         u'把每条变更连同负责人和「详情说明」写入「变更记录」模型；再查出所有未确认的记录，通知它们的负责人去确认；'
@@ -57,21 +57,25 @@ V_DESC = [
     u'自己需要确认的记录（与我相关 + 是否确认=否）；每次执行都会提醒名下还有未确认记录的负责人。'
     u'② 新增清理：删除已确认、且变更时间早于保留期的记录；保留天数是新入参，默认 365 天（一年）。'
     u'③ 请求方法为 DELETE 等时显式指定（urllib 不带请求体时默认发 GET）。',
+    u'1.3.0：模型这一级新增 owner_path——沿 CMDB 关系链路找实例的负责人，支持多条路径'
+    u'（如数据库中间件的「部署主机.服务集.系统.负责人」）；每段可写边 ID、侧名或对端模型名。'
+    u'负责人取值顺序：配置里各项的 owner → 实例负责人（owner_path）→ 模型的 owner → 总负责人。',
 ]
 # 「配置」入参的说明。平台上入参的说明显示在输入框里（占位文字）：多行文本框默认只露出头两行（54px 高），
 # 用户把文本框拉高才能看到后面的内容（2026-12-24 在 192.168.110.24 的执行表单上实测）。所以头两行放最要紧的：
-# 第一行说清三段各管什么，第二行给一个最简示例（⏎ 表示换行）；两行都要在 628px 内不折行。
+# 第一行说清三段的含义，第二行给一个最简示例（⏎ 表示换行）；两行都要在 628px 内不折行。
 CONFIG_MEMO = u'\n'.join([
 u'每项一个模型；attr=属性值变化 relation=关联增删 instance=实例新增/删除（拉高本框看示例）。',
     u'示例：- object_id: HOST ⏎ attr: ⏎ - id: _agentStatus ⏎ name: Agent状态变化 ⏎ owner: 张三',
     u'',
     u'完整写法（attr / relation / instance 三段按需写，至少写一段；name、owner 都可以不写）：',
     u'- object_id: HOST              # 模型 ID',
-    u'  object_name: 主机             # 记录「模型」列显示的名称',
+    u'  object_name: 主机             # 记录「模型」列显示的名称，可不写',
     u'  owner: 王五                    # 模型负责人（各项没写 owner 时用它）',
+    u'  owner_path: 部署主机.服务集.系统.负责人   # 实例负责人：沿 CMDB 关系找到的人；可写多条，见示例 5',
     u'  attr:                          # ① 属性的值变了',
     u'    - id: _agentStatus           #    属性 ID',
-    u'      name: Agent状态变化         #    记录「变更内容」列显示的名称',
+    u'      name: Agent状态变化         #    记录「变更内容」列显示的名称，可不写',
     u'      owner: 张三                 #    这一项的负责人，优先级最高',
     u'  relation:                      # ② 增加 / 删除了关联',
     u'    - id: artifactInsts          #    关系在本模型这一侧的边 ID；填整条关系的 ID 也行',
@@ -82,26 +86,26 @@ u'每项一个模型；attr=属性值变化 relation=关联增删 instance=实�
     u'    - id: delete',
     u'      name: 删除主机',
     u'',
-    u'示例 1：只关注属性的值变化',
+    u'【示例 1】只关注属性的值变化',
     u'- object_id: HOST',
     u'  attr:',
     u'    - id: _agentStatus',
     u'      name: Agent状态变化',
     u'      owner: 张三',
     u'',
-    u'示例 2：只关注关联关系的增加和删除',
+    u'【示例 2】只关注关联关系的增加和删除',
     u'- object_id: HOST',
     u'  relation:',
     u'    - id: artifactInsts',
     u'      name: 部署实例变化',
     u'',
-    u'示例 3：只关注实例的新增和删除',
+    u'【示例 3】只关注实例的新增和删除',
     u'- object_id: HOST',
     u'  instance:',
     u'    - id: create',
     u'    - id: delete',
     u'',
-    u'示例 4：一个模型三段都写，再加一个模型',
+    u'【示例 4】一个模型三段都写，再加一个模型',
     u'- object_id: HOST',
     u'  object_name: 主机',
     u'  owner: 王五',
@@ -118,8 +122,21 @@ u'每项一个模型；attr=属性值变化 relation=关联增删 instance=实�
     u'      name: 状态变化',
     u'      owner: 赵六',
     u'',
+    u'【示例 5】沿关系链路找实例负责人（owner_path）——以数据库中间件为例',
+    u'- object_id: CLICKHOUSE@ONEMODEL',
+    u'  object_name: ClickHouse',
+    u'  owner_path:',
+    u'    - 部署主机.服务集.系统.负责人     # 部署实例 → 主机 → 服务集 → 系统 → 系统的负责人',
+    u'    - 负责人                         # 上一条找不到人时，用部署实例自己的负责人',
+    u'  attr:',
+    u'    - id: version',
+    u'      name: 版本变化',
+    u'',
     u'说明：',
-    u'· 负责人依次取：配置里各项的 owner → 模型的 owner → 「总负责人」，取第一个人。',
+    u'· 负责人依次取：配置里各项的 owner → 实例负责人（owner_path）→ 模型的 owner → 「总负责人」，取第一个人。',
+    u'· owner_path 写在模型这一级，对这个模型的全部关注点生效；多条路径按顺序取第一条找得到人的。',
+    u'· owner_path 每一段可以写边 ID、侧名（如 部署主机、服务集）或对端模型名（如 系统）；',
+    u'  写「负责人」取平台标准的负责人关系。某一段匹配不到或有歧义时，报告的「问题」里会列出可用的关系。',
     u'· 行尾可以写 # 注释；每一行都要换行写，不要写成一行（中括号）的形式。',
     u'· 关系的边 ID 在「模型管理 → 该模型 → 关系」里看，取本模型这一侧的。',
     u'· 更多说明见工具详情页的脚本说明（Script Info）。',

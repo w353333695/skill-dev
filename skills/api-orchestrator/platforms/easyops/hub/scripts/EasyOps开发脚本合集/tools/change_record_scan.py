@@ -8,8 +8,8 @@ u"""EasyOps 工具：实例变更记录扫描。
     通知它们的负责人去确认；最后清理过期的记录（已确认、且变更时间在保留期之前）。
 
 处理过程：
-    解析入参与时间 → 解析配置 → 读模型定义（属性的显示名、关系的边 ID）→ 逐个配置项查变更历史 →
-    定负责人 → 去掉已写入过的变更 →
+    解析入参与时间 → 解析配置 → 读模型定义（属性的显示名、关系的边 ID；把 owner_path 翻译成关系）→
+    逐个配置项查变更历史 → 定负责人（含沿关系链路找实例负责人）→ 去掉已写入过的变更 →
         〔预览〕列出会写入的变更、会通知谁、会清理哪些记录
         〔执行〕核对通知方式 → 写入新增记录 → 查出全部未确认的记录、按负责人发通知 → 删除过期记录 → 报告
 
@@ -30,6 +30,7 @@ u"""EasyOps 工具：实例变更记录扫描。
     - object_id: HOST                    # 模型 ID
       object_name: 主机                   # 写进记录的「模型」列；不写用模型 ID
       owner: 王五                          # 模型负责人（下面各项没写 owner 时用它）
+      owner_path: 部署主机.服务集.系统.负责人   # 实例负责人：沿 CMDB 关系找到的人；可写多条，见示例 ⑤
       attr:                               # ① 属性的值变了
         - id: _agentStatus                #    属性 ID
           name: Agent状态变化              #    写进「变更内容」列；不写用属性的显示名
@@ -43,8 +44,8 @@ u"""EasyOps 工具：实例变更记录扫描。
         - id: delete
           name: 删除主机
 
-    负责人（只取一个人，取到第一个就停）：配置里各项的 owner → 配置里模型的 owner → 入参「总负责人」。
-    入参「总负责人」选了人，就一定能定到负责人——除非选的用户在 CMDB 的 USER 模型里已经不存在。
+    负责人（只取一个人，取到第一个就停）：配置里各项的 owner → 实例负责人（owner_path）→ 配置里模型的 owner
+    → 入参「总负责人」。入参「总负责人」选了人，就一定能定到负责人——除非选的用户在 CMDB 的 USER 模型里已经不存在。
 
 配置示例（各种情况）：
 
@@ -87,7 +88,19 @@ u"""EasyOps 工具：实例变更记录扫描。
             - id: create
             - id: delete
 
-    ⑤ 多个模型
+    ⑤ 沿关系链路找实例负责人（owner_path）——以数据库中间件为例
+        - object_id: CLICKHOUSE@ONEMODEL
+          object_name: ClickHouse
+          owner_path:
+            - 部署主机.服务集.系统.负责人       # 部署实例 → 主机 → 服务集 → 系统 → 系统的负责人
+            - 负责人                           # 上一条找不到人时，用部署实例自己的负责人
+          attr:
+            - id: version
+              name: 版本变化
+            - id: ports
+              name: 端口变化
+
+    ⑥ 多个模型
         - object_id: HOST
           attr:
             - id: _agentStatus
@@ -98,7 +111,7 @@ u"""EasyOps 工具：实例变更记录扫描。
               name: 状态变化
               owner: 赵六
 
-    ⑥ 最简写法（名称、负责人都不写：名称用默认值，负责人用模型 owner 或「总负责人」）
+    ⑦ 最简写法（名称、负责人都不写：名称用默认值，负责人用模型 owner 或「总负责人」）
         - object_id: HOST
           relation:
             - id: artifactInsts
@@ -107,6 +120,15 @@ u"""EasyOps 工具：实例变更记录扫描。
 
     写法说明：按上面的逐行写法写（也可以直接写 JSON）。name、owner 都可以不写；行尾可以写 # 注释。
     关系的边 ID 在「模型管理 → 该模型 → 关系」里看，取本模型这一侧的。
+
+owner_path（实例负责人，可选）：
+    沿 CMDB 关系找到变更实例的负责人。写在模型这一级，对这个模型的全部关注点生效；可以写一条，也可以写多条
+    （每行一条「- 」，按顺序取第一条找得到人的）。开头的「.」写不写都行。
+    每一段是一个关系，依次认：边 ID；侧名（关系在这一侧的名字，如「部署主机」「服务集」）；对端模型名（如「系统」）；
+    写「负责人」时取平台标准的负责人关系（边 ID 是 owner / owners）。最后一步必须到用户（USER）。
+    同一条路径找到多个人时取第一个，报告里会写明；实例已经删除、或这条路径上没有关联时看下一条路径，
+    再没有就按后面的级别找。某一段匹配不到或有歧义时，报告的「问题」里会列出这个模型上可用的关系。
+    实测（172.30.0.90）：ClickHouse 部署实例的「部署主机.服务集.系统.负责人」→ host.serviceSets.system.owner。
 
 「详情说明」怎么写（记录里的一列）：
     新建实例"造价数据库管理系统(最大磁盘使用率)"        删除实例"qa-host-5-32-alpha"
@@ -120,7 +142,7 @@ u"""EasyOps 工具：实例变更记录扫描。
 负责人：
     写的姓名按 CMDB 用户（USER 模型）的用户名或昵称匹配；这一级匹配不到就看下一级。
     昵称重名（同一个昵称对应多个用户）时没法确定是谁，不按昵称取，在报告里列出来——请改填用户名。
-    三级都匹配不到的变更【不写入】，在报告里列出来；修正配置后重跑即可补上。
+    四级都匹配不到的变更【不写入】，在报告里列出来；修正配置后重跑即可补上。
 
 「变更记录」模型每条记录：
     模型 / 变更内容 / 详情说明 / 变更时间 / 变更记录URL（唯一键）/ 实例URL / 负责人 / 是否确认（新建为「否」）。
@@ -134,6 +156,7 @@ u"""EasyOps 工具：实例变更记录扫描。
       所以删除用这条历史的落库时间。
     · 同一条变更在变更历史里可能有多份内容相同的记录，按事件 ID 合并；关系事件的几份记录事件 ID 各不相同，
       按「同一对实例的同一种事件不会相邻发生两次」合并。
+    · 变更历史是异步落库的：刚手动改完的变更要过一两分钟才查得到。
     · 配置里的 ID 在模型上找不到时会当作一个问题列在报告里（退出码 1），其余项照常处理。
 
 动作：
@@ -148,7 +171,7 @@ u"""EasyOps 工具：实例变更记录扫描。
     notify_method   必填。通知方式（通知管理里已启用的方式）
     action          预览（默认）或 执行
     retention_days  已确认记录保留天数（执行时清理用）：删除「变更时间」在这个天数之前、且已确认的记录。
-                    留空 = 365 天（一年）；必须是 ≥ 1 的整数
+                    留空 = 365 天（一年）；必须是 1～36500 的整数
     log_level       日志级别（隐藏）：ERROR（默认）/ INFO / WARN / DEBUG。DEBUG 输出每次请求的请求体和完整响应体
 
 输出：
@@ -161,7 +184,9 @@ u"""EasyOps 工具：实例变更记录扫描。
         GET  /change/history                              变更历史（system=cmdb 必填；
                                                            with_children / without_total 必传，缺省接口直接 400）
         GET  /object/<模型ID>                             模型定义（属性的显示名、关系的边 ID）
+        GET  /object_id_map_name                          模型 ID → 模型名称（认路径里的「对端模型名」时用）
         POST /v3/object/USER/instance/_search             按用户名、昵称、实例 ID 找负责人
+        POST /v3/object/<模型ID>/instance/_search           沿关系路径找实例负责人（fields 里写「边1.边2.….name」）
         POST /v3/object/<变更记录模型>/instance/_search     查已写入的变更、未确认的记录、过期的记录
         POST /object/<变更记录模型>/instance/_import       写入变更记录（按 变更记录URL upsert）
         DELETE /object/<变更记录模型>/instance_batch        删除过期的记录
@@ -188,8 +213,9 @@ u"""EasyOps 工具：实例变更记录扫描。
 
 退出码：
     0  完成：预览；或执行且没有遗留问题
-    1  有遗留问题（看报告里的「问题」）：配置里的 ID 在模型上找不到、有变更定不到负责人（未写入）、
-       有未确认记录没有负责人、写入后回读数量对不上、有负责人没收到通知、有过期记录没删掉
+    1  有遗留问题（看报告里的「问题」）：配置里的 ID 或 owner_path 在模型上匹配不到或有歧义、
+       有变更定不到负责人（未写入）、有未确认记录没有负责人、写入后回读数量对不上、有负责人没收到通知、
+       有过期记录没删掉
     2  没有写入、删除任何记录就中止：参数错误（含保留天数不合法）、配置解析失败、接口报错、
        变更记录模型不存在、通知方式无效
 
@@ -237,7 +263,7 @@ _NUMBER_TYPES = (int, long, float) if IS_PY2 else (int, float)   # noqa: F821（
 _STRING_TYPES = (str, unicode) if IS_PY2 else (str,)           # noqa: F821（py2 才有 unicode）
 
 TOOL_NAME = u'实例变更记录扫描'
-TOOL_VERSION = '1.2.0'
+TOOL_VERSION = '1.3.0'
 
 # ---- 写入目标：「变更记录」模型 ----
 RECORD_MODEL = 'CHANGE_RECORD@ONEMODEL'   # 模型 ID
@@ -251,7 +277,10 @@ PENDING_FILTER = '[{"$or":[{"confirmed":{"$eq":"%s"}}]}]'   # 列表页 aq 参�
 # ---- 配置的三段与对应的事件 ----
 SECTION_KEYS = ('attr', 'relation', 'instance')
 SECTION_LABELS = {'attr': u'属性', 'relation': u'关系', 'instance': u'实例'}
-OWNER_LABELS = {'attr': u'属性负责人', 'relation': u'关系负责人', 'instance': u'实例负责人'}
+OWNER_LABELS = {'attr': u'属性项负责人', 'relation': u'关系项负责人', 'instance': u'实例项负责人'}
+PATH_OWNER_LABEL = u'实例负责人'          # owner_path 沿关系找到的人
+LIST_KEYS = SECTION_KEYS + ('owner_path',)   # 这些键下面可以跟「- 」列表项
+OWNER_EDGES = ('owner', 'owners')       # 路径里写「负责人」时认的边 ID（平台标准的负责人关系）
 TOPIC_MODIFY = 'event.instance.modify'                      # 编辑实例
 TOPIC_RELATION_CREATE = 'event.instance_relation.create'    # 新增实例关系
 TOPIC_RELATION_DELETE = 'event.instance_relation.delete'    # 删除实例关系
@@ -263,6 +292,7 @@ INSTANCE_VERBS = {'event.instance.create': u'新建实例', 'event.instance.dele
 DEFAULT_DAYS = 7          # 开始时间留空时，取结束时间的几天前
 PAGE_SIZE = 1000          # 变更历史每页条数（接口上限 3000）
 MAX_PAGES = 1000          # 每个配置项最多翻多少页
+PATH_BATCH = 100          # 沿关系路径找实例负责人时，一批查多少个实例
 DETAIL_ITEMS_MAX = 5      # 详情说明里一条变更最多描述几项，其余合并成「等 N 项」
 DETAIL_VALUE_MAX = 60     # 详情说明里单个值最多保留多少个字符，超出的截断
 EXISTING_CHUNK = 200      # 查「已写入的变更」时，一批比对多少个事件 ID
@@ -278,6 +308,7 @@ MSGSENDER_PORT = 8095
 HOST_HEADER = 'admin.easyops.local'
 HISTORY_PATH = '/change/history'
 MODEL_PATH = '/object/%s'
+NAME_MAP_PATH = '/object_id_map_name'
 SEARCH_PATH = '/v3/object/%s/instance/_search'
 IMPORT_PATH = '/object/%s/instance/_import'
 NOTIFY_CONFIG_MODEL = '_MSGSENDER_NOTIFY_CONFIG@EASYOPS'
@@ -586,9 +617,9 @@ def _strip_comment(text):
 
 def _parse_config_lines(text):
     u"""没有 yaml / json 可用时，按固定格式逐行解析（只支持逐行的块写法；写成一行的中括号形式要有 yaml 库）：
-    顶层「- 」开头的行是一个模型；模型里 attr / relation / instance 下面缩进的「- 」行是它的一项；其余行写进最近的一项。
-    列表项比段落名再缩进一级、或与段落名齐平（attr: 的下一行直接写「- 」）两种写法都认。
-    行尾的 # 注释忽略。解析不了的行报 GuardError（带行号）。"""
+    顶层「- 」开头的行是一个模型；模型里 attr / relation / instance / owner_path 下面缩进的「- 」行是它的一项；
+    其余行写进最近的一项。列表项比段落名再缩进一级、或与段落名齐平（attr: 的下一行直接写「- 」）两种写法都认。
+    owner_path 的列表项是一段纯文本（一条关系路径），不带「名称:」。行尾的 # 注释忽略。解析不了的行报 GuardError（带行号）。"""
     models, model, item, item_indent, list_key, base = [], None, None, -1, None, None
     model_indent = -1                    # 最近一行写在模型上的键的缩进：缩进不比它深的行都属于模型，不属于某一项
     for number, raw in enumerate(text.splitlines(), 1):
@@ -600,26 +631,35 @@ def _parse_config_lines(text):
         if base is None:
             base = indent
         parts = re.split(u'[:：]', body.lstrip(u'-').strip(), 1)
+        is_item = body.startswith(u'-') and model is not None and indent > base
         if len(parts) != 2:
-            raise GuardError(u'配置第 %d 行不是「名称: 值」的写法：%s' % (number, _text(raw).strip()))
-        key, value = parts[0].strip(), _unquote(parts[1].strip())
+            if is_item and list_key == 'owner_path':        # owner_path 下的一条路径，是纯文本
+                key, value = None, _unquote(body.lstrip(u'-').strip())
+            else:
+                raise GuardError(u'配置第 %d 行不是「名称: 值」的写法：%s' % (number, _text(raw).strip()))
+        else:
+            key, value = parts[0].strip(), _unquote(parts[1].strip())
         fresh = False
-        if body.startswith(u'-') and model is not None and indent > base:
+        if is_item:
             if not list_key:                 # attr / relation / instance 列表里的一项
-                raise GuardError(u'配置第 %d 行的列表项要放在 attr、relation 或 instance 下面：%s'
+                raise GuardError(u'配置第 %d 行的列表项要放在 attr、relation、instance 或 owner_path 下面：%s'
                                  % (number, _text(raw).strip()))
+            if key is None:                  # owner_path 的一条路径
+                model['owner_path'].append(value)
+                item, item_indent = None, -1
+                continue
             item, item_indent, fresh = {}, indent - 1, True
             model[list_key].append(item)
         elif body.startswith(u'-') or model is None:      # 一个模型（整份配置不带「- 」时也当作一个模型）
-            model, list_key = {'attr': [], 'relation': [], 'instance': []}, None
+            model, list_key = {'attr': [], 'relation': [], 'instance': [], 'owner_path': []}, None
             models.append(model)
             item, item_indent = model, indent - 1
         # 新建列表项的那一行写进这一项；其余的行：缩进比这一项深、也比模型上的键深，才属于这一项
-        target = item if (fresh or (item is not model and indent > item_indent and indent > model_indent)) else model
+        target = item if (fresh or (item is not None and item is not model and indent > item_indent and indent > model_indent)) else model
         target[key] = value
         if target is model:
             model_indent = indent
-            if key in SECTION_KEYS and not value:
+            if key in LIST_KEYS and not value:
                 model[key] = []               # 这一段下面是列表项
                 list_key = key
                 item, item_indent = model, indent - 1
@@ -627,7 +667,7 @@ def _parse_config_lines(text):
 
 
 def _config(raw):
-    u"""配置 → [{object_id, object_name, owner: [姓名], attr: [...], relation: [...], instance: [...]}]，
+    u"""配置 → [{object_id, object_name, owner: [姓名], owner_path: [路径], attr: [...], relation: [...], instance: [...]}]，
     每一项是 {id, name, named, owner, kind, topic, field}。依次按 JSON、YAML（有 yaml 库时）、固定格式逐行解析。"""
     global CONFIG_PARSER
     if isinstance(raw, (list, tuple, dict)):
@@ -666,6 +706,23 @@ def _config(raw):
         model = {'object_id': object_id,
                  'object_name': _text(item.get('object_name') or item.get('objectName') or u'').strip(),
                  'owner': _names(item.get('owner'))}
+        # owner_path：一条路径，或每行一条的列表；开头的「.」写不写都行
+        raw_paths = item.get('owner_path')
+        if raw_paths is None or raw_paths == u'':
+            raw_paths = []
+        if isinstance(raw_paths, _STRING_TYPES):
+            raw_paths = [raw_paths]
+        if not isinstance(raw_paths, list):
+            hint = u'（当前环境没有 yaml 库，写成一行的中括号形式要有 yaml 库）' if yaml is None else u''
+            raise GuardError(u'配置第 %d 项（%s）的 owner_path 要写成一条路径，或每行一条「- 」的列表%s。'
+                             % (number, object_id, hint))
+        model['owner_path'] = []
+        for raw_path in raw_paths:
+            path = _text(raw_path).strip()
+            while path.startswith(u'.'):
+                path = path[1:].strip()
+            if path and path not in model['owner_path']:
+                model['owner_path'].append(path)
         total = 0
         for kind in SECTION_KEYS:
             raw_items = item.get(kind) or []
@@ -928,36 +985,134 @@ def _topic(event):
     return _text(_pick(event, 'topic', 'event')).strip()
 
 
+MODEL_CACHE, MODEL_ERRORS, NAME_CACHE = {}, {}, {}
+
+
+def _load_model(cmdb, object_id):
+    u"""读模型定义并缓存（运行期内每个模型只读一次）；读不到时缓存 None，错误原文记在 MODEL_ERRORS。"""
+    if object_id not in MODEL_CACHE:
+        try:
+            MODEL_CACHE[object_id] = _call('GET', cmdb, MODEL_PATH % _quote(object_id, u'@')).get('data') or {}
+        except ApiError as error:
+            MODEL_CACHE[object_id] = None
+            MODEL_ERRORS[object_id] = _exception_text(error)
+    return MODEL_CACHE[object_id]
+
+
+def _relation_sides(detail, object_id):
+    u"""模型上的每一侧关系（relationList 里本模型是左端或右端的条目，含从父模型继承来的）：
+    [{edge: 本模型这一侧的边 ID, name: 侧名（从这一侧沿着走能到什么）, other: 对端模型 ID,
+      relation_id: 整条关系的 ID}]，按边 ID 去重。"""
+    sides, seen = [], set()
+    for relation in ((detail or {}).get('relationList') or (detail or {}).get('relation_list') or []):
+        if not isinstance(relation, dict):
+            continue
+        for side, other in (('left', 'right'), ('right', 'left')):
+            edge = _text(relation.get(side + '_id') or u'')
+            if edge and edge not in seen and _text(relation.get(side + '_object_id') or u'') == object_id:
+                seen.add(edge)
+                sides.append({'edge': edge, 'name': _text(relation.get(side + '_name') or u''),
+                              'other': _text(relation.get(other + '_object_id') or u''),
+                              'relation_id': _text(relation.get('relation_id') or u'')})
+    return sides
+
+
+def _model_names(cmdb, object_ids):
+    u"""模型 ID → 模型名称。没缓存的批量查一次（/object_id_map_name）；接口不可用时名称记为空，只是少一种匹配办法。"""
+    missing = []
+    for object_id in object_ids:
+        if object_id and object_id not in NAME_CACHE:
+            missing.append(object_id)
+    if missing:
+        try:
+            data = _call('GET', cmdb, NAME_MAP_PATH + '?' + _query([('objectIds', u','.join(missing))])).get('data')
+        except ApiError as error:
+            LOGGER.warning(u'[_model_names] 查模型名称失败，路径里的「对端模型名」没法匹配：%s', _exception_text(error))
+            data = None
+        for object_id in missing:
+            NAME_CACHE[object_id] = _text(data.get(object_id) or u'') if isinstance(data, dict) else u''
+    return NAME_CACHE
+
+
+def _describe_side(side):
+    return u'%s（%s → %s）' % (side['name'] or u'没有侧名', side['edge'], side['other'])
+
+
+def _resolve_segment(cmdb, object_id, segment):
+    u"""在模型上把路径的一段换成关系。依次认：边 ID、侧名、「负责人」= 平台标准的负责人关系（边 ID 是 owner / owners）、
+    对端模型名、唯一的包含匹配。返回 (关系, 说明或 None)；匹配不到或有歧义时关系为 None。"""
+    detail = _load_model(cmdb, object_id)
+    if detail is None:
+        return None, u'读不到模型 %s 的定义（%s）' % (object_id, MODEL_ERRORS.get(object_id, u''))
+    sides = _relation_sides(detail, object_id)
+    if not sides:
+        return None, u'模型 %s 上没有任何关系' % object_id
+    rules = [
+        lambda side: side['edge'] == segment,
+        lambda side: side['name'] == segment,
+        lambda side: segment == u'负责人' and side['edge'] in OWNER_EDGES,
+    ]
+    names = _model_names(cmdb, [side['other'] for side in sides])
+    rules.append(lambda side: names.get(side['other'], u'') == segment)
+    rules.append(lambda side: bool(segment in side['name'] or segment in names.get(side['other'], u'')))
+    for rule in rules:
+        hits = [side for side in sides if rule(side)]
+        if len(hits) == 1:
+            return hits[0], None
+        if len(hits) > 1:
+            return None, u'在模型 %s 上匹配到多个关系：%s。请改写边 ID 或完整的侧名' % (
+                object_id, u'、'.join([_describe_side(side) for side in hits[:8]]))
+    return None, u'在模型 %s 上找不到关系「%s」。这个模型上可用的关系：%s' % (
+        object_id, segment,
+        u'、'.join([_describe_side(side) for side in sides[:16]]) + (u' 等 %d 个' % len(sides) if len(sides) > 16 else u''))
+
+
+def _resolve_path(cmdb, object_id, path):
+    u"""把 owner_path 的一条路径翻译成边 ID 列表：逐段在模型上找关系，跟着走到对端模型再找下一段。
+    最后一步必须到用户（USER）。返回 (边 ID 列表 或 None, 说明 或 None, 经过的模型 ID 列表)。"""
+    segments = path.split(u'.')
+    current, edges, chain = object_id, [], [object_id]
+    for index, segment in enumerate(segments, 1):
+        segment = segment.strip()
+        if not segment:
+            return None, u'路径「%s」里有空的一段' % path, chain
+        side, error = _resolve_segment(cmdb, current, segment)
+        if error:
+            return None, u'路径「%s」的第 %d 段「%s」：%s' % (path, index, segment, error), chain
+        edges.append(side['edge'])
+        current = side['other']
+        chain.append(current)
+    if current != 'USER':
+        names = _model_names(cmdb, [current])
+        return None, u'路径「%s」最后到的是「%s」（%s），不是用户（USER）；负责人必须是用户' % (
+            path, names.get(current) or u'', current), chain
+    return edges, None, chain
+
+
 def _model_defs(cmdb, models):
-    u"""读每个模型的定义（属性的显示名、关系两侧的边 ID），并给配置里的 ID 对上号：
-    attr 的默认名称用属性的显示名；relation 填的是整条关系的 ID 时，换成本模型这一侧的边 ID；
+    u"""读每个配置模型的定义（属性的显示名、本模型每一侧的边 ID），给配置里的 ID 对上号；再把 owner_path 的每条路径
+    翻译成边 ID。attr 的默认名称用属性的显示名；relation 填的是整条关系的 ID 时，换成本模型这一侧的边 ID；
     instance 的默认名称用「新建实例」「删除实例」。
-    返回 (defs, problems)：defs 是 {模型ID: {names, sides, own_side} 或 None}；problems 是读不到的模型定义、
-    在模型上找不到的属性或关系（不让它们中断，其余项照常处理）。"""
+    返回 (defs, problems)：defs 是 {模型ID: {names, edges, own_side} 或 None}；problems 是读不到的模型定义、
+    在模型上找不到的属性或关系、匹配不到或有歧义的 owner_path（不让它们中断，其余项照常处理）。"""
     defs, problems = {}, []
     for object_id in set([model['object_id'] for model in models]):
-        try:
-            data = _call('GET', cmdb, MODEL_PATH % _quote(object_id, u'@')).get('data') or {}
-        except ApiError as error:
+        data = _load_model(cmdb, object_id)
+        if data is None:
             defs[object_id] = None
             problems.append(u'读不到模型 %s 的定义（%s）：属性名用 ID 代替，也没有核对配置里的 ID。'
-                            % (object_id, _exception_text(error)))
+                            % (object_id, MODEL_ERRORS.get(object_id, u'')))
             continue
-        names, sides, own_side = {}, {}, {}
+        names, sides = {}, _relation_sides(data, object_id)
         for attr in data.get('attrList') or []:
             if isinstance(attr, dict) and attr.get('id'):
                 names[_text(attr['id'])] = _text(attr.get('name') or u'')
-        for relation in data.get('relationList') or data.get('relation_list') or []:
-            if not isinstance(relation, dict):
-                continue
-            own = [_text(relation[side]) for side, obj in (('left_id', 'left_object_id'), ('right_id', 'right_object_id'))
-                   if relation.get(side) and _text(relation.get(obj) or u'') == object_id]
-            for side in ('left_id', 'right_id'):
-                if relation.get(side):
-                    sides[_text(relation[side])] = True
-            if relation.get('relation_id') and len(own) == 1:      # 这条关系在本模型这一侧的边 ID
-                own_side[_text(relation['relation_id'])] = own[0]
-        defs[object_id] = {'names': names, 'sides': sides, 'own_side': own_side}
+        own_side = {}
+        for side in sides:
+            same = [other for other in sides if other['relation_id'] == side['relation_id']]
+            if side['relation_id'] and len(same) == 1:      # 这条关系在本模型这一侧只有一个边时才能按整条关系的 ID 找
+                own_side[side['relation_id']] = side['edge']
+        defs[object_id] = {'names': names, 'edges': set([side['edge'] for side in sides]), 'own_side': own_side}
     for model in models:
         info = defs[model['object_id']]
         for item in _items(model):
@@ -972,9 +1127,15 @@ def _model_defs(cmdb, models):
                                     % (model['object_id'], item['id']))
             else:
                 item['field'] = info['own_side'].get(item['id']) or item['id']
-                if item['field'] not in info['sides']:
+                if item['field'] not in info['edges']:
                     problems.append(u'模型 %s 上找不到关系「%s」：请填这条关系在本模型这一侧的边 ID，或整条关系的 ID。'
                                     % (model['object_id'], item['id']))
+        model['owner_paths'] = []
+        for path in model['owner_path']:
+            edges, error, chain = _resolve_path(cmdb, model['object_id'], path)
+            model['owner_paths'].append({'path': path, 'edges': edges, 'error': error, 'chain': chain})
+            if error:
+                problems.append(u'模型 %s 的 owner_path：%s' % (model['object_id'], error))
     return defs, problems
 
 
@@ -1112,8 +1273,8 @@ def _join_details(details):
 
 def _build_records(groups, general, defs):
     u"""事件 → 记录（按事件 ID 去重；同一条变更命中多个配置项时合成一条，变更内容和详情说明分别合并）。
-    每条记录的 item_levels 是按顺序排好的负责人候选 [(级别名, [姓名])]：命中它的各配置项的 owner（按配置顺序），
-    levels 是它们加上 模型 owner → 总负责人。
+    每条记录的 item_levels 是按配置顺序排好的负责人候选 [(级别名, [姓名])]：命中它的各配置项的 owner；
+    levels 是它们加上 模型 owner → 总负责人（实例负责人由 _resolve_path_owners 插在两者之间）。
     变更时间取实例的更新时间 ext_info._ts（即变更真正发生的时刻）；事件上的 ctime 是变更历史落库的时间，
     延迟落库时会晚很多（实测相差近一小时），只在 _ts 缺失时兜底。例外是删除实例：被删的实例带的是它最后一次
     更新的时间，不是删除的时间，所以删除用 ctime。"""
@@ -1132,7 +1293,7 @@ def _build_records(groups, general, defs):
                     change_time = _int(_pick(event, 'ctime'), 0) or change_time
                 record = {'event_id': event_id, 'object_id': model['object_id'], 'object_name': model['object_name'],
                           'instance_id': _text(_pick(event, 'target_id', 'targetId')).strip(), 'change_time': change_time,
-                          'contents': [], 'details': [], 'item_levels': [], 'levels': []}
+                          'contents': [], 'details': [], 'item_levels': [], 'levels': [], 'path_level': None}
                 index[event_id] = record
                 records.append(record)
                 for label, names_ in ((u'模型负责人', model['owner']), (u'总负责人', general)):
@@ -1156,8 +1317,87 @@ def _build_records(groups, general, defs):
     return records
 
 
+def _walk_path(node, edges):
+    u"""沿边 ID 一层层往里走，返回末级的对象列表。"""
+    if not edges:
+        return [node] if isinstance(node, dict) else []
+    found = []
+    children = node.get(edges[0]) if isinstance(node, dict) else None
+    for child in children or []:
+        found.extend(_walk_path(child, edges[1:]))
+    return found
+
+
+def _path_users(cmdb, object_id, edges, instance_ids):
+    u"""沿关系路径找一批实例的负责人：查询时 fields 里写「边1.边2.….name」，一次取到末级用户
+    （2026-12-24 在 172.30.0.90 实测四跳：host.serviceSets.system.owner.name）。
+    返回 {实例ID: [用户…]}，用户是 {instanceId, name}，按出现顺序去重。"""
+    field = u'.'.join(edges + ['name'])
+    result = {}
+    for offset in range(0, len(instance_ids), PATH_BATCH):
+        chunk = instance_ids[offset:offset + PATH_BATCH]
+        body = {'page': 1, 'page_size': len(chunk), 'fields': ['instanceId', field],
+                'query': {'instanceId': {'$in': chunk}}}
+        data = _call('POST', cmdb, SEARCH_PATH % _quote(object_id, u'@'), body).get('data') or {}
+        for row in data.get('list') or []:
+            if not isinstance(row, dict) or not row.get('instanceId'):
+                continue
+            users, seen = [], set()
+            for leaf in _walk_path(row, edges):
+                name = _text(leaf.get('name') or u'').strip()
+                if name and leaf.get('instanceId') and leaf['instanceId'] not in seen:
+                    seen.add(leaf['instanceId'])
+                    users.append({'instanceId': _text(leaf['instanceId']), 'name': name})
+            if users:
+                result[_text(row['instanceId'])] = users
+    return result
+
+
+def _resolve_path_owners(cmdb, records, models):
+    u"""给记录补上「实例负责人」：按模型配置的 owner_path（多条按顺序）沿关系找到的人，插在
+    配置里各项的 owner 之后、模型的 owner 之前。返回报告用的说明行列表。"""
+    lines, seen = [], set()
+    for model in models:
+        if not model.get('owner_paths') or model['object_id'] in seen:
+            continue
+        seen.add(model['object_id'])
+        model_records = [record for record in records if record['object_id'] == model['object_id']]
+        done = {}                                         # 实例 ID → (用户, 路径, 这条路径找到几个人)
+        for entry in model['owner_paths']:
+            if entry['error']:
+                continue                                  # 匹配不到的路径已经列在「问题」里
+            found, todo = 0, []                            # 还没定到负责人的实例，这一条路径要查的
+            for record in model_records:
+                if record['instance_id'] not in done and record['instance_id'] not in todo:
+                    todo.append(record['instance_id'])
+            names = _model_names(cmdb, entry['chain'])
+            if todo:
+                for instance_id, users in _path_users(cmdb, model['object_id'], entry['edges'], todo).items():
+                    done[instance_id] = (users[0], entry['path'], len(users))
+                    found += 1
+                lines.append(u'%s 的 owner_path「%s」→ %s（%s）；沿这条路径找到负责人的实例 %d 个%s' % (
+                    model['object_id'], entry['path'], u'.'.join(entry['edges']),
+                    u' → '.join([names.get(object_id) or object_id for object_id in entry['chain']]), found,
+                    (u'，另有 %d 个实例这条路径上没有关联到人' % (len(todo) - found)) if len(todo) > found else u''))
+            else:
+                lines.append(u'%s 的 owner_path「%s」→ %s（%s）；前面的路径已经把实例的负责人都找到了' % (
+                    model['object_id'], entry['path'], u'.'.join(entry['edges']),
+                    u' → '.join([names.get(object_id) or object_id for object_id in entry['chain']])))
+        for record in model_records:
+            hit = done.get(record['instance_id'])
+            if not hit:
+                continue
+            user, path, count = hit
+            label = u'%s：%s（%s）' % (PATH_OWNER_LABEL, user['name'], path)
+            if count > 1:
+                label += u'，这条路径匹配到 %d 个人，取第一个' % count
+            record['path_level'] = (label, [user])
+            record['levels'].insert(len(record['item_levels']), record['path_level'])
+    return lines
+
+
 def _load_users(cmdb, records):
-    u"""一次查出负责人候选里出现的所有姓名 / 实例 ID 对应的 CMDB 用户。
+    u"""一次查出负责人候选里出现的所有姓名 / 实例 ID 对应的 CMDB 用户（沿关系路径已经找到的用户对象不用再查）。
     返回 (按用户名, 按昵称, 按实例ID, 昵称重名的)：前三张表的值是 {instanceId, name, nickname}；
     昵称重名的是 {昵称: [用户名...]}——同一个昵称对应多个用户时没法确定是谁，不放进「按昵称」表（实测 .24 上
     好几个用户的昵称都是「test」，随手取一个会把变更派给不相干的人）。"""
@@ -1165,7 +1405,7 @@ def _load_users(cmdb, records):
     for record in records:
         for _label, names in record['levels']:
             for name in names:
-                if name not in tokens:
+                if not isinstance(name, dict) and name not in tokens:
                     tokens.append(name)
     by_name, by_nickname, by_id, duplicated = {}, {}, {}, {}
     if not tokens:
@@ -1198,10 +1438,13 @@ def _load_users(cmdb, records):
 
 
 def _pick_owner(record, users):
-    u"""按「属性负责人 → 模型负责人 → 总负责人」取第一个人：先按用户名、再按昵称、最后按实例 ID 匹配。"""
+    u"""按「配置里各项的 owner → 实例负责人（owner_path）→ 模型的 owner → 总负责人」取第一个人。
+    候选里已经是用户对象的（owner_path 沿关系找到的）直接用；姓名先按用户名、再按昵称、最后按实例 ID 匹配。"""
     by_name, by_nickname, by_id, _duplicated = users
     for label, names in record['levels']:
         for name in names:
+            if isinstance(name, dict):
+                return name, label
             user = by_name.get(name) or by_nickname.get(name) or by_id.get(name)
             if user:
                 return user, u'%s：%s' % (label, user['name'])
@@ -1428,6 +1671,8 @@ def main():
     config_problems = len(problems)
     groups, stats = _scan(cmdb, models, start_text, end_text)
     records = _build_records(groups, general, defs)
+    path_lines = _resolve_path_owners(cmdb, records, models)      # 沿 owner_path 找实例负责人
+    has_path = bool([model for model in models if model.get('owner_path')])
     # 2) 定负责人
     users = _load_users(cmdb, records)
     owners, owner_labels = {}, {}
@@ -1439,7 +1684,8 @@ def main():
                    if record['event_id'] not in existing and owners[record['event_id']] is not None]
     missing = [record for record in records
                if record['event_id'] not in existing and owners[record['event_id']] is None]
-    unresolved = sorted(set([name for record in missing for _label, names in record['levels'] for name in names]))
+    unresolved = sorted(set([name for record in missing for _label, names in record['levels']
+                               for name in names if not isinstance(name, dict)]))
     added = {}                                   # 本次新增的记录里，每位负责人名下各有多少条
     for record in new_records:
         name = owners[record['event_id']]['name']
@@ -1481,8 +1727,10 @@ def main():
                                 % (len(expired), cleaned, len(clean_failed), len(clean_left)))
     if missing:
         problems.append(u'有 %d 条变更定不到负责人，没有写入（%s）。'
-                        u'请修正配置里的 owner 或选上「总负责人」后重跑，这几条会补上。%s'
-                        % (len(missing), u'匹配不到的姓名：%s' % u'、'.join(unresolved) if unresolved else u'配置里没写任何负责人，也没选总负责人',
+                        u'请修正配置里的 owner、owner_path，或选上「总负责人」后重跑，这几条会补上。%s'
+                        % (len(missing), u'匹配不到的姓名：%s' % u'、'.join(unresolved) if unresolved else (
+                            u'配置里没写任何负责人，也没选总负责人' if not has_path else
+                            u'配置里没写姓名类的负责人，owner_path 沿关系也没找到人，也没选总负责人'),
                            u'昵称重名的请改填用户名（见报告）。' if users[3] else u''))
     if no_owner:
         problems.append(u'有 %d 条未确认记录没有负责人，没法通知：%s。请给这些记录补上负责人。'
@@ -1504,8 +1752,9 @@ def main():
     lines = [u'%s · %s' % (TOOL_NAME, summary)]
     lines.append(u'配置（%d 项、%d 个关注点；按%s）：' % (len(models), len(groups), CONFIG_PARSER))
     lines.extend([u'  · %s' % item for item in stats])
-    lines.append(u'负责人规则：配置里各项的 owner → 模型 owner → 总负责人，取第一个人（总负责人：%s）'
-                 % (u'、'.join(general) or u'未填'))
+    lines.append(u'负责人规则：配置里各项的 owner → 实例负责人（owner_path，沿 CMDB 关系找）→ 模型的 owner → 总负责人，'
+                 u'取第一个人（总负责人：%s）' % (u'、'.join(general) or u'未填'))
+    lines.extend([u'  · %s' % line for line in path_lines])
     if users[3]:
         lines.append(u'昵称对应多个用户、没法确定是谁、没按它取的：%s'
                      % u'；'.join([u'%s（%s）' % (nickname, u'、'.join(names))

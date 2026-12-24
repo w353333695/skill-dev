@@ -2929,6 +2929,26 @@ api_behavior:
         「Current filter requirements」。
       · 模型 ID 里的 @ 不用转义。
       · 给某人发「你需要处理的事项」时用 relatedToMe=1 + 条件，链接打开就是他自己的清单。
+  relation_path_owner_lookup:
+    rule: |
+      沿关系链路取「与一批实例关联的对象」（找实例负责人这类场景）：v3 search 的 fields 写点分路径「边1.边2.….name」，
+      一次取到末级对象的 instanceId 与 name（2026-12-24 在 172.30.0.90 实测四跳：CLICKHOUSE@ONEMODEL ×
+      fields ["instanceId","host.serviceSets.system.owner.name"]，实例 6634f24e3a8c9 → 主机 65fe6e36b4c19 → 服务集 prod
+      → 系统 → 用户 easyops；192.168.110.24 上三跳 serviceSets.owners.name 也通）。
+      · query 用 {"instanceId": {"$in": [实例ID…]}}，page_size 取这批实例的个数；一个不存在的实例 ID 混在里面不影响别的。
+      · 返回是逐层嵌套：{"instanceId": 自己, 边1: [{"instanceId": …, 边2: [{"instanceId": …, 边3: [ … {"instanceId": 末级,
+        "name": 末级名}]}]}]}，中间层只带 instanceId 和下一跳；某一跳没有关联时是空数组 []，实例查不到时没有这一行。
+        末级不带 .name 时返回对端的完整实例（字段很多）。
+      · 路径里的每一段是【关系在这一侧的边 ID】。模型详情 GET /object/<模型ID> 的 relationList 里，本模型是左端时看
+        left_id / left_name，是右端时看 right_id / right_name：<侧>_name 是从这一侧沿着走能到什么（如部署实例的
+        「部署主机」→ 主机、主机的「服务集」→ 服务集），<侧>_description 是这一侧自己对对端来说是什么。
+        从父模型继承来的关系也列在子模型的 relationList 里（left_object_id 已改写成子模型）。抽象的父模型不能直接
+        当查询 / 更新的模型用（PUT /object/BASE_IP@ONEMODEL/instance/… 报 Invalid … abstract object）。
+      · 实例的显示名不一定是 name 属性（CLICKHOUSE、REDIS、STATIC_IP 等的 show_key 是别的字段）：根实例的 fields
+        带 name 会整请求报 133116「Can not find name relation」——点分路径末级的 .name 不受影响。
+      · 模型 ID → 模型名称用 GET /object_id_map_name?objectIds=a,b 一次取（object_name_map.list）。
+      参考实现：hub/scripts/EasyOps开发脚本合集/tools/change_record_scan.py 的 owner_path
+      （_relation_sides / _resolve_segment / _resolve_path / _path_users）。
   package_format:
     rule: |
       工具包（导入导出的 .tar.gz）文件结构（源码 import_export/export.go + import_tool/import.go）：

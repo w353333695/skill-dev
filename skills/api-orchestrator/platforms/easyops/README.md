@@ -117,6 +117,9 @@ scripts/run.sh --spec platforms/demo/easyops-cmdb.yaml object_instance search PH
 2. **穿越**：`object_instance.search` 用该键多层 jsonPath——`fields:["<key>.name"]` 取终端名，`query:{<key>.name:{$eq}}` 按终端名过滤。
    实测：HOST search `serviceSets.system.name` 取到系统名 `"Easyops"`。
 
+沿关系链路取到末级对象（如按「部署主机.服务集.系统.负责人」找实例的负责人）：v3 search 的 `fields` 写点分路径 `host.serviceSets.system.owner.name`，一次取到末级的 instanceId 与 name；
+每一段是本模型这一侧的边 ID，模型名称映射用新登记的 `object_name_map.list`。实测细节见 `objects.yaml#api_behavior.relation_path_owner_lookup`。
+
 ## cmdb-instance e2e 场景 → resource.verb 映射
 
 | 场景 | 挡位 | 流程 |
