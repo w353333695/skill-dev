@@ -79,7 +79,7 @@ import threading
 import time
 import traceback
 
-VERSION = "1.4.6"
+VERSION = "1.4.7"
 PY2 = sys.version_info[0] == 2
 text_type = unicode if PY2 else str
 

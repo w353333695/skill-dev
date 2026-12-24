@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""构建「应用服务端口拨测」监控套件 1.1.0（源码同步 → 打包 → 校验 → 安装到 Hub）。
+"""构建「应用服务端口拨测」监控套件 1.1.1（源码同步 → 打包 → 校验 → 安装到 Hub）。
 
 做什么（全部幂等，可重复执行）：
   1. 源码同步：src/应用服务端口拨测.orig → src/应用服务端口拨测.py（两者必须逐字节一致；
@@ -50,7 +50,7 @@ KIT = BASE_DIR / "monitor-kits/port-probe-monitoring"
 VALIDATOR = BASE_DIR / "scripts/validate_monitor_kit.py"
 HUB_DIR = BASE_DIR.parent / "hub" / "monitor-kits"
 KIT_NAME = "应用服务端口拨测"
-VERSION = "1.1.0"
+VERSION = "1.1.1"
 PACKAGE_NAME = "监控套件_%s_%s.zip" % (KIT_NAME, VERSION)
 DEFAULT_OUTPUT = REPO_ROOT / "tmp" / "port-probe-monitoring-build"
 SCRIPT_ORIG = KIT / "src" / (KIT_NAME + ".orig")

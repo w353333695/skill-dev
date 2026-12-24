@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""路由器监控 1.4.6 回归（采集脚本）：品牌探测与已有指标基线、Zabbix 对齐的新指标、可达性、
+"""路由器监控 1.4.7 回归（采集脚本）：品牌探测与已有指标基线、Zabbix 对齐的新指标、可达性、
 速率二次采样、双工与光功率只对 link up 端口输出、端口运行状态码与实际状态两个指标、接收与发送光功率状态两个指标
 （由收、发光功率算出的文本指标）、光功率表按端口实体编号时经实体名对应到接口、DEBUG 诊断协议、顶层错误输出。
 
@@ -32,7 +32,7 @@ SOURCE = KIT / "src/路由器监控.orig"
 FIXTURES = BASE / "tests/monitor-kits/fixtures/router"
 PY2CHECK = BASE / "scripts/py2check.py"
 PYTHON2 = os.environ.get("KIT_TEST_PYTHON") or ""
-VERSION = "1.4.6"
+VERSION = "1.4.7"
 DEVICE_IP = "192.0.2.10"
 COMMUNITY = "S3cr3tC0mm"
 

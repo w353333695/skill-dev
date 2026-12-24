@@ -25,6 +25,9 @@ from openpyxl import Workbook, load_workbook
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))      # 让构建脚本能 import 同目录的 dim_display_names
+import dim_display_names  # noqa: E402
+
 ROOT = Path(__file__).resolve().parents[1]
 KIT = ROOT / "monitor-kits/oracle-monitoring"
 HUB = ROOT.parent / "hub/monitor-kits"
@@ -32,7 +35,7 @@ FACTS = ROOT / "tests/monitor-kits/fixtures/oracle/zabbix_facts.json"
 BASE_XLSX = ROOT / "monitor-kits/host-deploy-instance-monitoring/主机部署实例监控_告警规则模板.xlsx"
 
 NAME = "Oracle监控"
-VERSION = "0.1.5"
+VERSION = "0.1.6"
 OBJECT_ID = "ORACLE@ONEMODEL"
 CATEGORY = "数据库"
 SUPPORTED_PLATFORMS = ("Linux",)
@@ -468,7 +471,9 @@ PRIORITY_LEVEL = {"信息": "info", "警告": "warning", "一般严重": "critic
 # 定义文件
 # ---------------------------------------------------------------------------
 def dim_rows(names):
-    return [{"dimDisplayName": name, "dimName": name, "isArray": False, "originDimName": name} for name in names]
+    # 维度显示名取共用的对照表（按维度名查），表里没有登记的维度名直接报错，不写英文
+    return [{"dimDisplayName": dim_display_names.dim_display_name(name), "dimName": name, "isArray": False,
+             "originDimName": name} for name in names]
 
 
 def write_json(path, data):

@@ -48,19 +48,20 @@ items:
   - id: physical-server-ipmi-monitor-kit
     name: 物理服务器IPMI监控
     category: monitor-kits
-    files: [监控套件_物理服务器IPMI监控_0.1.4.zip, 物理服务器IPMI告警规则模板_0.1.4.xlsx]
-    version: "0.1.4"
+    files: [监控套件_物理服务器IPMI监控_0.1.5.zip, 物理服务器IPMI告警规则模板_0.1.5.xlsx]
+    version: "0.1.5"
     history:
       - {ver: "0.1.1", date: "2026-11-11", change: "账密、BMC地址和KG改为CMDB实例属性动态参数，所有isEncrypt/isFromSecret关闭，password/kg使用password类型；创建任务时可替换$.路径"}
       - {ver: "0.1.4", date: "2026-11-12", change: "XLSX告警通知策略事件过滤类型改为all；全部参数保持string且关闭Secret及加密，不包含alertRule JSON"}
+      - {ver: "0.1.5", date: "2026-12-24", change: "别名指标的维度显示名由英文改成中文：ip→设备IP、bmc_ip→BMC地址、sensor_id→传感器ID、sensor_name→传感器名称、sensor_type→传感器类型；采集逻辑、指标、告警规则不变；升级后用更新导入并重新激活套件；告警模板内容不变，文件名里的版本号对齐；hub 里 0.1.4 的 .sha256 文件随旧版移除；在 0.1.4 成品上原位改写，构建脚本同步改了"}
     scenario: 物理服务器BMC的IPMI2.0带外传感器和硬件状态监控
     notes: "默认路径$.bmc_ip、$.ipmi_username、$.ipmi_password、$.ipmi_kg，需部署方在PHYSICAL_SERVER模型/任务中配置或替换；未导入远端。"
     added: "2026-11-11"
   - id: oracle-monitor-kit
     name: Oracle监控
     category: monitor-kits
-    files: [监控套件_Oracle监控_0.1.5.zip, Oracle监控_告警规则模板_0.1.5.xlsx, Oracle监控_Zabbix指标阈值比对表_0.1.5.xlsx]
-    version: "0.1.5"
+    files: [监控套件_Oracle监控_0.1.6.zip, Oracle监控_告警规则模板_0.1.6.xlsx, Oracle监控_Zabbix指标阈值比对表_0.1.6.xlsx]
+    version: "0.1.6"
     history:
       - {ver: "0.1.0", date: "2026-12-11", change: "初版：sqlplus 连接 Oracle（本地或远端），按 CMDB 实例 processList 逐进程取实例名、sqlplus 执行用户和端口；120 指标/17 指标集，告警 55 条逐条对齐 Zabbix 导出的 6 个 Oracle 模板（108 个监控项 key、64 条触发器事实全覆盖，另有 22 个补充指标）；兼容基线 Oracle 19.0；仅支持 Linux 执行节点；logLevel=DEBUG 输出 VERDICT/DIAGNOSIS 逐步骤诊断"}
       - {ver: "0.1.1", date: "2026-12-11", change: "结果缓存目录不可用时回退系统临时目录；回放扩展到真实 Python 2.7.18（修复 py2 下中文二次转义、带中文参数值抛异常）；DEBUG 增加每步 TRACE 叙事行；阈值类告警窗口由 5 点改为已验证的 3 点"}
@@ -68,16 +69,16 @@ items:
       - {ver: "0.1.3", date: "2026-12-14", change: "本机执行时按 lsnrctl 报出的监听地址探测和连接：监听器绑在 VIP/SCAN/私网地址上时不再误报端口不可达，任务里手动指定的地址仍优先；DEBUG 输出第一行提醒「平台不会入库，排查完改回 ERROR」"}
       - {ver: "0.1.4", date: "2026-12-14", change: "数据库指标不再依赖进程列表里有没有本地监听器：ASM / SCAN 监听器那一轮回退到本机承担数据库实例的监听器，轮间按实例去重（失败结果也复用）；debug 只显示一轮时也能看到数据库采集过程"}
       - {ver: "0.1.5", date: "2026-12-14", change: "SQL 语句补结束符——0.1.4 及以前在真库上一条查询都没执行过（登录成功但输出为空，诊断为 SQLPLUS_NO_OUTPUT）；没授权的段在 DEBUG 诊断里直接给出可执行的授权语句；表空间拆成三条独立语句，临时表空间两条等价查询任一有权限即可"}
+      - {ver: "0.1.6", date: "2026-12-24", change: "别名指标的维度显示名由英文改成中文：oracleInstanceId→监控实例ID、instanceName→实例名、hostIp→主机IP、port→端口、dbInstance→数据库实例、dbName→数据库名、pdbName→PDB名、serviceName→服务名、destName→归档目标、diskGroup→磁盘组、tablespace→表空间、racNode→RAC节点；采集逻辑、指标、告警规则不变；升级后用更新导入并重新激活套件；采集脚本版本号同步；告警模板和 Zabbix 比对表逐单元格不变，文件名版本号对齐"}
     scenario: Oracle 数据库监控——sqlplus 本地/远程连接，监听器与数据库实例多目标自动发现，实例/会话/PGA/SGA/快速恢复区/表空间/ASM/归档/日志关键字
     notes: "绑定现网内置 ORACLE@ONEMODEL（不修改模型），与内置「Oracle监控套件」(exporter 型) 并存，别名统一带 Oracle- 前缀；实例名/sqlplus 执行用户/端口取自实例 processList 的进程（参考实例为 19c RAC 节点的 grid 用户 tnslsnr 监听进程）；仅支持 Linux 执行节点（用户确认首版范围，无 Windows 环境可验证）；数据库兼容基线 Oracle 19.0，更低版本未验证；需专用只读监控账号（CREATE SESSION + SELECT_CATALOG_ROLE + dba_users/dba_data_files/dba_tablespaces/dba_free_space/dba_temp_files 的 SELECT，临时表空间另需 v$temp_space_header 或 gv$sort_segment 任一）；某段没授权时只影响该段的指标，DEBUG 诊断里直接给出可执行的授权语句。0.1.4 及以前版本在真库上一条查询都未执行（SQL 缺结束符），请勿使用；本地监控建议 Agent 以 root 运行以便 su - 到进程用户，远端监控执行节点需 Oracle 19c 客户端 sqlplus；认证失败后 600 秒内不重试登录以免锁定账号；监听进程数/监听注册信息/日志关键字仅本地执行节点输出。阈值类告警窗口取 3 点（阈值同 Zabbix，触发更早）。离线回放 86 项在 Python 3 与真实 Python 2.7.18 下通过；0.1.2 的 ASM 监听器进程组已在客户真机 CPython 2.7.18 上跑通 lsnrctl 与日志发现；已导入 192.168.110.24/org1888 并激活：instanceId=66254bebd119d，packageVersion=0.1.5，status=enabled，17 个指标集、120 个别名指标（带维度）落库，远端导出脚本与交付源码逐字节一致；未创建采集任务；真实 Oracle 19c 实例采集与告警模板前端 Excel 导入尚未验证。"
     added: "2026-12-11"
   - id: ibmmq-monitor-kit
     name: IBM MQ监控
     category: monitor-kits
-    files: [监控套件_IBM_MQ监控_0.4.18.zip, IBM_MQ监控_告警规则模板_0.4.18.xlsx]
-    version: "0.4.18"
+    files: [监控套件_IBM_MQ监控_0.4.19.zip, IBM_MQ监控_告警规则模板_0.4.19.xlsx]
+    version: "0.4.19"
     history:
-      - {ver: "0.4.18", date: "2026-12-24", change: "原始指标和别名指标均使用字符串通道状态，状态码保留数值类型"}
       - {ver: "0.1.0", date: "2026-11-16", change: "初版：Linux本机dspmq/runmqsc采集队列管理器、监听器、通道、队列深度和进程资源，并配套XLSX告警模板"}
       - {ver: "0.2.0", date: "2026-11-16", change: "按现网受保护IBMMQ@ONEMODEL实例模型导入，复用ARTIFACT_INST继承关系；插件6605ad8dec33d已激活并完成30指标/9指标集落库核验"}
       - {ver: "0.3.0", date: "2026-11-16", change: "同时支持Linux/Windows执行节点：Windows命令扩展名与安装目录探测、PowerShell CIM进程指标、WMIC降级；已完成双平台离线回归，尚未线上导入"}
@@ -97,14 +98,17 @@ items:
       - {ver: "0.4.14", date: "2026-12-17", change: "增加现场 IBM MQ 日志备用路径（提交 49dca0a4）"}
       - {ver: "0.4.15", date: "2026-12-17", change: "修正 IBM MQ 现场日志备用路径（提交 07b4f05a）"}
       - {ver: "0.4.16", date: "2026-12-17", change: "重新打包 0.4.16（提交 395105db）"}
+      - {ver: "0.4.17", date: "2026-12-18", change: "补齐 IBM MQ 通道状态码指标定义（提交 261824df；当时没有登记到 Hub 索引）"}
+      - {ver: "0.4.18", date: "2026-12-24", change: "原始指标和别名指标均使用字符串通道状态，状态码保留数值类型"}
+      - {ver: "0.4.19", date: "2026-12-24", change: "别名指标的维度显示名由英文改成中文：ibmmqInstanceId→监控实例ID、qmgrName→队列管理器、hostIp→主机IP、installPath→安装路径、queueName→队列名称、channelName→通道名称、channelType→通道类型、listenerName→监听器名称、logSource→日志来源、port→端口、cmdline→进程命令行；采集逻辑、指标、告警规则不变；升级后用更新导入并重新激活套件；采集脚本版本号同步、readme 补说明；告警模板内容不变，文件名里的版本号对齐；hub 里 0.4.16 / 0.4.17 / 0.4.18 的旧版成品已移除"}
     scenario: Linux/Windows主机本地IBM MQ队列管理器监控
     notes: "绑定现网IBMMQ@ONEMODEL实例；需通过部署实例/主机关联在目标主机执行。Linux Agent需可su -到processList.user且该用户具备dspmq/runmqsc权限；Windows Agent当前用户需具备命令权限。0.2.0已导入并激活；0.4.10为processList单dict取参、运行用户关联切换、自动发现队列管理器、中文指标名、DEBUG前端直读日志、Zabbix阈值对齐、MQSC语法修正、真实换行回显解析和Python 2安全中文匹配且双平台支持版本，尚未线上导入，未创建正式采集任务，未真实IBM MQ实例执行采集。【2026-12-18 补录】0.4.13～0.4.16 的套件包与告警模板此前已在 hub 但未登记，现按实际成品登记到 0.4.16；这四条变更说明取自提交标题，登记时未核对包内容、导入与验证状态。旧版 0.4.10～0.4.15 的 zip 与 xlsx 已按「只留最新版」移除，git 历史可取。"
     added: "2026-11-16"
   - id: host-deploy-instance-monitor-kit
     name: 主机部署实例监控
     category: monitor-kits
-    files: [监控套件_主机部署实例监控_0.1.23.zip, 主机部署实例监控_告警规则模板_0.1.23.xlsx]
-    version: "0.1.23"
+    files: [监控套件_主机部署实例监控_0.1.24.zip, 主机部署实例监控_告警规则模板_0.1.24.xlsx]
+    version: "0.1.24"
     history:
       - {ver: "0.1.0", date: "2026-11-12", change: "初版：HOST本地缓存/OpenAPI刷新isMonitor=是的部署实例，采集进程、端口、CPU、内存和句柄指标"}
       - {ver: "0.1.1", date: "2026-11-12", change: "修正成品包仅保留XLSX告警模板，避免同时导入JSON与XLSX生成重复告警定义；OpenAPI凭证参数使用password类型"}
@@ -130,6 +134,7 @@ items:
       - {ver: "0.1.21", date: "2026-11-23", change: "修复0.1.20旧PowerShell回退字段表达式$.Property拼写为$_.Property，并用回归锁住管道变量语法"}
       - {ver: "0.1.22", date: "2026-11-23", change: "兼容旧PowerShell WMI：CreationDate为DMTF字符串时不调用ToUniversalTime，仅DateTime才UTC格式化"}
       - {ver: "0.1.23", date: "2026-11-24", change: "Windows优先使用Agent Python 2.7可导入的psutil采集进程、系统与监听端口，失败时回退PowerShell/WMI/netstat"}
+      - {ver: "0.1.24", date: "2026-12-24", change: "别名指标的维度显示名由英文改成中文：cmdline→进程命令行、deployInstanceId→部署实例ID、hostInstanceId→主机实例ID、installPath→安装路径、port→端口；采集逻辑、指标、告警规则不变；升级后用更新导入并重新激活套件；采集脚本和 package.conf 的版本号同步；告警模板内容不变，文件名里的版本号对齐；hub 里 0.1.23 的两个 .sha256 文件随旧版移除"}
     scenario: 主机关联部署实例的本机进程、端口和资源监控
     notes: "需配置OpenAPI AK/SK并放行实例search；openapiAkText/openapiSkText为普通string+collectParams+非Secret+不加密，主机instanceId/uuid/ip保持动态注入且前端隐藏；Linux/Windows输出同一套22项指标与4个指标集(3/11/5/3)。Windows优先使用Agent Python 2.7可导入的psutil（目标环境5.8.0）采集进程、启动时间、总内存和监听端口，失败时才回退PowerShell/CIM/WMI与netstat；OpenAPI网关优先从agent conf.yaml读取command服务IP并按openapiScheme拼接，默认https；句柄上限不可直接获取时usage输出-1；可临时设置logLevel=DEBUG，脱敏过程日志按COLLECT_ERROR/[DEBUG]/METRICS协议直接输出stdout，前端可复制，不写日志文件或stderr。Linux真机debug前端正文含27条DEBUG事件且METRICS后覆盖22/22唯一指标，缓存刷新失败traceback可直接复制；0.1.23待目标Windows环境导入激活后复测。"
     added: "2026-11-12"
@@ -146,19 +151,20 @@ items:
   - id: port-probe-monitor-kit
     name: 应用服务端口拨测
     category: monitor-kits
-    files: [监控套件_应用服务端口拨测_1.1.0.zip]
-    version: "1.1.0"
+    files: [监控套件_应用服务端口拨测_1.1.1.zip]
+    version: "1.1.1"
     history:
       - {ver: "1.0.0", date: "2026-12-18", change: "基线：现网导出包（用户提供，未入库）。socket_detect_msg 只有 success/fail；超时走不到 timeout 分支，被报成 fail"}
       - {ver: "1.1.0", date: "2026-12-18", change: "初版入库。用户要求加个端口状态指标（string 类型），方便判断不通的原因：新增文本指标 socket_port_state「端口状态」，取值 正常 / 连接超时 / 连接被拒绝 / 主机不可达 / 网络不可达 / 连接被重置 / 域名解析失败 / 参数错误 / 其他错误(码)；超时现在报 timeout；参数错误不再让脚本崩溃，改为输出状态是「参数错误」的数据点；超时时间按毫秒精确生效；脚本改为 Python 2/3 兼容并自读环境变量（.py 与 .orig 一致）"}
+      - {ver: "1.1.1", date: "2026-12-24", change: "别名指标的维度显示名由空改成中文：socket_addr→拨测地址；采集逻辑、指标、告警规则不变；升级后用更新导入并重新激活套件；采集脚本版本号同步、readme 补说明"}
     scenario: 应用服务 TCP 端口拨测（SERVICE@ONEMODEL，地址和端口取 $.ip、$.port），端口状态文本指标说明不通的原因（连接超时 / 连接被拒绝 / 主机不可达 / 网络不可达 / 连接被重置 / 域名解析失败 / 参数错误）
     notes: "simple-script，在 1.0.0 导出包上改采集脚本，原有 3 个指标（socket_detect_code / socket_detect_msg / socket_time_cost）的名称、维度不变；入库包去掉了导出包里的 SERVICE@ONEMODEL.json（带模型文件导入会按它更新目标环境的模型）。37 项离线回归通过，含真实 Python 2.7.18（PyPy）回放；连接成功、被拒绝、超时、域名解析失败、参数错误、IPv6 地址与主机名拨测在本机 Linux（CPython 3.11.2、PyPy 2.7.18）真实跑通，主机不可达 / 网络不可达 / 连接被重置只有桩覆盖。未导入任何环境，未在平台上查看文本值，Windows 执行节点未实测；套件不带告警规则，仪表盘没有加文本指标展示。"
     added: "2026-12-18"
   - id: generic-switch-monitor-kit
     name: 通用交换机监控
     category: monitor-kits
-    files: [监控套件_通用交换机监控_1.2.5.zip]
-    version: "1.2.5"
+    files: [监控套件_通用交换机监控_1.2.6.zip]
+    version: "1.2.6"
     history:
       - {ver: "1.1.9", date: "2026-11-09", change: "从环境1.1.8导出升级；地址保持$.ip；空/null端口在Go模板降级161；保持指标、品牌分支、处理器和仪表盘"}
       - {ver: "1.2.0", date: 2026-12-11, change: "对齐 Zabbix：新增接口入/出丢包及每秒速率、接口双工状态、STP拓扑变化、H3C/华为光模块收发光功率共10个指标（原始指标24→34）；首次提供告警规则模板（17条，华为/Brocade口径：CPU/内存90%、温度65/75℃、运行时长<600秒、端口带宽利用率90%、错误率2个/秒、半双工、光功率<-15dBm、风扇/电源状态与端口速率diff）；包内不带告警JSON；配置环境升级回读1.2.0"}
@@ -167,14 +173,15 @@ items:
       - {ver: "1.2.3", date: "2026-12-16", change: "告警拆成两类规则（用户要求：常规阈值一个「或」条件、端口状态一个「且」条件）：①通用交换机监控_告警规则模板（条件关系or，17→16条，去掉「端口link状态」diff，其余条件与阈值不变）；②新增通用交换机监控_端口状态告警模板（条件关系and：端口link状态码发生变化（突增突降，diff）且状态码不等于1（up），warning，连续1点命中1点触发、不自动恢复）——只在端口变成非up时报，一直down的端口不报，恢复up也不报；采集配置、指标、处理器、仪表盘与1.2.2相同；「且」规则的实际触发与恢复行为、Excel导入对and行的解析都没有在平台上实测（本地源码核实了结构，见development/docs/monitor-kits/告警规则拆分_常规阈值与端口状态_2026-12-16.md），导入前须先用一个测试端口验证，不生效则端口状态告警会缺失；22项离线回归通过；未导入配置环境"}
       - {ver: "1.2.4", date: "2026-12-16", change: "告警合回一条规则、一个两行模板（用户指正：平台支持一条规则多组告警条件；「且」条件组对同一个指标只保留一个条件，1.2.3的端口状态只剩「不等于1」一条）：第3行常规阈值（或，16条，与1.2.3相同）；第4行端口状态（且）：端口link状态码snmp_netware_device_ifoperstatus突增突降 且 端口link实际状态snmp_netware_device_ifoperstate（文本）不等于up，连续1点命中1点触发、不自动恢复，warning；采集配置、指标、处理器、仪表盘与1.2.2相同；「且」条件的实际触发与恢复行为、多行xlsx的导入结果、文本指标在平台上的存储与比较都没有实测；23项离线回归通过；未导入配置环境"}
       - {ver: "1.2.5", date: "2026-12-16", change: "不再配套告警模板（用户指出1.2.4模板引用的snmp_netware_device_ifoperstate本套件没有）：交换机模型的告警规则与模板改由Python实现的「交换机监控」0.1.1交付，本套件只交付ZIP；采集配置、指标、处理器、仪表盘与1.2.2相同；readme说明需要端口状态告警的交换机改用Python版采集；14项离线回归通过；未导入配置环境"}
+      - {ver: "1.2.6", date: "2026-12-24", change: "别名指标的维度显示名由空改成中文：CPU、风扇、内存、电源、温度传感器各自的索引和名称，接口名称；采集模板、指标、告警条件不变；readme 补说明"}
     scenario: 通用交换机 SNMP metricbeat 指标采集；动态端口空值兼容；接口丢包/双工/光功率与告警规则模板
     notes: "环境192.168.110.24/org1888，instanceId=65dc3d5759319，配置环境当前为1.2.0/enabled（2026-12-11导入并回读，重新导出后配置模板、处理器、仪表盘、指标定义与上传包一致，指标24→34）；1.2.1～1.2.5未导入。未激活刷新监控资源，未新建或修改采集任务，未对真实设备发SNMP；本机没有metricbeat，未实跑采集，calculate覆盖自身在带端口维度的序列上未验证。告警规则不随本套件交付：1.2.3、1.2.4曾配套「常规阈值 + 端口状态」告警模板，2026-12-16用户指出模板里的snmp_netware_device_ifoperstate本套件没有，模板改挂到Python实现的「交换机监控」0.1.1。交换机模型只留一份告警规则「交换机监控默认告警模板」（随交换机监控套件导入），常规阈值（或，16条）对本套件采到的数据照常生效；端口状态那组「且」条件用到「端口link实际状态」文本指标，metricbeat型做不了——用本套件采集的交换机端口状态那组条件不会触发，需要端口状态告警的交换机改用Python版采集。任务参数interface_names在采集模板里只挂在端口link状态指标上，带宽利用率、错误率、双工、光功率不受它限制。温度取Brocade口径65/75而非华为模板50/60（现网H3C楼层交换机温度95分位即60℃）。2026-12-14现网告警导出里的两类误报（温度值65535、link非up端口的光功率与双工读数）已在1.2.2的采集侧处理，过滤器实际效果未在metricbeat上验证；报温度65535的4台「一体机」的品牌字段和所用采集套件没有在目标环境核实——如果采它们的是别的套件（别名指标同名，同一条模型级告警规则也会命中），本套件的过滤管不到。不代表CSV来源11.66.19.194真机采集已恢复。详见development/docs/monitor-kits/网络设备监控对齐Zabbix_2026-12-11.md"
     added: "2026-11-09"
   - id: switch-monitor-py-kit
     name: 交换机监控(Python实现)
     category: monitor-kits
-    files: [监控套件_交换机监控_0.1.6.zip, 交换机监控_告警规则模板_0.1.6.xlsx]
-    version: "0.1.6"
+    files: [监控套件_交换机监控_0.1.7.zip, 交换机监控_告警规则模板_0.1.7.xlsx]
+    version: "0.1.7"
     history:
       - {ver: "0.1.0", date: "2026-12-15", change: "首版。通用交换机SNMP监控的Python脚本实现（simple-script），是metricbeat型「通用交换机监控」的另一个版本：34个别名指标与其同名同定义（已有的告警规则、仪表盘不用改），新增端口link实际状态（snmp.netware.device_ifoperstate，文本：up/down/testing/unknown/dormant/notPresent/lowerLayerDown，标准之外的取值记other(<码>)）与SNMP可达（snmp_available，维度ip）；品牌Cisco/H3C/华为(VRP v5及更早)/VRP(v8)/锐捷/神州数码/Gigamon，按设备sysDescr自动判断、认不出才用任务参数brand，品牌参数与设备对不上时以设备为准并在DEBUG里提醒，华为新旧两代OID树自动回退；采全部接口，双工与光功率只对link up端口输出，速率类指标由一次采集内两次采样计算（sampleInterval默认10秒），64位字节计数表无数据时回退32位；包内不带告警规则（告警规则是模型级的，已导入的通用交换机监控规则直接适用）和SWITCH模型文件（包里带模型文件导入会覆盖目标环境模型）；自带概览、端口状态两个仪表盘；65项离线回归通过（含真实Python 2.7回放）；未导入、未激活、未真机采集"}
       - {ver: "0.1.1", date: "2026-12-16", change: "带交换机模型的告警规则与配套模板（用户决定交换机改用本套件采集；metricbeat型通用交换机监控没有「端口link实际状态」指标，1.2.3/1.2.4的模板引用了它）：包内alertRule/交换机监控.json一条规则两组条件策略——常规阈值（或，16条，条件定义从通用交换机监控的构建脚本搬过来）+ 端口状态（且）：snmp_netware_device_ifoperstatus突增突降 且 snmp_netware_device_ifoperstate（文本）不等于up；交换机监控_告警规则模板_0.1.1.xlsx两行；采集逻辑与0.1.0相同；73项测试通过（含真实Python 2.7回放）；已导入配置环境192.168.110.24并激活（instanceId=662bcc38d9199，totalStatus=success），重新导出后规则与上传包逐项一致，生成的告警规则默认未启用；「且」条件的实际触发未验证"}
@@ -183,6 +190,7 @@ items:
       - {ver: "0.1.4", date: "2026-12-17", change: "用户要求加一个字符串类型的光功率状态、从实际光功率计算、按最佳实践分几个状态：新增文本指标 snmp.netware.device_ifpower_state「端口光功率状态」，由同一行的收、发光功率算出，取两个方向里最差的一档。档位参照光模块数字诊断（SFF-8472 DOM）的分法：normal 正常、low_warning 偏低（预警）、low_alarm 过低（告警）、high_warning 偏高（预警）、high_alarm 过高（告警）。门限对收、发相同（dBm）：低于 -15 过低（与现网 Zabbix 的「光口收发光功率异常」同一口径）、-15 到 -12 偏低（距告警线不足 3 dB）、-12 到 +3 正常、+3 到 +5 偏高、高于 +5 过高；是通用值，不读取光模块自身的门限。只对 link up 且有光功率读数的端口输出；有端口不在正常范围时 DEBUG 的 [DIAGNOSIS] 列出（[WARN] OPTICAL_ABNORMAL）。告警规则这次没有改（光功率仍是数值条件 < -15 dBm）。别名 36 → 37；脚本测试 60 项、包测试 24 项通过（含真实 Python 2.7 回放）；未导入配置环境"}
       - {ver: "0.1.5", date: "2026-12-18", change: "用户要求数值和状态都分接收、发送：光功率状态由 0.1.4 合在一起的 snmp.netware.device_ifpower_state「端口光功率状态」（取两个方向里最差的一档；0.1.4 没有部署）改为两个文本指标 snmp.netware.device_ifrxpower_state「接口接收光功率状态」、snmp.netware.device_iftxpower_state「接口发送光功率状态」，各由同一行的接收、发送光功率算出、互不影响；档位与门限不变（dBm：低于 -15 过低、-15 到 -12 偏低、-12 到 +3 正常、+3 到 +5 偏高、高于 +5 过高，通用值，不读取模块自身的门限）；只对 link up 的端口输出，哪个方向有读数就输出哪个方向的状态，H3C 旧版 OID 的光功率同样算状态；别名 37 → 38；光功率数值指标不变；DEBUG 的 [DIAGNOSIS]（[WARN] OPTICAL_ABNORMAL）逐项写端口、方向、档位、读数；告警模板内容不变（文件版本号跟随）；脚本测试 61 项、包测试 24 项通过（含真实 Python 2.7 回放）；未导入配置环境"}
       - {ver: "0.1.6", date: "2026-12-21", change: "用户反馈「交换机采集很多 run timeout」并在执行节点用 0.1.5 对 H3C S10506（Comware 7）跑了一次 DEBUG：一次采集 172.7 秒，32 条 SNMP 命令里 18 条的耗时是 6 秒的整数倍多——逐行 snmpwalk 一次采集约 4200 次请求，设备 SNMP 进程忙不过来或链路丢包，每丢一个请求要等满 6 秒才重传（同一脚本在华为 S5755-H 上 15 秒）。① v2c / v3 改用 snmpbulkwalk 遍历（一次请求取 10 行，请求数约十分之一；超时仍是 6 秒；执行节点没有 snmpbulkwalk、批量请求报错或超时、设备不支持 GetBulk 时自动改用 snmpwalk，指标不变）；② DEBUG 新增 SNMP 统计（[TRACE] 的 snmp.stats、[SUMMARY] 的 snmp_rows / snmp_waits），等待明显时 [DIAGNOSIS] 里有 SNMP_RETRANSMIT；③ 光功率表里的占位值不输出：H3C 的 2147483647 原来被当成 21474836.47 dBm、光功率状态判成「过高」；④ H3C 光功率新旧两组 OID 二选一，不再每台 H3C 都报一条 METRICS_MISSING。指标定义、告警规则、告警模板内容都没有变。脚本测试 79 项、包测试 24 项通过（含真实 Python 2.7 回放）；批量遍历只用回放桩和真机应答离线验证过，没有在真机上跑过；任务的超时时间建议不小于 300 秒、采集间隔不小于 5 分钟；未导入配置环境"}
+      - {ver: "0.1.7", date: "2026-12-24", change: "别名指标的维度显示名由空改成中文：CPU、风扇、内存、电源、温度传感器各自的索引和名称，接口名称；与通用交换机监控同名别名的维度定义保持一致；采集逻辑、指标、告警规则不变；升级后用更新导入并重新激活套件；包内告警规则里「且」条件组内嵌的维度显示名同步、采集脚本版本号同步、readme 补说明；告警模板内容不变，文件名里的版本号对齐"}
     scenario: 通用交换机SNMP监控的Python实现（品牌自适应）；与metricbeat型通用交换机监控互为替代，同一台设备二选一；需要端口实际状态文本、或需要DEBUG逐步诊断时用本套件
     notes: "目标模型SWITCH@ONEMODEL。别名指标在平台上按「名称+模型」全局存储、导入是覆盖式的：本套件与通用交换机监控共用34个同名别名，激活后这些别名指向本套件（之后再激活通用交换机监控则指回去）；同一台设备只能由其中一个套件采集。本套件独有的别名只有snmp_netware_device_ifoperstate「端口link实际状态」、snmp_netware_device_ifrxpower_state「接口接收光功率状态」与snmp_netware_device_iftxpower_state「接口发送光功率状态」（文本，0.1.5起；0.1.4合在一起的device_ifpower_state已被取代）和snmp_available「SNMP可达」。0.1.1起带交换机模型的告警规则（0.1.6 现行）（包内alertRule/交换机监控.json，一条规则两组条件策略：常规阈值「或」17条——0.1.2 起含「SNMP可达 = 0」—— + 端口状态「且」——端口link状态码snmp_netware_device_ifoperstatus突增突降 且 端口link实际状态snmp_netware_device_ifoperstate不等于up，warning，连续1点触发、不自动恢复）和配套模板「交换机监控_告警规则模板」（两行，手工导入用）；告警规则是模型级的，同一个交换机模型只留这一份，不要再导通用交换机监控名下的旧模板；两个条件落在两个指标上（平台「且」条件组对同一个指标只保留一个条件）；其中没有针对SNMP可达的条件，SNMP不通时只有snmp_available=0这个数据点。与metricbeat版的不同：品牌以设备描述为准（metricbeat版只看brand参数）；H3C/华为/VRP实体温度为0也按无传感器占位不输出；Cisco风扇/电源/温度名称取CISCO-ENVMON-MIB的描述列（metricbeat版按entPhysicalName查表）；锐捷、神州数码的名称在描述列缺失时用「前缀:序号」；未识别品牌只采通用接口指标；不做Ping。已导入配置环境192.168.110.24/org1888（instanceId=662bcc38d9199，2026-12-16按用户指令导入并激活：plugin import code=0，kit.activate返回code=0/totalStatus=success，指标集36、告警规则1；与通用交换机监控1.2.0在同一模型上共存，snmp_netware_device_ifoperstate、snmp_available已注册；重新导出后包内规则两组策略与上传包逐项一致；平台生成的告警规则662bcca507889「交换机监控默认告警模板」默认未启用，启用前要先停用该模型上两条旧规则662bbe691b649、662b98d00a795（1.2.3的模板导入的，仍启用），否则端口down会报多条；SWITCH模型上没有采集任务，未对设备发SNMP）。未验证：「且」条件的实际触发与恢复、文本值的时序存储与展示、两行xlsx的导入结果、真机采集（各品牌OID只按采集模板和回放桩核对）。源码与回归在development/monitor-kits/switch-monitoring，说明见development/docs/monitor-kits/交换机监控_Python实现_2026-12-15.md。【2026-12-17 现状】配置环境192.168.110.24的交换机模型上：脚本型套件只有「交换机监控pyy」（662bc27c2d201，0.1.2，已启用），上面提到的 2026-12-16 导入的「交换机监控」（662bcc38d9199）已按用户指令删除；告警规则「交换机监控默认告警模板」是重新生成的 662ce00daab75（17 条，未启用），另两条旧规则 662bbe691b649、662b98d00a795 仍启用；还没有采集任务。环境里的「交换机监控pyy」是 0.1.2，0.1.3（光功率按实体名对应到接口、缺指标写进 [DIAGNOSIS]）还没有导入（0.1.6 现行：批量遍历、超时重传统计、光功率占位值过滤、H3C 光功率新旧 OID 二选一）。真机实证：CloudEngine S5755-H 在 0.1.2 下应输出 31 项只输出 27 项（光功率 2 项的表索引是实体索引，脚本对不上；双工、STP 设备不支持），0.1.3 修复后 29/31。"
     added: "2026-12-15"
@@ -424,12 +432,13 @@ items:
   - id: svc-monitor-kit
     name: SVC监控套件
     category: monitor-kits
-    files: [监控套件_SVC监控_1.0.12.zip, SVC监控套件_告警规则模板.xlsx]
-    version: "1.0.12"
+    files: [监控套件_SVC监控_1.0.13.zip, SVC监控套件_告警规则模板.xlsx]
+    version: "1.0.13"
     history:
       - {ver: "1.0.10", date: "2026-08-29", change: 初版入库}
       - {ver: "1.0.11", date: "2026-11-04", change: "将配套告警规则模板同步打包到 alertRule/*.json"}
       - {ver: "1.0.12", date: "2026-12-24", change: "新增文本指标「存储池实际状态」(m_svc_pool_state)：设备返回的 online / degraded / offline 分别显示，与原有的「存储池状态」(m_svc_pool_status) 同行输出；状态码、采集逻辑、告警规则和告警规则模板未变；脚本改为 .py 与 .orig 逐字节相同、JSON 输出用默认 ASCII 转义、ZIP 补上根目录条目；指标 31→32；34 项离线回归通过（Python 3 与真实 Python 2.7）；validate_monitor_kit 仍报 1 项存量问题（告警规则 23 条条件里 12 条引用了套件没有的指标）；未导入任何环境，未真机采集"}
+      - {ver: "1.0.13", date: "2026-12-24", change: "别名指标的维度显示名由英文改成中文：ip→设备IP、node_name→节点名称、pool_name→存储池名称、port_name→端口名称；采集逻辑、指标、告警规则不变；升级后用更新导入并重新激活套件；readme 补说明"}
     scenario: IBM SVC 存储监控指标采集套件+告警规则模板
     notes: "告警规则模板与套件配套，不单独成商品。存量问题（1.0.11 及以前就有，1.0.12 未处理）：包内告警规则和模板的 23 条条件里有 12 条引用了套件没有定义、也不输出的指标（卷、控制器、电源、电池、磁盘、IP 端口）；包里带着 STORAGE@ONEMODEL.json 模型快照；脚本没有诊断输出。开发说明见 development/docs/monitor-kits/SVC监控_存储池实际状态指标_2026-12-24.md"
     added: "2026-08-29"
@@ -481,8 +490,8 @@ items:
   - id: physical-server-snmp-monitor-kit
     name: 物理服务器SNMP监控套件
     category: monitor-kits
-    files: [物理服务器SNMP监控套件_0.1.13.zip, 物理服务器SNMP监控_告警规则模板_0.1.13.xlsx]
-    version: "0.1.13"
+    files: [监控套件_物理服务器SNMP监控_0.1.14.zip, 物理服务器SNMP监控_告警规则模板_0.1.14.xlsx]
+    version: "0.1.14"
     history:
       - {ver: "0.1.0", date: "2026-11-02", change: "初版：华为/浪潮/联想/百信/戴尔/H3C品牌识别；标准MIB与厂商私有MIB候选；CPU/内存/磁盘/电源/风扇/温度/网口/光口统一指标；MIB证据随包保留"}
       - {ver: "0.1.1", date: "2026-11-02", change: "修复ZIP缺显式目录及权限、目录名与plugin.yaml不一致；补metric_sampler/python元数据；3项导入结构回归。110.24原包permission denied已复现，修复包进入制品存储后因logic.object_store_service名字服务NotFound失败，未导入成功"}
@@ -497,14 +506,15 @@ items:
       - {ver: "0.1.11", date: "2026-11-04", change: "基于用户Zabbix导出扩展HP iLO、Supermicro Aten、黄河iDRAC映射，补齐IBM/Lenovo内存；修复品牌配置闭环；风扇百分比独立指标，清理未验证私有候选，保留13份模板证据；25项离线回归通过，尚未实机验收；沿用0.1.9告警表"}
       - {ver: "0.1.12", date: "2026-11-05", change: "按监控套件错误打印规范增加COLLECT_ERROR stdout顶层异常出口，输出完整traceback并返回0，确保前端可见；局部指标仍WARN不中断；回归验证通过"}
       - {ver: "0.1.13", date: "2026-11-05", change: "按Zabbix 5.4.5明确阈值生成alertRule/物理服务器SNMP告警.json和Excel：CPU 90%，内存/固定磁盘80/90%，通用温度50/60℃；CPU/Ambient位置阈值留存来源证据，状态枚举不跨品牌硬编码"}
+      - {ver: "0.1.14", date: "2026-12-24", change: "别名指标的维度显示名由空改成中文：CPU名称、磁盘名称、风扇名称、接口名称、内存名称、光口名称、电源名称、处理器名称、温度传感器名称；采集逻辑、指标、告警规则不变；升级后用更新导入并重新激活套件；成品按命名规范改名，告警模板内容不变，文件名里的版本号对齐"}
     scenario: 物理服务器BMC SNMP硬件与接口监控及告警规则
     notes: "0.1.5增加日志参数和完整脱敏DEBUG；动态参数鉴权标志为false，但升级可能继承旧标志，必须回读套件及已有任务。Python dict/list品牌配置，MIB资料随包保留；MIB映射及真机指标未验收。0.1.2修复脚本型改名导入的.orig缺失，保留显式0755目录/0664文件及metric_sampler/python元数据；.orig无生成注入段和future，.py含九项参数取参；回归覆盖改名再注入编译与参数取值。110.24已对比验证旧包orig缺失/新包通过重生成，但后续制品存储logic.object_store_service ENS NotFound(-100005)，此为0.1.2历史阻塞；后续用户0.1.3抓包证实导入后激活因别名显示名冲突失败。0.1.4未远端激活。环境存在同名物理服务器SNMP监控套件(metricbeat,instanceId=65dc3d56b1079)，未覆盖或修改；新包内部名称为物理服务器SNMP监控，可导入新套件，勿直接覆盖不同agentType的旧套件。"
     added: "2026-11-02"
   - id: router-monitor-kit
     name: 路由器监控套件(通用)
     category: monitor-kits
-    files: [监控套件_路由器监控_1.4.6.zip, 路由器监控_告警规则模板_1.4.6.xlsx]
-    version: "1.4.6"
+    files: [监控套件_路由器监控_1.4.7.zip, 路由器监控_告警规则模板_1.4.7.xlsx]
+    version: "1.4.7"
     history:
       - {date: "2026-10-19", change: "1.0.0 初版入库（simple-script 型品牌自适应：sysDescr 探测 Cisco/H3C/华为/回退；指标 OID 复用三家品牌套件；mock 冒烟全过；.24 已导入 instanceId 65e2943d3cbf9）"}
       - {date: "2026-10-19", change: "1.0.1：加迈普品牌（MAIPU-SMI 1.3.6.1.4.1.5651——CPU 表/内存标量 OID，使用率缺失按 used/total 计算；风扇/电源/温度无公开 OID 留空；mock 冒烟过；.24 已升级）"}
@@ -534,6 +544,7 @@ items:
       - {ver: "1.4.4", date: "2026-12-16", change: "告警合回一条规则、一个两行模板（用户指正：平台支持一条规则多组告警条件；「且」条件组对同一个指标只保留一个条件，1.4.3的端口状态只剩「不等于1」一条）：第3行常规阈值（或，17条，与1.4.3相同）；第4行端口状态（且）：m_port_oper_status突增突降 且 m_port_oper_state（文本）不等于up，连续1点命中1点触发、不自动恢复，warning+critical；包内alertRule回到一个文件（两组策略）；采集脚本与指标与1.4.2相同；「且」条件的实际触发与恢复行为、多行xlsx的导入结果、文本指标在平台上的存储与比较都没有实测；74项离线回归通过（含真实Python 2.7回放）；未导入配置环境"}
       - {ver: "1.4.5", date: "2026-12-17", change: "用户要求路由器监控也加上字符型的光功率状态指标：新增文本指标 m_port_power_state「端口光功率状态」（别名 33 → 34），由同一行的收、发光功率算出，档位、门限与交换机监控 0.1.4 的同一指标一字不差（共用的参考定义 scripts/optical_state.py）。为了让状态算得对，同时改了两处：光功率表的索引不是接口索引时（部分华为机型按端口实体编号）经「实体索引 → 实体名 → 接口名」对应到接口，之前这类设备一行都对不上；华为光功率表里 -1（未插光模块）的行不输出，之前 link up 的端口会输出 -0.01 dBm。有端口不在正常范围时 DEBUG 的 [DIAGNOSIS] 登记一条 [WARN] OPTICAL_ABNORMAL。告警规则、仪表盘没有改（光功率仍是数值条件 < -15 dBm）。路由器脚本测试 58 项、包测试 23 项通过（含真实 Python 2.7 回放）；未导入配置环境"}
       - {ver: "1.4.6", date: "2026-12-18", change: "用户要求数值和状态都分接收、发送：光功率状态由 1.4.5 合在一起的 m_port_power_state「端口光功率状态」（取两个方向里最差的一档；1.4.5 没有部署）改为两个文本指标 m_port_rxpower_state「端口接收光功率状态」、m_port_txpower_state「端口发送光功率状态」，各由同一行的接收、发送光功率算出、互不影响；档位与门限不变，与交换机监控 0.1.5 相同（共用的参考定义 scripts/optical_state.py）；别名 34 → 35；1.4.5 的两处配套改动随本版发布：按端口实体编号的光功率表经实体名对应到接口、华为表里 -1 的读数不输出；修正构建脚本——从 METRICS 删掉的指标不会自动清出定义文件（第一次重建时 m_port_power_state 残留、指标数 36），新增 RETIRED_METRIC_KEYS，重建用例断言旧指标不残留；顺带删掉上一轮测试文件里重复定义的 RouterOpticalStateTest；告警模板内容不变（文件版本号跟随）；脚本测试 58 项、包测试 23 项通过（含真实 Python 2.7 回放）；未导入配置环境"}
+      - {ver: "1.4.7", date: "2026-12-24", change: "别名指标的维度显示名由空改成中文：CPU名称、风扇名称、内存名称、电源名称、温度传感器名称（ip、port_name 原本就是设备IP、端口名称）；采集逻辑、指标、告警规则不变；升级后用更新导入并重新激活套件；采集脚本版本号同步、readme 补说明；告警模板内容不变，文件名里的版本号对齐"}
     scenario: 通用路由器 SNMP 监控——跨品牌统一指标名（CPU/内存/运行时长/风扇/电源/温度/端口状态/入出流量/入出错误/带宽利用率/错误率/光功率）；接口指标走 IF-MIB 全品牌通用；含 Ping 与 SNMP 可达性；Cisco 内存按 used/(used+free) 计算利用率；迈普 CPU=5651.3.20.1.1.3.5.1.10 内存=.1.9.0（标量）
     notes: "instanceId 65e2943d3cbf9（.24）；目标模型 ROUTER@ONEMODEL；1.4.6 为 35 指标（含 3 个文本指标）/4 指标集；OID 来源=Cisco(9.9.109/9.9.48/9.9.13)+H3C(25506.2.6/25506.8.35)+华为(2011.5.25.31)，新增项的 OID 复用 Zabbix 现网模板；品牌探测靠 sysDescr 关键字，新品牌加 VENDOR_MAP 条目即可。1.4.0 已导入 192.168.110.24 升级回读（instanceId 不变，enabled），重新导出与上传包一致；1.4.1～1.4.3 未导入；1.4.6（2026-12-18）新增两个文本指标 m_port_rxpower_state「端口接收光功率状态」、m_port_txpower_state「端口发送光功率状态」（各由同一行的光功率算出，档位与门限同交换机监控 0.1.5；取代未部署的 1.4.5 的 m_port_power_state），并让按端口实体编号的光功率表经实体名对应到接口、华为表里 -1 的读数不输出，未导入配置环境（配置环境里是 1.4.4）；1.4.4 已于2026-12-16按用户指令导入并激活（instanceId 65e2943d3cbf9，import_update code=0，kit.activate返回code=0/totalStatus=success，指标集33、告警规则1；重新导出后包内规则两组策略与上传包逐项一致；平台生成的告警规则662bcc9a5d5b9「路由器通用告警规则模板」默认未启用；ROUTER模型上没有采集任务，未对设备发SNMP；「且」条件的实际触发与恢复未验证）。未激活刷新监控资源、未改采集任务、未真机采集；仅支持 Linux 执行节点（依赖 snmpget/snmpwalk/ping）；速率类指标靠一次采集内两次采样。1.4.1 起双工与光功率只对 link up 的端口输出（运行状态取不到也按非 up 处理）。1.4.2 起端口运行状态拆成状态码 m_port_oper_status 与文本指标 m_port_oper_state（端口实际状态），告警规则继续用状态码。1.4.4 起告警是一条规则两组条件策略、一个两行模板：常规阈值（条件关系「或」，17 条，不含端口运行状态）和端口状态（条件关系「且」：m_port_oper_status 突增突降 且 m_port_oper_state（文本）不等于 up，warning + critical）；两个条件落在两个指标上（平台「且」条件组对同一个指标只保留一个条件，用户实证）；「且」条件的实际触发与多行模板的导入结果都没有实测，导入前先核对规则里的策略组数、再用一个测试端口验证；导入新模板后要停用旧规则或去掉其中的端口状态条件，否则端口 down 会报两条。运行时长、STP 拓扑变化用套件自己的指标名 m_uptime、m_stp_topchanges（snmp_netware_uptime 等已被通用交换机套件占用且维度不同）。原样保留的已知瑕疵：内存「已用/空闲」两个指标中文名互换；告警策略名仍叫「光纤交换机通用告警规则」。源码与回归在 development/monitor-kits/router-monitoring，说明见 development/docs/monitor-kits/网络设备监控对齐Zabbix_2026-12-11.md"
     added: "2026-10-19"
@@ -870,8 +881,8 @@ items:
   - id: os-snmp-monitoring-kit
     name: 操作系统SNMP监控套件
     category: monitor-kits
-    files: [操作系统SNMP监控套件_0.1.13.zip, 操作系统SNMP监控_告警规则模板_0.1.12.xlsx]
-    version: "0.1.13"
+    files: [监控套件_操作系统SNMP监控_0.1.14.zip, 操作系统SNMP监控_告警规则模板_0.1.12.xlsx]
+    version: "0.1.14"
     history:
       - {ver: "0.1.0", date: "2026-11-04", change: "新增Linux/Windows带内SNMP监控，采集标准HOST-RESOURCES-MIB、IF-MIB、UCD-SNMP-MIB并附告警规则与系统SNMP开启说明；不含BMC硬件监控"}
       - {ver: "0.1.1", date: "2026-11-05", change: "改为直接绑定现有HOST@ONEMODEL，移除自建模型文件；采集和告警逻辑不变"}
@@ -887,14 +898,15 @@ items:
       - {ver: "0.1.11", date: "2026-11-06", change: "指标存储ID保持下划线格式；别名displayName和description改为带操作系统SNMP前缀的中文；补充别名本地化知识"}
       - {ver: "0.1.12", date: "2026-11-19", change: "内存使用率改为去除Shared/Buffer/Cache的有效口径并新增已用与共享内存指标；分区仅采集固定磁盘，规范Linux挂载点和Windows盘符，默认排除/boot与/boot/efi"}
       - {ver: "0.1.13", date: "2026-12-01", change: "修复网卡流量恒为32的解析bug：Counter32/Gauge32类型前缀里的32被旧解析正则先匹配（所有主机os_if_in/out_octets与if_speed恒32，INTEGER类指标不受影响）——先剥SNMP类型前缀再取数值；新增logLevel参数（默认ERROR），DEBUG按COLLECT_ERROR:协议输出到前端任务输出（每个OID原始返回/各表解析行数/接口原值对照/记录统计），指标JSON保留在METRICS:之后"}
+      - {ver: "0.1.14", date: "2026-12-24", change: "别名指标的维度显示名由英文改成中文：ip→设备IP、osType→操作系统类型、resourceIndex→资源索引、resourceName→资源名称、resourceType→资源类型；采集逻辑、指标、告警规则不变；升级后用更新导入并重新激活套件；成品按命名规范改名；告警模板没有变（仍是 0.1.12 那份）"}
     scenario: Linux/Windows操作系统带内SNMP监控套件
     notes: "操作系统IP直接开启SNMP Agent；不要填BMC管理口IP"
     added: "2026-11-04"
   - id: storage-snmp-monitor-kit
     name: 存储设备SNMP监控套件
     category: monitor-kits
-    files: [存储设备SNMP监控套件_0.1.10.zip, 存储设备SNMP监控_告警规则模板_0.1.10.xlsx]
-    version: "0.1.10"
+    files: [监控套件_存储设备SNMP监控_0.1.11.zip, 存储设备SNMP监控_告警规则模板_0.1.11.xlsx]
+    version: "0.1.11"
     history:
       - {ver: "0.1.0", date: "2026-11-06", change: "基于 Zabbix 5.4 存储模板调研新增通用存储 SNMP 套件；支持 HOST-RESOURCES-MIB、Huawei OceanStor、NetApp FAS/AFF、XSKY SDS、EMC Data Domain、Dell iDRAC 识别与容量监控，未知品牌标准 MIB 兜底"}
       - {ver: "0.1.1", date: "2026-11-06", change: "补充与套件同源的 Excel 告警规则模板，覆盖 SNMP 不可用、容量 80%/90%、阵列状态和故障磁盘告警"}
@@ -907,6 +919,7 @@ items:
       - {ver: "0.1.8", date: "2026-11-11", change: "修复华为故障磁盘计数输出；告警JSON与Excel恢复次数对齐；Excel通知策略名称修正并升级为0.1.8"}
       - {ver: "0.1.9", date: "2026-11-11", change: "按已验证Ping自动导入契约补齐空策略数组并简化目标策略；Excel仍保留全量目标策略供管理端导入"}
       - {ver: "0.1.10", date: "2026-11-11", change: "补齐metric_sampler声明以对齐已验证自动告警导入链路；继续保留修正后的故障盘计数和模板一致性"}
+      - {ver: "0.1.11", date: "2026-12-24", change: "别名指标的维度显示名由英文改成中文：ip→设备IP、resourceIndex→资源索引、resourceName→资源名称、resourceType→资源类型、vendor→厂商；采集逻辑、指标、告警规则不变；升级后用更新导入并重新激活套件；成品按命名规范改名，告警模板内容不变，文件名里的版本号对齐"}
     scenario: 多品牌存储阵列/NAS/SDS 的 SNMP 容量、健康与资源发现监控
     notes: "HTTP/API/SSH 专用模板不伪装为 SNMP；私有 OID 不可用时继续输出标准 MIB 指标"
     added: "2026-11-06"

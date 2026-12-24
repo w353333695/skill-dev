@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""交换机监控（Python 实现）0.1.6 回归（定义、告警与打包）：复用的别名指标与 metricbeat 型「通用交换机监控」逐项相同、
+"""交换机监控（Python 实现）0.1.7 回归（定义、告警与打包）：复用的别名指标与 metricbeat 型「通用交换机监控」逐项相同、
 脚本与指标定义互相对得上、plugin.yaml 契约、告警规则（一条规则两组条件策略；端口状态是「状态码突增突降 且
 实际状态不等于 up」，两个条件落在两个指标上）、两行告警模板、包结构（不带模型文件）、构建幂等、接收与发送光功率状态两个文本指标。
 
@@ -31,7 +31,7 @@ KIT = BASE / "monitor-kits/switch-monitoring"
 SOURCE_KIT = BASE / "monitor-kits/generic-switch-monitoring"      # 指标定义的来源（metricbeat 型）
 BUILD = BASE / "scripts/build_switch_monitor_kit.py"
 VALIDATOR = BASE / "scripts/validate_monitor_kit.py"
-VERSION = "0.1.6"
+VERSION = "0.1.7"
 KIT_NAME = "交换机监控"
 OBJECT_ID = "SWITCH@ONEMODEL"
 REUSED = 34                                           # 复用 metricbeat 型套件的别名指标数

@@ -13,6 +13,17 @@ class ValidationError(Exception):
     pass
 
 
+# 指标显示名里允许保留英文的专有名词（2026-12-24 用户立规：指标、维度别名的显示名都要是中文）。
+# 维度没有这样的豁免：译名只在 scripts/dim_display_names.py 登记，各套件共用。
+ENGLISH_METRIC_DISPLAY_NAMES = {"Domain ID"}
+_CHINESE = re.compile("[一-鿿]")              # CJK 统一表意文字
+
+
+def has_chinese(text):
+    """显示名里有没有汉字。None、空串、纯英文或数字都算没有。"""
+    return bool(text) and bool(_CHINESE.search(text))
+
+
 def load_json(path, label):
     try:
         return json.loads(path.read_text(encoding="utf-8"))
@@ -207,6 +218,19 @@ def validate_dir(root, require_name_match=False):
             expected_dimensions = origin_dimensions.get(alias["originalMetrics"][0], set())
             if alias_dimensions != expected_dimensions:
                 raise ValidationError("alias_metric.json[%d] 维度 %s 与原始指标标签 %s 不一致" % (index, sorted(alias_dimensions), sorted(expected_dimensions)))
+        # 指标、维度别名的显示名必须是中文（2026-12-24 用户立规）：平台的指标列表、告警里的维度名直接显示它们，
+        # 留空或写英文，使用者看到的就是 ip、pool_name 这样的原始字段名。
+        display = alias.get("displayName")
+        if not has_chinese(display) and display not in ENGLISH_METRIC_DISPLAY_NAMES:
+            raise ValidationError(
+                "alias_metric.json[%d]（%s）的指标显示名不是中文：%r；专有名词要保留英文的，登记到 "
+                "validate_monitor_kit.ENGLISH_METRIC_DISPLAY_NAMES" % (index, alias.get("name"), display))
+        for dim in alias["dims"]:
+            if isinstance(dim, dict) and not has_chinese(dim.get("dimDisplayName")):
+                raise ValidationError(
+                    "alias_metric.json[%d]（%s）的维度 %s 的显示名不是中文：%r；译名查 scripts/dim_display_names.py，"
+                    "没登记的先登记" % (index, alias.get("name"), dim.get("dimName") or dim.get("originDimName"),
+                                     dim.get("dimDisplayName")))
     alert_dir = root / "alertRule"
     if alert_dir.exists():
         for path in alert_dir.glob("*.json"):

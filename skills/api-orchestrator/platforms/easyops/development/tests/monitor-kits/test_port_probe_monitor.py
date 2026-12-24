@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""应用服务端口拨测 1.1.0 回归：端口状态文本指标、连接结果翻译、参数错误、真实回环连接、
+"""应用服务端口拨测 1.1.1 回归：端口状态文本指标、连接结果翻译、参数错误、真实回环连接、
 COLLECT_ERROR 输出协议、指标定义、源码规则、ZIP 结构，以及真实 Python 2.7 回放。
 
 全部离线：只连自己的回环地址；超时、不可达、解析失败这些在回环上造不出来的场景用桩，
@@ -37,9 +37,9 @@ SCRIPT_ORIG = KIT / "src/应用服务端口拨测.orig"
 SCRIPT_PY = KIT / "src/应用服务端口拨测.py"
 VALIDATOR = BASE / "scripts/validate_monitor_kit.py"
 BUILD = BASE / "scripts/build_port_probe_monitor_kit.py"
-HUB_ZIP = BASE.parent / "hub/monitor-kits/监控套件_应用服务端口拨测_1.1.0.zip"
+HUB_ZIP = BASE.parent / "hub/monitor-kits/监控套件_应用服务端口拨测_1.1.1.zip"
 PYTHON2 = os.environ.get("KIT_TEST_PYTHON") or ""
-VERSION = "1.1.0"
+VERSION = "1.1.1"
 KIT_NAME = "应用服务端口拨测"
 DEVICE = "192.0.2.10"                                # RFC 5737 文档地址，只用来拼参数，不连接
 

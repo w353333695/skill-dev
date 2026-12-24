@@ -4,13 +4,13 @@
     "description": "操作系统SNMP探测可用性，1表示可用",
     "dims": [
       {
-        "dimDisplayName": "ip",
+        "dimDisplayName": "设备IP",
         "dimName": "ip",
         "isArray": false,
         "originDimName": "ip"
       },
       {
-        "dimDisplayName": "osType",
+        "dimDisplayName": "操作系统类型",
         "dimName": "osType",
         "isArray": false,
         "originDimName": "osType"
@@ -34,13 +34,13 @@
     "description": "SNMP sysDescr 返回的操作系统描述信息",
     "dims": [
       {
-        "dimDisplayName": "ip",
+        "dimDisplayName": "设备IP",
         "dimName": "ip",
         "isArray": false,
         "originDimName": "ip"
       },
       {
-        "dimDisplayName": "osType",
+        "dimDisplayName": "操作系统类型",
         "dimName": "osType",
         "isArray": false,
         "originDimName": "osType"
@@ -64,13 +64,13 @@
     "description": "操作系统连续运行时间，单位：秒",
     "dims": [
       {
-        "dimDisplayName": "ip",
+        "dimDisplayName": "设备IP",
         "dimName": "ip",
         "isArray": false,
         "originDimName": "ip"
       },
       {
-        "dimDisplayName": "osType",
+        "dimDisplayName": "操作系统类型",
         "dimName": "osType",
         "isArray": false,
         "originDimName": "osType"
@@ -94,13 +94,13 @@
     "description": "SNMP采集过程中的真实错误摘要；可选OID不存在不计入此指标",
     "dims": [
       {
-        "dimDisplayName": "ip",
+        "dimDisplayName": "设备IP",
         "dimName": "ip",
         "isArray": false,
         "originDimName": "ip"
       },
       {
-        "dimDisplayName": "osType",
+        "dimDisplayName": "操作系统类型",
         "dimName": "osType",
         "isArray": false,
         "originDimName": "osType"
@@ -124,13 +124,13 @@
     "description": "操作系统CPU平均使用率，单位：百分比",
     "dims": [
       {
-        "dimDisplayName": "ip",
+        "dimDisplayName": "设备IP",
         "dimName": "ip",
         "isArray": false,
         "originDimName": "ip"
       },
       {
-        "dimDisplayName": "osType",
+        "dimDisplayName": "操作系统类型",
         "dimName": "osType",
         "isArray": false,
         "originDimName": "osType"
@@ -154,13 +154,13 @@
     "description": "操作系统可见处理器数量",
     "dims": [
       {
-        "dimDisplayName": "ip",
+        "dimDisplayName": "设备IP",
         "dimName": "ip",
         "isArray": false,
         "originDimName": "ip"
       },
       {
-        "dimDisplayName": "osType",
+        "dimDisplayName": "操作系统类型",
         "dimName": "osType",
         "isArray": false,
         "originDimName": "osType"
@@ -184,13 +184,13 @@
     "description": "Linux操作系统1分钟平均负载",
     "dims": [
       {
-        "dimDisplayName": "ip",
+        "dimDisplayName": "设备IP",
         "dimName": "ip",
         "isArray": false,
         "originDimName": "ip"
       },
       {
-        "dimDisplayName": "osType",
+        "dimDisplayName": "操作系统类型",
         "dimName": "osType",
         "isArray": false,
         "originDimName": "osType"
@@ -214,13 +214,13 @@
     "description": "Linux操作系统5分钟平均负载",
     "dims": [
       {
-        "dimDisplayName": "ip",
+        "dimDisplayName": "设备IP",
         "dimName": "ip",
         "isArray": false,
         "originDimName": "ip"
       },
       {
-        "dimDisplayName": "osType",
+        "dimDisplayName": "操作系统类型",
         "dimName": "osType",
         "isArray": false,
         "originDimName": "osType"
@@ -244,13 +244,13 @@
     "description": "Linux操作系统15分钟平均负载",
     "dims": [
       {
-        "dimDisplayName": "ip",
+        "dimDisplayName": "设备IP",
         "dimName": "ip",
         "isArray": false,
         "originDimName": "ip"
       },
       {
-        "dimDisplayName": "osType",
+        "dimDisplayName": "操作系统类型",
         "dimName": "osType",
         "isArray": false,
         "originDimName": "osType"
@@ -274,13 +274,13 @@
     "description": "物理内存总量，单位：KB",
     "dims": [
       {
-        "dimDisplayName": "ip",
+        "dimDisplayName": "设备IP",
         "dimName": "ip",
         "isArray": false,
         "originDimName": "ip"
       },
       {
-        "dimDisplayName": "osType",
+        "dimDisplayName": "操作系统类型",
         "dimName": "osType",
         "isArray": false,
         "originDimName": "osType"
@@ -304,13 +304,13 @@
     "description": "可用物理内存，单位：KB",
     "dims": [
       {
-        "dimDisplayName": "ip",
+        "dimDisplayName": "设备IP",
         "dimName": "ip",
         "isArray": false,
         "originDimName": "ip"
       },
       {
-        "dimDisplayName": "osType",
+        "dimDisplayName": "操作系统类型",
         "dimName": "osType",
         "isArray": false,
         "originDimName": "osType"
@@ -334,13 +334,13 @@
     "description": "共享内存，单位：KB",
     "dims": [
       {
-        "dimDisplayName": "ip",
+        "dimDisplayName": "设备IP",
         "dimName": "ip",
         "isArray": false,
         "originDimName": "ip"
       },
       {
-        "dimDisplayName": "osType",
+        "dimDisplayName": "操作系统类型",
         "dimName": "osType",
         "isArray": false,
         "originDimName": "osType"
@@ -364,13 +364,13 @@
     "description": "物理内存缓冲区，单位：KB",
     "dims": [
       {
-        "dimDisplayName": "ip",
+        "dimDisplayName": "设备IP",
         "dimName": "ip",
         "isArray": false,
         "originDimName": "ip"
       },
       {
-        "dimDisplayName": "osType",
+        "dimDisplayName": "操作系统类型",
         "dimName": "osType",
         "isArray": false,
         "originDimName": "osType"
@@ -394,13 +394,13 @@
     "description": "物理内存缓存，单位：KB",
     "dims": [
       {
-        "dimDisplayName": "ip",
+        "dimDisplayName": "设备IP",
         "dimName": "ip",
         "isArray": false,
         "originDimName": "ip"
       },
       {
-        "dimDisplayName": "osType",
+        "dimDisplayName": "操作系统类型",
         "dimName": "osType",
         "isArray": false,
         "originDimName": "osType"
@@ -424,13 +424,13 @@
     "description": "Swap总量，单位：KB",
     "dims": [
       {
-        "dimDisplayName": "ip",
+        "dimDisplayName": "设备IP",
         "dimName": "ip",
         "isArray": false,
         "originDimName": "ip"
       },
       {
-        "dimDisplayName": "osType",
+        "dimDisplayName": "操作系统类型",
         "dimName": "osType",
         "isArray": false,
         "originDimName": "osType"
@@ -454,13 +454,13 @@
     "description": "可用Swap，单位：KB",
     "dims": [
       {
-        "dimDisplayName": "ip",
+        "dimDisplayName": "设备IP",
         "dimName": "ip",
         "isArray": false,
         "originDimName": "ip"
       },
       {
-        "dimDisplayName": "osType",
+        "dimDisplayName": "操作系统类型",
         "dimName": "osType",
         "isArray": false,
         "originDimName": "osType"
@@ -484,13 +484,13 @@
     "description": "操作系统当前进程数量",
     "dims": [
       {
-        "dimDisplayName": "ip",
+        "dimDisplayName": "设备IP",
         "dimName": "ip",
         "isArray": false,
         "originDimName": "ip"
       },
       {
-        "dimDisplayName": "osType",
+        "dimDisplayName": "操作系统类型",
         "dimName": "osType",
         "isArray": false,
         "originDimName": "osType"
@@ -514,31 +514,31 @@
     "description": "分区总容量，Windows显示盘符，Linux显示挂载点，单位：字节",
     "dims": [
       {
-        "dimDisplayName": "ip",
+        "dimDisplayName": "设备IP",
         "dimName": "ip",
         "isArray": false,
         "originDimName": "ip"
       },
       {
-        "dimDisplayName": "osType",
+        "dimDisplayName": "操作系统类型",
         "dimName": "osType",
         "isArray": false,
         "originDimName": "osType"
       },
       {
-        "dimDisplayName": "resourceType",
+        "dimDisplayName": "资源类型",
         "dimName": "resourceType",
         "isArray": false,
         "originDimName": "resourceType"
       },
       {
-        "dimDisplayName": "resourceIndex",
+        "dimDisplayName": "资源索引",
         "dimName": "resourceIndex",
         "isArray": false,
         "originDimName": "resourceIndex"
       },
       {
-        "dimDisplayName": "resourceName",
+        "dimDisplayName": "资源名称",
         "dimName": "resourceName",
         "isArray": false,
         "originDimName": "resourceName"
@@ -562,31 +562,31 @@
     "description": "分区已用容量，Windows显示盘符，Linux显示挂载点，单位：字节",
     "dims": [
       {
-        "dimDisplayName": "ip",
+        "dimDisplayName": "设备IP",
         "dimName": "ip",
         "isArray": false,
         "originDimName": "ip"
       },
       {
-        "dimDisplayName": "osType",
+        "dimDisplayName": "操作系统类型",
         "dimName": "osType",
         "isArray": false,
         "originDimName": "osType"
       },
       {
-        "dimDisplayName": "resourceType",
+        "dimDisplayName": "资源类型",
         "dimName": "resourceType",
         "isArray": false,
         "originDimName": "resourceType"
       },
       {
-        "dimDisplayName": "resourceIndex",
+        "dimDisplayName": "资源索引",
         "dimName": "resourceIndex",
         "isArray": false,
         "originDimName": "resourceIndex"
       },
       {
-        "dimDisplayName": "resourceName",
+        "dimDisplayName": "资源名称",
         "dimName": "resourceName",
         "isArray": false,
         "originDimName": "resourceName"
@@ -610,31 +610,31 @@
     "description": "分区容量使用率，Windows显示盘符，Linux显示挂载点，单位：百分比",
     "dims": [
       {
-        "dimDisplayName": "ip",
+        "dimDisplayName": "设备IP",
         "dimName": "ip",
         "isArray": false,
         "originDimName": "ip"
       },
       {
-        "dimDisplayName": "osType",
+        "dimDisplayName": "操作系统类型",
         "dimName": "osType",
         "isArray": false,
         "originDimName": "osType"
       },
       {
-        "dimDisplayName": "resourceType",
+        "dimDisplayName": "资源类型",
         "dimName": "resourceType",
         "isArray": false,
         "originDimName": "resourceType"
       },
       {
-        "dimDisplayName": "resourceIndex",
+        "dimDisplayName": "资源索引",
         "dimName": "resourceIndex",
         "isArray": false,
         "originDimName": "resourceIndex"
       },
       {
-        "dimDisplayName": "resourceName",
+        "dimDisplayName": "资源名称",
         "dimName": "resourceName",
         "isArray": false,
         "originDimName": "resourceName"
@@ -658,31 +658,31 @@
     "description": "网络接口链路速率，单位：bit/s",
     "dims": [
       {
-        "dimDisplayName": "ip",
+        "dimDisplayName": "设备IP",
         "dimName": "ip",
         "isArray": false,
         "originDimName": "ip"
       },
       {
-        "dimDisplayName": "osType",
+        "dimDisplayName": "操作系统类型",
         "dimName": "osType",
         "isArray": false,
         "originDimName": "osType"
       },
       {
-        "dimDisplayName": "resourceType",
+        "dimDisplayName": "资源类型",
         "dimName": "resourceType",
         "isArray": false,
         "originDimName": "resourceType"
       },
       {
-        "dimDisplayName": "resourceIndex",
+        "dimDisplayName": "资源索引",
         "dimName": "resourceIndex",
         "isArray": false,
         "originDimName": "resourceIndex"
       },
       {
-        "dimDisplayName": "resourceName",
+        "dimDisplayName": "资源名称",
         "dimName": "resourceName",
         "isArray": false,
         "originDimName": "resourceName"
@@ -706,31 +706,31 @@
     "description": "网络接口运行状态，1表示up",
     "dims": [
       {
-        "dimDisplayName": "ip",
+        "dimDisplayName": "设备IP",
         "dimName": "ip",
         "isArray": false,
         "originDimName": "ip"
       },
       {
-        "dimDisplayName": "osType",
+        "dimDisplayName": "操作系统类型",
         "dimName": "osType",
         "isArray": false,
         "originDimName": "osType"
       },
       {
-        "dimDisplayName": "resourceType",
+        "dimDisplayName": "资源类型",
         "dimName": "resourceType",
         "isArray": false,
         "originDimName": "resourceType"
       },
       {
-        "dimDisplayName": "resourceIndex",
+        "dimDisplayName": "资源索引",
         "dimName": "resourceIndex",
         "isArray": false,
         "originDimName": "resourceIndex"
       },
       {
-        "dimDisplayName": "resourceName",
+        "dimDisplayName": "资源名称",
         "dimName": "resourceName",
         "isArray": false,
         "originDimName": "resourceName"
@@ -754,31 +754,31 @@
     "description": "网络接口接收字节计数",
     "dims": [
       {
-        "dimDisplayName": "ip",
+        "dimDisplayName": "设备IP",
         "dimName": "ip",
         "isArray": false,
         "originDimName": "ip"
       },
       {
-        "dimDisplayName": "osType",
+        "dimDisplayName": "操作系统类型",
         "dimName": "osType",
         "isArray": false,
         "originDimName": "osType"
       },
       {
-        "dimDisplayName": "resourceType",
+        "dimDisplayName": "资源类型",
         "dimName": "resourceType",
         "isArray": false,
         "originDimName": "resourceType"
       },
       {
-        "dimDisplayName": "resourceIndex",
+        "dimDisplayName": "资源索引",
         "dimName": "resourceIndex",
         "isArray": false,
         "originDimName": "resourceIndex"
       },
       {
-        "dimDisplayName": "resourceName",
+        "dimDisplayName": "资源名称",
         "dimName": "resourceName",
         "isArray": false,
         "originDimName": "resourceName"
@@ -802,31 +802,31 @@
     "description": "网络接口发送字节计数",
     "dims": [
       {
-        "dimDisplayName": "ip",
+        "dimDisplayName": "设备IP",
         "dimName": "ip",
         "isArray": false,
         "originDimName": "ip"
       },
       {
-        "dimDisplayName": "osType",
+        "dimDisplayName": "操作系统类型",
         "dimName": "osType",
         "isArray": false,
         "originDimName": "osType"
       },
       {
-        "dimDisplayName": "resourceType",
+        "dimDisplayName": "资源类型",
         "dimName": "resourceType",
         "isArray": false,
         "originDimName": "resourceType"
       },
       {
-        "dimDisplayName": "resourceIndex",
+        "dimDisplayName": "资源索引",
         "dimName": "resourceIndex",
         "isArray": false,
         "originDimName": "resourceIndex"
       },
       {
-        "dimDisplayName": "resourceName",
+        "dimDisplayName": "资源名称",
         "dimName": "resourceName",
         "isArray": false,
         "originDimName": "resourceName"
@@ -850,31 +850,31 @@
     "description": "网络接口接收错误计数",
     "dims": [
       {
-        "dimDisplayName": "ip",
+        "dimDisplayName": "设备IP",
         "dimName": "ip",
         "isArray": false,
         "originDimName": "ip"
       },
       {
-        "dimDisplayName": "osType",
+        "dimDisplayName": "操作系统类型",
         "dimName": "osType",
         "isArray": false,
         "originDimName": "osType"
       },
       {
-        "dimDisplayName": "resourceType",
+        "dimDisplayName": "资源类型",
         "dimName": "resourceType",
         "isArray": false,
         "originDimName": "resourceType"
       },
       {
-        "dimDisplayName": "resourceIndex",
+        "dimDisplayName": "资源索引",
         "dimName": "resourceIndex",
         "isArray": false,
         "originDimName": "resourceIndex"
       },
       {
-        "dimDisplayName": "resourceName",
+        "dimDisplayName": "资源名称",
         "dimName": "resourceName",
         "isArray": false,
         "originDimName": "resourceName"
@@ -898,31 +898,31 @@
     "description": "网络接口发送错误计数",
     "dims": [
       {
-        "dimDisplayName": "ip",
+        "dimDisplayName": "设备IP",
         "dimName": "ip",
         "isArray": false,
         "originDimName": "ip"
       },
       {
-        "dimDisplayName": "osType",
+        "dimDisplayName": "操作系统类型",
         "dimName": "osType",
         "isArray": false,
         "originDimName": "osType"
       },
       {
-        "dimDisplayName": "resourceType",
+        "dimDisplayName": "资源类型",
         "dimName": "resourceType",
         "isArray": false,
         "originDimName": "resourceType"
       },
       {
-        "dimDisplayName": "resourceIndex",
+        "dimDisplayName": "资源索引",
         "dimName": "resourceIndex",
         "isArray": false,
         "originDimName": "resourceIndex"
       },
       {
-        "dimDisplayName": "resourceName",
+        "dimDisplayName": "资源名称",
         "dimName": "resourceName",
         "isArray": false,
         "originDimName": "resourceName"
@@ -946,13 +946,13 @@
     "description": "有效已用物理内存；Linux去除Shared/Buffer/Cache，Windows使用SNMP Agent已用口径，单位：KB",
     "dims": [
       {
-        "dimDisplayName": "ip",
+        "dimDisplayName": "设备IP",
         "dimName": "ip",
         "isArray": false,
         "originDimName": "ip"
       },
       {
-        "dimDisplayName": "osType",
+        "dimDisplayName": "操作系统类型",
         "dimName": "osType",
         "isArray": false,
         "originDimName": "osType"
@@ -976,13 +976,13 @@
     "description": "有效物理内存使用率；Linux去除Shared/Buffer/Cache，Windows使用SNMP Agent已用口径，单位：百分比",
     "dims": [
       {
-        "dimDisplayName": "ip",
+        "dimDisplayName": "设备IP",
         "dimName": "ip",
         "isArray": false,
         "originDimName": "ip"
       },
       {
-        "dimDisplayName": "osType",
+        "dimDisplayName": "操作系统类型",
         "dimName": "osType",
         "isArray": false,
         "originDimName": "osType"
@@ -1006,13 +1006,13 @@
     "description": "Swap使用率，单位：百分比",
     "dims": [
       {
-        "dimDisplayName": "ip",
+        "dimDisplayName": "设备IP",
         "dimName": "ip",
         "isArray": false,
         "originDimName": "ip"
       },
       {
-        "dimDisplayName": "osType",
+        "dimDisplayName": "操作系统类型",
         "dimName": "osType",
         "isArray": false,
         "originDimName": "osType"

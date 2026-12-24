@@ -2,6 +2,7 @@ import importlib.util
 import json
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 
 PLATFORM = Path(__file__).resolve().parents[3]
@@ -60,7 +61,7 @@ class MonitorKitValidatorTests(unittest.TestCase):
             (root / "origin_metric.json").write_text(json.dumps([{"key": "m", "labels": []}]), encoding="utf-8")
             (root / "metric_set.json").write_text(json.dumps([{"name": "s"}]), encoding="utf-8")
             (root / "alias_metric.json").write_text(json.dumps([
-                {"name": "m", "objectId": "HOST", "dataType": "double", "type": "normal",
+                {"name": "m", "objectId": "HOST", "dataType": "double", "type": "normal", "displayName": "运行状态",
                  "dims": [], "metricSet": ["s"], "originalMetrics": ["m"]}
             ]), encoding="utf-8")
             self.assertIn("目录校验通过", module.validate_dir(root))
@@ -153,7 +154,8 @@ class MonitorKitValidatorTests(unittest.TestCase):
         (root / "metric_set.json").write_text(json.dumps([{"name": "netware"}]), encoding="utf-8")
         (root / "alias_metric.json").write_text(json.dumps([{
             "name": "snmp_netware_cpu_utilization", "objectId": "SWITCH@ONEMODEL", "dataType": "double", "type": "normal",
-            "dims": [{"dimDisplayName": "", "dimName": "snmp_netware_cpu_name", "isArray": False, "originDimName": origin_dim}],
+            "displayName": "CPU使用率",
+            "dims": [{"dimDisplayName": "CPU名称", "dimName": "snmp_netware_cpu_name", "isArray": False, "originDimName": origin_dim}],
             "metricSet": ["netware"], "originalMetrics": [alias_source or "snmp.netware.cpu"],
         }]), encoding="utf-8")
         (root / "alertRule").mkdir()
@@ -227,7 +229,9 @@ class MonitorKitValidatorTests(unittest.TestCase):
         (root / "metric_set.json").write_text(json.dumps([{"name": "端口指标"}]), encoding="utf-8")
         (root / "alias_metric.json").write_text(json.dumps([{
             "name": "m_port_oper_status", "objectId": "SWITCH@ONEMODEL", "dataType": "double", "type": "normal",
-            "dims": [{"dimName": "port_name"}], "metricSet": ["端口指标"], "originalMetrics": ["m_port_oper_status"],
+            "displayName": "端口运行状态",
+            "dims": [{"dimName": "port_name", "dimDisplayName": "端口名称"}], "metricSet": ["端口指标"],
+            "originalMetrics": ["m_port_oper_status"],
         }]), encoding="utf-8")
         (root / "alertRule").mkdir()
         (root / "alertRule" / "test-kit.json").write_text(json.dumps({
@@ -312,6 +316,95 @@ class MonitorKitValidatorTests(unittest.TestCase):
     def test_or_strategy_must_not_carry_and_conditions(self):
         """or 规则的形态与 and 不同：条件带比较器、不带 andConditions；混写会被平台当成另一种形态解析错。"""
         self.check_and(lambda s: s.__setitem__("conditionsOperator", "or"), "却带了 andConditions")
+
+
+class DisplayNameChineseTests(unittest.TestCase):
+    """指标、维度别名的显示名必须是中文（2026-12-24 用户立规）：留空或写英文都拦，只有登记过的专有名词可以保留英文。"""
+
+    @staticmethod
+    def write_kit(root, origin_labels=("ip",), **overrides):
+        root.mkdir()
+        (root / "plugin.yaml").write_text("name: test-kit\nversion: 1.0.0\n", encoding="utf-8")
+        (root / "origin_metric.json").write_text(json.dumps([{"key": "m", "labels": list(origin_labels)}]), encoding="utf-8")
+        (root / "metric_set.json").write_text(json.dumps([{"name": "基础指标"}]), encoding="utf-8")
+        row = {"name": "m", "objectId": "HOST", "dataType": "double", "type": "normal", "displayName": "运行状态",
+               "dims": [{"dimName": "ip", "originDimName": "ip", "dimDisplayName": "设备IP"}],
+               "metricSet": ["基础指标"], "originalMetrics": ["m"]}
+        row.update(overrides)
+        (root / "alias_metric.json").write_text(json.dumps([row], ensure_ascii=False), encoding="utf-8")
+
+    def check(self, **overrides):
+        """返回 (校验器模块, validate_dir 的结果或抛出的 ValidationError)。"""
+        module = validator()
+        with tempfile.TemporaryDirectory(dir=WORKTREE_ROOT / ".local") as temporary:
+            root = Path(temporary) / "kit"
+            self.write_kit(root, **overrides)
+            try:
+                return module, module.validate_dir(root)
+            except module.ValidationError as exc:
+                return module, exc
+
+    def assert_passes(self, **overrides):
+        module, result = self.check(**overrides)
+        self.assertIsInstance(result, str, result)
+        self.assertIn("目录校验通过", result)
+
+    def assert_rejected(self, fragment, **overrides):
+        module, result = self.check(**overrides)
+        self.assertIsInstance(result, module.ValidationError, result)
+        self.assertIn(fragment, str(result))
+
+    def test_chinese_display_names_pass(self):
+        self.assert_passes()
+
+    def test_name_with_chinese_and_symbols_passes(self):
+        self.assert_passes(displayName="CPU使用率(用户态 %)")
+
+    def test_metric_display_name_empty_or_english_rejected(self):
+        for display in ("", None, "cpu usage"):
+            with self.subTest(display=display):
+                self.assert_rejected("指标显示名不是中文", displayName=display)
+
+    def test_registered_proper_noun_is_allowed(self):
+        self.assert_passes(displayName="Domain ID")
+        self.assertIn("Domain ID", validator().ENGLISH_METRIC_DISPLAY_NAMES)
+
+    def test_dim_display_name_empty_or_english_rejected(self):
+        for display in ("", None, "ip", "IP address"):
+            with self.subTest(display=display):
+                self.assert_rejected("维度 ip 的显示名不是中文",
+                                     dims=[{"dimName": "ip", "originDimName": "ip", "dimDisplayName": display}])
+
+    def test_dim_display_name_missing_key_rejected(self):
+        self.assert_rejected("维度 ip 的显示名不是中文", dims=[{"dimName": "ip", "originDimName": "ip"}])
+
+    def test_dim_display_name_uses_dim_name_when_origin_differs(self):
+        # originDimName 是带点的原始标签时，报错里按平台存储的维度名（dimName）报
+        self.assert_rejected("维度 snmp_server_cpu_name 的显示名不是中文", origin_labels=["snmp.server.cpu_name"], dims=[{
+            "dimName": "snmp_server_cpu_name", "originDimName": "snmp.server.cpu_name", "dimDisplayName": ""}])
+
+    def test_hub_monitor_kits_have_chinese_display_names(self):
+        """hub 里每个带 alias_metric.json 的监控套件包都要过这条规则（存量套件 2026-12-24 已全部翻译）。"""
+        module = validator()
+        checked = 0
+        for package in sorted((PLATFORM / "hub/monitor-kits").glob("*.zip")):
+            with zipfile.ZipFile(str(package)) as archive:
+                names = [name for name in archive.namelist()
+                         if name.count("/") == 1 and name.endswith("/alias_metric.json")]
+                if not names:
+                    continue               # 一层目录下没有 alias_metric.json 的旧包不在这个用例范围内
+                rows = json.loads(archive.read(names[0]).decode("utf-8"))
+            checked += 1
+            problems = []
+            for row in rows:
+                display = row.get("displayName")
+                if not module.has_chinese(display) and display not in module.ENGLISH_METRIC_DISPLAY_NAMES:
+                    problems.append("%s 的指标显示名 %r" % (row.get("name"), display))
+                for dim in row.get("dims") or []:
+                    if not module.has_chinese(dim.get("dimDisplayName")):
+                        problems.append("%s 的维度 %s 显示名 %r" % (row.get("name"), dim.get("dimName"), dim.get("dimDisplayName")))
+            self.assertEqual(problems, [], package.name)
+        self.assertGreater(checked, 10)
 
 
 if __name__ == "__main__":

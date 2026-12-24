@@ -5,20 +5,24 @@ import argparse
 import json
 import shutil
 import stat
+import sys
 import zipfile
 from pathlib import Path
 
 from openpyxl import load_workbook
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))      # 让构建脚本能 import 同目录的 dim_display_names
+import dim_display_names  # noqa: E402
+
 ROOT = Path(__file__).resolve().parents[1]
 KIT = ROOT / "monitor-kits/ibmmq-monitoring"
 HUB = ROOT.parent / "hub/monitor-kits"
 NAME = "IBM MQ监控"
-VERSION = "0.4.18"
+VERSION = "0.4.19"
 SUPPORTED_PLATFORMS = ("Linux", "Windows")
 OBJECT_ID = "IBMMQ@ONEMODEL"
-XLSX_NAME = "IBM_MQ监控_告警规则模板_0.4.18.xlsx"
-ZIP_NAME = "监控套件_IBM_MQ监控_0.4.18.zip"
+XLSX_NAME = "IBM_MQ监控_告警规则模板_%s.xlsx" % VERSION      # 文件名跟着版本走
+ZIP_NAME = "监控套件_IBM_MQ监控_%s.zip" % VERSION
 BASE_DIMS = ("ibmmqInstanceId", "qmgrName", "hostIp", "installPath")
 QUEUE_DIMS = BASE_DIMS + ("queueName",)
 CHANNEL_DIMS = BASE_DIMS + ("channelName", "channelType")
@@ -151,7 +155,9 @@ PARAMETERS = (
 
 
 def dim_rows(names):
-    return [{"dimDisplayName": name, "dimName": name, "isArray": False, "originDimName": name} for name in names]
+    # 维度显示名取共用的对照表（按维度名查），表里没有登记的维度名直接报错，不写英文
+    return [{"dimDisplayName": dim_display_names.dim_display_name(name), "dimName": name, "isArray": False,
+             "originDimName": name} for name in names]
 
 
 def write_json(path, data):

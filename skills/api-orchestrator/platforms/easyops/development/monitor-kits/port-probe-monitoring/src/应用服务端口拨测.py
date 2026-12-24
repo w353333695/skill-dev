@@ -27,7 +27,7 @@ import sys
 import time
 import traceback
 
-VERSION = "1.1.0"
+VERSION = "1.1.1"
 PY2 = sys.version_info[0] == 2
 text_type = unicode if PY2 else str           # noqa: F821（py3 没有这个名字，条件表达式不会求值到它）
 DEFAULT_TIMEOUT_MS = 1000

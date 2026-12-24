@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""路由器监控 1.4.6 回归（定义、告警、模板与打包）：已有内容与 1.3.3 基线逐项一致，
+"""路由器监控 1.4.7 回归（定义、告警、模板与打包）：已有内容与 1.3.3 基线逐项一致，
 新增 16 个数值指标 / 12 条告警符合 SPEC，端口实际状态、端口接收光功率状态、端口发送光功率状态是文本指标（dataType=string），xlsx 与 JSON 同源，
 构建幂等，ZIP 结构合规。
 
@@ -34,7 +34,7 @@ KIT = BASE / "monitor-kits/router-monitoring"
 FIXTURES = BASE / "tests/monitor-kits/fixtures/router"
 BUILD = BASE / "scripts/build_router_monitor_kit.py"
 VALIDATOR = BASE / "scripts/validate_monitor_kit.py"
-VERSION = "1.4.6"
+VERSION = "1.4.7"
 KIT_NAME = "路由器监控"
 ALERT_JSON = KIT / "alertRule" / (KIT_NAME + ".json")
 PORT_STATUS_METRIC = "m_port_oper_status"                      # 状态码（数值）

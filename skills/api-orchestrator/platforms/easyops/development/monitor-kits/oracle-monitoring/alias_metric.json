@@ -5,25 +5,25 @@
     "description": "本轮数据库采集是否成功；1成功，0失败（预检失败或主查询未执行）",
     "dims": [
       {
-        "dimDisplayName": "oracleInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "oracleInstanceId",
         "isArray": false,
         "originDimName": "oracleInstanceId"
       },
       {
-        "dimDisplayName": "instanceName",
+        "dimDisplayName": "实例名",
         "dimName": "instanceName",
         "isArray": false,
         "originDimName": "instanceName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "port",
+        "dimDisplayName": "端口",
         "dimName": "port",
         "isArray": false,
         "originDimName": "port"
@@ -48,25 +48,25 @@
     "description": "sqlplus认证预检结果；1可连接，0不可连接（对应Zabbix oracle.ping）",
     "dims": [
       {
-        "dimDisplayName": "oracleInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "oracleInstanceId",
         "isArray": false,
         "originDimName": "oracleInstanceId"
       },
       {
-        "dimDisplayName": "instanceName",
+        "dimDisplayName": "实例名",
         "dimName": "instanceName",
         "isArray": false,
         "originDimName": "instanceName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "port",
+        "dimDisplayName": "端口",
         "dimName": "port",
         "isArray": false,
         "originDimName": "port"
@@ -91,25 +91,25 @@
     "description": "进程主端口TCP可达；1可达，0不可达（对应Zabbix net.tcp.service）",
     "dims": [
       {
-        "dimDisplayName": "oracleInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "oracleInstanceId",
         "isArray": false,
         "originDimName": "oracleInstanceId"
       },
       {
-        "dimDisplayName": "instanceName",
+        "dimDisplayName": "实例名",
         "dimName": "instanceName",
         "isArray": false,
         "originDimName": "instanceName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "port",
+        "dimDisplayName": "端口",
         "dimName": "port",
         "isArray": false,
         "originDimName": "port"
@@ -134,25 +134,25 @@
     "description": "进程processList.ports中的端口数量",
     "dims": [
       {
-        "dimDisplayName": "oracleInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "oracleInstanceId",
         "isArray": false,
         "originDimName": "oracleInstanceId"
       },
       {
-        "dimDisplayName": "instanceName",
+        "dimDisplayName": "实例名",
         "dimName": "instanceName",
         "isArray": false,
         "originDimName": "instanceName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "port",
+        "dimDisplayName": "端口",
         "dimName": "port",
         "isArray": false,
         "originDimName": "port"
@@ -177,25 +177,25 @@
     "description": "进程端口中TCP可达的数量",
     "dims": [
       {
-        "dimDisplayName": "oracleInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "oracleInstanceId",
         "isArray": false,
         "originDimName": "oracleInstanceId"
       },
       {
-        "dimDisplayName": "instanceName",
+        "dimDisplayName": "实例名",
         "dimName": "instanceName",
         "isArray": false,
         "originDimName": "instanceName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "port",
+        "dimDisplayName": "端口",
         "dimName": "port",
         "isArray": false,
         "originDimName": "port"
@@ -220,25 +220,25 @@
     "description": "最近一次连接失败的ORA错误码数值；0正常，-1配置缺失（未填监控账号或无法确定连接目标）",
     "dims": [
       {
-        "dimDisplayName": "oracleInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "oracleInstanceId",
         "isArray": false,
         "originDimName": "oracleInstanceId"
       },
       {
-        "dimDisplayName": "instanceName",
+        "dimDisplayName": "实例名",
         "dimName": "instanceName",
         "isArray": false,
         "originDimName": "instanceName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "port",
+        "dimDisplayName": "端口",
         "dimName": "port",
         "isArray": false,
         "originDimName": "port"
@@ -263,25 +263,25 @@
     "description": "本进程目标本轮采集到的数据库实例数量",
     "dims": [
       {
-        "dimDisplayName": "oracleInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "oracleInstanceId",
         "isArray": false,
         "originDimName": "oracleInstanceId"
       },
       {
-        "dimDisplayName": "instanceName",
+        "dimDisplayName": "实例名",
         "dimName": "instanceName",
         "isArray": false,
         "originDimName": "instanceName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "port",
+        "dimDisplayName": "端口",
         "dimName": "port",
         "isArray": false,
         "originDimName": "port"
@@ -306,25 +306,25 @@
     "description": "本轮SQL查询失败的段数（多为视图权限缺失）；0正常",
     "dims": [
       {
-        "dimDisplayName": "oracleInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "oracleInstanceId",
         "isArray": false,
         "originDimName": "oracleInstanceId"
       },
       {
-        "dimDisplayName": "instanceName",
+        "dimDisplayName": "实例名",
         "dimName": "instanceName",
         "isArray": false,
         "originDimName": "instanceName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "port",
+        "dimDisplayName": "端口",
         "dimName": "port",
         "isArray": false,
         "originDimName": "port"
@@ -349,25 +349,25 @@
     "description": "本机匹配tnslsnr <监听名>的进程数（仅本地执行节点；远程或无法读取为-1）",
     "dims": [
       {
-        "dimDisplayName": "oracleInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "oracleInstanceId",
         "isArray": false,
         "originDimName": "oracleInstanceId"
       },
       {
-        "dimDisplayName": "instanceName",
+        "dimDisplayName": "实例名",
         "dimName": "instanceName",
         "isArray": false,
         "originDimName": "instanceName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "port",
+        "dimDisplayName": "端口",
         "dimName": "port",
         "isArray": false,
         "originDimName": "port"
@@ -392,25 +392,25 @@
     "description": "lsnrctl status结果；1运行，0未运行，-1不可获取",
     "dims": [
       {
-        "dimDisplayName": "oracleInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "oracleInstanceId",
         "isArray": false,
         "originDimName": "oracleInstanceId"
       },
       {
-        "dimDisplayName": "instanceName",
+        "dimDisplayName": "实例名",
         "dimName": "instanceName",
         "isArray": false,
         "originDimName": "instanceName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "port",
+        "dimDisplayName": "端口",
         "dimName": "port",
         "isArray": false,
         "originDimName": "port"
@@ -435,25 +435,25 @@
     "description": "lsnrctl status中的监听器运行时长",
     "dims": [
       {
-        "dimDisplayName": "oracleInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "oracleInstanceId",
         "isArray": false,
         "originDimName": "oracleInstanceId"
       },
       {
-        "dimDisplayName": "instanceName",
+        "dimDisplayName": "实例名",
         "dimName": "instanceName",
         "isArray": false,
         "originDimName": "instanceName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "port",
+        "dimDisplayName": "端口",
         "dimName": "port",
         "isArray": false,
         "originDimName": "port"
@@ -478,25 +478,25 @@
     "description": "监听器已注册服务数",
     "dims": [
       {
-        "dimDisplayName": "oracleInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "oracleInstanceId",
         "isArray": false,
         "originDimName": "oracleInstanceId"
       },
       {
-        "dimDisplayName": "instanceName",
+        "dimDisplayName": "实例名",
         "dimName": "instanceName",
         "isArray": false,
         "originDimName": "instanceName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "port",
+        "dimDisplayName": "端口",
         "dimName": "port",
         "isArray": false,
         "originDimName": "port"
@@ -521,25 +521,25 @@
     "description": "监听器已注册实例数",
     "dims": [
       {
-        "dimDisplayName": "oracleInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "oracleInstanceId",
         "isArray": false,
         "originDimName": "oracleInstanceId"
       },
       {
-        "dimDisplayName": "instanceName",
+        "dimDisplayName": "实例名",
         "dimName": "instanceName",
         "isArray": false,
         "originDimName": "instanceName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "port",
+        "dimDisplayName": "端口",
         "dimName": "port",
         "isArray": false,
         "originDimName": "port"
@@ -564,25 +564,25 @@
     "description": "监听器注册状态为READY的实例数",
     "dims": [
       {
-        "dimDisplayName": "oracleInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "oracleInstanceId",
         "isArray": false,
         "originDimName": "oracleInstanceId"
       },
       {
-        "dimDisplayName": "instanceName",
+        "dimDisplayName": "实例名",
         "dimName": "instanceName",
         "isArray": false,
         "originDimName": "instanceName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "port",
+        "dimDisplayName": "端口",
         "dimName": "port",
         "isArray": false,
         "originDimName": "port"
@@ -607,25 +607,25 @@
     "description": "监听器注册状态非READY的实例数",
     "dims": [
       {
-        "dimDisplayName": "oracleInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "oracleInstanceId",
         "isArray": false,
         "originDimName": "oracleInstanceId"
       },
       {
-        "dimDisplayName": "instanceName",
+        "dimDisplayName": "实例名",
         "dimName": "instanceName",
         "isArray": false,
         "originDimName": "instanceName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "port",
+        "dimDisplayName": "端口",
         "dimName": "port",
         "isArray": false,
         "originDimName": "port"
@@ -650,37 +650,37 @@
     "description": "监听器上的实例注册状态；1 READY，0其他",
     "dims": [
       {
-        "dimDisplayName": "oracleInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "oracleInstanceId",
         "isArray": false,
         "originDimName": "oracleInstanceId"
       },
       {
-        "dimDisplayName": "instanceName",
+        "dimDisplayName": "实例名",
         "dimName": "instanceName",
         "isArray": false,
         "originDimName": "instanceName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "port",
+        "dimDisplayName": "端口",
         "dimName": "port",
         "isArray": false,
         "originDimName": "port"
       },
       {
-        "dimDisplayName": "serviceName",
+        "dimDisplayName": "服务名",
         "dimName": "serviceName",
         "isArray": false,
         "originDimName": "serviceName"
       },
       {
-        "dimDisplayName": "dbInstance",
+        "dimDisplayName": "数据库实例",
         "dimName": "dbInstance",
         "isArray": false,
         "originDimName": "dbInstance"
@@ -705,31 +705,31 @@
     "description": "实例状态；1 STARTED，2 MOUNTED，3 OPEN，4 OPEN MIGRATE，0未知",
     "dims": [
       {
-        "dimDisplayName": "oracleInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "oracleInstanceId",
         "isArray": false,
         "originDimName": "oracleInstanceId"
       },
       {
-        "dimDisplayName": "instanceName",
+        "dimDisplayName": "实例名",
         "dimName": "instanceName",
         "isArray": false,
         "originDimName": "instanceName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "port",
+        "dimDisplayName": "端口",
         "dimName": "port",
         "isArray": false,
         "originDimName": "port"
       },
       {
-        "dimDisplayName": "dbInstance",
+        "dimDisplayName": "数据库实例",
         "dimName": "dbInstance",
         "isArray": false,
         "originDimName": "dbInstance"
@@ -754,31 +754,31 @@
     "description": "归档进程状态；1 STOPPED，2 STARTED，3 FAILED，0未知",
     "dims": [
       {
-        "dimDisplayName": "oracleInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "oracleInstanceId",
         "isArray": false,
         "originDimName": "oracleInstanceId"
       },
       {
-        "dimDisplayName": "instanceName",
+        "dimDisplayName": "实例名",
         "dimName": "instanceName",
         "isArray": false,
         "originDimName": "instanceName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "port",
+        "dimDisplayName": "端口",
         "dimName": "port",
         "isArray": false,
         "originDimName": "port"
       },
       {
-        "dimDisplayName": "dbInstance",
+        "dimDisplayName": "数据库实例",
         "dimName": "dbInstance",
         "isArray": false,
         "originDimName": "dbInstance"
@@ -803,31 +803,31 @@
     "description": "1 PRIMARY_INSTANCE，2 SECONDARY_INSTANCE，0未知",
     "dims": [
       {
-        "dimDisplayName": "oracleInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "oracleInstanceId",
         "isArray": false,
         "originDimName": "oracleInstanceId"
       },
       {
-        "dimDisplayName": "instanceName",
+        "dimDisplayName": "实例名",
         "dimName": "instanceName",
         "isArray": false,
         "originDimName": "instanceName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "port",
+        "dimDisplayName": "端口",
         "dimName": "port",
         "isArray": false,
         "originDimName": "port"
       },
       {
-        "dimDisplayName": "dbInstance",
+        "dimDisplayName": "数据库实例",
         "dimName": "dbInstance",
         "isArray": false,
         "originDimName": "dbInstance"
@@ -852,31 +852,31 @@
     "description": "实例启动至今的秒数",
     "dims": [
       {
-        "dimDisplayName": "oracleInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "oracleInstanceId",
         "isArray": false,
         "originDimName": "oracleInstanceId"
       },
       {
-        "dimDisplayName": "instanceName",
+        "dimDisplayName": "实例名",
         "dimName": "instanceName",
         "isArray": false,
         "originDimName": "instanceName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "port",
+        "dimDisplayName": "端口",
         "dimName": "port",
         "isArray": false,
         "originDimName": "port"
       },
       {
-        "dimDisplayName": "dbInstance",
+        "dimDisplayName": "数据库实例",
         "dimName": "dbInstance",
         "isArray": false,
         "originDimName": "dbInstance"
@@ -901,31 +901,31 @@
     "description": "v$process进程数",
     "dims": [
       {
-        "dimDisplayName": "oracleInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "oracleInstanceId",
         "isArray": false,
         "originDimName": "oracleInstanceId"
       },
       {
-        "dimDisplayName": "instanceName",
+        "dimDisplayName": "实例名",
         "dimName": "instanceName",
         "isArray": false,
         "originDimName": "instanceName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "port",
+        "dimDisplayName": "端口",
         "dimName": "port",
         "isArray": false,
         "originDimName": "port"
       },
       {
-        "dimDisplayName": "dbInstance",
+        "dimDisplayName": "数据库实例",
         "dimName": "dbInstance",
         "isArray": false,
         "originDimName": "dbInstance"
@@ -950,31 +950,31 @@
     "description": "v$datafile数据文件数",
     "dims": [
       {
-        "dimDisplayName": "oracleInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "oracleInstanceId",
         "isArray": false,
         "originDimName": "oracleInstanceId"
       },
       {
-        "dimDisplayName": "instanceName",
+        "dimDisplayName": "实例名",
         "dimName": "instanceName",
         "isArray": false,
         "originDimName": "instanceName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "port",
+        "dimDisplayName": "端口",
         "dimName": "port",
         "isArray": false,
         "originDimName": "port"
       },
       {
-        "dimDisplayName": "dbInstance",
+        "dimDisplayName": "数据库实例",
         "dimName": "dbInstance",
         "isArray": false,
         "originDimName": "dbInstance"
@@ -999,31 +999,31 @@
     "description": "状态为INACTIVE/UNUSED、可切换的REDO日志数",
     "dims": [
       {
-        "dimDisplayName": "oracleInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "oracleInstanceId",
         "isArray": false,
         "originDimName": "oracleInstanceId"
       },
       {
-        "dimDisplayName": "instanceName",
+        "dimDisplayName": "实例名",
         "dimName": "instanceName",
         "isArray": false,
         "originDimName": "instanceName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "port",
+        "dimDisplayName": "端口",
         "dimName": "port",
         "isArray": false,
         "originDimName": "port"
       },
       {
-        "dimDisplayName": "dbInstance",
+        "dimDisplayName": "数据库实例",
         "dimName": "dbInstance",
         "isArray": false,
         "originDimName": "dbInstance"
@@ -1048,31 +1048,31 @@
     "description": "v$instance.instance_name的数值签名；实例名变化时值变化",
     "dims": [
       {
-        "dimDisplayName": "oracleInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "oracleInstanceId",
         "isArray": false,
         "originDimName": "oracleInstanceId"
       },
       {
-        "dimDisplayName": "instanceName",
+        "dimDisplayName": "实例名",
         "dimName": "instanceName",
         "isArray": false,
         "originDimName": "instanceName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "port",
+        "dimDisplayName": "端口",
         "dimName": "port",
         "isArray": false,
         "originDimName": "port"
       },
       {
-        "dimDisplayName": "dbInstance",
+        "dimDisplayName": "数据库实例",
         "dimName": "dbInstance",
         "isArray": false,
         "originDimName": "dbInstance"
@@ -1097,31 +1097,31 @@
     "description": "v$instance.host_name的数值签名；主机名变化时值变化",
     "dims": [
       {
-        "dimDisplayName": "oracleInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "oracleInstanceId",
         "isArray": false,
         "originDimName": "oracleInstanceId"
       },
       {
-        "dimDisplayName": "instanceName",
+        "dimDisplayName": "实例名",
         "dimName": "instanceName",
         "isArray": false,
         "originDimName": "instanceName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "port",
+        "dimDisplayName": "端口",
         "dimName": "port",
         "isArray": false,
         "originDimName": "port"
       },
       {
-        "dimDisplayName": "dbInstance",
+        "dimDisplayName": "数据库实例",
         "dimName": "dbInstance",
         "isArray": false,
         "originDimName": "dbInstance"
@@ -1146,31 +1146,31 @@
     "description": "数据库版本字符串的数值签名；版本变化时值变化",
     "dims": [
       {
-        "dimDisplayName": "oracleInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "oracleInstanceId",
         "isArray": false,
         "originDimName": "oracleInstanceId"
       },
       {
-        "dimDisplayName": "instanceName",
+        "dimDisplayName": "实例名",
         "dimName": "instanceName",
         "isArray": false,
         "originDimName": "instanceName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "port",
+        "dimDisplayName": "端口",
         "dimName": "port",
         "isArray": false,
         "originDimName": "port"
       },
       {
-        "dimDisplayName": "dbInstance",
+        "dimDisplayName": "数据库实例",
         "dimName": "dbInstance",
         "isArray": false,
         "originDimName": "dbInstance"
@@ -1195,31 +1195,31 @@
     "description": "sessions初始化参数",
     "dims": [
       {
-        "dimDisplayName": "oracleInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "oracleInstanceId",
         "isArray": false,
         "originDimName": "oracleInstanceId"
       },
       {
-        "dimDisplayName": "instanceName",
+        "dimDisplayName": "实例名",
         "dimName": "instanceName",
         "isArray": false,
         "originDimName": "instanceName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "port",
+        "dimDisplayName": "端口",
         "dimName": "port",
         "isArray": false,
         "originDimName": "port"
       },
       {
-        "dimDisplayName": "dbInstance",
+        "dimDisplayName": "数据库实例",
         "dimName": "dbInstance",
         "isArray": false,
         "originDimName": "dbInstance"
@@ -1244,31 +1244,31 @@
     "description": "processes初始化参数",
     "dims": [
       {
-        "dimDisplayName": "oracleInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "oracleInstanceId",
         "isArray": false,
         "originDimName": "oracleInstanceId"
       },
       {
-        "dimDisplayName": "instanceName",
+        "dimDisplayName": "实例名",
         "dimName": "instanceName",
         "isArray": false,
         "originDimName": "instanceName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "port",
+        "dimDisplayName": "端口",
         "dimName": "port",
         "isArray": false,
         "originDimName": "port"
       },
       {
-        "dimDisplayName": "dbInstance",
+        "dimDisplayName": "数据库实例",
         "dimName": "dbInstance",
         "isArray": false,
         "originDimName": "dbInstance"
@@ -1293,31 +1293,31 @@
     "description": "db_files初始化参数",
     "dims": [
       {
-        "dimDisplayName": "oracleInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "oracleInstanceId",
         "isArray": false,
         "originDimName": "oracleInstanceId"
       },
       {
-        "dimDisplayName": "instanceName",
+        "dimDisplayName": "实例名",
         "dimName": "instanceName",
         "isArray": false,
         "originDimName": "instanceName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "port",
+        "dimDisplayName": "端口",
         "dimName": "port",
         "isArray": false,
         "originDimName": "port"
       },
       {
-        "dimDisplayName": "dbInstance",
+        "dimDisplayName": "数据库实例",
         "dimName": "dbInstance",
         "isArray": false,
         "originDimName": "dbInstance"
@@ -1342,31 +1342,31 @@
     "description": "会话总数/会话上限*100",
     "dims": [
       {
-        "dimDisplayName": "oracleInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "oracleInstanceId",
         "isArray": false,
         "originDimName": "oracleInstanceId"
       },
       {
-        "dimDisplayName": "instanceName",
+        "dimDisplayName": "实例名",
         "dimName": "instanceName",
         "isArray": false,
         "originDimName": "instanceName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "port",
+        "dimDisplayName": "端口",
         "dimName": "port",
         "isArray": false,
         "originDimName": "port"
       },
       {
-        "dimDisplayName": "dbInstance",
+        "dimDisplayName": "数据库实例",
         "dimName": "dbInstance",
         "isArray": false,
         "originDimName": "dbInstance"
@@ -1391,31 +1391,31 @@
     "description": "进程数/进程上限*100",
     "dims": [
       {
-        "dimDisplayName": "oracleInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "oracleInstanceId",
         "isArray": false,
         "originDimName": "oracleInstanceId"
       },
       {
-        "dimDisplayName": "instanceName",
+        "dimDisplayName": "实例名",
         "dimName": "instanceName",
         "isArray": false,
         "originDimName": "instanceName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "port",
+        "dimDisplayName": "端口",
         "dimName": "port",
         "isArray": false,
         "originDimName": "port"
       },
       {
-        "dimDisplayName": "dbInstance",
+        "dimDisplayName": "数据库实例",
         "dimName": "dbInstance",
         "isArray": false,
         "originDimName": "dbInstance"
@@ -1440,31 +1440,31 @@
     "description": "数据文件数/数据文件上限*100",
     "dims": [
       {
-        "dimDisplayName": "oracleInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "oracleInstanceId",
         "isArray": false,
         "originDimName": "oracleInstanceId"
       },
       {
-        "dimDisplayName": "instanceName",
+        "dimDisplayName": "实例名",
         "dimName": "instanceName",
         "isArray": false,
         "originDimName": "instanceName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "port",
+        "dimDisplayName": "端口",
         "dimName": "port",
         "isArray": false,
         "originDimName": "port"
       },
       {
-        "dimDisplayName": "dbInstance",
+        "dimDisplayName": "数据库实例",
         "dimName": "dbInstance",
         "isArray": false,
         "originDimName": "dbInstance"
@@ -1489,31 +1489,31 @@
     "description": "PGA已用/PGA目标*100",
     "dims": [
       {
-        "dimDisplayName": "oracleInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "oracleInstanceId",
         "isArray": false,
         "originDimName": "oracleInstanceId"
       },
       {
-        "dimDisplayName": "instanceName",
+        "dimDisplayName": "实例名",
         "dimName": "instanceName",
         "isArray": false,
         "originDimName": "instanceName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "port",
+        "dimDisplayName": "端口",
         "dimName": "port",
         "isArray": false,
         "originDimName": "port"
       },
       {
-        "dimDisplayName": "dbInstance",
+        "dimDisplayName": "数据库实例",
         "dimName": "dbInstance",
         "isArray": false,
         "originDimName": "dbInstance"
@@ -1538,31 +1538,31 @@
     "description": "status=ACTIVE且type=USER的会话数",
     "dims": [
       {
-        "dimDisplayName": "oracleInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "oracleInstanceId",
         "isArray": false,
         "originDimName": "oracleInstanceId"
       },
       {
-        "dimDisplayName": "instanceName",
+        "dimDisplayName": "实例名",
         "dimName": "instanceName",
         "isArray": false,
         "originDimName": "instanceName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "port",
+        "dimDisplayName": "端口",
         "dimName": "port",
         "isArray": false,
         "originDimName": "port"
       },
       {
-        "dimDisplayName": "dbInstance",
+        "dimDisplayName": "数据库实例",
         "dimName": "dbInstance",
         "isArray": false,
         "originDimName": "dbInstance"
@@ -1587,31 +1587,31 @@
     "description": "status=INACTIVE且type=USER的会话数",
     "dims": [
       {
-        "dimDisplayName": "oracleInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "oracleInstanceId",
         "isArray": false,
         "originDimName": "oracleInstanceId"
       },
       {
-        "dimDisplayName": "instanceName",
+        "dimDisplayName": "实例名",
         "dimName": "instanceName",
         "isArray": false,
         "originDimName": "instanceName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "port",
+        "dimDisplayName": "端口",
         "dimName": "port",
         "isArray": false,
         "originDimName": "port"
       },
       {
-        "dimDisplayName": "dbInstance",
+        "dimDisplayName": "数据库实例",
         "dimName": "dbInstance",
         "isArray": false,
         "originDimName": "dbInstance"
@@ -1636,31 +1636,31 @@
     "description": "status=ACTIVE且type非USER的后台会话数",
     "dims": [
       {
-        "dimDisplayName": "oracleInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "oracleInstanceId",
         "isArray": false,
         "originDimName": "oracleInstanceId"
       },
       {
-        "dimDisplayName": "instanceName",
+        "dimDisplayName": "实例名",
         "dimName": "instanceName",
         "isArray": false,
         "originDimName": "instanceName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "port",
+        "dimDisplayName": "端口",
         "dimName": "port",
         "isArray": false,
         "originDimName": "port"
       },
       {
-        "dimDisplayName": "dbInstance",
+        "dimDisplayName": "数据库实例",
         "dimName": "dbInstance",
         "isArray": false,
         "originDimName": "dbInstance"
@@ -1685,31 +1685,31 @@
     "description": "v$session会话总数（含后台）",
     "dims": [
       {
-        "dimDisplayName": "oracleInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "oracleInstanceId",
         "isArray": false,
         "originDimName": "oracleInstanceId"
       },
       {
-        "dimDisplayName": "instanceName",
+        "dimDisplayName": "实例名",
         "dimName": "instanceName",
         "isArray": false,
         "originDimName": "instanceName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "port",
+        "dimDisplayName": "端口",
         "dimName": "port",
         "isArray": false,
         "originDimName": "port"
       },
       {
-        "dimDisplayName": "dbInstance",
+        "dimDisplayName": "数据库实例",
         "dimName": "dbInstance",
         "isArray": false,
         "originDimName": "dbInstance"
@@ -1734,31 +1734,31 @@
     "description": "被阻塞会话数/会话总数*100",
     "dims": [
       {
-        "dimDisplayName": "oracleInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "oracleInstanceId",
         "isArray": false,
         "originDimName": "oracleInstanceId"
       },
       {
-        "dimDisplayName": "instanceName",
+        "dimDisplayName": "实例名",
         "dimName": "instanceName",
         "isArray": false,
         "originDimName": "instanceName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "port",
+        "dimDisplayName": "端口",
         "dimName": "port",
         "isArray": false,
         "originDimName": "port"
       },
       {
-        "dimDisplayName": "dbInstance",
+        "dimDisplayName": "数据库实例",
         "dimName": "dbInstance",
         "isArray": false,
         "originDimName": "dbInstance"
@@ -1783,31 +1783,31 @@
     "description": "近15分钟ASH中Concurrency等待按CPU核数归一化的比率；需诊断包视图权限",
     "dims": [
       {
-        "dimDisplayName": "oracleInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "oracleInstanceId",
         "isArray": false,
         "originDimName": "oracleInstanceId"
       },
       {
-        "dimDisplayName": "instanceName",
+        "dimDisplayName": "实例名",
         "dimName": "instanceName",
         "isArray": false,
         "originDimName": "instanceName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "port",
+        "dimDisplayName": "端口",
         "dimName": "port",
         "isArray": false,
         "originDimName": "port"
       },
       {
-        "dimDisplayName": "dbInstance",
+        "dimDisplayName": "数据库实例",
         "dimName": "dbInstance",
         "isArray": false,
         "originDimName": "dbInstance"
@@ -1832,31 +1832,31 @@
     "description": "被阻塞且已等待超过lockMaxTime秒的会话数",
     "dims": [
       {
-        "dimDisplayName": "oracleInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "oracleInstanceId",
         "isArray": false,
         "originDimName": "oracleInstanceId"
       },
       {
-        "dimDisplayName": "instanceName",
+        "dimDisplayName": "实例名",
         "dimName": "instanceName",
         "isArray": false,
         "originDimName": "instanceName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "port",
+        "dimDisplayName": "端口",
         "dimName": "port",
         "isArray": false,
         "originDimName": "port"
       },
       {
-        "dimDisplayName": "dbInstance",
+        "dimDisplayName": "数据库实例",
         "dimName": "dbInstance",
         "isArray": false,
         "originDimName": "dbInstance"
@@ -1881,31 +1881,31 @@
     "description": "blocking_session非空的会话总数",
     "dims": [
       {
-        "dimDisplayName": "oracleInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "oracleInstanceId",
         "isArray": false,
         "originDimName": "oracleInstanceId"
       },
       {
-        "dimDisplayName": "instanceName",
+        "dimDisplayName": "实例名",
         "dimName": "instanceName",
         "isArray": false,
         "originDimName": "instanceName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "port",
+        "dimDisplayName": "端口",
         "dimName": "port",
         "isArray": false,
         "originDimName": "port"
       },
       {
-        "dimDisplayName": "dbInstance",
+        "dimDisplayName": "数据库实例",
         "dimName": "dbInstance",
         "isArray": false,
         "originDimName": "dbInstance"
@@ -1930,37 +1930,37 @@
     "description": "gv$session按实例统计的ACTIVE会话数（RAC节点，racNode为实例号）",
     "dims": [
       {
-        "dimDisplayName": "oracleInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "oracleInstanceId",
         "isArray": false,
         "originDimName": "oracleInstanceId"
       },
       {
-        "dimDisplayName": "instanceName",
+        "dimDisplayName": "实例名",
         "dimName": "instanceName",
         "isArray": false,
         "originDimName": "instanceName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "port",
+        "dimDisplayName": "端口",
         "dimName": "port",
         "isArray": false,
         "originDimName": "port"
       },
       {
-        "dimDisplayName": "dbInstance",
+        "dimDisplayName": "数据库实例",
         "dimName": "dbInstance",
         "isArray": false,
         "originDimName": "dbInstance"
       },
       {
-        "dimDisplayName": "racNode",
+        "dimDisplayName": "RAC节点",
         "dimName": "racNode",
         "isArray": false,
         "originDimName": "racNode"
@@ -1985,37 +1985,37 @@
     "description": "gv$session按实例统计的INACTIVE会话数（RAC节点，racNode为实例号）",
     "dims": [
       {
-        "dimDisplayName": "oracleInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "oracleInstanceId",
         "isArray": false,
         "originDimName": "oracleInstanceId"
       },
       {
-        "dimDisplayName": "instanceName",
+        "dimDisplayName": "实例名",
         "dimName": "instanceName",
         "isArray": false,
         "originDimName": "instanceName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "port",
+        "dimDisplayName": "端口",
         "dimName": "port",
         "isArray": false,
         "originDimName": "port"
       },
       {
-        "dimDisplayName": "dbInstance",
+        "dimDisplayName": "数据库实例",
         "dimName": "dbInstance",
         "isArray": false,
         "originDimName": "dbInstance"
       },
       {
-        "dimDisplayName": "racNode",
+        "dimDisplayName": "RAC节点",
         "dimName": "racNode",
         "isArray": false,
         "originDimName": "racNode"
@@ -2040,31 +2040,31 @@
     "description": "V$SYSMETRIC Active Parallel Sessions",
     "dims": [
       {
-        "dimDisplayName": "oracleInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "oracleInstanceId",
         "isArray": false,
         "originDimName": "oracleInstanceId"
       },
       {
-        "dimDisplayName": "instanceName",
+        "dimDisplayName": "实例名",
         "dimName": "instanceName",
         "isArray": false,
         "originDimName": "instanceName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "port",
+        "dimDisplayName": "端口",
         "dimName": "port",
         "isArray": false,
         "originDimName": "port"
       },
       {
-        "dimDisplayName": "dbInstance",
+        "dimDisplayName": "数据库实例",
         "dimName": "dbInstance",
         "isArray": false,
         "originDimName": "dbInstance"
@@ -2089,31 +2089,31 @@
     "description": "V$SYSMETRIC Active Serial Sessions",
     "dims": [
       {
-        "dimDisplayName": "oracleInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "oracleInstanceId",
         "isArray": false,
         "originDimName": "oracleInstanceId"
       },
       {
-        "dimDisplayName": "instanceName",
+        "dimDisplayName": "实例名",
         "dimName": "instanceName",
         "isArray": false,
         "originDimName": "instanceName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "port",
+        "dimDisplayName": "端口",
         "dimName": "port",
         "isArray": false,
         "originDimName": "port"
       },
       {
-        "dimDisplayName": "dbInstance",
+        "dimDisplayName": "数据库实例",
         "dimName": "dbInstance",
         "isArray": false,
         "originDimName": "dbInstance"
@@ -2138,31 +2138,31 @@
     "description": "V$SYSMETRIC Average Active Sessions",
     "dims": [
       {
-        "dimDisplayName": "oracleInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "oracleInstanceId",
         "isArray": false,
         "originDimName": "oracleInstanceId"
       },
       {
-        "dimDisplayName": "instanceName",
+        "dimDisplayName": "实例名",
         "dimName": "instanceName",
         "isArray": false,
         "originDimName": "instanceName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "port",
+        "dimDisplayName": "端口",
         "dimName": "port",
         "isArray": false,
         "originDimName": "port"
       },
       {
-        "dimDisplayName": "dbInstance",
+        "dimDisplayName": "数据库实例",
         "dimName": "dbInstance",
         "isArray": false,
         "originDimName": "dbInstance"
@@ -2187,31 +2187,31 @@
     "description": "(逻辑读-物理读)/逻辑读",
     "dims": [
       {
-        "dimDisplayName": "oracleInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "oracleInstanceId",
         "isArray": false,
         "originDimName": "oracleInstanceId"
       },
       {
-        "dimDisplayName": "instanceName",
+        "dimDisplayName": "实例名",
         "dimName": "instanceName",
         "isArray": false,
         "originDimName": "instanceName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "port",
+        "dimDisplayName": "端口",
         "dimName": "port",
         "isArray": false,
         "originDimName": "port"
       },
       {
-        "dimDisplayName": "dbInstance",
+        "dimDisplayName": "数据库实例",
         "dimName": "dbInstance",
         "isArray": false,
         "originDimName": "dbInstance"
@@ -2236,31 +2236,31 @@
     "description": "游标缓存命中/软解析",
     "dims": [
       {
-        "dimDisplayName": "oracleInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "oracleInstanceId",
         "isArray": false,
         "originDimName": "oracleInstanceId"
       },
       {
-        "dimDisplayName": "instanceName",
+        "dimDisplayName": "实例名",
         "dimName": "instanceName",
         "isArray": false,
         "originDimName": "instanceName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "port",
+        "dimDisplayName": "端口",
         "dimName": "port",
         "isArray": false,
         "originDimName": "port"
       },
       {
-        "dimDisplayName": "dbInstance",
+        "dimDisplayName": "数据库实例",
         "dimName": "dbInstance",
         "isArray": false,
         "originDimName": "dbInstance"
@@ -2285,31 +2285,31 @@
     "description": "数据库CPU时间/DB Time",
     "dims": [
       {
-        "dimDisplayName": "oracleInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "oracleInstanceId",
         "isArray": false,
         "originDimName": "oracleInstanceId"
       },
       {
-        "dimDisplayName": "instanceName",
+        "dimDisplayName": "实例名",
         "dimName": "instanceName",
         "isArray": false,
         "originDimName": "instanceName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "port",
+        "dimDisplayName": "端口",
         "dimName": "port",
         "isArray": false,
         "originDimName": "port"
       },
       {
-        "dimDisplayName": "dbInstance",
+        "dimDisplayName": "数据库实例",
         "dimName": "dbInstance",
         "isArray": false,
         "originDimName": "dbInstance"
@@ -2334,31 +2334,31 @@
     "description": "等待时间/DB Time",
     "dims": [
       {
-        "dimDisplayName": "oracleInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "oracleInstanceId",
         "isArray": false,
         "originDimName": "oracleInstanceId"
       },
       {
-        "dimDisplayName": "instanceName",
+        "dimDisplayName": "实例名",
         "dimName": "instanceName",
         "isArray": false,
         "originDimName": "instanceName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "port",
+        "dimDisplayName": "端口",
         "dimName": "port",
         "isArray": false,
         "originDimName": "port"
       },
       {
-        "dimDisplayName": "dbInstance",
+        "dimDisplayName": "数据库实例",
         "dimName": "dbInstance",
         "isArray": false,
         "originDimName": "dbInstance"
@@ -2383,31 +2383,31 @@
     "description": "每秒落盘排序次数",
     "dims": [
       {
-        "dimDisplayName": "oracleInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "oracleInstanceId",
         "isArray": false,
         "originDimName": "oracleInstanceId"
       },
       {
-        "dimDisplayName": "instanceName",
+        "dimDisplayName": "实例名",
         "dimName": "instanceName",
         "isArray": false,
         "originDimName": "instanceName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "port",
+        "dimDisplayName": "端口",
         "dimName": "port",
         "isArray": false,
         "originDimName": "port"
       },
       {
-        "dimDisplayName": "dbInstance",
+        "dimDisplayName": "数据库实例",
         "dimName": "dbInstance",
         "isArray": false,
         "originDimName": "dbInstance"
@@ -2432,31 +2432,31 @@
     "description": "每秒enqueue超时次数",
     "dims": [
       {
-        "dimDisplayName": "oracleInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "oracleInstanceId",
         "isArray": false,
         "originDimName": "oracleInstanceId"
       },
       {
-        "dimDisplayName": "instanceName",
+        "dimDisplayName": "实例名",
         "dimName": "instanceName",
         "isArray": false,
         "originDimName": "instanceName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "port",
+        "dimDisplayName": "端口",
         "dimName": "port",
         "isArray": false,
         "originDimName": "port"
       },
       {
-        "dimDisplayName": "dbInstance",
+        "dimDisplayName": "数据库实例",
         "dimName": "dbInstance",
         "isArray": false,
         "originDimName": "dbInstance"
@@ -2481,31 +2481,31 @@
     "description": "每秒GC CR block接收数",
     "dims": [
       {
-        "dimDisplayName": "oracleInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "oracleInstanceId",
         "isArray": false,
         "originDimName": "oracleInstanceId"
       },
       {
-        "dimDisplayName": "instanceName",
+        "dimDisplayName": "实例名",
         "dimName": "instanceName",
         "isArray": false,
         "originDimName": "instanceName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "port",
+        "dimDisplayName": "端口",
         "dimName": "port",
         "isArray": false,
         "originDimName": "port"
       },
       {
-        "dimDisplayName": "dbInstance",
+        "dimDisplayName": "数据库实例",
         "dimName": "dbInstance",
         "isArray": false,
         "originDimName": "dbInstance"
@@ -2530,31 +2530,31 @@
     "description": "互联过程中发生损坏或校验失败的块数",
     "dims": [
       {
-        "dimDisplayName": "oracleInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "oracleInstanceId",
         "isArray": false,
         "originDimName": "oracleInstanceId"
       },
       {
-        "dimDisplayName": "instanceName",
+        "dimDisplayName": "实例名",
         "dimName": "instanceName",
         "isArray": false,
         "originDimName": "instanceName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "port",
+        "dimDisplayName": "端口",
         "dimName": "port",
         "isArray": false,
         "originDimName": "port"
       },
       {
-        "dimDisplayName": "dbInstance",
+        "dimDisplayName": "数据库实例",
         "dimName": "dbInstance",
         "isArray": false,
         "originDimName": "dbInstance"
@@ -2579,31 +2579,31 @@
     "description": "全局缓存丢失块数",
     "dims": [
       {
-        "dimDisplayName": "oracleInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "oracleInstanceId",
         "isArray": false,
         "originDimName": "oracleInstanceId"
       },
       {
-        "dimDisplayName": "instanceName",
+        "dimDisplayName": "实例名",
         "dimName": "instanceName",
         "isArray": false,
         "originDimName": "instanceName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "port",
+        "dimDisplayName": "端口",
         "dimName": "port",
         "isArray": false,
         "originDimName": "port"
       },
       {
-        "dimDisplayName": "dbInstance",
+        "dimDisplayName": "数据库实例",
         "dimName": "dbInstance",
         "isArray": false,
         "originDimName": "dbInstance"
@@ -2628,31 +2628,31 @@
     "description": "Hits/Pins",
     "dims": [
       {
-        "dimDisplayName": "oracleInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "oracleInstanceId",
         "isArray": false,
         "originDimName": "oracleInstanceId"
       },
       {
-        "dimDisplayName": "instanceName",
+        "dimDisplayName": "实例名",
         "dimName": "instanceName",
         "isArray": false,
         "originDimName": "instanceName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "port",
+        "dimDisplayName": "端口",
         "dimName": "port",
         "isArray": false,
         "originDimName": "port"
       },
       {
-        "dimDisplayName": "dbInstance",
+        "dimDisplayName": "数据库实例",
         "dimName": "dbInstance",
         "isArray": false,
         "originDimName": "dbInstance"
@@ -2677,31 +2677,31 @@
     "description": "每秒登录尝试次数",
     "dims": [
       {
-        "dimDisplayName": "oracleInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "oracleInstanceId",
         "isArray": false,
         "originDimName": "oracleInstanceId"
       },
       {
-        "dimDisplayName": "instanceName",
+        "dimDisplayName": "实例名",
         "dimName": "instanceName",
         "isArray": false,
         "originDimName": "instanceName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "port",
+        "dimDisplayName": "端口",
         "dimName": "port",
         "isArray": false,
         "originDimName": "port"
       },
       {
-        "dimDisplayName": "dbInstance",
+        "dimDisplayName": "数据库实例",
         "dimName": "dbInstance",
         "isArray": false,
         "originDimName": "dbInstance"
@@ -2726,31 +2726,31 @@
     "description": "每秒长表扫描次数",
     "dims": [
       {
-        "dimDisplayName": "oracleInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "oracleInstanceId",
         "isArray": false,
         "originDimName": "oracleInstanceId"
       },
       {
-        "dimDisplayName": "instanceName",
+        "dimDisplayName": "实例名",
         "dimName": "instanceName",
         "isArray": false,
         "originDimName": "instanceName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "port",
+        "dimDisplayName": "端口",
         "dimName": "port",
         "isArray": false,
         "originDimName": "port"
       },
       {
-        "dimDisplayName": "dbInstance",
+        "dimDisplayName": "数据库实例",
         "dimName": "dbInstance",
         "isArray": false,
         "originDimName": "dbInstance"
@@ -2775,31 +2775,31 @@
     "description": "内存排序占全部排序的比例",
     "dims": [
       {
-        "dimDisplayName": "oracleInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "oracleInstanceId",
         "isArray": false,
         "originDimName": "oracleInstanceId"
       },
       {
-        "dimDisplayName": "instanceName",
+        "dimDisplayName": "实例名",
         "dimName": "instanceName",
         "isArray": false,
         "originDimName": "instanceName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "port",
+        "dimDisplayName": "端口",
         "dimName": "port",
         "isArray": false,
         "originDimName": "port"
       },
       {
-        "dimDisplayName": "dbInstance",
+        "dimDisplayName": "数据库实例",
         "dimName": "dbInstance",
         "isArray": false,
         "originDimName": "dbInstance"
@@ -2824,31 +2824,31 @@
     "description": "每秒物理读字节数",
     "dims": [
       {
-        "dimDisplayName": "oracleInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "oracleInstanceId",
         "isArray": false,
         "originDimName": "oracleInstanceId"
       },
       {
-        "dimDisplayName": "instanceName",
+        "dimDisplayName": "实例名",
         "dimName": "instanceName",
         "isArray": false,
         "originDimName": "instanceName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "port",
+        "dimDisplayName": "端口",
         "dimName": "port",
         "isArray": false,
         "originDimName": "port"
       },
       {
-        "dimDisplayName": "dbInstance",
+        "dimDisplayName": "数据库实例",
         "dimName": "dbInstance",
         "isArray": false,
         "originDimName": "dbInstance"
@@ -2873,31 +2873,31 @@
     "description": "每秒物理读次数",
     "dims": [
       {
-        "dimDisplayName": "oracleInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "oracleInstanceId",
         "isArray": false,
         "originDimName": "oracleInstanceId"
       },
       {
-        "dimDisplayName": "instanceName",
+        "dimDisplayName": "实例名",
         "dimName": "instanceName",
         "isArray": false,
         "originDimName": "instanceName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "port",
+        "dimDisplayName": "端口",
         "dimName": "port",
         "isArray": false,
         "originDimName": "port"
       },
       {
-        "dimDisplayName": "dbInstance",
+        "dimDisplayName": "数据库实例",
         "dimName": "dbInstance",
         "isArray": false,
         "originDimName": "dbInstance"
@@ -2922,31 +2922,31 @@
     "description": "每秒物理写字节数",
     "dims": [
       {
-        "dimDisplayName": "oracleInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "oracleInstanceId",
         "isArray": false,
         "originDimName": "oracleInstanceId"
       },
       {
-        "dimDisplayName": "instanceName",
+        "dimDisplayName": "实例名",
         "dimName": "instanceName",
         "isArray": false,
         "originDimName": "instanceName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "port",
+        "dimDisplayName": "端口",
         "dimName": "port",
         "isArray": false,
         "originDimName": "port"
       },
       {
-        "dimDisplayName": "dbInstance",
+        "dimDisplayName": "数据库实例",
         "dimName": "dbInstance",
         "isArray": false,
         "originDimName": "dbInstance"
@@ -2971,31 +2971,31 @@
     "description": "每秒物理写次数",
     "dims": [
       {
-        "dimDisplayName": "oracleInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "oracleInstanceId",
         "isArray": false,
         "originDimName": "oracleInstanceId"
       },
       {
-        "dimDisplayName": "instanceName",
+        "dimDisplayName": "实例名",
         "dimName": "instanceName",
         "isArray": false,
         "originDimName": "instanceName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "port",
+        "dimDisplayName": "端口",
         "dimName": "port",
         "isArray": false,
         "originDimName": "port"
       },
       {
-        "dimDisplayName": "dbInstance",
+        "dimDisplayName": "数据库实例",
         "dimName": "dbInstance",
         "isArray": false,
         "originDimName": "dbInstance"
@@ -3020,31 +3020,31 @@
     "description": "全部排序的平均每次排序行数",
     "dims": [
       {
-        "dimDisplayName": "oracleInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "oracleInstanceId",
         "isArray": false,
         "originDimName": "oracleInstanceId"
       },
       {
-        "dimDisplayName": "instanceName",
+        "dimDisplayName": "实例名",
         "dimName": "instanceName",
         "isArray": false,
         "originDimName": "instanceName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "port",
+        "dimDisplayName": "端口",
         "dimName": "port",
         "isArray": false,
         "originDimName": "port"
       },
       {
-        "dimDisplayName": "dbInstance",
+        "dimDisplayName": "数据库实例",
         "dimName": "dbInstance",
         "isArray": false,
         "originDimName": "dbInstance"
@@ -3069,31 +3069,31 @@
     "description": "SQL服务响应时间",
     "dims": [
       {
-        "dimDisplayName": "oracleInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "oracleInstanceId",
         "isArray": false,
         "originDimName": "oracleInstanceId"
       },
       {
-        "dimDisplayName": "instanceName",
+        "dimDisplayName": "实例名",
         "dimName": "instanceName",
         "isArray": false,
         "originDimName": "instanceName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "port",
+        "dimDisplayName": "端口",
         "dimName": "port",
         "isArray": false,
         "originDimName": "port"
       },
       {
-        "dimDisplayName": "dbInstance",
+        "dimDisplayName": "数据库实例",
         "dimName": "dbInstance",
         "isArray": false,
         "originDimName": "dbInstance"
@@ -3118,31 +3118,31 @@
     "description": "共享池空闲内存占比（口径同Zabbix：排除library cache等）",
     "dims": [
       {
-        "dimDisplayName": "oracleInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "oracleInstanceId",
         "isArray": false,
         "originDimName": "oracleInstanceId"
       },
       {
-        "dimDisplayName": "instanceName",
+        "dimDisplayName": "实例名",
         "dimName": "instanceName",
         "isArray": false,
         "originDimName": "instanceName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "port",
+        "dimDisplayName": "端口",
         "dimName": "port",
         "isArray": false,
         "originDimName": "port"
       },
       {
-        "dimDisplayName": "dbInstance",
+        "dimDisplayName": "数据库实例",
         "dimName": "dbInstance",
         "isArray": false,
         "originDimName": "dbInstance"
@@ -3167,31 +3167,31 @@
     "description": "临时空间使用量",
     "dims": [
       {
-        "dimDisplayName": "oracleInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "oracleInstanceId",
         "isArray": false,
         "originDimName": "oracleInstanceId"
       },
       {
-        "dimDisplayName": "instanceName",
+        "dimDisplayName": "实例名",
         "dimName": "instanceName",
         "isArray": false,
         "originDimName": "instanceName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "port",
+        "dimDisplayName": "端口",
         "dimName": "port",
         "isArray": false,
         "originDimName": "port"
       },
       {
-        "dimDisplayName": "dbInstance",
+        "dimDisplayName": "数据库实例",
         "dimName": "dbInstance",
         "isArray": false,
         "originDimName": "dbInstance"
@@ -3216,31 +3216,31 @@
     "description": "每次用户调用的排序次数",
     "dims": [
       {
-        "dimDisplayName": "oracleInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "oracleInstanceId",
         "isArray": false,
         "originDimName": "oracleInstanceId"
       },
       {
-        "dimDisplayName": "instanceName",
+        "dimDisplayName": "实例名",
         "dimName": "instanceName",
         "isArray": false,
         "originDimName": "instanceName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "port",
+        "dimDisplayName": "端口",
         "dimName": "port",
         "isArray": false,
         "originDimName": "port"
       },
       {
-        "dimDisplayName": "dbInstance",
+        "dimDisplayName": "数据库实例",
         "dimName": "dbInstance",
         "isArray": false,
         "originDimName": "dbInstance"
@@ -3265,31 +3265,31 @@
     "description": "每秒用户回滚次数",
     "dims": [
       {
-        "dimDisplayName": "oracleInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "oracleInstanceId",
         "isArray": false,
         "originDimName": "oracleInstanceId"
       },
       {
-        "dimDisplayName": "instanceName",
+        "dimDisplayName": "实例名",
         "dimName": "instanceName",
         "isArray": false,
         "originDimName": "instanceName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "port",
+        "dimDisplayName": "端口",
         "dimName": "port",
         "isArray": false,
         "originDimName": "port"
       },
       {
-        "dimDisplayName": "dbInstance",
+        "dimDisplayName": "数据库实例",
         "dimName": "dbInstance",
         "isArray": false,
         "originDimName": "dbInstance"
@@ -3314,31 +3314,31 @@
     "description": "total PGA allocated",
     "dims": [
       {
-        "dimDisplayName": "oracleInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "oracleInstanceId",
         "isArray": false,
         "originDimName": "oracleInstanceId"
       },
       {
-        "dimDisplayName": "instanceName",
+        "dimDisplayName": "实例名",
         "dimName": "instanceName",
         "isArray": false,
         "originDimName": "instanceName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "port",
+        "dimDisplayName": "端口",
         "dimName": "port",
         "isArray": false,
         "originDimName": "port"
       },
       {
-        "dimDisplayName": "dbInstance",
+        "dimDisplayName": "数据库实例",
         "dimName": "dbInstance",
         "isArray": false,
         "originDimName": "dbInstance"
@@ -3363,31 +3363,31 @@
     "description": "total PGA inuse",
     "dims": [
       {
-        "dimDisplayName": "oracleInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "oracleInstanceId",
         "isArray": false,
         "originDimName": "oracleInstanceId"
       },
       {
-        "dimDisplayName": "instanceName",
+        "dimDisplayName": "实例名",
         "dimName": "instanceName",
         "isArray": false,
         "originDimName": "instanceName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "port",
+        "dimDisplayName": "端口",
         "dimName": "port",
         "isArray": false,
         "originDimName": "port"
       },
       {
-        "dimDisplayName": "dbInstance",
+        "dimDisplayName": "数据库实例",
         "dimName": "dbInstance",
         "isArray": false,
         "originDimName": "dbInstance"
@@ -3412,31 +3412,31 @@
     "description": "total freeable PGA memory",
     "dims": [
       {
-        "dimDisplayName": "oracleInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "oracleInstanceId",
         "isArray": false,
         "originDimName": "oracleInstanceId"
       },
       {
-        "dimDisplayName": "instanceName",
+        "dimDisplayName": "实例名",
         "dimName": "instanceName",
         "isArray": false,
         "originDimName": "instanceName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "port",
+        "dimDisplayName": "端口",
         "dimName": "port",
         "isArray": false,
         "originDimName": "port"
       },
       {
-        "dimDisplayName": "dbInstance",
+        "dimDisplayName": "数据库实例",
         "dimName": "dbInstance",
         "isArray": false,
         "originDimName": "dbInstance"
@@ -3461,31 +3461,31 @@
     "description": "aggregate PGA target parameter",
     "dims": [
       {
-        "dimDisplayName": "oracleInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "oracleInstanceId",
         "isArray": false,
         "originDimName": "oracleInstanceId"
       },
       {
-        "dimDisplayName": "instanceName",
+        "dimDisplayName": "实例名",
         "dimName": "instanceName",
         "isArray": false,
         "originDimName": "instanceName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "port",
+        "dimDisplayName": "端口",
         "dimName": "port",
         "isArray": false,
         "originDimName": "port"
       },
       {
-        "dimDisplayName": "dbInstance",
+        "dimDisplayName": "数据库实例",
         "dimName": "dbInstance",
         "isArray": false,
         "originDimName": "dbInstance"
@@ -3510,31 +3510,31 @@
     "description": "global memory bound",
     "dims": [
       {
-        "dimDisplayName": "oracleInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "oracleInstanceId",
         "isArray": false,
         "originDimName": "oracleInstanceId"
       },
       {
-        "dimDisplayName": "instanceName",
+        "dimDisplayName": "实例名",
         "dimName": "instanceName",
         "isArray": false,
         "originDimName": "instanceName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "port",
+        "dimDisplayName": "端口",
         "dimName": "port",
         "isArray": false,
         "originDimName": "port"
       },
       {
-        "dimDisplayName": "dbInstance",
+        "dimDisplayName": "数据库实例",
         "dimName": "dbInstance",
         "isArray": false,
         "originDimName": "dbInstance"
@@ -3559,31 +3559,31 @@
     "description": "buffer cache",
     "dims": [
       {
-        "dimDisplayName": "oracleInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "oracleInstanceId",
         "isArray": false,
         "originDimName": "oracleInstanceId"
       },
       {
-        "dimDisplayName": "instanceName",
+        "dimDisplayName": "实例名",
         "dimName": "instanceName",
         "isArray": false,
         "originDimName": "instanceName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "port",
+        "dimDisplayName": "端口",
         "dimName": "port",
         "isArray": false,
         "originDimName": "port"
       },
       {
-        "dimDisplayName": "dbInstance",
+        "dimDisplayName": "数据库实例",
         "dimName": "dbInstance",
         "isArray": false,
         "originDimName": "dbInstance"
@@ -3608,31 +3608,31 @@
     "description": "fixed SGA",
     "dims": [
       {
-        "dimDisplayName": "oracleInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "oracleInstanceId",
         "isArray": false,
         "originDimName": "oracleInstanceId"
       },
       {
-        "dimDisplayName": "instanceName",
+        "dimDisplayName": "实例名",
         "dimName": "instanceName",
         "isArray": false,
         "originDimName": "instanceName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "port",
+        "dimDisplayName": "端口",
         "dimName": "port",
         "isArray": false,
         "originDimName": "port"
       },
       {
-        "dimDisplayName": "dbInstance",
+        "dimDisplayName": "数据库实例",
         "dimName": "dbInstance",
         "isArray": false,
         "originDimName": "dbInstance"
@@ -3657,31 +3657,31 @@
     "description": "java pool",
     "dims": [
       {
-        "dimDisplayName": "oracleInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "oracleInstanceId",
         "isArray": false,
         "originDimName": "oracleInstanceId"
       },
       {
-        "dimDisplayName": "instanceName",
+        "dimDisplayName": "实例名",
         "dimName": "instanceName",
         "isArray": false,
         "originDimName": "instanceName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "port",
+        "dimDisplayName": "端口",
         "dimName": "port",
         "isArray": false,
         "originDimName": "port"
       },
       {
-        "dimDisplayName": "dbInstance",
+        "dimDisplayName": "数据库实例",
         "dimName": "dbInstance",
         "isArray": false,
         "originDimName": "dbInstance"
@@ -3706,31 +3706,31 @@
     "description": "large pool",
     "dims": [
       {
-        "dimDisplayName": "oracleInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "oracleInstanceId",
         "isArray": false,
         "originDimName": "oracleInstanceId"
       },
       {
-        "dimDisplayName": "instanceName",
+        "dimDisplayName": "实例名",
         "dimName": "instanceName",
         "isArray": false,
         "originDimName": "instanceName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "port",
+        "dimDisplayName": "端口",
         "dimName": "port",
         "isArray": false,
         "originDimName": "port"
       },
       {
-        "dimDisplayName": "dbInstance",
+        "dimDisplayName": "数据库实例",
         "dimName": "dbInstance",
         "isArray": false,
         "originDimName": "dbInstance"
@@ -3755,31 +3755,31 @@
     "description": "log buffer",
     "dims": [
       {
-        "dimDisplayName": "oracleInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "oracleInstanceId",
         "isArray": false,
         "originDimName": "oracleInstanceId"
       },
       {
-        "dimDisplayName": "instanceName",
+        "dimDisplayName": "实例名",
         "dimName": "instanceName",
         "isArray": false,
         "originDimName": "instanceName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "port",
+        "dimDisplayName": "端口",
         "dimName": "port",
         "isArray": false,
         "originDimName": "port"
       },
       {
-        "dimDisplayName": "dbInstance",
+        "dimDisplayName": "数据库实例",
         "dimName": "dbInstance",
         "isArray": false,
         "originDimName": "dbInstance"
@@ -3804,31 +3804,31 @@
     "description": "shared pool（口径同Zabbix：不含library cache、dictionary cache、free memory、sql area）",
     "dims": [
       {
-        "dimDisplayName": "oracleInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "oracleInstanceId",
         "isArray": false,
         "originDimName": "oracleInstanceId"
       },
       {
-        "dimDisplayName": "instanceName",
+        "dimDisplayName": "实例名",
         "dimName": "instanceName",
         "isArray": false,
         "originDimName": "instanceName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "port",
+        "dimDisplayName": "端口",
         "dimName": "port",
         "isArray": false,
         "originDimName": "port"
       },
       {
-        "dimDisplayName": "dbInstance",
+        "dimDisplayName": "数据库实例",
         "dimName": "dbInstance",
         "isArray": false,
         "originDimName": "dbInstance"
@@ -3853,31 +3853,31 @@
     "description": "v$recovery_file_dest.space_limit",
     "dims": [
       {
-        "dimDisplayName": "oracleInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "oracleInstanceId",
         "isArray": false,
         "originDimName": "oracleInstanceId"
       },
       {
-        "dimDisplayName": "instanceName",
+        "dimDisplayName": "实例名",
         "dimName": "instanceName",
         "isArray": false,
         "originDimName": "instanceName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "port",
+        "dimDisplayName": "端口",
         "dimName": "port",
         "isArray": false,
         "originDimName": "port"
       },
       {
-        "dimDisplayName": "dbInstance",
+        "dimDisplayName": "数据库实例",
         "dimName": "dbInstance",
         "isArray": false,
         "originDimName": "dbInstance"
@@ -3902,31 +3902,31 @@
     "description": "v$recovery_file_dest.space_used",
     "dims": [
       {
-        "dimDisplayName": "oracleInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "oracleInstanceId",
         "isArray": false,
         "originDimName": "oracleInstanceId"
       },
       {
-        "dimDisplayName": "instanceName",
+        "dimDisplayName": "实例名",
         "dimName": "instanceName",
         "isArray": false,
         "originDimName": "instanceName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "port",
+        "dimDisplayName": "端口",
         "dimName": "port",
         "isArray": false,
         "originDimName": "port"
       },
       {
-        "dimDisplayName": "dbInstance",
+        "dimDisplayName": "数据库实例",
         "dimName": "dbInstance",
         "isArray": false,
         "originDimName": "dbInstance"
@@ -3951,31 +3951,31 @@
     "description": "v$recovery_file_dest.space_reclaimable",
     "dims": [
       {
-        "dimDisplayName": "oracleInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "oracleInstanceId",
         "isArray": false,
         "originDimName": "oracleInstanceId"
       },
       {
-        "dimDisplayName": "instanceName",
+        "dimDisplayName": "实例名",
         "dimName": "instanceName",
         "isArray": false,
         "originDimName": "instanceName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "port",
+        "dimDisplayName": "端口",
         "dimName": "port",
         "isArray": false,
         "originDimName": "port"
       },
       {
-        "dimDisplayName": "dbInstance",
+        "dimDisplayName": "数据库实例",
         "dimName": "dbInstance",
         "isArray": false,
         "originDimName": "dbInstance"
@@ -4000,31 +4000,31 @@
     "description": "v$recovery_file_dest.number_of_files",
     "dims": [
       {
-        "dimDisplayName": "oracleInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "oracleInstanceId",
         "isArray": false,
         "originDimName": "oracleInstanceId"
       },
       {
-        "dimDisplayName": "instanceName",
+        "dimDisplayName": "实例名",
         "dimName": "instanceName",
         "isArray": false,
         "originDimName": "instanceName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "port",
+        "dimDisplayName": "端口",
         "dimName": "port",
         "isArray": false,
         "originDimName": "port"
       },
       {
-        "dimDisplayName": "dbInstance",
+        "dimDisplayName": "数据库实例",
         "dimName": "dbInstance",
         "isArray": false,
         "originDimName": "dbInstance"
@@ -4049,31 +4049,31 @@
     "description": "100-(已用-可回收)/上限*100",
     "dims": [
       {
-        "dimDisplayName": "oracleInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "oracleInstanceId",
         "isArray": false,
         "originDimName": "oracleInstanceId"
       },
       {
-        "dimDisplayName": "instanceName",
+        "dimDisplayName": "实例名",
         "dimName": "instanceName",
         "isArray": false,
         "originDimName": "instanceName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "port",
+        "dimDisplayName": "端口",
         "dimName": "port",
         "isArray": false,
         "originDimName": "port"
       },
       {
-        "dimDisplayName": "dbInstance",
+        "dimDisplayName": "数据库实例",
         "dimName": "dbInstance",
         "isArray": false,
         "originDimName": "dbInstance"
@@ -4098,31 +4098,31 @@
     "description": "v$restore_point数量",
     "dims": [
       {
-        "dimDisplayName": "oracleInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "oracleInstanceId",
         "isArray": false,
         "originDimName": "oracleInstanceId"
       },
       {
-        "dimDisplayName": "instanceName",
+        "dimDisplayName": "实例名",
         "dimName": "instanceName",
         "isArray": false,
         "originDimName": "instanceName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "port",
+        "dimDisplayName": "端口",
         "dimName": "port",
         "isArray": false,
         "originDimName": "port"
       },
       {
-        "dimDisplayName": "dbInstance",
+        "dimDisplayName": "数据库实例",
         "dimName": "dbInstance",
         "isArray": false,
         "originDimName": "dbInstance"
@@ -4147,37 +4147,37 @@
     "description": "1 MOUNTED，2 READ WRITE，3 READ ONLY，4 READ ONLY WITH APPLY，5 MIGRATE，0未知",
     "dims": [
       {
-        "dimDisplayName": "oracleInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "oracleInstanceId",
         "isArray": false,
         "originDimName": "oracleInstanceId"
       },
       {
-        "dimDisplayName": "instanceName",
+        "dimDisplayName": "实例名",
         "dimName": "instanceName",
         "isArray": false,
         "originDimName": "instanceName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "port",
+        "dimDisplayName": "端口",
         "dimName": "port",
         "isArray": false,
         "originDimName": "port"
       },
       {
-        "dimDisplayName": "dbInstance",
+        "dimDisplayName": "数据库实例",
         "dimName": "dbInstance",
         "isArray": false,
         "originDimName": "dbInstance"
       },
       {
-        "dimDisplayName": "dbName",
+        "dimDisplayName": "数据库名",
         "dimName": "dbName",
         "isArray": false,
         "originDimName": "dbName"
@@ -4202,37 +4202,37 @@
     "description": "1 SNAPSHOT STANDBY，2 LOGICAL STANDBY，3 PHYSICAL STANDBY，4 PRIMARY，5 FAR SYNC，0未知",
     "dims": [
       {
-        "dimDisplayName": "oracleInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "oracleInstanceId",
         "isArray": false,
         "originDimName": "oracleInstanceId"
       },
       {
-        "dimDisplayName": "instanceName",
+        "dimDisplayName": "实例名",
         "dimName": "instanceName",
         "isArray": false,
         "originDimName": "instanceName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "port",
+        "dimDisplayName": "端口",
         "dimName": "port",
         "isArray": false,
         "originDimName": "port"
       },
       {
-        "dimDisplayName": "dbInstance",
+        "dimDisplayName": "数据库实例",
         "dimName": "dbInstance",
         "isArray": false,
         "originDimName": "dbInstance"
       },
       {
-        "dimDisplayName": "dbName",
+        "dimDisplayName": "数据库名",
         "dimName": "dbName",
         "isArray": false,
         "originDimName": "dbName"
@@ -4257,37 +4257,37 @@
     "description": "数据库是否开启强制日志；1是，0否",
     "dims": [
       {
-        "dimDisplayName": "oracleInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "oracleInstanceId",
         "isArray": false,
         "originDimName": "oracleInstanceId"
       },
       {
-        "dimDisplayName": "instanceName",
+        "dimDisplayName": "实例名",
         "dimName": "instanceName",
         "isArray": false,
         "originDimName": "instanceName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "port",
+        "dimDisplayName": "端口",
         "dimName": "port",
         "isArray": false,
         "originDimName": "port"
       },
       {
-        "dimDisplayName": "dbInstance",
+        "dimDisplayName": "数据库实例",
         "dimName": "dbInstance",
         "isArray": false,
         "originDimName": "dbInstance"
       },
       {
-        "dimDisplayName": "dbName",
+        "dimDisplayName": "数据库名",
         "dimName": "dbName",
         "isArray": false,
         "originDimName": "dbName"
@@ -4312,37 +4312,37 @@
     "description": "0 NOARCHIVELOG，1 ARCHIVELOG，2 MANUAL，0未知",
     "dims": [
       {
-        "dimDisplayName": "oracleInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "oracleInstanceId",
         "isArray": false,
         "originDimName": "oracleInstanceId"
       },
       {
-        "dimDisplayName": "instanceName",
+        "dimDisplayName": "实例名",
         "dimName": "instanceName",
         "isArray": false,
         "originDimName": "instanceName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "port",
+        "dimDisplayName": "端口",
         "dimName": "port",
         "isArray": false,
         "originDimName": "port"
       },
       {
-        "dimDisplayName": "dbInstance",
+        "dimDisplayName": "数据库实例",
         "dimName": "dbInstance",
         "isArray": false,
         "originDimName": "dbInstance"
       },
       {
-        "dimDisplayName": "dbName",
+        "dimDisplayName": "数据库名",
         "dimName": "dbName",
         "isArray": false,
         "originDimName": "dbName"
@@ -4367,37 +4367,37 @@
     "description": "归档模式下未开启强制日志；1是，0否（对应Zabbix复合触发器 force_logging=0 and log_mode=1）",
     "dims": [
       {
-        "dimDisplayName": "oracleInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "oracleInstanceId",
         "isArray": false,
         "originDimName": "oracleInstanceId"
       },
       {
-        "dimDisplayName": "instanceName",
+        "dimDisplayName": "实例名",
         "dimName": "instanceName",
         "isArray": false,
         "originDimName": "instanceName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "port",
+        "dimDisplayName": "端口",
         "dimName": "port",
         "isArray": false,
         "originDimName": "port"
       },
       {
-        "dimDisplayName": "dbInstance",
+        "dimDisplayName": "数据库实例",
         "dimName": "dbInstance",
         "isArray": false,
         "originDimName": "dbInstance"
       },
       {
-        "dimDisplayName": "dbName",
+        "dimDisplayName": "数据库名",
         "dimName": "dbName",
         "isArray": false,
         "originDimName": "dbName"
@@ -4422,37 +4422,37 @@
     "description": "可插拔数据库打开状态；编码同数据库打开状态",
     "dims": [
       {
-        "dimDisplayName": "oracleInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "oracleInstanceId",
         "isArray": false,
         "originDimName": "oracleInstanceId"
       },
       {
-        "dimDisplayName": "instanceName",
+        "dimDisplayName": "实例名",
         "dimName": "instanceName",
         "isArray": false,
         "originDimName": "instanceName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "port",
+        "dimDisplayName": "端口",
         "dimName": "port",
         "isArray": false,
         "originDimName": "port"
       },
       {
-        "dimDisplayName": "dbInstance",
+        "dimDisplayName": "数据库实例",
         "dimName": "dbInstance",
         "isArray": false,
         "originDimName": "dbInstance"
       },
       {
-        "dimDisplayName": "pdbName",
+        "dimDisplayName": "PDB名",
         "dimName": "pdbName",
         "isArray": false,
         "originDimName": "pdbName"
@@ -4477,37 +4477,37 @@
     "description": "归档目的地状态；3 VALID，2 DEFERRED，1 ERROR，0未知",
     "dims": [
       {
-        "dimDisplayName": "oracleInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "oracleInstanceId",
         "isArray": false,
         "originDimName": "oracleInstanceId"
       },
       {
-        "dimDisplayName": "instanceName",
+        "dimDisplayName": "实例名",
         "dimName": "instanceName",
         "isArray": false,
         "originDimName": "instanceName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "port",
+        "dimDisplayName": "端口",
         "dimName": "port",
         "isArray": false,
         "originDimName": "port"
       },
       {
-        "dimDisplayName": "dbInstance",
+        "dimDisplayName": "数据库实例",
         "dimName": "dbInstance",
         "isArray": false,
         "originDimName": "dbInstance"
       },
       {
-        "dimDisplayName": "destName",
+        "dimDisplayName": "归档目标",
         "dimName": "destName",
         "isArray": false,
         "originDimName": "destName"
@@ -4532,37 +4532,37 @@
     "description": "目的地最近一次归档的REDO日志序列号",
     "dims": [
       {
-        "dimDisplayName": "oracleInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "oracleInstanceId",
         "isArray": false,
         "originDimName": "oracleInstanceId"
       },
       {
-        "dimDisplayName": "instanceName",
+        "dimDisplayName": "实例名",
         "dimName": "instanceName",
         "isArray": false,
         "originDimName": "instanceName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "port",
+        "dimDisplayName": "端口",
         "dimName": "port",
         "isArray": false,
         "originDimName": "port"
       },
       {
-        "dimDisplayName": "dbInstance",
+        "dimDisplayName": "数据库实例",
         "dimName": "dbInstance",
         "isArray": false,
         "originDimName": "dbInstance"
       },
       {
-        "dimDisplayName": "destName",
+        "dimDisplayName": "归档目标",
         "dimName": "destName",
         "isArray": false,
         "originDimName": "destName"
@@ -4587,37 +4587,37 @@
     "description": "归档目的地存在错误文本；1是，0否（Zabbix为文本指标Error）",
     "dims": [
       {
-        "dimDisplayName": "oracleInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "oracleInstanceId",
         "isArray": false,
         "originDimName": "oracleInstanceId"
       },
       {
-        "dimDisplayName": "instanceName",
+        "dimDisplayName": "实例名",
         "dimName": "instanceName",
         "isArray": false,
         "originDimName": "instanceName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "port",
+        "dimDisplayName": "端口",
         "dimName": "port",
         "isArray": false,
         "originDimName": "port"
       },
       {
-        "dimDisplayName": "dbInstance",
+        "dimDisplayName": "数据库实例",
         "dimName": "dbInstance",
         "isArray": false,
         "originDimName": "dbInstance"
       },
       {
-        "dimDisplayName": "destName",
+        "dimDisplayName": "归档目标",
         "dimName": "destName",
         "isArray": false,
         "originDimName": "destName"
@@ -4642,37 +4642,37 @@
     "description": "数据文件当前大小合计",
     "dims": [
       {
-        "dimDisplayName": "oracleInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "oracleInstanceId",
         "isArray": false,
         "originDimName": "oracleInstanceId"
       },
       {
-        "dimDisplayName": "instanceName",
+        "dimDisplayName": "实例名",
         "dimName": "instanceName",
         "isArray": false,
         "originDimName": "instanceName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "port",
+        "dimDisplayName": "端口",
         "dimName": "port",
         "isArray": false,
         "originDimName": "port"
       },
       {
-        "dimDisplayName": "dbInstance",
+        "dimDisplayName": "数据库实例",
         "dimName": "dbInstance",
         "isArray": false,
         "originDimName": "dbInstance"
       },
       {
-        "dimDisplayName": "tablespace",
+        "dimDisplayName": "表空间",
         "dimName": "tablespace",
         "isArray": false,
         "originDimName": "tablespace"
@@ -4697,37 +4697,37 @@
     "description": "数据文件可扩展上限合计",
     "dims": [
       {
-        "dimDisplayName": "oracleInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "oracleInstanceId",
         "isArray": false,
         "originDimName": "oracleInstanceId"
       },
       {
-        "dimDisplayName": "instanceName",
+        "dimDisplayName": "实例名",
         "dimName": "instanceName",
         "isArray": false,
         "originDimName": "instanceName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "port",
+        "dimDisplayName": "端口",
         "dimName": "port",
         "isArray": false,
         "originDimName": "port"
       },
       {
-        "dimDisplayName": "dbInstance",
+        "dimDisplayName": "数据库实例",
         "dimName": "dbInstance",
         "isArray": false,
         "originDimName": "dbInstance"
       },
       {
-        "dimDisplayName": "tablespace",
+        "dimDisplayName": "表空间",
         "dimName": "tablespace",
         "isArray": false,
         "originDimName": "tablespace"
@@ -4752,37 +4752,37 @@
     "description": "已分配空间中的空闲字节",
     "dims": [
       {
-        "dimDisplayName": "oracleInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "oracleInstanceId",
         "isArray": false,
         "originDimName": "oracleInstanceId"
       },
       {
-        "dimDisplayName": "instanceName",
+        "dimDisplayName": "实例名",
         "dimName": "instanceName",
         "isArray": false,
         "originDimName": "instanceName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "port",
+        "dimDisplayName": "端口",
         "dimName": "port",
         "isArray": false,
         "originDimName": "port"
       },
       {
-        "dimDisplayName": "dbInstance",
+        "dimDisplayName": "数据库实例",
         "dimName": "dbInstance",
         "isArray": false,
         "originDimName": "dbInstance"
       },
       {
-        "dimDisplayName": "tablespace",
+        "dimDisplayName": "表空间",
         "dimName": "tablespace",
         "isArray": false,
         "originDimName": "tablespace"
@@ -4807,37 +4807,37 @@
     "description": "已分配减空闲",
     "dims": [
       {
-        "dimDisplayName": "oracleInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "oracleInstanceId",
         "isArray": false,
         "originDimName": "oracleInstanceId"
       },
       {
-        "dimDisplayName": "instanceName",
+        "dimDisplayName": "实例名",
         "dimName": "instanceName",
         "isArray": false,
         "originDimName": "instanceName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "port",
+        "dimDisplayName": "端口",
         "dimName": "port",
         "isArray": false,
         "originDimName": "port"
       },
       {
-        "dimDisplayName": "dbInstance",
+        "dimDisplayName": "数据库实例",
         "dimName": "dbInstance",
         "isArray": false,
         "originDimName": "dbInstance"
       },
       {
-        "dimDisplayName": "tablespace",
+        "dimDisplayName": "表空间",
         "dimName": "tablespace",
         "isArray": false,
         "originDimName": "tablespace"
@@ -4862,37 +4862,37 @@
     "description": "已用字节/已分配字节*100",
     "dims": [
       {
-        "dimDisplayName": "oracleInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "oracleInstanceId",
         "isArray": false,
         "originDimName": "oracleInstanceId"
       },
       {
-        "dimDisplayName": "instanceName",
+        "dimDisplayName": "实例名",
         "dimName": "instanceName",
         "isArray": false,
         "originDimName": "instanceName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "port",
+        "dimDisplayName": "端口",
         "dimName": "port",
         "isArray": false,
         "originDimName": "port"
       },
       {
-        "dimDisplayName": "dbInstance",
+        "dimDisplayName": "数据库实例",
         "dimName": "dbInstance",
         "isArray": false,
         "originDimName": "dbInstance"
       },
       {
-        "dimDisplayName": "tablespace",
+        "dimDisplayName": "表空间",
         "dimName": "tablespace",
         "isArray": false,
         "originDimName": "tablespace"
@@ -4917,37 +4917,37 @@
     "description": "已分配字节/最大字节*100",
     "dims": [
       {
-        "dimDisplayName": "oracleInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "oracleInstanceId",
         "isArray": false,
         "originDimName": "oracleInstanceId"
       },
       {
-        "dimDisplayName": "instanceName",
+        "dimDisplayName": "实例名",
         "dimName": "instanceName",
         "isArray": false,
         "originDimName": "instanceName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "port",
+        "dimDisplayName": "端口",
         "dimName": "port",
         "isArray": false,
         "originDimName": "port"
       },
       {
-        "dimDisplayName": "dbInstance",
+        "dimDisplayName": "数据库实例",
         "dimName": "dbInstance",
         "isArray": false,
         "originDimName": "dbInstance"
       },
       {
-        "dimDisplayName": "tablespace",
+        "dimDisplayName": "表空间",
         "dimName": "tablespace",
         "isArray": false,
         "originDimName": "tablespace"
@@ -4972,37 +4972,37 @@
     "description": "1 ONLINE，2 OFFLINE，3 READ ONLY，0未知",
     "dims": [
       {
-        "dimDisplayName": "oracleInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "oracleInstanceId",
         "isArray": false,
         "originDimName": "oracleInstanceId"
       },
       {
-        "dimDisplayName": "instanceName",
+        "dimDisplayName": "实例名",
         "dimName": "instanceName",
         "isArray": false,
         "originDimName": "instanceName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "port",
+        "dimDisplayName": "端口",
         "dimName": "port",
         "isArray": false,
         "originDimName": "port"
       },
       {
-        "dimDisplayName": "dbInstance",
+        "dimDisplayName": "数据库实例",
         "dimName": "dbInstance",
         "isArray": false,
         "originDimName": "dbInstance"
       },
       {
-        "dimDisplayName": "tablespace",
+        "dimDisplayName": "表空间",
         "dimName": "tablespace",
         "isArray": false,
         "originDimName": "tablespace"
@@ -5027,37 +5027,37 @@
     "description": "最大字节-已用字节（税务模板EXTENT_FREE_BYTES口径）",
     "dims": [
       {
-        "dimDisplayName": "oracleInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "oracleInstanceId",
         "isArray": false,
         "originDimName": "oracleInstanceId"
       },
       {
-        "dimDisplayName": "instanceName",
+        "dimDisplayName": "实例名",
         "dimName": "instanceName",
         "isArray": false,
         "originDimName": "instanceName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "port",
+        "dimDisplayName": "端口",
         "dimName": "port",
         "isArray": false,
         "originDimName": "port"
       },
       {
-        "dimDisplayName": "dbInstance",
+        "dimDisplayName": "数据库实例",
         "dimName": "dbInstance",
         "isArray": false,
         "originDimName": "dbInstance"
       },
       {
-        "dimDisplayName": "tablespace",
+        "dimDisplayName": "表空间",
         "dimName": "tablespace",
         "isArray": false,
         "originDimName": "tablespace"
@@ -5082,37 +5082,37 @@
     "description": "已分配占比>90%且可扩展剩余<=30GB为1；>=90%且<=10GB为2；否则0",
     "dims": [
       {
-        "dimDisplayName": "oracleInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "oracleInstanceId",
         "isArray": false,
         "originDimName": "oracleInstanceId"
       },
       {
-        "dimDisplayName": "instanceName",
+        "dimDisplayName": "实例名",
         "dimName": "instanceName",
         "isArray": false,
         "originDimName": "instanceName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "port",
+        "dimDisplayName": "端口",
         "dimName": "port",
         "isArray": false,
         "originDimName": "port"
       },
       {
-        "dimDisplayName": "dbInstance",
+        "dimDisplayName": "数据库实例",
         "dimName": "dbInstance",
         "isArray": false,
         "originDimName": "dbInstance"
       },
       {
-        "dimDisplayName": "tablespace",
+        "dimDisplayName": "表空间",
         "dimName": "tablespace",
         "isArray": false,
         "originDimName": "tablespace"
@@ -5137,37 +5137,37 @@
     "description": "表空间数据文件/临时文件数量",
     "dims": [
       {
-        "dimDisplayName": "oracleInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "oracleInstanceId",
         "isArray": false,
         "originDimName": "oracleInstanceId"
       },
       {
-        "dimDisplayName": "instanceName",
+        "dimDisplayName": "实例名",
         "dimName": "instanceName",
         "isArray": false,
         "originDimName": "instanceName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "port",
+        "dimDisplayName": "端口",
         "dimName": "port",
         "isArray": false,
         "originDimName": "port"
       },
       {
-        "dimDisplayName": "dbInstance",
+        "dimDisplayName": "数据库实例",
         "dimName": "dbInstance",
         "isArray": false,
         "originDimName": "dbInstance"
       },
       {
-        "dimDisplayName": "tablespace",
+        "dimDisplayName": "表空间",
         "dimName": "tablespace",
         "isArray": false,
         "originDimName": "tablespace"
@@ -5192,37 +5192,37 @@
     "description": "total_mb按冗余度折算后的可用容量",
     "dims": [
       {
-        "dimDisplayName": "oracleInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "oracleInstanceId",
         "isArray": false,
         "originDimName": "oracleInstanceId"
       },
       {
-        "dimDisplayName": "instanceName",
+        "dimDisplayName": "实例名",
         "dimName": "instanceName",
         "isArray": false,
         "originDimName": "instanceName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "port",
+        "dimDisplayName": "端口",
         "dimName": "port",
         "isArray": false,
         "originDimName": "port"
       },
       {
-        "dimDisplayName": "dbInstance",
+        "dimDisplayName": "数据库实例",
         "dimName": "dbInstance",
         "isArray": false,
         "originDimName": "dbInstance"
       },
       {
-        "dimDisplayName": "diskGroup",
+        "dimDisplayName": "磁盘组",
         "dimName": "diskGroup",
         "isArray": false,
         "originDimName": "diskGroup"
@@ -5247,37 +5247,37 @@
     "description": "usable_file_mb",
     "dims": [
       {
-        "dimDisplayName": "oracleInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "oracleInstanceId",
         "isArray": false,
         "originDimName": "oracleInstanceId"
       },
       {
-        "dimDisplayName": "instanceName",
+        "dimDisplayName": "实例名",
         "dimName": "instanceName",
         "isArray": false,
         "originDimName": "instanceName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "port",
+        "dimDisplayName": "端口",
         "dimName": "port",
         "isArray": false,
         "originDimName": "port"
       },
       {
-        "dimDisplayName": "dbInstance",
+        "dimDisplayName": "数据库实例",
         "dimName": "dbInstance",
         "isArray": false,
         "originDimName": "dbInstance"
       },
       {
-        "dimDisplayName": "diskGroup",
+        "dimDisplayName": "磁盘组",
         "dimName": "diskGroup",
         "isArray": false,
         "originDimName": "diskGroup"
@@ -5302,37 +5302,37 @@
     "description": "100-usable_file_mb/(total_mb/冗余度)*100",
     "dims": [
       {
-        "dimDisplayName": "oracleInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "oracleInstanceId",
         "isArray": false,
         "originDimName": "oracleInstanceId"
       },
       {
-        "dimDisplayName": "instanceName",
+        "dimDisplayName": "实例名",
         "dimName": "instanceName",
         "isArray": false,
         "originDimName": "instanceName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "port",
+        "dimDisplayName": "端口",
         "dimName": "port",
         "isArray": false,
         "originDimName": "port"
       },
       {
-        "dimDisplayName": "dbInstance",
+        "dimDisplayName": "数据库实例",
         "dimName": "dbInstance",
         "isArray": false,
         "originDimName": "dbInstance"
       },
       {
-        "dimDisplayName": "diskGroup",
+        "dimDisplayName": "磁盘组",
         "dimName": "diskGroup",
         "isArray": false,
         "originDimName": "diskGroup"
@@ -5357,37 +5357,37 @@
     "description": "v$asm_diskgroup.offline_disks",
     "dims": [
       {
-        "dimDisplayName": "oracleInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "oracleInstanceId",
         "isArray": false,
         "originDimName": "oracleInstanceId"
       },
       {
-        "dimDisplayName": "instanceName",
+        "dimDisplayName": "实例名",
         "dimName": "instanceName",
         "isArray": false,
         "originDimName": "instanceName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "port",
+        "dimDisplayName": "端口",
         "dimName": "port",
         "isArray": false,
         "originDimName": "port"
       },
       {
-        "dimDisplayName": "dbInstance",
+        "dimDisplayName": "数据库实例",
         "dimName": "dbInstance",
         "isArray": false,
         "originDimName": "dbInstance"
       },
       {
-        "dimDisplayName": "diskGroup",
+        "dimDisplayName": "磁盘组",
         "dimName": "diskGroup",
         "isArray": false,
         "originDimName": "diskGroup"
@@ -5412,31 +5412,31 @@
     "description": "当前监控账号密码距过期的天数；不过期为999（对应Zabbix user.info/user_expire_password）",
     "dims": [
       {
-        "dimDisplayName": "oracleInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "oracleInstanceId",
         "isArray": false,
         "originDimName": "oracleInstanceId"
       },
       {
-        "dimDisplayName": "instanceName",
+        "dimDisplayName": "实例名",
         "dimName": "instanceName",
         "isArray": false,
         "originDimName": "instanceName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "port",
+        "dimDisplayName": "端口",
         "dimName": "port",
         "isArray": false,
         "originDimName": "port"
       },
       {
-        "dimDisplayName": "dbInstance",
+        "dimDisplayName": "数据库实例",
         "dimName": "dbInstance",
         "isArray": false,
         "originDimName": "dbInstance"
@@ -5461,13 +5461,13 @@
     "description": "近logWindowMinutes分钟内CRS alert.log出现CRS-1607（节点被驱逐/脑裂）的条目数",
     "dims": [
       {
-        "dimDisplayName": "oracleInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "oracleInstanceId",
         "isArray": false,
         "originDimName": "oracleInstanceId"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
@@ -5492,13 +5492,13 @@
     "description": "近logWindowMinutes分钟内CRS alert.log出现CRS-1608（本节点被驱逐/脑裂）的条目数",
     "dims": [
       {
-        "dimDisplayName": "oracleInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "oracleInstanceId",
         "isArray": false,
         "originDimName": "oracleInstanceId"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
@@ -5523,13 +5523,13 @@
     "description": "近logWindowMinutes分钟内CRS alert.log出现CRS-1612（心跳丢失超50%/即将脑裂）的条目数",
     "dims": [
       {
-        "dimDisplayName": "oracleInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "oracleInstanceId",
         "isArray": false,
         "originDimName": "oracleInstanceId"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
@@ -5554,13 +5554,13 @@
     "description": "近logWindowMinutes分钟内CRS alert.log出现CRS-2412（节点时间与集群时间不一致）的条目数",
     "dims": [
       {
-        "dimDisplayName": "oracleInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "oracleInstanceId",
         "isArray": false,
         "originDimName": "oracleInstanceId"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
@@ -5585,13 +5585,13 @@
     "description": "近logWindowMinutes分钟内CRS alert.log出现CRS-5011（资源检测失败）的条目数",
     "dims": [
       {
-        "dimDisplayName": "oracleInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "oracleInstanceId",
         "isArray": false,
         "originDimName": "oracleInstanceId"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
@@ -5616,13 +5616,13 @@
     "description": "近logWindowMinutes分钟内CRS alert.log出现CRS-5504（节点DOWN）的条目数",
     "dims": [
       {
-        "dimDisplayName": "oracleInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "oracleInstanceId",
         "isArray": false,
         "originDimName": "oracleInstanceId"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
@@ -5647,13 +5647,13 @@
     "description": "近logWindowMinutes分钟内CRS alert.log出现CRS-7503（crsd检测到节点间通信问题）的条目数",
     "dims": [
       {
-        "dimDisplayName": "oracleInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "oracleInstanceId",
         "isArray": false,
         "originDimName": "oracleInstanceId"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
@@ -5678,13 +5678,13 @@
     "description": "近logWindowMinutes分钟内数据库alert日志出现ORA-27072（文件I/O错误/空间不足）的条目数",
     "dims": [
       {
-        "dimDisplayName": "oracleInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "oracleInstanceId",
         "isArray": false,
         "originDimName": "oracleInstanceId"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
@@ -5709,13 +5709,13 @@
     "description": "近logWindowMinutes分钟内RMAN日志出现RMAN-03002（命令执行失败）的条目数",
     "dims": [
       {
-        "dimDisplayName": "oracleInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "oracleInstanceId",
         "isArray": false,
         "originDimName": "oracleInstanceId"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
@@ -5740,13 +5740,13 @@
     "description": "近logWindowMinutes分钟内RMAN日志出现RMAN-03009（命令执行失败）的条目数",
     "dims": [
       {
-        "dimDisplayName": "oracleInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "oracleInstanceId",
         "isArray": false,
         "originDimName": "oracleInstanceId"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""构建「SVC监控套件」1.0.12（源码同步 → 校验 → 打包 → 校验 ZIP → 安装到 Hub）。
+"""构建「SVC监控套件」1.0.13（源码同步 → 校验 → 打包 → 校验 ZIP → 安装到 Hub）。
 
 做什么（全部幂等，可重复执行）：
   1. 源码同步：src/SVC监控.orig → src/SVC监控.py（两者必须逐字节一致；
@@ -51,7 +51,7 @@ KIT = BASE_DIR / "monitor-kits/svc-monitoring"
 VALIDATOR = BASE_DIR / "scripts/validate_monitor_kit.py"
 HUB_DIR = BASE_DIR.parent / "hub" / "monitor-kits"
 KIT_NAME = "SVC监控套件"                                 # 套件名 = ZIP 根目录 = plugin.yaml 的 name，不能改（改了平台会当成新套件）
-VERSION = "1.0.12"
+VERSION = "1.0.13"
 PACKAGE_NAME = "监控套件_SVC监控_%s.zip" % VERSION      # Hub 命名规范：{类别}_{名称}_{版本}.{扩展名}
 DEFAULT_OUTPUT = REPO_ROOT / "tmp" / "svc-monitoring-build"
 SCRIPT_NAME = "SVC监控"                               # 采集脚本的基名（plugin.yaml 的 scriptPath: src/SVC监控.py）

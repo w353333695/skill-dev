@@ -1,6 +1,6 @@
 type: metricbeat
 name: 通用交换机监控
-version: 1.2.5
+version: 1.2.6
 command:
     collect: null
 params:

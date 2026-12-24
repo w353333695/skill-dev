@@ -5,25 +5,25 @@
     "description": "采集成功；1成功，0失败",
     "dims": [
       {
-        "dimDisplayName": "ibmmqInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "ibmmqInstanceId",
         "isArray": false,
         "originDimName": "ibmmqInstanceId"
       },
       {
-        "dimDisplayName": "qmgrName",
+        "dimDisplayName": "队列管理器",
         "dimName": "qmgrName",
         "isArray": false,
         "originDimName": "qmgrName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "installPath",
+        "dimDisplayName": "安装路径",
         "dimName": "installPath",
         "isArray": false,
         "originDimName": "installPath"
@@ -48,25 +48,25 @@
     "description": "dspmq队列管理器发现成功；1成功，0失败",
     "dims": [
       {
-        "dimDisplayName": "ibmmqInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "ibmmqInstanceId",
         "isArray": false,
         "originDimName": "ibmmqInstanceId"
       },
       {
-        "dimDisplayName": "qmgrName",
+        "dimDisplayName": "队列管理器",
         "dimName": "qmgrName",
         "isArray": false,
         "originDimName": "qmgrName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "installPath",
+        "dimDisplayName": "安装路径",
         "dimName": "installPath",
         "isArray": false,
         "originDimName": "installPath"
@@ -91,7 +91,7 @@
     "description": "当前实例匹配到的队列管理器数量",
     "dims": [
       {
-        "dimDisplayName": "ibmmqInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "ibmmqInstanceId",
         "isArray": false,
         "originDimName": "ibmmqInstanceId"
@@ -116,25 +116,25 @@
     "description": "队列管理器状态；1 Running，其余0",
     "dims": [
       {
-        "dimDisplayName": "ibmmqInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "ibmmqInstanceId",
         "isArray": false,
         "originDimName": "ibmmqInstanceId"
       },
       {
-        "dimDisplayName": "qmgrName",
+        "dimDisplayName": "队列管理器",
         "dimName": "qmgrName",
         "isArray": false,
         "originDimName": "qmgrName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "installPath",
+        "dimDisplayName": "安装路径",
         "dimName": "installPath",
         "isArray": false,
         "originDimName": "installPath"
@@ -159,25 +159,25 @@
     "description": "runmqsc整体执行成功；1成功，0失败",
     "dims": [
       {
-        "dimDisplayName": "ibmmqInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "ibmmqInstanceId",
         "isArray": false,
         "originDimName": "ibmmqInstanceId"
       },
       {
-        "dimDisplayName": "qmgrName",
+        "dimDisplayName": "队列管理器",
         "dimName": "qmgrName",
         "isArray": false,
         "originDimName": "qmgrName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "installPath",
+        "dimDisplayName": "安装路径",
         "dimName": "installPath",
         "isArray": false,
         "originDimName": "installPath"
@@ -202,25 +202,25 @@
     "description": "纳入监控的本地队列数量",
     "dims": [
       {
-        "dimDisplayName": "ibmmqInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "ibmmqInstanceId",
         "isArray": false,
         "originDimName": "ibmmqInstanceId"
       },
       {
-        "dimDisplayName": "qmgrName",
+        "dimDisplayName": "队列管理器",
         "dimName": "qmgrName",
         "isArray": false,
         "originDimName": "qmgrName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "installPath",
+        "dimDisplayName": "安装路径",
         "dimName": "installPath",
         "isArray": false,
         "originDimName": "installPath"
@@ -245,25 +245,25 @@
     "description": "纳入监控队列当前深度合计",
     "dims": [
       {
-        "dimDisplayName": "ibmmqInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "ibmmqInstanceId",
         "isArray": false,
         "originDimName": "ibmmqInstanceId"
       },
       {
-        "dimDisplayName": "qmgrName",
+        "dimDisplayName": "队列管理器",
         "dimName": "qmgrName",
         "isArray": false,
         "originDimName": "qmgrName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "installPath",
+        "dimDisplayName": "安装路径",
         "dimName": "installPath",
         "isArray": false,
         "originDimName": "installPath"
@@ -288,25 +288,25 @@
     "description": "纳入监控队列最大配置深度",
     "dims": [
       {
-        "dimDisplayName": "ibmmqInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "ibmmqInstanceId",
         "isArray": false,
         "originDimName": "ibmmqInstanceId"
       },
       {
-        "dimDisplayName": "qmgrName",
+        "dimDisplayName": "队列管理器",
         "dimName": "qmgrName",
         "isArray": false,
         "originDimName": "qmgrName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "installPath",
+        "dimDisplayName": "安装路径",
         "dimName": "installPath",
         "isArray": false,
         "originDimName": "installPath"
@@ -331,25 +331,25 @@
     "description": "队列深度占用率最大值",
     "dims": [
       {
-        "dimDisplayName": "ibmmqInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "ibmmqInstanceId",
         "isArray": false,
         "originDimName": "ibmmqInstanceId"
       },
       {
-        "dimDisplayName": "qmgrName",
+        "dimDisplayName": "队列管理器",
         "dimName": "qmgrName",
         "isArray": false,
         "originDimName": "qmgrName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "installPath",
+        "dimDisplayName": "安装路径",
         "dimName": "installPath",
         "isArray": false,
         "originDimName": "installPath"
@@ -374,31 +374,31 @@
     "description": "队列当前消息深度",
     "dims": [
       {
-        "dimDisplayName": "ibmmqInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "ibmmqInstanceId",
         "isArray": false,
         "originDimName": "ibmmqInstanceId"
       },
       {
-        "dimDisplayName": "qmgrName",
+        "dimDisplayName": "队列管理器",
         "dimName": "qmgrName",
         "isArray": false,
         "originDimName": "qmgrName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "installPath",
+        "dimDisplayName": "安装路径",
         "dimName": "installPath",
         "isArray": false,
         "originDimName": "installPath"
       },
       {
-        "dimDisplayName": "queueName",
+        "dimDisplayName": "队列名称",
         "dimName": "queueName",
         "isArray": false,
         "originDimName": "queueName"
@@ -423,31 +423,31 @@
     "description": "队列配置最大深度",
     "dims": [
       {
-        "dimDisplayName": "ibmmqInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "ibmmqInstanceId",
         "isArray": false,
         "originDimName": "ibmmqInstanceId"
       },
       {
-        "dimDisplayName": "qmgrName",
+        "dimDisplayName": "队列管理器",
         "dimName": "qmgrName",
         "isArray": false,
         "originDimName": "qmgrName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "installPath",
+        "dimDisplayName": "安装路径",
         "dimName": "installPath",
         "isArray": false,
         "originDimName": "installPath"
       },
       {
-        "dimDisplayName": "queueName",
+        "dimDisplayName": "队列名称",
         "dimName": "queueName",
         "isArray": false,
         "originDimName": "queueName"
@@ -472,31 +472,31 @@
     "description": "队列当前深度占最大深度比例",
     "dims": [
       {
-        "dimDisplayName": "ibmmqInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "ibmmqInstanceId",
         "isArray": false,
         "originDimName": "ibmmqInstanceId"
       },
       {
-        "dimDisplayName": "qmgrName",
+        "dimDisplayName": "队列管理器",
         "dimName": "qmgrName",
         "isArray": false,
         "originDimName": "qmgrName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "installPath",
+        "dimDisplayName": "安装路径",
         "dimName": "installPath",
         "isArray": false,
         "originDimName": "installPath"
       },
       {
-        "dimDisplayName": "queueName",
+        "dimDisplayName": "队列名称",
         "dimName": "queueName",
         "isArray": false,
         "originDimName": "queueName"
@@ -521,31 +521,31 @@
     "description": "队列最老消息年龄",
     "dims": [
       {
-        "dimDisplayName": "ibmmqInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "ibmmqInstanceId",
         "isArray": false,
         "originDimName": "ibmmqInstanceId"
       },
       {
-        "dimDisplayName": "qmgrName",
+        "dimDisplayName": "队列管理器",
         "dimName": "qmgrName",
         "isArray": false,
         "originDimName": "qmgrName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "installPath",
+        "dimDisplayName": "安装路径",
         "dimName": "installPath",
         "isArray": false,
         "originDimName": "installPath"
       },
       {
-        "dimDisplayName": "queueName",
+        "dimDisplayName": "队列名称",
         "dimName": "queueName",
         "isArray": false,
         "originDimName": "queueName"
@@ -570,31 +570,31 @@
     "description": "队列输入句柄数",
     "dims": [
       {
-        "dimDisplayName": "ibmmqInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "ibmmqInstanceId",
         "isArray": false,
         "originDimName": "ibmmqInstanceId"
       },
       {
-        "dimDisplayName": "qmgrName",
+        "dimDisplayName": "队列管理器",
         "dimName": "qmgrName",
         "isArray": false,
         "originDimName": "qmgrName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "installPath",
+        "dimDisplayName": "安装路径",
         "dimName": "installPath",
         "isArray": false,
         "originDimName": "installPath"
       },
       {
-        "dimDisplayName": "queueName",
+        "dimDisplayName": "队列名称",
         "dimName": "queueName",
         "isArray": false,
         "originDimName": "queueName"
@@ -619,31 +619,31 @@
     "description": "队列输出句柄数",
     "dims": [
       {
-        "dimDisplayName": "ibmmqInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "ibmmqInstanceId",
         "isArray": false,
         "originDimName": "ibmmqInstanceId"
       },
       {
-        "dimDisplayName": "qmgrName",
+        "dimDisplayName": "队列管理器",
         "dimName": "qmgrName",
         "isArray": false,
         "originDimName": "qmgrName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "installPath",
+        "dimDisplayName": "安装路径",
         "dimName": "installPath",
         "isArray": false,
         "originDimName": "installPath"
       },
       {
-        "dimDisplayName": "queueName",
+        "dimDisplayName": "队列名称",
         "dimName": "queueName",
         "isArray": false,
         "originDimName": "queueName"
@@ -668,31 +668,31 @@
     "description": "队列GET启用状态；1 ENABLED，0 DISABLED",
     "dims": [
       {
-        "dimDisplayName": "ibmmqInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "ibmmqInstanceId",
         "isArray": false,
         "originDimName": "ibmmqInstanceId"
       },
       {
-        "dimDisplayName": "qmgrName",
+        "dimDisplayName": "队列管理器",
         "dimName": "qmgrName",
         "isArray": false,
         "originDimName": "qmgrName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "installPath",
+        "dimDisplayName": "安装路径",
         "dimName": "installPath",
         "isArray": false,
         "originDimName": "installPath"
       },
       {
-        "dimDisplayName": "queueName",
+        "dimDisplayName": "队列名称",
         "dimName": "queueName",
         "isArray": false,
         "originDimName": "queueName"
@@ -717,31 +717,31 @@
     "description": "队列PUT启用状态；1 ENABLED，0 DISABLED",
     "dims": [
       {
-        "dimDisplayName": "ibmmqInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "ibmmqInstanceId",
         "isArray": false,
         "originDimName": "ibmmqInstanceId"
       },
       {
-        "dimDisplayName": "qmgrName",
+        "dimDisplayName": "队列管理器",
         "dimName": "qmgrName",
         "isArray": false,
         "originDimName": "qmgrName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "installPath",
+        "dimDisplayName": "安装路径",
         "dimName": "installPath",
         "isArray": false,
         "originDimName": "installPath"
       },
       {
-        "dimDisplayName": "queueName",
+        "dimDisplayName": "队列名称",
         "dimName": "queueName",
         "isArray": false,
         "originDimName": "queueName"
@@ -766,31 +766,31 @@
     "description": "传输队列当前消息深度",
     "dims": [
       {
-        "dimDisplayName": "ibmmqInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "ibmmqInstanceId",
         "isArray": false,
         "originDimName": "ibmmqInstanceId"
       },
       {
-        "dimDisplayName": "qmgrName",
+        "dimDisplayName": "队列管理器",
         "dimName": "qmgrName",
         "isArray": false,
         "originDimName": "qmgrName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "installPath",
+        "dimDisplayName": "安装路径",
         "dimName": "installPath",
         "isArray": false,
         "originDimName": "installPath"
       },
       {
-        "dimDisplayName": "queueName",
+        "dimDisplayName": "队列名称",
         "dimName": "queueName",
         "isArray": false,
         "originDimName": "queueName"
@@ -815,31 +815,31 @@
     "description": "传输队列配置最大深度",
     "dims": [
       {
-        "dimDisplayName": "ibmmqInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "ibmmqInstanceId",
         "isArray": false,
         "originDimName": "ibmmqInstanceId"
       },
       {
-        "dimDisplayName": "qmgrName",
+        "dimDisplayName": "队列管理器",
         "dimName": "qmgrName",
         "isArray": false,
         "originDimName": "qmgrName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "installPath",
+        "dimDisplayName": "安装路径",
         "dimName": "installPath",
         "isArray": false,
         "originDimName": "installPath"
       },
       {
-        "dimDisplayName": "queueName",
+        "dimDisplayName": "队列名称",
         "dimName": "queueName",
         "isArray": false,
         "originDimName": "queueName"
@@ -864,31 +864,31 @@
     "description": "传输队列深度占最大深度比例",
     "dims": [
       {
-        "dimDisplayName": "ibmmqInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "ibmmqInstanceId",
         "isArray": false,
         "originDimName": "ibmmqInstanceId"
       },
       {
-        "dimDisplayName": "qmgrName",
+        "dimDisplayName": "队列管理器",
         "dimName": "qmgrName",
         "isArray": false,
         "originDimName": "qmgrName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "installPath",
+        "dimDisplayName": "安装路径",
         "dimName": "installPath",
         "isArray": false,
         "originDimName": "installPath"
       },
       {
-        "dimDisplayName": "queueName",
+        "dimDisplayName": "队列名称",
         "dimName": "queueName",
         "isArray": false,
         "originDimName": "queueName"
@@ -913,31 +913,31 @@
     "description": "传输队列GET启用状态；1 ENABLED，0 DISABLED",
     "dims": [
       {
-        "dimDisplayName": "ibmmqInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "ibmmqInstanceId",
         "isArray": false,
         "originDimName": "ibmmqInstanceId"
       },
       {
-        "dimDisplayName": "qmgrName",
+        "dimDisplayName": "队列管理器",
         "dimName": "qmgrName",
         "isArray": false,
         "originDimName": "qmgrName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "installPath",
+        "dimDisplayName": "安装路径",
         "dimName": "installPath",
         "isArray": false,
         "originDimName": "installPath"
       },
       {
-        "dimDisplayName": "queueName",
+        "dimDisplayName": "队列名称",
         "dimName": "queueName",
         "isArray": false,
         "originDimName": "queueName"
@@ -962,31 +962,31 @@
     "description": "传输队列PUT启用状态；1 ENABLED，0 DISABLED",
     "dims": [
       {
-        "dimDisplayName": "ibmmqInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "ibmmqInstanceId",
         "isArray": false,
         "originDimName": "ibmmqInstanceId"
       },
       {
-        "dimDisplayName": "qmgrName",
+        "dimDisplayName": "队列管理器",
         "dimName": "qmgrName",
         "isArray": false,
         "originDimName": "qmgrName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "installPath",
+        "dimDisplayName": "安装路径",
         "dimName": "installPath",
         "isArray": false,
         "originDimName": "installPath"
       },
       {
-        "dimDisplayName": "queueName",
+        "dimDisplayName": "队列名称",
         "dimName": "queueName",
         "isArray": false,
         "originDimName": "queueName"
@@ -1011,31 +1011,31 @@
     "description": "死信队列已配置且被采集；1是",
     "dims": [
       {
-        "dimDisplayName": "ibmmqInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "ibmmqInstanceId",
         "isArray": false,
         "originDimName": "ibmmqInstanceId"
       },
       {
-        "dimDisplayName": "qmgrName",
+        "dimDisplayName": "队列管理器",
         "dimName": "qmgrName",
         "isArray": false,
         "originDimName": "qmgrName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "installPath",
+        "dimDisplayName": "安装路径",
         "dimName": "installPath",
         "isArray": false,
         "originDimName": "installPath"
       },
       {
-        "dimDisplayName": "queueName",
+        "dimDisplayName": "队列名称",
         "dimName": "queueName",
         "isArray": false,
         "originDimName": "queueName"
@@ -1060,31 +1060,31 @@
     "description": "死信队列当前消息深度",
     "dims": [
       {
-        "dimDisplayName": "ibmmqInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "ibmmqInstanceId",
         "isArray": false,
         "originDimName": "ibmmqInstanceId"
       },
       {
-        "dimDisplayName": "qmgrName",
+        "dimDisplayName": "队列管理器",
         "dimName": "qmgrName",
         "isArray": false,
         "originDimName": "qmgrName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "installPath",
+        "dimDisplayName": "安装路径",
         "dimName": "installPath",
         "isArray": false,
         "originDimName": "installPath"
       },
       {
-        "dimDisplayName": "queueName",
+        "dimDisplayName": "队列名称",
         "dimName": "queueName",
         "isArray": false,
         "originDimName": "queueName"
@@ -1109,31 +1109,31 @@
     "description": "死信队列配置最大深度",
     "dims": [
       {
-        "dimDisplayName": "ibmmqInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "ibmmqInstanceId",
         "isArray": false,
         "originDimName": "ibmmqInstanceId"
       },
       {
-        "dimDisplayName": "qmgrName",
+        "dimDisplayName": "队列管理器",
         "dimName": "qmgrName",
         "isArray": false,
         "originDimName": "qmgrName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "installPath",
+        "dimDisplayName": "安装路径",
         "dimName": "installPath",
         "isArray": false,
         "originDimName": "installPath"
       },
       {
-        "dimDisplayName": "queueName",
+        "dimDisplayName": "队列名称",
         "dimName": "queueName",
         "isArray": false,
         "originDimName": "queueName"
@@ -1158,31 +1158,31 @@
     "description": "死信队列深度占最大深度比例",
     "dims": [
       {
-        "dimDisplayName": "ibmmqInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "ibmmqInstanceId",
         "isArray": false,
         "originDimName": "ibmmqInstanceId"
       },
       {
-        "dimDisplayName": "qmgrName",
+        "dimDisplayName": "队列管理器",
         "dimName": "qmgrName",
         "isArray": false,
         "originDimName": "qmgrName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "installPath",
+        "dimDisplayName": "安装路径",
         "dimName": "installPath",
         "isArray": false,
         "originDimName": "installPath"
       },
       {
-        "dimDisplayName": "queueName",
+        "dimDisplayName": "队列名称",
         "dimName": "queueName",
         "isArray": false,
         "originDimName": "queueName"
@@ -1207,31 +1207,31 @@
     "description": "死信队列GET启用状态；1 ENABLED，0 DISABLED",
     "dims": [
       {
-        "dimDisplayName": "ibmmqInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "ibmmqInstanceId",
         "isArray": false,
         "originDimName": "ibmmqInstanceId"
       },
       {
-        "dimDisplayName": "qmgrName",
+        "dimDisplayName": "队列管理器",
         "dimName": "qmgrName",
         "isArray": false,
         "originDimName": "qmgrName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "installPath",
+        "dimDisplayName": "安装路径",
         "dimName": "installPath",
         "isArray": false,
         "originDimName": "installPath"
       },
       {
-        "dimDisplayName": "queueName",
+        "dimDisplayName": "队列名称",
         "dimName": "queueName",
         "isArray": false,
         "originDimName": "queueName"
@@ -1256,31 +1256,31 @@
     "description": "死信队列PUT启用状态；1 ENABLED，0 DISABLED",
     "dims": [
       {
-        "dimDisplayName": "ibmmqInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "ibmmqInstanceId",
         "isArray": false,
         "originDimName": "ibmmqInstanceId"
       },
       {
-        "dimDisplayName": "qmgrName",
+        "dimDisplayName": "队列管理器",
         "dimName": "qmgrName",
         "isArray": false,
         "originDimName": "qmgrName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "installPath",
+        "dimDisplayName": "安装路径",
         "dimName": "installPath",
         "isArray": false,
         "originDimName": "installPath"
       },
       {
-        "dimDisplayName": "queueName",
+        "dimDisplayName": "队列名称",
         "dimName": "queueName",
         "isArray": false,
         "originDimName": "queueName"
@@ -1305,25 +1305,25 @@
     "description": "监听器数量",
     "dims": [
       {
-        "dimDisplayName": "ibmmqInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "ibmmqInstanceId",
         "isArray": false,
         "originDimName": "ibmmqInstanceId"
       },
       {
-        "dimDisplayName": "qmgrName",
+        "dimDisplayName": "队列管理器",
         "dimName": "qmgrName",
         "isArray": false,
         "originDimName": "qmgrName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "installPath",
+        "dimDisplayName": "安装路径",
         "dimName": "installPath",
         "isArray": false,
         "originDimName": "installPath"
@@ -1348,25 +1348,25 @@
     "description": "Running状态监听器数量",
     "dims": [
       {
-        "dimDisplayName": "ibmmqInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "ibmmqInstanceId",
         "isArray": false,
         "originDimName": "ibmmqInstanceId"
       },
       {
-        "dimDisplayName": "qmgrName",
+        "dimDisplayName": "队列管理器",
         "dimName": "qmgrName",
         "isArray": false,
         "originDimName": "qmgrName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "installPath",
+        "dimDisplayName": "安装路径",
         "dimName": "installPath",
         "isArray": false,
         "originDimName": "installPath"
@@ -1391,37 +1391,37 @@
     "description": "监听器状态；1 Running，0.5 Starting，0.25 Standby，0异常",
     "dims": [
       {
-        "dimDisplayName": "ibmmqInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "ibmmqInstanceId",
         "isArray": false,
         "originDimName": "ibmmqInstanceId"
       },
       {
-        "dimDisplayName": "qmgrName",
+        "dimDisplayName": "队列管理器",
         "dimName": "qmgrName",
         "isArray": false,
         "originDimName": "qmgrName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "installPath",
+        "dimDisplayName": "安装路径",
         "dimName": "installPath",
         "isArray": false,
         "originDimName": "installPath"
       },
       {
-        "dimDisplayName": "listenerName",
+        "dimDisplayName": "监听器名称",
         "dimName": "listenerName",
         "isArray": false,
         "originDimName": "listenerName"
       },
       {
-        "dimDisplayName": "port",
+        "dimDisplayName": "端口",
         "dimName": "port",
         "isArray": false,
         "originDimName": "port"
@@ -1446,25 +1446,25 @@
     "description": "通道状态记录数量",
     "dims": [
       {
-        "dimDisplayName": "ibmmqInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "ibmmqInstanceId",
         "isArray": false,
         "originDimName": "ibmmqInstanceId"
       },
       {
-        "dimDisplayName": "qmgrName",
+        "dimDisplayName": "队列管理器",
         "dimName": "qmgrName",
         "isArray": false,
         "originDimName": "qmgrName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "installPath",
+        "dimDisplayName": "安装路径",
         "dimName": "installPath",
         "isArray": false,
         "originDimName": "installPath"
@@ -1489,25 +1489,25 @@
     "description": "Running状态通道数量",
     "dims": [
       {
-        "dimDisplayName": "ibmmqInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "ibmmqInstanceId",
         "isArray": false,
         "originDimName": "ibmmqInstanceId"
       },
       {
-        "dimDisplayName": "qmgrName",
+        "dimDisplayName": "队列管理器",
         "dimName": "qmgrName",
         "isArray": false,
         "originDimName": "qmgrName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "installPath",
+        "dimDisplayName": "安装路径",
         "dimName": "installPath",
         "isArray": false,
         "originDimName": "installPath"
@@ -1532,25 +1532,25 @@
     "description": "Retrying状态通道数量",
     "dims": [
       {
-        "dimDisplayName": "ibmmqInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "ibmmqInstanceId",
         "isArray": false,
         "originDimName": "ibmmqInstanceId"
       },
       {
-        "dimDisplayName": "qmgrName",
+        "dimDisplayName": "队列管理器",
         "dimName": "qmgrName",
         "isArray": false,
         "originDimName": "qmgrName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "installPath",
+        "dimDisplayName": "安装路径",
         "dimName": "installPath",
         "isArray": false,
         "originDimName": "installPath"
@@ -1575,37 +1575,37 @@
     "description": "MQSC返回的通道状态文本",
     "dims": [
       {
-        "dimDisplayName": "ibmmqInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "ibmmqInstanceId",
         "isArray": false,
         "originDimName": "ibmmqInstanceId"
       },
       {
-        "dimDisplayName": "qmgrName",
+        "dimDisplayName": "队列管理器",
         "dimName": "qmgrName",
         "isArray": false,
         "originDimName": "qmgrName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "installPath",
+        "dimDisplayName": "安装路径",
         "dimName": "installPath",
         "isArray": false,
         "originDimName": "installPath"
       },
       {
-        "dimDisplayName": "channelName",
+        "dimDisplayName": "通道名称",
         "dimName": "channelName",
         "isArray": false,
         "originDimName": "channelName"
       },
       {
-        "dimDisplayName": "channelType",
+        "dimDisplayName": "通道类型",
         "dimName": "channelType",
         "isArray": false,
         "originDimName": "channelType"
@@ -1630,37 +1630,37 @@
     "description": "归一化通道状态，用于数值告警",
     "dims": [
       {
-        "dimDisplayName": "ibmmqInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "ibmmqInstanceId",
         "isArray": false,
         "originDimName": "ibmmqInstanceId"
       },
       {
-        "dimDisplayName": "qmgrName",
+        "dimDisplayName": "队列管理器",
         "dimName": "qmgrName",
         "isArray": false,
         "originDimName": "qmgrName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "installPath",
+        "dimDisplayName": "安装路径",
         "dimName": "installPath",
         "isArray": false,
         "originDimName": "installPath"
       },
       {
-        "dimDisplayName": "channelName",
+        "dimDisplayName": "通道名称",
         "dimName": "channelName",
         "isArray": false,
         "originDimName": "channelName"
       },
       {
-        "dimDisplayName": "channelType",
+        "dimDisplayName": "通道类型",
         "dimName": "channelType",
         "isArray": false,
         "originDimName": "channelType"
@@ -1685,37 +1685,37 @@
     "description": "Zabbix通道状态码，0未找到，1到9对应已知通道状态",
     "dims": [
       {
-        "dimDisplayName": "ibmmqInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "ibmmqInstanceId",
         "isArray": false,
         "originDimName": "ibmmqInstanceId"
       },
       {
-        "dimDisplayName": "qmgrName",
+        "dimDisplayName": "队列管理器",
         "dimName": "qmgrName",
         "isArray": false,
         "originDimName": "qmgrName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "installPath",
+        "dimDisplayName": "安装路径",
         "dimName": "installPath",
         "isArray": false,
         "originDimName": "installPath"
       },
       {
-        "dimDisplayName": "channelName",
+        "dimDisplayName": "通道名称",
         "dimName": "channelName",
         "isArray": false,
         "originDimName": "channelName"
       },
       {
-        "dimDisplayName": "channelType",
+        "dimDisplayName": "通道类型",
         "dimName": "channelType",
         "isArray": false,
         "originDimName": "channelType"
@@ -1740,37 +1740,37 @@
     "description": "通道发送或接收消息计数",
     "dims": [
       {
-        "dimDisplayName": "ibmmqInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "ibmmqInstanceId",
         "isArray": false,
         "originDimName": "ibmmqInstanceId"
       },
       {
-        "dimDisplayName": "qmgrName",
+        "dimDisplayName": "队列管理器",
         "dimName": "qmgrName",
         "isArray": false,
         "originDimName": "qmgrName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "installPath",
+        "dimDisplayName": "安装路径",
         "dimName": "installPath",
         "isArray": false,
         "originDimName": "installPath"
       },
       {
-        "dimDisplayName": "channelName",
+        "dimDisplayName": "通道名称",
         "dimName": "channelName",
         "isArray": false,
         "originDimName": "channelName"
       },
       {
-        "dimDisplayName": "channelType",
+        "dimDisplayName": "通道类型",
         "dimName": "channelType",
         "isArray": false,
         "originDimName": "channelType"
@@ -1795,37 +1795,37 @@
     "description": "通道发送或接收字节数",
     "dims": [
       {
-        "dimDisplayName": "ibmmqInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "ibmmqInstanceId",
         "isArray": false,
         "originDimName": "ibmmqInstanceId"
       },
       {
-        "dimDisplayName": "qmgrName",
+        "dimDisplayName": "队列管理器",
         "dimName": "qmgrName",
         "isArray": false,
         "originDimName": "qmgrName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "installPath",
+        "dimDisplayName": "安装路径",
         "dimName": "installPath",
         "isArray": false,
         "originDimName": "installPath"
       },
       {
-        "dimDisplayName": "channelName",
+        "dimDisplayName": "通道名称",
         "dimName": "channelName",
         "isArray": false,
         "originDimName": "channelName"
       },
       {
-        "dimDisplayName": "channelType",
+        "dimDisplayName": "通道类型",
         "dimName": "channelType",
         "isArray": false,
         "originDimName": "channelType"
@@ -1850,37 +1850,37 @@
     "description": "通道接收字节数",
     "dims": [
       {
-        "dimDisplayName": "ibmmqInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "ibmmqInstanceId",
         "isArray": false,
         "originDimName": "ibmmqInstanceId"
       },
       {
-        "dimDisplayName": "qmgrName",
+        "dimDisplayName": "队列管理器",
         "dimName": "qmgrName",
         "isArray": false,
         "originDimName": "qmgrName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "installPath",
+        "dimDisplayName": "安装路径",
         "dimName": "installPath",
         "isArray": false,
         "originDimName": "installPath"
       },
       {
-        "dimDisplayName": "channelName",
+        "dimDisplayName": "通道名称",
         "dimName": "channelName",
         "isArray": false,
         "originDimName": "channelName"
       },
       {
-        "dimDisplayName": "channelType",
+        "dimDisplayName": "通道类型",
         "dimName": "channelType",
         "isArray": false,
         "originDimName": "channelType"
@@ -1905,37 +1905,37 @@
     "description": "通道发送字节数",
     "dims": [
       {
-        "dimDisplayName": "ibmmqInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "ibmmqInstanceId",
         "isArray": false,
         "originDimName": "ibmmqInstanceId"
       },
       {
-        "dimDisplayName": "qmgrName",
+        "dimDisplayName": "队列管理器",
         "dimName": "qmgrName",
         "isArray": false,
         "originDimName": "qmgrName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "installPath",
+        "dimDisplayName": "安装路径",
         "dimName": "installPath",
         "isArray": false,
         "originDimName": "installPath"
       },
       {
-        "dimDisplayName": "channelName",
+        "dimDisplayName": "通道名称",
         "dimName": "channelName",
         "isArray": false,
         "originDimName": "channelName"
       },
       {
-        "dimDisplayName": "channelType",
+        "dimDisplayName": "通道类型",
         "dimName": "channelType",
         "isArray": false,
         "originDimName": "channelType"
@@ -1960,31 +1960,31 @@
     "description": "匹配到的进程命令行是否存活；1存活",
     "dims": [
       {
-        "dimDisplayName": "ibmmqInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "ibmmqInstanceId",
         "isArray": false,
         "originDimName": "ibmmqInstanceId"
       },
       {
-        "dimDisplayName": "qmgrName",
+        "dimDisplayName": "队列管理器",
         "dimName": "qmgrName",
         "isArray": false,
         "originDimName": "qmgrName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "installPath",
+        "dimDisplayName": "安装路径",
         "dimName": "installPath",
         "isArray": false,
         "originDimName": "installPath"
       },
       {
-        "dimDisplayName": "cmdline",
+        "dimDisplayName": "进程命令行",
         "dimName": "cmdline",
         "isArray": false,
         "originDimName": "cmdline"
@@ -2009,31 +2009,31 @@
     "description": "同命令行IBM MQ进程数量",
     "dims": [
       {
-        "dimDisplayName": "ibmmqInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "ibmmqInstanceId",
         "isArray": false,
         "originDimName": "ibmmqInstanceId"
       },
       {
-        "dimDisplayName": "qmgrName",
+        "dimDisplayName": "队列管理器",
         "dimName": "qmgrName",
         "isArray": false,
         "originDimName": "qmgrName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "installPath",
+        "dimDisplayName": "安装路径",
         "dimName": "installPath",
         "isArray": false,
         "originDimName": "installPath"
       },
       {
-        "dimDisplayName": "cmdline",
+        "dimDisplayName": "进程命令行",
         "dimName": "cmdline",
         "isArray": false,
         "originDimName": "cmdline"
@@ -2058,31 +2058,31 @@
     "description": "进程CPU使用率",
     "dims": [
       {
-        "dimDisplayName": "ibmmqInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "ibmmqInstanceId",
         "isArray": false,
         "originDimName": "ibmmqInstanceId"
       },
       {
-        "dimDisplayName": "qmgrName",
+        "dimDisplayName": "队列管理器",
         "dimName": "qmgrName",
         "isArray": false,
         "originDimName": "qmgrName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "installPath",
+        "dimDisplayName": "安装路径",
         "dimName": "installPath",
         "isArray": false,
         "originDimName": "installPath"
       },
       {
-        "dimDisplayName": "cmdline",
+        "dimDisplayName": "进程命令行",
         "dimName": "cmdline",
         "isArray": false,
         "originDimName": "cmdline"
@@ -2107,31 +2107,31 @@
     "description": "进程RSS内存",
     "dims": [
       {
-        "dimDisplayName": "ibmmqInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "ibmmqInstanceId",
         "isArray": false,
         "originDimName": "ibmmqInstanceId"
       },
       {
-        "dimDisplayName": "qmgrName",
+        "dimDisplayName": "队列管理器",
         "dimName": "qmgrName",
         "isArray": false,
         "originDimName": "qmgrName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "installPath",
+        "dimDisplayName": "安装路径",
         "dimName": "installPath",
         "isArray": false,
         "originDimName": "installPath"
       },
       {
-        "dimDisplayName": "cmdline",
+        "dimDisplayName": "进程命令行",
         "dimName": "cmdline",
         "isArray": false,
         "originDimName": "cmdline"
@@ -2156,31 +2156,31 @@
     "description": "进程线程数",
     "dims": [
       {
-        "dimDisplayName": "ibmmqInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "ibmmqInstanceId",
         "isArray": false,
         "originDimName": "ibmmqInstanceId"
       },
       {
-        "dimDisplayName": "qmgrName",
+        "dimDisplayName": "队列管理器",
         "dimName": "qmgrName",
         "isArray": false,
         "originDimName": "qmgrName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "installPath",
+        "dimDisplayName": "安装路径",
         "dimName": "installPath",
         "isArray": false,
         "originDimName": "installPath"
       },
       {
-        "dimDisplayName": "cmdline",
+        "dimDisplayName": "进程命令行",
         "dimName": "cmdline",
         "isArray": false,
         "originDimName": "cmdline"
@@ -2205,31 +2205,31 @@
     "description": "进程打开句柄数",
     "dims": [
       {
-        "dimDisplayName": "ibmmqInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "ibmmqInstanceId",
         "isArray": false,
         "originDimName": "ibmmqInstanceId"
       },
       {
-        "dimDisplayName": "qmgrName",
+        "dimDisplayName": "队列管理器",
         "dimName": "qmgrName",
         "isArray": false,
         "originDimName": "qmgrName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "installPath",
+        "dimDisplayName": "安装路径",
         "dimName": "installPath",
         "isArray": false,
         "originDimName": "installPath"
       },
       {
-        "dimDisplayName": "cmdline",
+        "dimDisplayName": "进程命令行",
         "dimName": "cmdline",
         "isArray": false,
         "originDimName": "cmdline"
@@ -2254,31 +2254,31 @@
     "description": "近5分钟AMQ9999错误数",
     "dims": [
       {
-        "dimDisplayName": "ibmmqInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "ibmmqInstanceId",
         "isArray": false,
         "originDimName": "ibmmqInstanceId"
       },
       {
-        "dimDisplayName": "qmgrName",
+        "dimDisplayName": "队列管理器",
         "dimName": "qmgrName",
         "isArray": false,
         "originDimName": "qmgrName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "installPath",
+        "dimDisplayName": "安装路径",
         "dimName": "installPath",
         "isArray": false,
         "originDimName": "installPath"
       },
       {
-        "dimDisplayName": "logSource",
+        "dimDisplayName": "日志来源",
         "dimName": "logSource",
         "isArray": false,
         "originDimName": "logSource"
@@ -2303,31 +2303,31 @@
     "description": "近5分钟AMQ9526错误数",
     "dims": [
       {
-        "dimDisplayName": "ibmmqInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "ibmmqInstanceId",
         "isArray": false,
         "originDimName": "ibmmqInstanceId"
       },
       {
-        "dimDisplayName": "qmgrName",
+        "dimDisplayName": "队列管理器",
         "dimName": "qmgrName",
         "isArray": false,
         "originDimName": "qmgrName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "installPath",
+        "dimDisplayName": "安装路径",
         "dimName": "installPath",
         "isArray": false,
         "originDimName": "installPath"
       },
       {
-        "dimDisplayName": "logSource",
+        "dimDisplayName": "日志来源",
         "dimName": "logSource",
         "isArray": false,
         "originDimName": "logSource"
@@ -2352,31 +2352,31 @@
     "description": "近5分钟AMQ7310错误数",
     "dims": [
       {
-        "dimDisplayName": "ibmmqInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "ibmmqInstanceId",
         "isArray": false,
         "originDimName": "ibmmqInstanceId"
       },
       {
-        "dimDisplayName": "qmgrName",
+        "dimDisplayName": "队列管理器",
         "dimName": "qmgrName",
         "isArray": false,
         "originDimName": "qmgrName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "installPath",
+        "dimDisplayName": "安装路径",
         "dimName": "installPath",
         "isArray": false,
         "originDimName": "installPath"
       },
       {
-        "dimDisplayName": "logSource",
+        "dimDisplayName": "日志来源",
         "dimName": "logSource",
         "isArray": false,
         "originDimName": "logSource"
@@ -2401,31 +2401,31 @@
     "description": "近5分钟AMQ9506错误数",
     "dims": [
       {
-        "dimDisplayName": "ibmmqInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "ibmmqInstanceId",
         "isArray": false,
         "originDimName": "ibmmqInstanceId"
       },
       {
-        "dimDisplayName": "qmgrName",
+        "dimDisplayName": "队列管理器",
         "dimName": "qmgrName",
         "isArray": false,
         "originDimName": "qmgrName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "installPath",
+        "dimDisplayName": "安装路径",
         "dimName": "installPath",
         "isArray": false,
         "originDimName": "installPath"
       },
       {
-        "dimDisplayName": "logSource",
+        "dimDisplayName": "日志来源",
         "dimName": "logSource",
         "isArray": false,
         "originDimName": "logSource"
@@ -2450,31 +2450,31 @@
     "description": "近5分钟AMQ9209错误数",
     "dims": [
       {
-        "dimDisplayName": "ibmmqInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "ibmmqInstanceId",
         "isArray": false,
         "originDimName": "ibmmqInstanceId"
       },
       {
-        "dimDisplayName": "qmgrName",
+        "dimDisplayName": "队列管理器",
         "dimName": "qmgrName",
         "isArray": false,
         "originDimName": "qmgrName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "installPath",
+        "dimDisplayName": "安装路径",
         "dimName": "installPath",
         "isArray": false,
         "originDimName": "installPath"
       },
       {
-        "dimDisplayName": "logSource",
+        "dimDisplayName": "日志来源",
         "dimName": "logSource",
         "isArray": false,
         "originDimName": "logSource"
@@ -2499,31 +2499,31 @@
     "description": "近5分钟AMQ9202错误数",
     "dims": [
       {
-        "dimDisplayName": "ibmmqInstanceId",
+        "dimDisplayName": "监控实例ID",
         "dimName": "ibmmqInstanceId",
         "isArray": false,
         "originDimName": "ibmmqInstanceId"
       },
       {
-        "dimDisplayName": "qmgrName",
+        "dimDisplayName": "队列管理器",
         "dimName": "qmgrName",
         "isArray": false,
         "originDimName": "qmgrName"
       },
       {
-        "dimDisplayName": "hostIp",
+        "dimDisplayName": "主机IP",
         "dimName": "hostIp",
         "isArray": false,
         "originDimName": "hostIp"
       },
       {
-        "dimDisplayName": "installPath",
+        "dimDisplayName": "安装路径",
         "dimName": "installPath",
         "isArray": false,
         "originDimName": "installPath"
       },
       {
-        "dimDisplayName": "logSource",
+        "dimDisplayName": "日志来源",
         "dimName": "logSource",
         "isArray": false,
         "originDimName": "logSource"

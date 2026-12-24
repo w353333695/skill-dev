@@ -6,7 +6,7 @@
 # instanceIp 取实例 ip，只用于判断执行节点是否数据库主机。
 type: simple-script
 name: Oracle监控
-version: "0.1.5"
+version: "0.1.6"
 agentType: easyops
 samplerType: metric_sampler
 relateObjectId: ORACLE@ONEMODEL

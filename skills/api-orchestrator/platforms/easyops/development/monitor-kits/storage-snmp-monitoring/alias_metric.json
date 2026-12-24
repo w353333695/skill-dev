@@ -4,13 +4,13 @@
     "description": "存储设备SNMP统一指标：storage_snmp_available",
     "dims": [
       {
-        "dimDisplayName": "ip",
+        "dimDisplayName": "设备IP",
         "dimName": "ip",
         "isArray": false,
         "originDimName": "ip"
       },
       {
-        "dimDisplayName": "vendor",
+        "dimDisplayName": "厂商",
         "dimName": "vendor",
         "isArray": false,
         "originDimName": "vendor"
@@ -34,13 +34,13 @@
     "description": "存储设备SNMP统一指标：storage_info_sys_descr",
     "dims": [
       {
-        "dimDisplayName": "ip",
+        "dimDisplayName": "设备IP",
         "dimName": "ip",
         "isArray": false,
         "originDimName": "ip"
       },
       {
-        "dimDisplayName": "vendor",
+        "dimDisplayName": "厂商",
         "dimName": "vendor",
         "isArray": false,
         "originDimName": "vendor"
@@ -64,13 +64,13 @@
     "description": "存储设备SNMP统一指标：storage_info_sys_objectid",
     "dims": [
       {
-        "dimDisplayName": "ip",
+        "dimDisplayName": "设备IP",
         "dimName": "ip",
         "isArray": false,
         "originDimName": "ip"
       },
       {
-        "dimDisplayName": "vendor",
+        "dimDisplayName": "厂商",
         "dimName": "vendor",
         "isArray": false,
         "originDimName": "vendor"
@@ -94,31 +94,31 @@
     "description": "存储设备SNMP统一指标：storage_info_version",
     "dims": [
       {
-        "dimDisplayName": "ip",
+        "dimDisplayName": "设备IP",
         "dimName": "ip",
         "isArray": false,
         "originDimName": "ip"
       },
       {
-        "dimDisplayName": "vendor",
+        "dimDisplayName": "厂商",
         "dimName": "vendor",
         "isArray": false,
         "originDimName": "vendor"
       },
       {
-        "dimDisplayName": "resourceType",
+        "dimDisplayName": "资源类型",
         "dimName": "resourceType",
         "isArray": false,
         "originDimName": "resourceType"
       },
       {
-        "dimDisplayName": "resourceIndex",
+        "dimDisplayName": "资源索引",
         "dimName": "resourceIndex",
         "isArray": false,
         "originDimName": "resourceIndex"
       },
       {
-        "dimDisplayName": "resourceName",
+        "dimDisplayName": "资源名称",
         "dimName": "resourceName",
         "isArray": false,
         "originDimName": "resourceName"
@@ -142,13 +142,13 @@
     "description": "存储设备SNMP统一指标：storage_uptime_ticks",
     "dims": [
       {
-        "dimDisplayName": "ip",
+        "dimDisplayName": "设备IP",
         "dimName": "ip",
         "isArray": false,
         "originDimName": "ip"
       },
       {
-        "dimDisplayName": "vendor",
+        "dimDisplayName": "厂商",
         "dimName": "vendor",
         "isArray": false,
         "originDimName": "vendor"
@@ -172,13 +172,13 @@
     "description": "存储设备SNMP统一指标：storage_snmp_error",
     "dims": [
       {
-        "dimDisplayName": "ip",
+        "dimDisplayName": "设备IP",
         "dimName": "ip",
         "isArray": false,
         "originDimName": "ip"
       },
       {
-        "dimDisplayName": "vendor",
+        "dimDisplayName": "厂商",
         "dimName": "vendor",
         "isArray": false,
         "originDimName": "vendor"
@@ -202,31 +202,31 @@
     "description": "存储设备SNMP统一指标：storage_capacity_bytes",
     "dims": [
       {
-        "dimDisplayName": "ip",
+        "dimDisplayName": "设备IP",
         "dimName": "ip",
         "isArray": false,
         "originDimName": "ip"
       },
       {
-        "dimDisplayName": "vendor",
+        "dimDisplayName": "厂商",
         "dimName": "vendor",
         "isArray": false,
         "originDimName": "vendor"
       },
       {
-        "dimDisplayName": "resourceType",
+        "dimDisplayName": "资源类型",
         "dimName": "resourceType",
         "isArray": false,
         "originDimName": "resourceType"
       },
       {
-        "dimDisplayName": "resourceIndex",
+        "dimDisplayName": "资源索引",
         "dimName": "resourceIndex",
         "isArray": false,
         "originDimName": "resourceIndex"
       },
       {
-        "dimDisplayName": "resourceName",
+        "dimDisplayName": "资源名称",
         "dimName": "resourceName",
         "isArray": false,
         "originDimName": "resourceName"
@@ -250,31 +250,31 @@
     "description": "存储设备SNMP统一指标：storage_used_bytes",
     "dims": [
       {
-        "dimDisplayName": "ip",
+        "dimDisplayName": "设备IP",
         "dimName": "ip",
         "isArray": false,
         "originDimName": "ip"
       },
       {
-        "dimDisplayName": "vendor",
+        "dimDisplayName": "厂商",
         "dimName": "vendor",
         "isArray": false,
         "originDimName": "vendor"
       },
       {
-        "dimDisplayName": "resourceType",
+        "dimDisplayName": "资源类型",
         "dimName": "resourceType",
         "isArray": false,
         "originDimName": "resourceType"
       },
       {
-        "dimDisplayName": "resourceIndex",
+        "dimDisplayName": "资源索引",
         "dimName": "resourceIndex",
         "isArray": false,
         "originDimName": "resourceIndex"
       },
       {
-        "dimDisplayName": "resourceName",
+        "dimDisplayName": "资源名称",
         "dimName": "resourceName",
         "isArray": false,
         "originDimName": "resourceName"
@@ -298,31 +298,31 @@
     "description": "存储设备SNMP统一指标：storage_used_percent",
     "dims": [
       {
-        "dimDisplayName": "ip",
+        "dimDisplayName": "设备IP",
         "dimName": "ip",
         "isArray": false,
         "originDimName": "ip"
       },
       {
-        "dimDisplayName": "vendor",
+        "dimDisplayName": "厂商",
         "dimName": "vendor",
         "isArray": false,
         "originDimName": "vendor"
       },
       {
-        "dimDisplayName": "resourceType",
+        "dimDisplayName": "资源类型",
         "dimName": "resourceType",
         "isArray": false,
         "originDimName": "resourceType"
       },
       {
-        "dimDisplayName": "resourceIndex",
+        "dimDisplayName": "资源索引",
         "dimName": "resourceIndex",
         "isArray": false,
         "originDimName": "resourceIndex"
       },
       {
-        "dimDisplayName": "resourceName",
+        "dimDisplayName": "资源名称",
         "dimName": "resourceName",
         "isArray": false,
         "originDimName": "resourceName"
@@ -346,31 +346,31 @@
     "description": "存储设备SNMP统一指标：storage_status",
     "dims": [
       {
-        "dimDisplayName": "ip",
+        "dimDisplayName": "设备IP",
         "dimName": "ip",
         "isArray": false,
         "originDimName": "ip"
       },
       {
-        "dimDisplayName": "vendor",
+        "dimDisplayName": "厂商",
         "dimName": "vendor",
         "isArray": false,
         "originDimName": "vendor"
       },
       {
-        "dimDisplayName": "resourceType",
+        "dimDisplayName": "资源类型",
         "dimName": "resourceType",
         "isArray": false,
         "originDimName": "resourceType"
       },
       {
-        "dimDisplayName": "resourceIndex",
+        "dimDisplayName": "资源索引",
         "dimName": "resourceIndex",
         "isArray": false,
         "originDimName": "resourceIndex"
       },
       {
-        "dimDisplayName": "resourceName",
+        "dimDisplayName": "资源名称",
         "dimName": "resourceName",
         "isArray": false,
         "originDimName": "resourceName"
@@ -394,31 +394,31 @@
     "description": "存储设备SNMP统一指标：storage_failed_disk_count",
     "dims": [
       {
-        "dimDisplayName": "ip",
+        "dimDisplayName": "设备IP",
         "dimName": "ip",
         "isArray": false,
         "originDimName": "ip"
       },
       {
-        "dimDisplayName": "vendor",
+        "dimDisplayName": "厂商",
         "dimName": "vendor",
         "isArray": false,
         "originDimName": "vendor"
       },
       {
-        "dimDisplayName": "resourceType",
+        "dimDisplayName": "资源类型",
         "dimName": "resourceType",
         "isArray": false,
         "originDimName": "resourceType"
       },
       {
-        "dimDisplayName": "resourceIndex",
+        "dimDisplayName": "资源索引",
         "dimName": "resourceIndex",
         "isArray": false,
         "originDimName": "resourceIndex"
       },
       {
-        "dimDisplayName": "resourceName",
+        "dimDisplayName": "资源名称",
         "dimName": "resourceName",
         "isArray": false,
         "originDimName": "resourceName"
@@ -442,31 +442,31 @@
     "description": "存储设备SNMP统一指标：storage_resource_present",
     "dims": [
       {
-        "dimDisplayName": "ip",
+        "dimDisplayName": "设备IP",
         "dimName": "ip",
         "isArray": false,
         "originDimName": "ip"
       },
       {
-        "dimDisplayName": "vendor",
+        "dimDisplayName": "厂商",
         "dimName": "vendor",
         "isArray": false,
         "originDimName": "vendor"
       },
       {
-        "dimDisplayName": "resourceType",
+        "dimDisplayName": "资源类型",
         "dimName": "resourceType",
         "isArray": false,
         "originDimName": "resourceType"
       },
       {
-        "dimDisplayName": "resourceIndex",
+        "dimDisplayName": "资源索引",
         "dimName": "resourceIndex",
         "isArray": false,
         "originDimName": "resourceIndex"
       },
       {
-        "dimDisplayName": "resourceName",
+        "dimDisplayName": "资源名称",
         "dimName": "resourceName",
         "isArray": false,
         "originDimName": "resourceName"
@@ -490,31 +490,31 @@
     "description": "存储设备SNMP统一指标：storage_resource_value",
     "dims": [
       {
-        "dimDisplayName": "ip",
+        "dimDisplayName": "设备IP",
         "dimName": "ip",
         "isArray": false,
         "originDimName": "ip"
       },
       {
-        "dimDisplayName": "vendor",
+        "dimDisplayName": "厂商",
         "dimName": "vendor",
         "isArray": false,
         "originDimName": "vendor"
       },
       {
-        "dimDisplayName": "resourceType",
+        "dimDisplayName": "资源类型",
         "dimName": "resourceType",
         "isArray": false,
         "originDimName": "resourceType"
       },
       {
-        "dimDisplayName": "resourceIndex",
+        "dimDisplayName": "资源索引",
         "dimName": "resourceIndex",
         "isArray": false,
         "originDimName": "resourceIndex"
       },
       {
-        "dimDisplayName": "resourceName",
+        "dimDisplayName": "资源名称",
         "dimName": "resourceName",
         "isArray": false,
         "originDimName": "resourceName"
@@ -538,31 +538,31 @@
     "description": "存储SNMP-华为控制器CPU使用率",
     "dims": [
       {
-        "dimDisplayName": "ip",
+        "dimDisplayName": "设备IP",
         "dimName": "ip",
         "isArray": false,
         "originDimName": "ip"
       },
       {
-        "dimDisplayName": "vendor",
+        "dimDisplayName": "厂商",
         "dimName": "vendor",
         "isArray": false,
         "originDimName": "vendor"
       },
       {
-        "dimDisplayName": "resourceType",
+        "dimDisplayName": "资源类型",
         "dimName": "resourceType",
         "isArray": false,
         "originDimName": "resourceType"
       },
       {
-        "dimDisplayName": "resourceIndex",
+        "dimDisplayName": "资源索引",
         "dimName": "resourceIndex",
         "isArray": false,
         "originDimName": "resourceIndex"
       },
       {
-        "dimDisplayName": "resourceName",
+        "dimDisplayName": "资源名称",
         "dimName": "resourceName",
         "isArray": false,
         "originDimName": "resourceName"
@@ -586,31 +586,31 @@
     "description": "存储SNMP-华为控制器内存使用率",
     "dims": [
       {
-        "dimDisplayName": "ip",
+        "dimDisplayName": "设备IP",
         "dimName": "ip",
         "isArray": false,
         "originDimName": "ip"
       },
       {
-        "dimDisplayName": "vendor",
+        "dimDisplayName": "厂商",
         "dimName": "vendor",
         "isArray": false,
         "originDimName": "vendor"
       },
       {
-        "dimDisplayName": "resourceType",
+        "dimDisplayName": "资源类型",
         "dimName": "resourceType",
         "isArray": false,
         "originDimName": "resourceType"
       },
       {
-        "dimDisplayName": "resourceIndex",
+        "dimDisplayName": "资源索引",
         "dimName": "resourceIndex",
         "isArray": false,
         "originDimName": "resourceIndex"
       },
       {
-        "dimDisplayName": "resourceName",
+        "dimDisplayName": "资源名称",
         "dimName": "resourceName",
         "isArray": false,
         "originDimName": "resourceName"

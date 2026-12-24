@@ -64,8 +64,9 @@ import sys
 import zipfile
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))      # 让构建脚本能 import 同目录的 alert_status_and、optical_state
+sys.path.insert(0, str(Path(__file__).resolve().parent))      # 让构建脚本能 import 同目录的 alert_status_and、optical_state、dim_display_names
 import alert_status_and
+import dim_display_names
 import optical_state
 
 BASE_DIR = Path(__file__).resolve().parents[1]          # .../platforms/easyops/development
@@ -76,7 +77,7 @@ VALIDATOR = BASE_DIR / "scripts/validate_monitor_kit.py"
 # 已验证可导入的告警模板底版（主机部署实例监控 0.1.23，hub 同一文件）
 BASE_XLSX = BASE_DIR / "monitor-kits/host-deploy-instance-monitoring/主机部署实例监控_告警规则模板.xlsx"
 KIT_NAME = "交换机监控"
-VERSION = "0.1.6"
+VERSION = "0.1.7"
 OBJECT_ID = "SWITCH@ONEMODEL"
 DEFAULT_OUTPUT = REPO_ROOT / "tmp" / "switch-monitoring-build"
 XLSX_NAME = "%s_告警规则模板_%s.xlsx" % (KIT_NAME, VERSION)
@@ -106,8 +107,8 @@ NEW_METRICS = (
     ("snmp_available", "SNMP可达", "double", ("ip",), "netware", "",
      "sysDescr 前置检查结果：1 可达，0 不可达（SNMP 不可达时本轮只输出这一项，其余指标为空）；等于 0 时触发「SNMP可达」告警"),
 )
-# 维度显示名：ip 用「设备IP」（与路由器套件、光纤交换机套件的 ip 维度一致），其余沿用 metricbeat 型套件的写法（留空）
-DIM_DISPLAY = {"ip": "设备IP"}
+# 维度显示名一律取 scripts/dim_display_names.py 的对照表（按维度名查），与来源套件、路由器、光纤交换机一致；
+# 表里没有登记的维度名直接报错，不留空（2026-12-24 用户立规：指标、维度的显示名都要是中文）
 
 # ---------------------------------------------------------------------------
 # 告警规则（SWITCH@ONEMODEL）：一条规则、两组条件策略
@@ -192,7 +193,8 @@ def build_definitions():
                         "labels": list(labels), "metricType": "gauge",
                         "tagDefine": [{"name": name, "readOnly": False} for name in labels], "unit": unit})
         aliases.append({"dataType": data_type, "description": description,
-                        "dims": [{"dimDisplayName": DIM_DISPLAY.get(name, ""), "dimName": alias_name(name),
+                        "dims": [{"dimDisplayName": dim_display_names.dim_display_name(alias_name(name)),
+                                  "dimName": alias_name(name),
                                   "isArray": False, "originDimName": name} for name in labels],
                         "displayName": display, "expression": "", "metricSet": [metric_set],
                         "name": alias_name(key), "objectId": OBJECT_ID, "originalMetrics": [key],

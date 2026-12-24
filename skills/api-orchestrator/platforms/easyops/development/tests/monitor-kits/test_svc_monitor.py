@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""SVC监控套件 1.0.12 回归：存储池实际状态文本指标、状态码与其它指标不变、指标定义、源码规则、
+"""SVC监控套件 1.0.13 回归：存储池实际状态文本指标、状态码与其它指标不变、指标定义、源码规则、
 ZIP 结构、构建脚本的校验放行，以及两条采集通道在 Python 3 与真实 Python 2.7 下的回放。
 
 全部离线，不连接任何设备：REST 指向本机一个刚释放的端口，SSH / REST 的应答由 fixtures/svc 下的替身返回样例。
@@ -40,9 +40,9 @@ SCRIPT_ORIG = KIT / "src/SVC监控.orig"
 FIXTURES = BASE / "tests/monitor-kits/fixtures/svc"
 VALIDATOR = BASE / "scripts/validate_monitor_kit.py"
 BUILD = BASE / "scripts/build_svc_monitor_kit.py"
-HUB_ZIP = BASE.parent / "hub/monitor-kits/监控套件_SVC监控_1.0.12.zip"
+HUB_ZIP = BASE.parent / "hub/monitor-kits/监控套件_SVC监控_1.0.13.zip"
 PYTHON2 = os.environ.get("KIT_TEST_PYTHON") or ""
-VERSION = "1.0.12"
+VERSION = "1.0.13"
 KIT_NAME = "SVC监控套件"
 IP = "127.0.0.1"                                     # 回环地址：REST 探测指向本机一个刚释放的端口，SSH / REST 应答都来自替身
 KEY_STATUS, KEY_STATE = "m_svc_pool_status", "m_svc_pool_state"
@@ -421,7 +421,7 @@ class Package(unittest.TestCase):
             stale.unlink()
         code, text = self.run_validator(copy, self.workdir)
         self.assertEqual(code, 0, text)
-        self.assertIn("version=1.0.12, metrics=32, metricSets=6", text)
+        self.assertIn("version=1.0.13, metrics=32, metricSets=6", text)
 
     def copy_kit(self, tag):
         copy = self.workdir / ("kit-" + tag)

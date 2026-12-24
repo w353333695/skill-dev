@@ -8,10 +8,15 @@ import json
 from pathlib import Path
 import shutil
 import stat
+import sys
 import tarfile
 import zipfile
+from pathlib import Path
 
-VERSION = "0.1.4"
+sys.path.insert(0, str(Path(__file__).resolve().parent))      # 让构建脚本能 import 同目录的 dim_display_names
+import dim_display_names  # noqa: E402
+
+VERSION = "0.1.5"
 NAME = "物理服务器IPMI监控"
 BASE = Path(__file__).resolve().parents[1]
 SOURCE = BASE / "monitor-kits" / "physical-ipmi-monitoring"
@@ -211,8 +216,9 @@ def metadata(root):
                         "objectId": "PHYSICAL_SERVER@ONEMODEL", "dataType": data_type, "type": "normal",
                         "description": display, "unit": unit, "expression": "",
                         "originalMetrics": [key], "metricSet": ["物理机IPMI-传感器" if sensor else "物理机IPMI-基础"],
-                        "dims": [{"dimName": dim, "dimDisplayName": dim, "originDimName": dim,
-                                  "isArray": False} for dim in dims]})
+                        # 维度显示名取共用的对照表（按维度名查），表里没有的维度名直接报错，不留英文
+                        "dims": [{"dimName": dim, "dimDisplayName": dim_display_names.dim_display_name(dim),
+                                  "originDimName": dim, "isArray": False} for dim in dims]})
     dump(root / "origin_metric.json", origins)
     dump(root / "alias_metric.json", aliases)
     dump(root / "metric_set.json", [{"name": "物理机IPMI-基础"}, {"name": "物理机IPMI-传感器"}])

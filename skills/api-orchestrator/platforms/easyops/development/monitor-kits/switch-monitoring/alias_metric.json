@@ -21,13 +21,13 @@
         "description": "通过SNMP协议采集电源状态，使用OID 1.3.6.1.4.1.25506.8.35.9.1.2.1.2获取电源模块状态，通过lookup关联电源名称",
         "dims": [
             {
-                "dimDisplayName": "",
+                "dimDisplayName": "电源名称",
                 "dimName": "snmp_netware_power_name",
                 "isArray": false,
                 "originDimName": "snmp.netware.power_name"
             },
             {
-                "dimDisplayName": "",
+                "dimDisplayName": "电源索引",
                 "dimName": "snmp_netware_power_index",
                 "isArray": false,
                 "originDimName": "snmp.netware.power_index"
@@ -51,13 +51,13 @@
         "description": "通过SNMP协议采集电源状态，使用OID获取电源在为位置状态，通过lookup关联电源名称",
         "dims": [
             {
-                "dimDisplayName": "",
+                "dimDisplayName": "电源名称",
                 "dimName": "snmp_netware_power_name",
                 "isArray": false,
                 "originDimName": "snmp.netware.power_name"
             },
             {
-                "dimDisplayName": "",
+                "dimDisplayName": "电源索引",
                 "dimName": "snmp_netware_power_index",
                 "isArray": false,
                 "originDimName": "snmp.netware.power_index"
@@ -81,13 +81,13 @@
         "description": "通过SNMP协议采集风扇状态，使用OID 1.3.6.1.4.1.25506.8.35.9.1.1.1.2获取风扇模块状态，通过lookup关联风扇名称",
         "dims": [
             {
-                "dimDisplayName": "",
+                "dimDisplayName": "风扇名称",
                 "dimName": "snmp_netware_fan_name",
                 "isArray": false,
                 "originDimName": "snmp.netware.fan_name"
             },
             {
-                "dimDisplayName": "",
+                "dimDisplayName": "风扇索引",
                 "dimName": "snmp_netware_fan_index",
                 "isArray": false,
                 "originDimName": "snmp.netware.fan_index"
@@ -111,7 +111,7 @@
         "description": "通过SNMP协议采集温度状态，使用OID 1.3.6.1.4.1.25506.2.6.1.1.1.1.12获取温度传感器状态，通过lookup关联温度传感器名称",
         "dims": [
             {
-                "dimDisplayName": "",
+                "dimDisplayName": "温度传感器名称",
                 "dimName": "snmp_netware_temperature_name",
                 "isArray": false,
                 "originDimName": "snmp.netware.temperature_name"
@@ -135,13 +135,13 @@
         "description": "通过SNMP协议采集CPU使用率，使用OID 1.3.6.1.4.1.25506.2.6.1.1.1.1.6获取CPU利用率百分比，通过lookup关联设备名称",
         "dims": [
             {
-                "dimDisplayName": "",
+                "dimDisplayName": "CPU名称",
                 "dimName": "snmp_netware_cpu_name",
                 "isArray": false,
                 "originDimName": "snmp.netware.cpu_name"
             },
             {
-                "dimDisplayName": "",
+                "dimDisplayName": "CPU索引",
                 "dimName": "snmp_netware_cpu_index",
                 "isArray": false,
                 "originDimName": "snmp.netware.cpu_index"
@@ -165,13 +165,13 @@
         "description": "通过SNMP协议采集已使用内存大小，使用OID 1.3.6.1.4.1.25506.2.6.1.1.1.1.8获取内存使用率，通过lookup关联设备名称，单位为字节",
         "dims": [
             {
-                "dimDisplayName": "",
+                "dimDisplayName": "内存名称",
                 "dimName": "snmp_netware_memory_name",
                 "isArray": false,
                 "originDimName": "snmp.netware.memory_name"
             },
             {
-                "dimDisplayName": "",
+                "dimDisplayName": "内存索引",
                 "dimName": "snmp_netware_memory_index",
                 "isArray": false,
                 "originDimName": "snmp.netware.memory_index"
@@ -195,7 +195,7 @@
         "description": "通过SNMP协议采集空闲内存大小，基于内存使用率计算得出，通过lookup关联设备名称，单位为字节",
         "dims": [
             {
-                "dimDisplayName": "",
+                "dimDisplayName": "内存名称",
                 "dimName": "snmp_netware_memory_name",
                 "isArray": false,
                 "originDimName": "snmp.netware.memory_name"
@@ -219,13 +219,13 @@
         "description": "通过SNMP协议采集内存使用率，使用OID 1.3.6.1.4.1.25506.2.6.1.1.1.1.8获取内存利用率百分比，通过lookup关联设备名称",
         "dims": [
             {
-                "dimDisplayName": "",
+                "dimDisplayName": "内存名称",
                 "dimName": "snmp_netware_memory_name",
                 "isArray": false,
                 "originDimName": "snmp.netware.memory_name"
             },
             {
-                "dimDisplayName": "",
+                "dimDisplayName": "内存索引",
                 "dimName": "snmp_netware_memory_index",
                 "isArray": false,
                 "originDimName": "snmp.netware.memory_index"
@@ -249,13 +249,13 @@
         "description": "通过SNMP协议采集温度值，使用OID 1.3.6.1.4.1.25506.2.6.1.1.1.1.12获取温度传感器数值，通过lookup关联温度传感器名称",
         "dims": [
             {
-                "dimDisplayName": "",
+                "dimDisplayName": "温度传感器名称",
                 "dimName": "snmp_netware_temperature_name",
                 "isArray": false,
                 "originDimName": "snmp.netware.temperature_name"
             },
             {
-                "dimDisplayName": "",
+                "dimDisplayName": "温度传感器索引",
                 "dimName": "snmp_netware_temperature_index",
                 "isArray": false,
                 "originDimName": "snmp.netware.temperature_index"
@@ -279,7 +279,7 @@
         "description": "通过SNMP协议采集端口当前带宽，使用OID 1.3.6.1.2.1.31.1.1.1.15(ifSpeed)获取接口速率，通过lookup关联接口名称，单位为Mbps",
         "dims": [
             {
-                "dimDisplayName": "",
+                "dimDisplayName": "接口名称",
                 "dimName": "snmp_netware_device_ifname",
                 "isArray": false,
                 "originDimName": "snmp.netware.device_ifname"
@@ -303,7 +303,7 @@
         "description": "通过SNMP协议采集端口配置状态，使用OID 1.3.6.1.2.1.2.2.1.7 (ifAdminStatus)获取接口管理状态，1表示up，2表示down，通过lookup关联接口名称",
         "dims": [
             {
-                "dimDisplayName": "",
+                "dimDisplayName": "接口名称",
                 "dimName": "snmp_netware_device_ifname",
                 "isArray": false,
                 "originDimName": "snmp.netware.device_ifname"
@@ -327,7 +327,7 @@
         "description": "通过SNMP协议采集端口link状态，使用OID 1.3.6.1.2.1.2.2.1.8 (ifOperStatus)获取接口操作状态，1表示up，2表示down，通过lookup关联接口名称",
         "dims": [
             {
-                "dimDisplayName": "",
+                "dimDisplayName": "接口名称",
                 "dimName": "snmp_netware_device_ifname",
                 "isArray": false,
                 "originDimName": "snmp.netware.device_ifname"
@@ -351,7 +351,7 @@
         "description": "通过SNMP协议采集接口收到的流量，使用OID 1.3.6.1.2.1.31.1.1.1.6 (ifHCInOctets)获取64位计数器接口输入字节数，通过lookup关联接口名称，单位为字节",
         "dims": [
             {
-                "dimDisplayName": "",
+                "dimDisplayName": "接口名称",
                 "dimName": "snmp_netware_device_ifname",
                 "isArray": false,
                 "originDimName": "snmp.netware.device_ifname"
@@ -375,7 +375,7 @@
         "description": "通过SNMP协议采集接口速率，基于ifHCInOctets计算接口每秒流入字节数，通过lookup关联接口名称，单位为bytes/sec",
         "dims": [
             {
-                "dimDisplayName": "",
+                "dimDisplayName": "接口名称",
                 "dimName": "snmp_netware_device_ifname",
                 "isArray": false,
                 "originDimName": "snmp.netware.device_ifname"
@@ -399,7 +399,7 @@
         "description": "通过SNMP协议采集接口发送的流量，使用OID 1.3.6.1.2.1.31.1.1.1.10 (ifHCOutOctets)获取64位计数器接口输出字节数，通过lookup关联接口名称，单位为字节",
         "dims": [
             {
-                "dimDisplayName": "",
+                "dimDisplayName": "接口名称",
                 "dimName": "snmp_netware_device_ifname",
                 "isArray": false,
                 "originDimName": "snmp.netware.device_ifname"
@@ -423,7 +423,7 @@
         "description": "通过SNMP协议采集接口速率，基于ifHCOutOctets计算接口每秒流出字节数，通过lookup关联接口名称，单位为bytes/sec",
         "dims": [
             {
-                "dimDisplayName": "",
+                "dimDisplayName": "接口名称",
                 "dimName": "snmp_netware_device_ifname",
                 "isArray": false,
                 "originDimName": "snmp.netware.device_ifname"
@@ -447,7 +447,7 @@
         "description": "通过SNMP协议采集流入的错误报文数，使用OID 1.3.6.1.2.1.2.2.1.14 (ifInErrors)获取接口输入错误数，通过lookup关联接口名称",
         "dims": [
             {
-                "dimDisplayName": "",
+                "dimDisplayName": "接口名称",
                 "dimName": "snmp_netware_device_ifname",
                 "isArray": false,
                 "originDimName": "snmp.netware.device_ifname"
@@ -471,7 +471,7 @@
         "description": "通过SNMP协议采集流出的错误报文数，使用OID 1.3.6.1.2.1.2.2.1.20 (ifOutErrors)获取接口输出错误数，通过lookup关联接口名称",
         "dims": [
             {
-                "dimDisplayName": "",
+                "dimDisplayName": "接口名称",
                 "dimName": "snmp_netware_device_ifname",
                 "isArray": false,
                 "originDimName": "snmp.netware.device_ifname"
@@ -495,13 +495,13 @@
         "description": "通过SNMP协议采集，使用OID获取设备温度高阈值。采集方式：SNMP GET/WALK命令，数据类型为gauge，通过entPhysicalClass过滤设备类型为9的实体",
         "dims": [
             {
-                "dimDisplayName": "",
+                "dimDisplayName": "温度传感器名称",
                 "dimName": "snmp_netware_temperature_name",
                 "isArray": false,
                 "originDimName": "snmp.netware.temperature_name"
             },
             {
-                "dimDisplayName": "",
+                "dimDisplayName": "温度传感器索引",
                 "dimName": "snmp_netware_temperature_index",
                 "isArray": false,
                 "originDimName": "snmp.netware.temperature_index"
@@ -525,7 +525,7 @@
         "description": "通过SNMP协议采集接口流入错误速率，基于ifInErrors计算接口每秒流入错误包数，通过lookup关联接口名称",
         "dims": [
             {
-                "dimDisplayName": "",
+                "dimDisplayName": "接口名称",
                 "dimName": "snmp_netware_device_ifname",
                 "isArray": false,
                 "originDimName": "snmp.netware.device_ifname"
@@ -549,7 +549,7 @@
         "description": "通过SNMP协议采集接口流出错误速率，基于ifOutErrors计算接口每秒流出错误包数，通过lookup关联接口名称",
         "dims": [
             {
-                "dimDisplayName": "",
+                "dimDisplayName": "接口名称",
                 "dimName": "snmp_netware_device_ifname",
                 "isArray": false,
                 "originDimName": "snmp.netware.device_ifname"
@@ -573,7 +573,7 @@
         "description": "通过SNMP协议采集接口上行带宽利用率，基于ifHCInOctets和ifSpeed计算，通过lookup关联接口名称，单位为百分比",
         "dims": [
             {
-                "dimDisplayName": "",
+                "dimDisplayName": "接口名称",
                 "dimName": "snmp_netware_device_ifname",
                 "isArray": false,
                 "originDimName": "snmp.netware.device_ifname"
@@ -597,7 +597,7 @@
         "description": "通过SNMP协议采集接口下行带宽利用率，基于ifHCOutOctets和ifSpeed计算，通过lookup关联接口名称，单位为百分比",
         "dims": [
             {
-                "dimDisplayName": "",
+                "dimDisplayName": "接口名称",
                 "dimName": "snmp_netware_device_ifname",
                 "isArray": false,
                 "originDimName": "snmp.netware.device_ifname"
@@ -621,7 +621,7 @@
         "description": "通过SNMP协议采集接口流入的丢弃报文累计数，使用OID 1.3.6.1.2.1.2.2.1.13 (ifInDiscards)，通过lookup关联接口名称",
         "dims": [
             {
-                "dimDisplayName": "",
+                "dimDisplayName": "接口名称",
                 "dimName": "snmp_netware_device_ifname",
                 "isArray": false,
                 "originDimName": "snmp.netware.device_ifname"
@@ -645,7 +645,7 @@
         "description": "基于device_ifindiscards按接口计算每秒流入的丢弃报文数，通过lookup关联接口名称，单位为个/s",
         "dims": [
             {
-                "dimDisplayName": "",
+                "dimDisplayName": "接口名称",
                 "dimName": "snmp_netware_device_ifname",
                 "isArray": false,
                 "originDimName": "snmp.netware.device_ifname"
@@ -669,7 +669,7 @@
         "description": "通过SNMP协议采集接口流出的丢弃报文累计数，使用OID 1.3.6.1.2.1.2.2.1.19 (ifOutDiscards)，通过lookup关联接口名称",
         "dims": [
             {
-                "dimDisplayName": "",
+                "dimDisplayName": "接口名称",
                 "dimName": "snmp_netware_device_ifname",
                 "isArray": false,
                 "originDimName": "snmp.netware.device_ifname"
@@ -693,7 +693,7 @@
         "description": "基于device_ifoutdiscards按接口计算每秒流出的丢弃报文数，通过lookup关联接口名称，单位为个/s",
         "dims": [
             {
-                "dimDisplayName": "",
+                "dimDisplayName": "接口名称",
                 "dimName": "snmp_netware_device_ifname",
                 "isArray": false,
                 "originDimName": "snmp.netware.device_ifname"
@@ -717,7 +717,7 @@
         "description": "通过SNMP协议采集接口双工状态，使用OID 1.3.6.1.2.1.10.7.2.1.19 (dot3StatsDuplexStatus)，1=未知 2=半双工 3=全双工，通过lookup关联接口名称",
         "dims": [
             {
-                "dimDisplayName": "",
+                "dimDisplayName": "接口名称",
                 "dimName": "snmp_netware_device_ifname",
                 "isArray": false,
                 "originDimName": "snmp.netware.device_ifname"
@@ -758,7 +758,7 @@
         "description": "通过SNMP协议采集接口光模块接收光功率，H3C使用OID 1.3.6.1.4.1.25506.2.70.1.1.1.9、华为使用OID 1.3.6.1.4.1.2011.5.25.31.1.1.3.1.8，原值乘0.01换算为dBm，通过lookup关联接口名称",
         "dims": [
             {
-                "dimDisplayName": "",
+                "dimDisplayName": "接口名称",
                 "dimName": "snmp_netware_device_ifname",
                 "isArray": false,
                 "originDimName": "snmp.netware.device_ifname"
@@ -782,7 +782,7 @@
         "description": "通过SNMP协议采集接口光模块发送光功率，H3C使用OID 1.3.6.1.4.1.25506.2.70.1.1.1.12、华为使用OID 1.3.6.1.4.1.2011.5.25.31.1.1.3.1.9，原值乘0.01换算为dBm，通过lookup关联接口名称",
         "dims": [
             {
-                "dimDisplayName": "",
+                "dimDisplayName": "接口名称",
                 "dimName": "snmp_netware_device_ifname",
                 "isArray": false,
                 "originDimName": "snmp.netware.device_ifname"
@@ -806,7 +806,7 @@
         "description": "通过SNMP协议采集H3C旧版本设备接口光模块接收光功率，使用OID 1.3.6.1.4.1.2011.10.2.70.1.1.1.9，原值乘0.01换算为dBm，通过lookup关联接口名称；仅H3C品牌采集",
         "dims": [
             {
-                "dimDisplayName": "",
+                "dimDisplayName": "接口名称",
                 "dimName": "snmp_netware_device_ifname",
                 "isArray": false,
                 "originDimName": "snmp.netware.device_ifname"
@@ -830,7 +830,7 @@
         "description": "通过SNMP协议采集H3C旧版本设备接口光模块发送光功率，使用OID 1.3.6.1.4.1.2011.10.2.70.1.1.1.12，原值乘0.01换算为dBm，通过lookup关联接口名称；仅H3C品牌采集",
         "dims": [
             {
-                "dimDisplayName": "",
+                "dimDisplayName": "接口名称",
                 "dimName": "snmp_netware_device_ifname",
                 "isArray": false,
                 "originDimName": "snmp.netware.device_ifname"
@@ -854,7 +854,7 @@
         "description": "端口运行状态码(ifOperStatus)对应的实际状态文本：up / down / testing / unknown / dormant / notPresent / lowerLayerDown，标准之外的取值记 other(<码>)；与端口link状态（状态码）按端口同行输出，用于在视图里直接看端口是 up 还是 down；阈值类告警条件配在状态码上，端口状态告警的「状态不等于 up」条件用本指标",
         "dims": [
             {
-                "dimDisplayName": "",
+                "dimDisplayName": "接口名称",
                 "dimName": "snmp_netware_device_ifname",
                 "isArray": false,
                 "originDimName": "snmp.netware.device_ifname"
@@ -878,7 +878,7 @@
         "description": "按接口接收光功率所在区间分档：normal 正常；low_warning 偏低（预警，低于 -12 dBm）；low_alarm 过低（告警，低于 -15 dBm）；high_warning 偏高（预警，高于 +3 dBm）；high_alarm 过高（告警，高于 +5 dBm）。只对 link up、有接收读数的端口输出。门限是通用值，不读取光模块自身的门限；长距模块（ER、ZR 等）的接收灵敏度低于 -15 dBm，正常的接收读数也会被判成过低",
         "dims": [
             {
-                "dimDisplayName": "",
+                "dimDisplayName": "接口名称",
                 "dimName": "snmp_netware_device_ifname",
                 "isArray": false,
                 "originDimName": "snmp.netware.device_ifname"
@@ -902,7 +902,7 @@
         "description": "按接口发送光功率所在区间分档：normal 正常；low_warning 偏低（预警，低于 -12 dBm）；low_alarm 过低（告警，低于 -15 dBm）；high_warning 偏高（预警，高于 +3 dBm）；high_alarm 过高（告警，高于 +5 dBm）。只对 link up、有发送读数的端口输出。门限是通用值，不读取光模块自身的门限；百兆光模块的发送功率本身就低（约 -19 到 -14 dBm），正常的读数会被判成偏低或过低",
         "dims": [
             {
-                "dimDisplayName": "",
+                "dimDisplayName": "接口名称",
                 "dimName": "snmp_netware_device_ifname",
                 "isArray": false,
                 "originDimName": "snmp.netware.device_ifname"

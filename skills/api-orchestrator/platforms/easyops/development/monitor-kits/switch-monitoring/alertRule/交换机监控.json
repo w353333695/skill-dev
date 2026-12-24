@@ -3,7 +3,7 @@
  "objectId": "SWITCH@ONEMODEL",
  "priority": 50,
  "_rule_name_format": "{objectName}{appSystemName}{serviceSetName}交换机告警规则",
- "_source_template": "交换机监控_告警规则模板_0.1.6.xlsx",
+ "_source_template": "交换机监控_告警规则模板_0.1.7.xlsx",
  "alertConditionStrategy": [
   {
    "instanceId": "alertConditions-strategy-814a48c07304",
@@ -431,7 +431,7 @@
      "alertDims": [],
      "dims": [
       {
-       "dimDisplayName": "",
+       "dimDisplayName": "接口名称",
        "dimName": "snmp_netware_device_ifname",
        "isArray": false,
        "originDimName": "snmp.netware.device_ifname"
@@ -446,7 +446,7 @@
      "alertDims": [],
      "dims": [
       {
-       "dimDisplayName": "",
+       "dimDisplayName": "接口名称",
        "dimName": "snmp_netware_device_ifname",
        "isArray": false,
        "originDimName": "snmp.netware.device_ifname"

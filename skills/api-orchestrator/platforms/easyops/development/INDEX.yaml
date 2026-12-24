@@ -5,7 +5,7 @@ items:
     name: Oracle监控套件源码与离线回放
     category: monitor-kits
     files: [monitor-kits/oracle-monitoring, scripts/build_oracle_monitor_kit.py, tests/monitor-kits/test_oracle_monitor.py, tests/monitor-kits/fixtures/oracle, docs/monitor-kits/Oracle监控_sqlplus多实例_2026-12-11.md]
-    version: "0.1.5"
+    version: "0.1.6"
     history:
       - {ver: "0.1.5", date: "2026-12-14", change: "SQL 语句补结束符（0.1.4 及以前在真库上一条查询都没执行过）；回放桩按 SQL*Plus 执行语义重写并加守住桩的用例；sqlplus stderr 并入输出、报错归到具体的段；没授权时给出可直接执行的授权语句；表空间拆成永久/临时主查询/临时备用查询三条；主查询超时保留已返回的段"}
       - {ver: "0.1.4", date: "2026-12-14", change: "数据库指标不再依赖进程列表里有没有本地监听器：ASM / SCAN 监听器那一轮回退到本机承担数据库实例的监听器，轮间按实例去重（失败也复用）"}
@@ -13,6 +13,7 @@ items:
       - {ver: "0.1.2", date: "2026-12-11", change: "连接地址参数 hostIp 可见可改（监听在 VIP / SCAN IP 上时手动修改）；新增隐藏参数 instanceIp 只用于本机判断"}
       - {ver: "0.1.1", date: "2026-12-11", change: "结果缓存目录不可用时回退系统临时目录；回放扩展到真实 Python 2.7.18；DEBUG 增加 TRACE 叙事行并修复 py2 中文二次转义；阈值类告警窗口改用 3 点；已导入 192.168.110.24 并激活"}
       - {ver: "0.1.0", date: "2026-12-11", change: "初版：sqlplus 连接 Oracle（本地/远端），按 CMDB 实例 processList 逐进程取实例名/执行用户/端口；120 指标/17 指标集，告警 55 条逐条对齐 Zabbix 导出的 6 个 Oracle 模板；兼容基线 Oracle 19.0；仅 Linux；DEBUG 输出 VERDICT/DIAGNOSIS 逐步骤诊断；63 项离线回放"}
+      - {ver: "0.1.6", date: "2026-12-24", change: "0.1.6：别名指标的维度显示名改成中文（对照表 scripts/dim_display_names.py），构建脚本的 dim_rows 改为查表；86 项回归通过，含真实 Python 2.7"}
     scenario: Oracle 数据库 sqlplus 监控，多监听器/多实例自动发现，Zabbix 指标阈值迁移
     notes: "成品包查 ../hub/INDEX.yaml；回放桩在 tests/monitor-kits/fixtures/oracle；尚未在真实 Oracle 19c 实例上采集"
     added: "2026-12-11"
@@ -20,10 +21,11 @@ items:
     name: IBM MQ REST API监控套件源码
     category: monitor-kits
     files: [monitor-kits/ibmmq-api-monitoring/plugin.yaml, monitor-kits/ibmmq-api-monitoring/src/ibmmq_api_monitor.py, monitor-kits/ibmmq-api-monitoring/metric_set.json, monitor-kits/ibmmq-api-monitoring/origin_metric.json, monitor-kits/ibmmq-api-monitoring/alias_metric.json]
-    version: "0.1.1"
+    version: "0.1.2"
     history:
       - {ver: "0.1.1", date: "2026-12-02", change: "补齐EasyOps导入预检所需的.orig和Secret参数，生成可导入版本"}
       - {ver: "0.1.0", date: "2026-12-02", change: "新增基于IBM MQ REST Admin API的队列管理器、队列、监听器和通道监控采集器；复用现有IBM MQ指标定义，进程资源指标不由API采集"}
+      - {ver: "0.1.2", date: "2026-12-24", change: "0.1.2：别名指标的维度显示名改成中文（对照表 scripts/dim_display_names.py）；仍为开发态源码，未打包、未进 Hub"}
     scenario: IBM MQ远程REST API监控
     notes: "需要IBM MQ REST Admin API地址、队列管理器和只读认证；未执行真实环境调用"
     added: "2026-12-02"
@@ -43,6 +45,7 @@ items:
     files: [monitor-kits/storage-snmp-monitoring, tests/monitor-kits/test_storage_snmp_huawei.py, docs/monitor-kits/华为存储SNMP校准_2026-11-11.md]
     history:
       - {date: "2026-11-11", change: "0.1.7；2011.2.91识别、类型解析、复合索引、MiB换算与硬件采集；6项回归、导入及重新导出验证通过"}
+      - {date: "2026-12-24", change: "0.1.11；别名指标的维度显示名改成中文（ip、resourceIndex、resourceName、resourceType、vendor），在 0.1.10 成品上原位改写，源码目录同步；告警模板改名 0.1.11、内容不变"}
     scenario: 华为OceanStor身份树和数据树分离、容量单位和复合索引排障
     notes: "配置环境instanceId=65fd44441db01；完整walk回放通过不等于真机采集或激活验收"
     added: "2026-11-11"
@@ -54,6 +57,7 @@ items:
     history:
       - {date: "2026-11-12", change: "0.1.1；成品包仅保留XLSX告警模板，避免重复告警定义；8项离线回归与导入回读通过"}
       - {date: "2026-11-12", change: "0.1.0初版开发；新增isMonitor字段并标记3个测试实例"}
+      - {date: "2026-12-24", change: "0.1.24；别名指标的维度显示名改成中文（cmdline、deployInstanceId、hostInstanceId、installPath、port），采集脚本与 package.conf 版本号同步；31 项回归通过"}
     scenario: HOST模型关联ARTIFACT_INST@ONEMODEL部署实例的本机监控套件开发
     notes: "成品在../hub/monitor-kits/监控套件_主机部署实例监控_0.1.1.zip；套件已导入为66010484e0751并回读available；OpenAPI真实调用和真机采集待验收。"
     added: "2026-11-12"
@@ -72,6 +76,7 @@ items:
     files: [monitor-kits/port-probe-monitoring, tests/monitor-kits/test_port_probe_monitor.py, scripts/build_port_probe_monitor_kit.py, docs/monitor-kits/应用服务端口拨测_端口状态指标_2026-12-18.md]
     history:
       - {date: "2026-12-18", change: "1.1.0；在 1.0.0 导出包上加端口状态文本指标，重写连接结果判定；37 项离线回归通过，含真实 Python 2.7 回放"}
+      - {date: "2026-12-24", change: "1.1.1；别名指标的维度显示名改成中文（socket_addr→拨测地址），采集脚本版本号同步；37 项回归通过，含真实 Python 2.7"}
     scenario: SERVICE 模型 TCP 端口拨测套件开发，端口状态文本指标说明不通的原因
     notes: "成品在../hub/monitor-kits/监控套件_应用服务端口拨测_1.1.0.zip；未导入配置环境，未在平台上查看文本值。"
     added: "2026-12-18"
@@ -105,6 +110,7 @@ items:
       - {date: "2026-12-16", change: "交付1.2.3；告警拆成两个模板：常规阈值（条件关系or，17→16条，去掉端口link状态）与端口状态（条件关系and：状态码发生变化且不等于1，scripts/alert_status_and.py 构造）；22项包测试通过；「且」规则的实际触发与Excel导入未在平台上实测，未导入配置环境"}
       - {date: "2026-12-16", change: "交付1.2.4；告警合回一个两行模板（一条规则两组条件策略）；端口状态这组「且」条件改成两个指标：端口link状态码突增突降 且 端口link实际状态（Python版交换机监控的文本指标）不等于up；23项包测试通过；「且」条件的实际触发与多行xlsx导入未实测，未导入配置环境"}
       - {date: "2026-12-16", change: "交付1.2.5；不再产出告警模板，构建脚本只打ZIP（告警条件的定义搬到 build_switch_monitor_kit.py）；readme说明交换机模型的告警规则改由Python版「交换机监控」交付；14项测试通过；未导入配置环境"}
+      - {date: "2026-12-24", change: "1.2.6；别名指标的维度显示名由空改成中文（snmp_netware_* 的索引与名称、接口名称），readme 补说明；14 项回归通过"}
     scenario: 通用交换机监控维护与光纤交换机监控离线诊断
     notes: "1.1.9见 docs/monitor-kits/交换机与光纤交换机监控_2026-11-09.md，1.2.0见 docs/monitor-kits/网络设备监控对齐Zabbix_2026-12-11.md，1.2.1见 docs/monitor-kits/网络设备监控_端口状态告警改diff与现网告警分析_2026-12-14.md；测试位于 tests/monitor-kits/，成品在Hub。metricbeat 型做不了数值到文本的映射，端口实际状态另做了 Python 实现版「交换机监控」（见下一条）。"
 
@@ -120,6 +126,7 @@ items:
       - {date: "2026-12-17", change: "交付0.1.4：用户要求加一个字符串类型的光功率状态、从实际光功率计算、按最佳实践分几个状态：新增文本指标 snmp.netware.device_ifpower_state「端口光功率状态」，由同一行的收、发光功率算出，取两个方向里最差的一档。档位参照光模块数字诊断（SFF-8472 DOM）的分法：normal 正常、low_warning 偏低（预警）、low_alarm 过低（告警）、high_warning 偏高（预警）、high_alarm 过高（告警）。门限对收、发相同（dBm）：低于 -15 过低（与现网 Zabbix 的「光口收发光功率异常」同一口径）、-15 到 -12 偏低（距告警线不足 3 dB）、-12 到 +3 正常、+3 到 +5 偏高、高于 +5 过高；是通用值，不读取光模块自身的门限。只对 link up 且有光功率读数的端口输出；有端口不在正常范围时 DEBUG 的 [DIAGNOSIS] 列出（[WARN] OPTICAL_ABNORMAL）。告警规则这次没有改（光功率仍是数值条件 < -15 dBm）。别名 36 → 37；脚本测试 60 项、包测试 24 项通过（含真实 Python 2.7 回放）；未导入配置环境"}
       - {date: "2026-12-18", change: "交付0.1.5：用户要求数值和状态都分接收、发送：光功率状态由 0.1.4 合在一起的 snmp.netware.device_ifpower_state「端口光功率状态」（取两个方向里最差的一档；0.1.4 没有部署）改为两个文本指标 snmp.netware.device_ifrxpower_state「接口接收光功率状态」、snmp.netware.device_iftxpower_state「接口发送光功率状态」，各由同一行的接收、发送光功率算出、互不影响；档位与门限不变（dBm：低于 -15 过低、-15 到 -12 偏低、-12 到 +3 正常、+3 到 +5 偏高、高于 +5 过高，通用值，不读取模块自身的门限）；只对 link up 的端口输出，哪个方向有读数就输出哪个方向的状态，H3C 旧版 OID 的光功率同样算状态；别名 37 → 38；光功率数值指标不变；DEBUG 的 [DIAGNOSIS]（[WARN] OPTICAL_ABNORMAL）逐项写端口、方向、档位、读数；告警模板内容不变（文件版本号跟随）；脚本测试 61 项、包测试 24 项通过（含真实 Python 2.7 回放）；未导入配置环境"}
       - {date: "2026-12-21", change: "交付0.1.6（采集慢与 run timeout，起因与取舍见 交换机监控_Python实现_2026-12-15.md）：用户反馈「交换机采集很多 run timeout」并提供 H3C S10506 的真机 DEBUG 日志（脚本 0.1.5 逐行 snmpwalk：一次采集 172.7 秒，18/32 条命令耗时是 6 秒的整数倍多，按耗时估算 21 次超时重传、等待 126 秒）。SnmpClient.walk() 改为 v2c / v3 优先 snmpbulkwalk（-Cr10，BULK_ROWS），三种自动回退：命令不存在、报错或超时（超时或连续两次报错后停用批量）、还没取到过数据时遇到没有数据的表就用 snmpwalk 复核；有没有数据按「键带索引的行数」判断（net-snmp 对缺失的表回一行 No Such Object，输出并不为空——对着真机日志核对才发现，回放桩的格式和真机不同）。新增 SnmpClient.commands / stats()、report_snmp()、snmp_delay_diagnosis()（SNMP_RETRANSMIT，排在诊断最前面）；光功率占位值过滤 optical_reading_valid()（华为 -1、H3C 2147483647、|原值| ≥ 100 万一律无效）；missing_metrics() 把 H3C 新旧两组光功率 OID 按二选一处理，[SUMMARY] 的已输出项数同步；缺光功率的原因由 _optical_missing_reason() 生成并补占位值说明。新增真机样例 fixtures/switch/h3c_s10506_comware7.json（由日志的命令原文块解析，不含设备 IP 与团体名）；回放桩 fixtures/router/snmpstub.py 新增 ROUTER_STUB_SLEEP / BULK_FAIL / BULK_ERROR / BULK_EMPTY（不设置时行为不变，路由器测试不受影响）；新增 18 项用例。脚本测试 79 项、包测试 24 项通过（含真实 Python 2.7 回放）；批量遍历没有在真机上跑过；未导入配置环境"}
+      - {date: "2026-12-24", change: "0.1.7；别名指标的维度显示名由空改成中文，构建脚本改为查对照表（不再留空），采集脚本版本号同步、readme 补说明；103 项回归通过，含真实 Python 2.7"}
     scenario: 交换机监控（Python实现，SWITCH@ONEMODEL，品牌自适应SNMP）源码、指标定义与离线回归维护
     notes: "成品在Hub；设计取舍（为什么复用同名别名、为什么告警规则挂在本套件、为什么不带模型文件）见 docs/monitor-kits/交换机监控_Python实现_2026-12-15.md；设备级OID全部是完整的列OID常量，测试会拿 metricbeat 型套件的采集模板逐个核对。 0.1.5 起光功率状态是接收、发送两个文本指标（0.1.4 合在一起的那个已被取代），说明见 docs/monitor-kits/网络设备监控_端口光功率状态_2026-12-17.md。 0.1.6 起遍历用 snmpbulkwalk、DEBUG 里有超时重传统计，见同一篇文档「采集慢与 run timeout」。"
 
@@ -136,6 +143,7 @@ items:
       - {date: "2026-12-16", change: "1.4.4按用户指令导入配置环境192.168.110.24并激活：import_update code=0，kit.activate totalStatus=success（指标集33、告警规则1）；重新导出后包内规则与上传包逐项一致；生成的告警规则662bcc9a5d5b9默认未启用，未建采集任务；「且」条件的实际触发未验证"}
       - {date: "2026-12-17", change: "交付1.4.5：用户要求路由器监控也加上字符型的光功率状态指标：新增文本指标 m_port_power_state「端口光功率状态」（别名 33 → 34），由同一行的收、发光功率算出，档位、门限与交换机监控 0.1.4 的同一指标一字不差（共用的参考定义 scripts/optical_state.py）。为了让状态算得对，同时改了两处：光功率表的索引不是接口索引时（部分华为机型按端口实体编号）经「实体索引 → 实体名 → 接口名」对应到接口，之前这类设备一行都对不上；华为光功率表里 -1（未插光模块）的行不输出，之前 link up 的端口会输出 -0.01 dBm。有端口不在正常范围时 DEBUG 的 [DIAGNOSIS] 登记一条 [WARN] OPTICAL_ABNORMAL。告警规则、仪表盘没有改（光功率仍是数值条件 < -15 dBm）。路由器脚本测试 58 项、包测试 23 项通过（含真实 Python 2.7 回放）；未导入配置环境"}
       - {date: "2026-12-18", change: "交付1.4.6：用户要求数值和状态都分接收、发送：光功率状态由 1.4.5 合在一起的 m_port_power_state「端口光功率状态」（取两个方向里最差的一档；1.4.5 没有部署）改为两个文本指标 m_port_rxpower_state「端口接收光功率状态」、m_port_txpower_state「端口发送光功率状态」，各由同一行的接收、发送光功率算出、互不影响；档位与门限不变，与交换机监控 0.1.5 相同（共用的参考定义 scripts/optical_state.py）；别名 34 → 35；1.4.5 的两处配套改动随本版发布：按端口实体编号的光功率表经实体名对应到接口、华为表里 -1 的读数不输出；修正构建脚本——从 METRICS 删掉的指标不会自动清出定义文件（第一次重建时 m_port_power_state 残留、指标数 36），新增 RETIRED_METRIC_KEYS，重建用例断言旧指标不残留；顺带删掉上一轮测试文件里重复定义的 RouterOpticalStateTest；告警模板内容不变（文件版本号跟随）；脚本测试 58 项、包测试 23 项通过（含真实 Python 2.7 回放）；未导入配置环境"}
+      - {date: "2026-12-24", change: "1.4.7；别名指标的维度显示名由空改成中文，采集脚本版本号同步、readme 补说明；81 项回归通过，含真实 Python 2.7"}
     scenario: 路由器监控（ROUTER@ONEMODEL，品牌自适应SNMP）源码、告警模板与离线回归维护
     notes: "成品在Hub；改动说明见docs/monitor-kits/网络设备监控对齐Zabbix_2026-12-11.md；未真机采集，仅支持Linux执行节点。 1.4.6 起光功率状态是接收、发送两个文本指标（1.4.5 合在一起的那个未部署、已被取代），说明见 docs/monitor-kits/网络设备监控_端口光功率状态_2026-12-17.md。"
 
@@ -406,7 +414,7 @@ items:
     name: 操作系统SNMP监控套件源码
     category: monitor-kits
     files: [monitor-kits/os-snmp-monitoring]
-    version: "0.1.12"
+    version: "0.1.14"
     history:
       - {ver: "0.1.12", date: "2026-11-19", change: "内存使用率改为去除Shared/Buffer/Cache的有效口径并新增已用与共享内存指标；分区仅采集固定磁盘，规范Linux挂载点和Windows盘符，默认排除/boot与/boot/efi"}
       - {ver: "0.1.11", date: "2026-11-06", change: "指标存储ID保持下划线格式；别名displayName和description改为带操作系统SNMP前缀的中文；补充别名本地化知识"}
@@ -421,6 +429,7 @@ items:
       - {ver: "0.1.2", date: "2026-11-05", change: "按实测模型详情改为绑定HOST（无@ONEMODEL后缀），移除snmp_conf假设；SNMP凭证改为任务参数"}
       - {ver: "0.1.1", date: "2026-11-05", change: "改为直接绑定现有HOST@ONEMODEL，不再随包导入自建操作系统模型"}
       - {ver: "0.1.0", date: "2026-11-04", change: "新增Linux/Windows带内SNMP监控，基于HOST-RESOURCES-MIB、IF-MIB、UCD-SNMP-MIB；与物理服务器BMC套件分离"}
+      - {ver: "0.1.14", date: "2026-12-24", change: "0.1.14：别名指标的维度显示名改成中文（ip、osType、resourceIndex、resourceName、resourceType）；在 0.1.13 成品上原位改写，源码目录同步"}
     scenario: Linux/Windows操作系统带内SNMP监控采集器、指标、告警和配置说明
     notes: "不采集iDRAC/iLO/XCC/iBMC及风扇、电源、温度等BMC硬件指标"
     added: "2026-11-04"
@@ -535,9 +544,20 @@ items:
     name: SVC监控套件源码与离线回归
     category: monitor-kits
     files: [monitor-kits/svc-monitoring, tests/monitor-kits/test_svc_monitor.py, tests/monitor-kits/fixtures/svc, scripts/build_svc_monitor_kit.py, docs/monitor-kits/SVC监控_存储池实际状态指标_2026-12-24.md]
-    version: "1.0.12"
+    version: "1.0.13"
     history:
       - {ver: "1.0.12", date: "2026-12-24", change: "在 Hub 的 1.0.11 成品包上建立源码目录；新增存储池实际状态文本指标并按公共打包规范整理；34 项离线回归通过，含真实 Python 2.7 回放"}
+      - {ver: "1.0.13", date: "2026-12-24", change: "1.0.13：别名指标的维度显示名改成中文（ip、node_name、pool_name、port_name）；34 项回归通过，含真实 Python 2.7"}
     scenario: IBM SVC / Spectrum Virtualize 存储监控脚本型套件开发，存储池状态码与实际状态两个指标
     notes: "成品在../hub/monitor-kits/监控套件_SVC监控_1.0.12.zip；未导入配置环境（环境里没有这个套件），未真机采集；validate_monitor_kit 仍报 1 项存量问题（告警规则引用 12 个未定义指标）。"
+    added: "2026-12-24"
+  - id: dim-display-names-rule
+    name: 监控套件指标与维度显示名用中文（规定、对照表与工具）
+    category: monitor-kits
+    files: [scripts/dim_display_names.py, scripts/translate_dim_display_names.py, scripts/validate_monitor_kit.py, tests/monitor-kits/test_monitor_kit_validator.py, docs/monitor-kits/指标与维度显示名用中文_2026-12-24.md]
+    version: "1.0.0"
+    history:
+      - {ver: "1.0.0", date: "2026-12-24", change: "初版：用户立规——别名指标的显示名、维度的显示名都要是中文。共用的对照表 dim_display_names.py（按维度名查）；translate_dim_display_names.py 的 check / apply / set-version / rezip / repack；validate_monitor_kit.py 阻断显示名不是中文的包（专有名词白名单只有 Domain ID）。12 个存量套件同日按此翻译并各升一个版本"}
+    scenario: 新增或修改监控套件的别名指标、维度时查译名；给存量套件补中文显示名；校验包里的显示名
+    notes: "译名只登记在 scripts/dim_display_names.py 一处：同一个维度名在所有套件里用同一个显示名。维度显示名为什么必须中文、各套件改了什么，见 docs/monitor-kits/指标与维度显示名用中文_2026-12-24.md"
     added: "2026-12-24"

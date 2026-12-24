@@ -43,7 +43,7 @@ VALIDATOR = DEVELOPMENT / "scripts/validate_monitor_kit.py"
 BUILD_TMP = REPO_ROOT / "tmp/generic-switch-monitoring-build"
 NAME = "通用交换机监控"
 OBJECT_ID = "SWITCH@ONEMODEL"
-VERSION = "1.2.5"
+VERSION = "1.2.6"
 
 IF_LABEL = "snmp.netware.device_ifname"
 
@@ -69,7 +69,9 @@ def read_json(relative):
 
 # 1.1.9（git 历史版本）的内容指纹：用于断言「已有的不动」。
 ORIGIN_24_SHA = "c7111ccbf648b95bcf159bddc2b35d6645f41e620857569a99069ebc6d6a5c45"
-ALIAS_24_SHA = "aaa9ecf2b0ad41c375202dad03394dbb73abfa005664dd3945c667e617099cf8"
+# 1.2.6：前 24 个别名里维度的 dimDisplayName 由空改成中文（对照表 scripts/dim_display_names.py），其余字段与 1.1.9 相同；
+# 哈希随之更新（改之前核对过：旧文件只把维度显示名换成对照表的中文，结果与新文件逐项相等）
+ALIAS_24_SHA = "9b78399c5301e133ebcaf08b64e1c4f23d8c428b0d34834a9db7cf47b72c9c9c"
 METRIC_SET_3_SHA = "d392ef92befbc49535ba0072b11437304beaaeb40aec0892c3339811b4b9e5f1"
 FILE_SHA = {
     "SWITCH@ONEMODEL.json": "6a18d29e532783fc080584f4a87046cecfcba3500196c8fee04c0ff554ae024c",
@@ -303,7 +305,7 @@ class NewMetricsTests(unittest.TestCase):
             self.assertTrue(row["description"], name)
             if key in NEW_ORIGIN and NEW_ORIGIN[key][0]:
                 self.assertEqual(row["dims"], [{
-                    "dimDisplayName": "", "dimName": "snmp_netware_device_ifname", "isArray": False, "originDimName": IF_LABEL,
+                    "dimDisplayName": "接口名称", "dimName": "snmp_netware_device_ifname", "isArray": False, "originDimName": IF_LABEL,
                 }], name)
             else:
                 self.assertEqual(row["dims"], [], name)

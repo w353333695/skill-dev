@@ -11,7 +11,7 @@ from unittest.mock import patch
 
 class BrandCoverageTests(unittest.TestCase):
     def runtime(self):
-        default = Path(__file__).resolve().parents[3] / 'hub/monitor-kits/物理服务器SNMP监控套件_0.1.11.zip'
+        default = Path(__file__).resolve().parents[3] / 'hub/monitor-kits/监控套件_物理服务器SNMP监控_0.1.14.zip'
         with zipfile.ZipFile(os.environ.get('MONITOR_PACKAGE', str(default))) as archive:
             code = archive.read('物理服务器SNMP监控/src/物理服务器SNMP监控.py')
         namespace = {'__name__': 'brand_fixture'}

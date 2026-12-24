@@ -44,7 +44,7 @@ PY2CHECK = BASE / "scripts/py2check.py"
 PYTHON2 = os.environ.get("ORACLE_TEST_PYTHON") or ""
 DEBUG_NOTICE = (u"[VERDICT] 当前为 DEBUG 诊断模式：输出不是纯 JSON，平台不会入库"
                 u"（前端会报 json unmarshal data failed: invalid character 'C'）；排查完请把任务参数 logLevel 改回 ERROR。")
-VERSION = "0.1.5"
+VERSION = "0.1.6"
 XLSX = KIT / ("Oracle监控_告警规则模板_%s.xlsx" % VERSION)
 COMPARE = KIT / ("Oracle监控_Zabbix指标阈值比对表_%s.xlsx" % VERSION)
 

@@ -1549,11 +1549,11 @@ objects:
     source: data/sources/backend/HyperInsight/collector_plugin_service/internal/plugin_package/types.go:29-46
     fields:
       name: { type: string, anchor: true, desc: "别名指标名（dashboard/alertRule 引用此）。⚠️不能与 CMDB 模型属性ID/关系ID 同名，否则激活失败。建议加前缀 m_/mon_/metric_" }
-      displayName: { type: string, desc: "显示名" }
+      displayName: { type: string, desc: "显示名。必须是中文，不能留空或写字段名（2026-12-24 用户立规；可保留英文的专有名词登记在 development/scripts/validate_monitor_kit.py）" }
       objectId: { type: string, desc: "所属CMDB模型（同套件 relateObjectId）" }
       dataType: { type: string, enum: [double, string, long], desc: "数据类型" }
       type: { type: string, desc: "指标类型" }
-      dims: { type: array, items: object, desc: "维度定义[{dimName,originDimName,isArray,dimDisplayName}]" }
+      dims: { type: array, items: object, desc: "维度定义[{dimName,originDimName,isArray,dimDisplayName}]。dimDisplayName 必须是中文、不能留空（2026-12-24 用户立规），译名登记在 development/scripts/dim_display_names.py" }
       metricSet: { type: array, items: string, desc: "所属指标集名称数组（alias_metric.json），引用metric_set.json的name" }
       originalMetrics: { type: array, desc: "关联原始指标（origin_metric 的 key）" }
       unit: { type: string, desc: "单位" }
