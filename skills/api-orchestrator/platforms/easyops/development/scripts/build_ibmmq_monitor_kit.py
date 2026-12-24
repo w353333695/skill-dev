@@ -14,11 +14,11 @@ ROOT = Path(__file__).resolve().parents[1]
 KIT = ROOT / "monitor-kits/ibmmq-monitoring"
 HUB = ROOT.parent / "hub/monitor-kits"
 NAME = "IBM MQ监控"
-VERSION = "0.4.17"
+VERSION = "0.4.18"
 SUPPORTED_PLATFORMS = ("Linux", "Windows")
 OBJECT_ID = "IBMMQ@ONEMODEL"
-XLSX_NAME = "IBM_MQ监控_告警规则模板_0.4.17.xlsx"
-ZIP_NAME = "监控套件_IBM_MQ监控_0.4.17.zip"
+XLSX_NAME = "IBM_MQ监控_告警规则模板_0.4.18.xlsx"
+ZIP_NAME = "监控套件_IBM_MQ监控_0.4.18.zip"
 BASE_DIMS = ("ibmmqInstanceId", "qmgrName", "hostIp", "installPath")
 QUEUE_DIMS = BASE_DIMS + ("queueName",)
 CHANNEL_DIMS = BASE_DIMS + ("channelName", "channelType")
@@ -170,7 +170,7 @@ def write_definitions():
             "tagDefine": [{"name": name, "readOnly": False} for name in dims],
         })
         aliases.append({
-            "agentType": "easyops", "dataType": "double", "description": description,
+            "agentType": "easyops", "dataType": data_type, "description": description,
             "dims": dim_rows(dims), "displayName": METRIC_DISPLAY_NAMES[key], "expression": "",
             "metricSet": [metric_set], "name": key, "objectId": OBJECT_ID,
             "originalMetrics": [key], "type": "normal", "unit": unit,

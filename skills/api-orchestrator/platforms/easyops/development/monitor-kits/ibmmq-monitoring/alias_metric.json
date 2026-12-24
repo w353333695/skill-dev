@@ -1571,7 +1571,7 @@
   },
   {
     "agentType": "easyops",
-    "dataType": "double",
+    "dataType": "string",
     "description": "MQSC返回的通道状态文本",
     "dims": [
       {
