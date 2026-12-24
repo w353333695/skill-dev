@@ -544,10 +544,11 @@ items:
     name: SVC监控套件源码与离线回归
     category: monitor-kits
     files: [monitor-kits/svc-monitoring, tests/monitor-kits/test_svc_monitor.py, tests/monitor-kits/fixtures/svc, scripts/build_svc_monitor_kit.py, docs/monitor-kits/SVC监控_存储池实际状态指标_2026-12-24.md]
-    version: "1.0.13"
+    version: "1.0.14"
     history:
       - {ver: "1.0.12", date: "2026-12-24", change: "在 Hub 的 1.0.11 成品包上建立源码目录；新增存储池实际状态文本指标并按公共打包规范整理；34 项离线回归通过，含真实 Python 2.7 回放"}
       - {ver: "1.0.13", date: "2026-12-24", change: "1.0.13：别名指标的维度显示名改成中文（ip、node_name、pool_name、port_name）；34 项回归通过，含真实 Python 2.7"}
+      - {ver: "1.0.14", date: "2026-12-25", change: "1.0.14：清掉告警规则里 12 条引用未定义指标的条件，构建脚本去掉放行逻辑（校验器必须完全通过）；测试改为断言留下的 11 条条件与 hub 模板一致；36 项回归通过，含真实 Python 2.7"}
     scenario: IBM SVC / Spectrum Virtualize 存储监控脚本型套件开发，存储池状态码与实际状态两个指标
     notes: "成品在../hub/monitor-kits/监控套件_SVC监控_1.0.12.zip；未导入配置环境（环境里没有这个套件），未真机采集；validate_monitor_kit 仍报 1 项存量问题（告警规则引用 12 个未定义指标）。"
     added: "2026-12-24"

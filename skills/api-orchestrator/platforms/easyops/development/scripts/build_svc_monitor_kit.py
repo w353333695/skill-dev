@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""构建「SVC监控套件」1.0.13（源码同步 → 校验 → 打包 → 校验 ZIP → 安装到 Hub）。
+"""构建「SVC监控套件」1.0.14（源码同步 → 校验 → 打包 → 校验 ZIP → 安装到 Hub）。
 
 做什么（全部幂等，可重复执行）：
   1. 源码同步：src/SVC监控.orig → src/SVC监控.py（两者必须逐字节一致；
      脚本自己从 EASYOPS_COLLECTOR_* 环境变量读参数，不靠平台注入，所以 .py 就是 .orig 的副本）；
   2. 校验开发目录：对 monitor-kits/svc-monitoring 跑 validate_monitor_kit.py；
-  3. 打包：监控套件_SVC监控_1.0.12.zip 及 .sha256
+  3. 打包：监控套件_SVC监控_1.0.14.zip 及 .sha256
      （ZIP 单根目录且与套件同名、目录条目先于文件、目录 0755 / 文件 0664、固定时间戳 1980-01-01，
      同一份源码重复打包得到的字节相同）；
   4. 校验 ZIP：再跑一次 validate_monitor_kit.py（它会解压后按目录规则校验）；
@@ -15,10 +15,11 @@
 指标定义（origin_metric.json / alias_metric.json / metric_set.json）、plugin.yaml、readme、告警规则是
 开发目录里的静态文件，不由本脚本生成；改了它们直接重新打包即可。
 
-存量的告警问题（不是本次引入）：包内 alertRule 的 23 条条件里有 12 条引用了套件没有定义、也不输出的
-指标（卷、控制器、电源、电池、磁盘、IP 端口相关的状态和故障）。validate_monitor_kit.py 遇到会报
-「引用了未定义指标」。本脚本只放行这 12 个：出现清单之外的未定义指标都算校验失败；放行时另外对一份
-去掉 alertRule 的副本跑校验器，确认其余检查全部通过。要不要清掉这 12 条条件由使用者决定。
+告警规则（alertRule/SVC监控套件.json）里的每一条条件都必须引用套件定义的指标：validate_monitor_kit.py
+会拦住引用未定义指标的条件，本脚本不放行任何问题（1.0.13 及以前放过 12 条引用了套件没有的指标的存量条件，
+1.0.14 把它们清掉了）。配套的告警规则模板 hub/monitor-kits/SVC监控_告警规则模板_<版本>.xlsx 是 hub 里的
+独立文件，不由本脚本生成或校验；它的 R3 单元格应当与包内规则的条件逐项相同，tests/monitor-kits/test_svc_monitor.py
+里有用例核对。
 
 进包文件是显式清单 PACKAGE_FILES：开发目录里的缓存、临时文件不会被打进包。文件清单与 1.0.11 相同
 （含 STORAGE@ONEMODEL.json 和 alertRule/SVC监控套件.json）。
@@ -35,13 +36,11 @@
 """
 import argparse
 import hashlib
-import json
 import os
 import shutil
 import stat
 import subprocess
 import sys
-import tempfile
 import zipfile
 from pathlib import Path
 
@@ -51,8 +50,9 @@ KIT = BASE_DIR / "monitor-kits/svc-monitoring"
 VALIDATOR = BASE_DIR / "scripts/validate_monitor_kit.py"
 HUB_DIR = BASE_DIR.parent / "hub" / "monitor-kits"
 KIT_NAME = "SVC监控套件"                                 # 套件名 = ZIP 根目录 = plugin.yaml 的 name，不能改（改了平台会当成新套件）
-VERSION = "1.0.13"
+VERSION = "1.0.14"
 PACKAGE_NAME = "监控套件_SVC监控_%s.zip" % VERSION      # Hub 命名规范：{类别}_{名称}_{版本}.{扩展名}
+TEMPLATE_NAME = "SVC监控_告警规则模板_%s.xlsx" % VERSION   # 配套告警规则模板（hub 里的独立文件，包内规则的 _source_template 指向它）
 DEFAULT_OUTPUT = REPO_ROOT / "tmp" / "svc-monitoring-build"
 SCRIPT_NAME = "SVC监控"                               # 采集脚本的基名（plugin.yaml 的 scriptPath: src/SVC监控.py）
 SCRIPT_ORIG = KIT / "src" / (SCRIPT_NAME + ".orig")
@@ -65,14 +65,6 @@ PACKAGE_FILES = (
 )
 # 目录条目，先于全部文件写入。空字符串表示根目录
 PACKAGE_DIRS = ("", "alertRule", "src")
-# validate_monitor_kit.py 报「告警引用了未定义指标」时的文字片段
-UNDEFINED_HINT = "引用了未定义指标"
-# 1.0.11 及以前就有的存量问题：告警规则里引用了套件没有定义的指标。放行范围不超过这一组
-LEGACY_UNDEFINED_ALERT_METRICS = frozenset([
-    "m_svc_vol_status", "m_svc_canister_status", "m_svc_psu_status", "m_svc_battery_status",
-    "m_svc_drive_status", "m_svc_ip_port_status", "m_svc_canister_fault", "m_svc_psu_fault",
-    "m_svc_battery_fault", "m_svc_drive_fault", "m_svc_battery_eol", "m_svc_canister_temp",
-])
 
 
 def sha256_of(path):
@@ -95,21 +87,6 @@ def sync_script():
 
 def missing_files():
     return [rel for rel in PACKAGE_FILES if not (KIT / rel).is_file()]
-
-
-def undefined_alert_metrics(kit_dir):
-    """告警规则引用了、但 origin_metric.json / alias_metric.json 里没有的指标名。"""
-    origin = json.loads((kit_dir / "origin_metric.json").read_text(encoding="utf-8"))
-    alias = json.loads((kit_dir / "alias_metric.json").read_text(encoding="utf-8"))
-    defined = {row.get("key") for row in origin} | {row.get("name") for row in alias}
-    used = set()
-    for path in sorted((kit_dir / "alertRule").glob("*.json")):
-        data = json.loads(path.read_text(encoding="utf-8"))
-        for strategy in data.get("alertConditionStrategy") or []:
-            for condition in strategy.get("multiConditions") or []:
-                if condition.get("metricName"):
-                    used.add(condition["metricName"])
-    return used - defined
 
 
 def pack(output_dir):
@@ -147,33 +124,9 @@ def run_validator(target, cwd):
 
 
 def validate(target, cwd):
-    """校验目录或 ZIP。返回 (是否通过, 输出文本)。
-
-    校验器遇到第一个错误就停。报「引用了未定义指标」时，未定义的指标不超出 LEGACY_UNDEFINED_ALERT_METRICS
-    才算通过：另外对一份去掉 alertRule 的开发目录副本跑校验器，确认其余检查都没有问题。
-    """
+    """校验目录或 ZIP。返回 (是否通过, 输出文本)。校验器遇到第一个错误就停；本脚本不放行任何问题。"""
     code, text = run_validator(target, cwd)
-    if code == 0:
-        return True, text
-    if UNDEFINED_HINT not in text:
-        return False, text
-    undefined = undefined_alert_metrics(KIT)
-    if not undefined <= LEGACY_UNDEFINED_ALERT_METRICS:
-        return False, "%s\n告警规则引用了存量清单之外的未定义指标：%s" % (
-            text, sorted(undefined - LEGACY_UNDEFINED_ALERT_METRICS))
-    scratch = Path(tempfile.mkdtemp(prefix="svc-monitoring-validate-", dir=str(cwd)))
-    try:
-        copy = scratch / "kit"
-        shutil.copytree(str(KIT), str(copy), ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
-        for stale in (copy / "alertRule").glob("*.json"):
-            stale.unlink()
-        rest_code, rest_text = run_validator(copy, scratch)
-    finally:
-        shutil.rmtree(str(scratch), ignore_errors=True)
-    if rest_code != 0:
-        return False, "%s\n去掉 alertRule 后的其余检查也没有通过：%s" % (text, rest_text)
-    return True, "%s\n  存量问题（1.0.11 及以前就有，不是本次引入，见脚本说明）：放行；其余检查通过：%s" % (
-        text, rest_text)
+    return code == 0, text
 
 
 def hub_status():
@@ -188,8 +141,9 @@ def hub_status():
     same = sha256_of(fresh) == sha256_of(hub_zip)
     text = "Hub 成品 %s 与重新打包的结果%s（%s）" % (hub_zip.name, "逐字节一致" if same else "不一致，需要重新 --install",
                                                   sha256_of(hub_zip))
+    note = "配套模板 %s %s" % (TEMPLATE_NAME, "在" if (HUB_DIR / TEMPLATE_NAME).exists() else "不在 Hub 里")
     shutil.rmtree(str(scratch), ignore_errors=True)
-    return text, not same
+    return text + "；" + note, not same
 
 
 def main(argv=None):
@@ -216,7 +170,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
 
     if args.check:
-        # 目录校验不解压；放行存量告警问题时要对副本再校验一次，副本建在产物目录（不入库的 tmp/），不碰开发目录
+        # 目录校验不解压；产物目录（不入库的 tmp/）只是用来放校验器可能产生的临时文件，不碰开发目录
         Path(DEFAULT_OUTPUT).mkdir(parents=True, exist_ok=True)
         ok, text = validate(KIT, Path(DEFAULT_OUTPUT))
         print(text)

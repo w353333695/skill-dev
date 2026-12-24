@@ -432,15 +432,16 @@ items:
   - id: svc-monitor-kit
     name: SVC监控套件
     category: monitor-kits
-    files: [监控套件_SVC监控_1.0.13.zip, SVC监控套件_告警规则模板.xlsx]
-    version: "1.0.13"
+    files: [监控套件_SVC监控_1.0.14.zip, SVC监控_告警规则模板_1.0.14.xlsx]
+    version: "1.0.14"
     history:
       - {ver: "1.0.10", date: "2026-08-29", change: 初版入库}
       - {ver: "1.0.11", date: "2026-11-04", change: "将配套告警规则模板同步打包到 alertRule/*.json"}
       - {ver: "1.0.12", date: "2026-12-24", change: "新增文本指标「存储池实际状态」(m_svc_pool_state)：设备返回的 online / degraded / offline 分别显示，与原有的「存储池状态」(m_svc_pool_status) 同行输出；状态码、采集逻辑、告警规则和告警规则模板未变；脚本改为 .py 与 .orig 逐字节相同、JSON 输出用默认 ASCII 转义、ZIP 补上根目录条目；指标 31→32；34 项离线回归通过（Python 3 与真实 Python 2.7）；validate_monitor_kit 仍报 1 项存量问题（告警规则 23 条条件里 12 条引用了套件没有的指标）；未导入任何环境，未真机采集"}
       - {ver: "1.0.13", date: "2026-12-24", change: "别名指标的维度显示名由英文改成中文：ip→设备IP、node_name→节点名称、pool_name→存储池名称、port_name→端口名称；采集逻辑、指标、告警规则不变；升级后用更新导入并重新激活套件；readme 补说明"}
+      - {ver: "1.0.14", date: "2026-12-25", change: "清掉告警规则里 12 条引用了套件没有的指标的条件（卷、控制器、电源、电池、磁盘、IP 端口的状态与故障、控制器温度）：23 → 11 条，留下的条件和阈值不变；包内 alertRule 与配套模板同步，模板改名为 SVC监控_告警规则模板_1.0.14.xlsx；validate_monitor_kit 从此对它完全通过；36 项离线回归通过，含真实 Python 2.7；未导入任何环境"}
     scenario: IBM SVC 存储监控指标采集套件+告警规则模板
-    notes: "告警规则模板与套件配套，不单独成商品。存量问题（1.0.11 及以前就有，1.0.12 未处理）：包内告警规则和模板的 23 条条件里有 12 条引用了套件没有定义、也不输出的指标（卷、控制器、电源、电池、磁盘、IP 端口）；包里带着 STORAGE@ONEMODEL.json 模型快照；脚本没有诊断输出。开发说明见 development/docs/monitor-kits/SVC监控_存储池实际状态指标_2026-12-24.md"
+    notes: "告警规则模板与套件配套，不单独成商品，1.0.14 起文件名带版本号。引用套件没有的指标的 12 条告警条件已在 1.0.14 清掉。存量问题（1.0.11 及以前就有，未处理）：包里带着 STORAGE@ONEMODEL.json 模型快照；脚本没有诊断输出；采集脚本里的卷、控制器、电源、电池、磁盘、IP 端口函数没有被调用，这些指标也没有定义。开发说明见 development/docs/monitor-kits/SVC监控_存储池实际状态指标_2026-12-24.md"
     added: "2026-08-29"
   - id: fc-switch-monitor-kit
     name: 光纤交换机监控套件

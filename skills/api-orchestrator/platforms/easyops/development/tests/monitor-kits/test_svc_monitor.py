@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
-"""SVC监控套件 1.0.13 回归：存储池实际状态文本指标、状态码与其它指标不变、指标定义、源码规则、
-ZIP 结构、构建脚本的校验放行，以及两条采集通道在 Python 3 与真实 Python 2.7 下的回放。
+"""SVC监控套件 1.0.14 回归：存储池实际状态文本指标、状态码与其它指标不变、指标定义、源码规则、
+ZIP 结构、告警规则只引用套件有的指标、校验器全绿，以及两条采集通道在 Python 3 与真实 Python 2.7 下的回放。
 
 全部离线，不连接任何设备：REST 指向本机一个刚释放的端口，SSH / REST 的应答由 fixtures/svc 下的替身返回样例。
 样例来源：
@@ -31,6 +31,8 @@ import unittest
 import zipfile
 from pathlib import Path
 
+import openpyxl
+
 BASE = Path(__file__).resolve().parents[2]          # .../platforms/easyops/development
 REPO_ROOT = BASE.parents[4]
 KIT = BASE / "monitor-kits/svc-monitoring"
@@ -40,12 +42,33 @@ SCRIPT_ORIG = KIT / "src/SVC监控.orig"
 FIXTURES = BASE / "tests/monitor-kits/fixtures/svc"
 VALIDATOR = BASE / "scripts/validate_monitor_kit.py"
 BUILD = BASE / "scripts/build_svc_monitor_kit.py"
-HUB_ZIP = BASE.parent / "hub/monitor-kits/监控套件_SVC监控_1.0.13.zip"
+HUB_ZIP = BASE.parent / "hub/monitor-kits/监控套件_SVC监控_1.0.14.zip"
+HUB_XLSX = BASE.parent / "hub/monitor-kits/SVC监控_告警规则模板_1.0.14.xlsx"   # 配套告警规则模板（hub 里的独立文件）
 PYTHON2 = os.environ.get("KIT_TEST_PYTHON") or ""
-VERSION = "1.0.13"
+VERSION = "1.0.14"
 KIT_NAME = "SVC监控套件"
 IP = "127.0.0.1"                                     # 回环地址：REST 探测指向本机一个刚释放的端口，SSH / REST 应答都来自替身
 KEY_STATUS, KEY_STATE = "m_svc_pool_status", "m_svc_pool_state"
+# 1.0.14 清掉的 12 条告警条件所引用的指标：套件没有定义、也不输出
+REMOVED_ALERT_METRICS = {
+    "m_svc_vol_status", "m_svc_canister_status", "m_svc_psu_status", "m_svc_battery_status", "m_svc_drive_status",
+    "m_svc_ip_port_status", "m_svc_canister_fault", "m_svc_psu_fault", "m_svc_battery_fault", "m_svc_drive_fault",
+    "m_svc_battery_eol", "m_svc_canister_temp",
+}
+# 留下的 11 条条件（指标名, 比较方式, [(级别, 阈值)]）：1.0.13 的 23 条减去上面 12 条，其余原样不动
+KEPT_ALERT_CONDITIONS = [
+    ("m_svc_status", "smaller_than", [("warning", 1), ("critical", 1)]),
+    ("m_svc_node_status", "smaller_than", [("warning", 1), ("critical", 1)]),
+    ("m_svc_pool_status", "smaller_than", [("warning", 1), ("critical", 1)]),
+    ("m_svc_fc_port_status", "smaller_than", [("warning", 1), ("critical", 1)]),
+    ("m_svc_cpu_pct", "bigger_than", [("warning", 85), ("critical", 95)]),
+    ("m_svc_node_cpu_pct", "bigger_than", [("warning", 85), ("critical", 95)]),
+    ("m_svc_pool_overalloc", "bigger_than", [("warning", 100), ("critical", 150)]),
+    ("m_svc_read_latency", "bigger_than", [("warning", 15), ("critical", 30)]),
+    ("m_svc_write_latency", "bigger_than", [("warning", 15), ("critical", 30)]),
+    ("m_svc_alerts_critical", "bigger_than", [("critical", 0)]),
+    ("m_svc_alerts_warning", "bigger_than", [("warning", 10), ("critical", 30)]),
+]
 
 MANUAL_SYSTEM = (FIXTURES / "lssystem.delim.csv").read_text(encoding="utf-8")
 MANUAL_POOLS = (FIXTURES / "lsmdiskgrp.delim.csv").read_text(encoding="utf-8")
@@ -352,6 +375,29 @@ class Definitions(unittest.TestCase):
         self.assertNotIn(KEY_STATE, text)
         self.assertIn('"metricName": "m_svc_pool_status"', text)     # 告警条件仍配在状态码上
 
+    def alert_rule(self):
+        data = json.loads((KIT / "alertRule" / (KIT_NAME + ".json")).read_text(encoding="utf-8"))
+        return data, [condition for strategy in data["alertConditionStrategy"] for condition in strategy["multiConditions"]]
+
+    def test_alert_rule_keeps_the_11_defined_conditions(self):
+        data, conditions = self.alert_rule()
+        defined = {row["key"] for row in self.origin}
+        self.assertEqual([(c["metricName"], c["type"], [(x["level"], x["threshold"]) for x in c["comparators"]])
+                          for c in conditions], KEPT_ALERT_CONDITIONS)
+        for condition in conditions:
+            self.assertIn(condition["metricName"], defined)
+        text = json.dumps(data, ensure_ascii=False)
+        for name in REMOVED_ALERT_METRICS:                            # 1.0.14：引用套件没有的指标的条件已清掉
+            self.assertNotIn(name, text)
+        self.assertEqual(data["_source_template"], HUB_XLSX.name)      # 包内规则记着的来源模板 = hub 里的配套模板
+
+    def test_hub_template_matches_package_alert_rule(self):
+        if not HUB_XLSX.exists():
+            self.skipTest(u"Hub 里还没有 %s" % HUB_XLSX.name)
+        _data, conditions = self.alert_rule()
+        sheet = openpyxl.load_workbook(str(HUB_XLSX)).worksheets[0]
+        self.assertEqual(json.loads(sheet["R3"].value), conditions)   # 模板的「复合告警条件」= 包内规则的条件
+
     def test_plugin_version(self):
         text = (KIT / "plugin.yaml").read_text(encoding="utf-8")
         self.assertIn('version: "%s"' % VERSION, text)
@@ -410,32 +456,28 @@ class Package(unittest.TestCase):
                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
         return result.returncode, result.stdout + result.stderr
 
-    def test_validator_only_fails_on_the_legacy_alert_rules(self):
+    def test_validator_passes_on_zip_and_dir(self):
         zip_path, _ = self.build.pack(self.workdir)
         code, text = self.run_validator(zip_path, self.workdir)
-        self.assertNotEqual(code, 0)
-        self.assertIn(u"引用了未定义指标 m_svc_vol_status", text)      # 1.0.11 就有的存量问题，不是本次引入
-        copy = self.workdir / "kit"
-        shutil.copytree(str(KIT), str(copy))
-        for stale in (copy / "alertRule").glob("*.json"):
-            stale.unlink()
-        code, text = self.run_validator(copy, self.workdir)
+        self.assertEqual(code, 0, text)                    # 1.0.14 起全绿（1.0.13 及以前卡在引用未定义指标的告警条件上）
+        self.assertIn("version=%s, metrics=32, metricSets=6" % VERSION, text)
+        code, text = self.run_validator(KIT, self.workdir)
         self.assertEqual(code, 0, text)
-        self.assertIn("version=1.0.13, metrics=32, metricSets=6", text)
+        self.assertEqual(self.build.TEMPLATE_NAME, HUB_XLSX.name)
 
     def copy_kit(self, tag):
         copy = self.workdir / ("kit-" + tag)
         shutil.copytree(str(KIT), str(copy), ignore=shutil.ignore_patterns("__pycache__"))
         return copy
 
-    def test_build_tolerates_only_the_legacy_undefined_metrics(self):
+    def test_build_validate_has_no_allowance(self):
         original = self.build.KIT
         try:
-            ok, text = self.build.validate(KIT, self.workdir)         # 现状：只有存量问题 → 通过
+            ok, text = self.build.validate(KIT, self.workdir)
             self.assertTrue(ok, text)
-            self.assertIn(u"存量问题", text)
+            self.assertNotIn(u"存量问题", text)
 
-            copy = self.copy_kit("typo")                                 # 多出一个未定义指标 → 不通过
+            copy = self.copy_kit("typo")                                 # 告警条件引用了套件没有的指标 → 不通过
             path = copy / "alertRule" / (KIT_NAME + ".json")
             data = json.loads(path.read_text(encoding="utf-8"))
             data["alertConditionStrategy"][0]["multiConditions"][0]["metricName"] = "m_svc_typo"
@@ -443,30 +485,11 @@ class Package(unittest.TestCase):
             self.build.KIT = copy
             ok, text = self.build.validate(copy, self.workdir)
             self.assertFalse(ok)
-            self.assertIn("['m_svc_typo']", text)
-
-            copy = self.copy_kit("cleaned")                              # 清掉一条存量条件 → 仍然通过
-            path = copy / "alertRule" / (KIT_NAME + ".json")
-            data = json.loads(path.read_text(encoding="utf-8"))
-            data["alertConditionStrategy"][0]["multiConditions"] = [
-                condition for condition in data["alertConditionStrategy"][0]["multiConditions"]
-                if condition["metricName"] != "m_svc_vol_status"]
-            path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
-            self.build.KIT = copy
-            ok, text = self.build.validate(copy, self.workdir)
-            self.assertTrue(ok, text)
-
-            copy = self.copy_kit("ascii")                                # 别的校验错误 → 不通过，不放行
-            script = copy / "src" / "SVC监控.orig"
-            script.write_text(script.read_text(encoding="utf-8").replace("json.dumps(info)", "json.dumps(info, ensure_ascii=False)"),
-                               encoding="utf-8")
-            shutil.copyfile(str(script), str(copy / "src" / "SVC监控.py"))
-            self.build.KIT = copy
-            ok, text = self.build.validate(copy, self.workdir)
-            self.assertFalse(ok)
-            self.assertIn("ensure_ascii=False", text)
+            self.assertIn(u"引用了未定义指标 m_svc_typo", text)
         finally:
             self.build.KIT = original
+        for name in ("LEGACY_UNDEFINED_ALERT_METRICS", "UNDEFINED_HINT", "undefined_alert_metrics"):
+            self.assertFalse(hasattr(self.build, name), name)          # 1.0.14 起不再有放行清单
 
     def test_hub_product_matches_a_fresh_build(self):
         if not HUB_ZIP.exists():

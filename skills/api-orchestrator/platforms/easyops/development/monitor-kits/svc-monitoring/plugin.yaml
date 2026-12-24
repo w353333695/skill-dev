@@ -1,6 +1,6 @@
 type: simple-script
 name: SVC监控套件
-version: "1.0.13"
+version: "1.0.14"
 command:
     collect:
         interpreter: ""

@@ -421,7 +421,7 @@ object_model.list(查证objectId) → [按属性判定类：实例字段填写�
 
 ## SVC 监控：存储池实际状态指标（2026-12-24）
 
-Hub 里的「SVC监控套件」1.0.11 升级到 1.0.12（`STORAGE@ONEMODEL`，脚本型，SSH / REST 双通道）。存储池状态（`m_svc_pool_status`）是数值，`online` 记 1，`degraded` 和 `offline` 都是 0；按用户要求新增文本指标 `m_svc_pool_state`「存储池实际状态」，与状态码同行输出，取设备 `lsmdiskgrp` 返回的原文 online / degraded / offline，状态缺失记 unknown。依据是 IBM CLI 手册（4.1.0 版写明取值 online、degraded、offline；6.4.0 版的定义是池内优先级最高的 MDisk 状态，示例输出里有 degraded）。原有 31 个指标、告警规则、告警规则模板不变。打包按公共规范整理（`.py` 与 `.orig` 相同、默认 ASCII 转义、ZIP 根目录条目）。34 项离线回归通过（Python 3 与真实 Python 2.7）；`validate_monitor_kit.py` 仍报 1 项 1.0.11 就有的问题——告警规则 23 条条件里 12 条引用了套件没有的指标，没有处理。配置环境里没有导入过这个套件，本次也没有导入，未真机采集。细节见 `development/docs/monitor-kits/SVC监控_存储池实际状态指标_2026-12-24.md`。 1.0.13（同日）把别名指标的维度显示名改成中文（`ip`、`node_name`、`pool_name`、`port_name`），见下文「指标、维度别名的显示名用中文」。
+Hub 里的「SVC监控套件」1.0.11 升级到 1.0.12（`STORAGE@ONEMODEL`，脚本型，SSH / REST 双通道）。存储池状态（`m_svc_pool_status`）是数值，`online` 记 1，`degraded` 和 `offline` 都是 0；按用户要求新增文本指标 `m_svc_pool_state`「存储池实际状态」，与状态码同行输出，取设备 `lsmdiskgrp` 返回的原文 online / degraded / offline，状态缺失记 unknown。依据是 IBM CLI 手册（4.1.0 版写明取值 online、degraded、offline；6.4.0 版的定义是池内优先级最高的 MDisk 状态，示例输出里有 degraded）。原有 31 个指标、告警规则、告警规则模板不变。打包按公共规范整理（`.py` 与 `.orig` 相同、默认 ASCII 转义、ZIP 根目录条目）。34 项离线回归通过（Python 3 与真实 Python 2.7）；`validate_monitor_kit.py` 仍报 1 项 1.0.11 就有的问题——告警规则 23 条条件里 12 条引用了套件没有的指标，没有处理。配置环境里没有导入过这个套件，本次也没有导入，未真机采集。细节见 `development/docs/monitor-kits/SVC监控_存储池实际状态指标_2026-12-24.md`。 1.0.13（同日）把别名指标的维度显示名改成中文（`ip`、`node_name`、`pool_name`、`port_name`），见下文「指标、维度别名的显示名用中文」。 1.0.14（2026-12-25）按用户要求清掉了这 12 条告警条件（包内规则与 xlsx 模板同步，模板改名为 `SVC监控_告警规则模板_1.0.14.xlsx`），校验器对它完全通过。
 
 ## 指标、维度别名的显示名用中文（2026-12-24）
 
