@@ -1081,3 +1081,28 @@ items:
     scenario: 给一批 CMDB 模型配数据权限：①创建者或关系人才能操作（关系人按每个模型实际有的关系找）；②对指定的人放开全部实例的全部权限
     notes: "⚠️未导入任何环境。两条策略：①创建者或关系人可操作（按用户给的模型 JSON 生成，继承关系取平台内置父模型的定义，制品和应用服务取平台内置定义）；②全部权限、不作用于所有用户、不绑定主体——平台的策略只能绑所有用户 / 用户组 / 角色，不能直接绑单个用户，导入后由管理员绑定。导入前务必在目标环境逐条核实关系路径（不存在的路径会让普通账号的列表查询报错）；导入后 CMDB 是否按策略过滤、第②条绑定后的效果都未验证；第②条会让邀请用户、新建用户组、给用户组加成员三项的默认规则不再生效。74 个模型只有创建者能看；策略名导入后不可修改。包内：xlsx 与导入说明.md。"
     added: "2026-12-23"
+
+  - id: change-record-scan-tool
+    name: 实例变更记录扫描工具 + 变更记录模型
+    category: tools
+    files: [工具_实例变更记录扫描_1.0.1.tool.tar.gz, 模型_变更记录_1.0.0.json]
+    version: "1.0.1"
+    history:
+      - {ver: "1.0.0", date: "2026-12-24", change: "初版：按配置逐个「模型 × 属性」查询 CMDB 变更历史（GET /change/history，含子事件），负责人按「配置里属性下的 owner → 配置里模型的 owner → 总负责人」取第一个人，按变更记录URL 去重后写入「变更记录」模型（CHANGE_RECORD@ONEMODEL），并给每位负责人发一条通知（附变更记录实例列表 URL）；动作：预览（默认）/ 执行。192.168.110.24 沙箱预览、执行验证通过"}
+      - {ver: "1.0.1", date: "2026-12-24", change: "报告里列出给每位负责人的通知主题与正文（预览时就能看到会发出什么）；昵称对应多个用户时不再随手取一个，改为不按昵称取、继续看下一级并在报告里列出；记录按变更时间倒序。192.168.110.24 沙箱执行验证通过：同一时间窗重跑不重复写入、不重复通知"}
+    based_on: change-record-scan-tool-source
+    scenario: 扫描指定「模型 × 属性」在时间范围内的实例变更（CMDB 变更历史），把每条变更连同负责人写入「变更记录」模型并通知负责人去确认——按配置筛选用户关注的变更，按变更记录URL 去重，只通知新增的；预览/执行双动作，沙箱运行
+    notes: "工具 ID（packageId）=f332eb95816c392f321a37e5555241fa，分类 CMDB.变更管理，sandboxRun=true，超时 600 秒。192.168.110.24 / org 1888：线上有 1.0.1（vId=031cc613a5d19b9395d7ec9110f6bb67）与 1.0.0（vId=da42ec72680667401f8978551ddc040d），都是 development 版本，线上脚本与包内脚本逐字节一致（平台去掉末尾 1 个换行）。入参：start_time（空=结束时间的 7 天前）/ end_time（空=现在）/ config（必填，多行，每项一个模型，attr 下每项一个属性，owner 是通知谁）/ general_owner（USER 多选）/ notify_method（通知配置单选）/ action（预览|执行，默认预览）/ log_level（隐藏）。接口（内部 API）：CMDB:8079 GET /change/history（system=cmdb，with_children、without_total 必传，缺省 400）、POST /v3/object/USER/instance/_search、POST /v3/object/CHANGE_RECORD@ONEMODEL/instance/_search、POST /object/CHANGE_RECORD@ONEMODEL/instance/_import；msgsender:8095 GET /api/v1/message_sender/method、POST /api/v1/message_sender/send_message。接口字段与坑见 objects.yaml#cmdb_change_history。先导入模型再运行工具；定不到负责人的变更不写入（退出码 1），通知方式无效时在写入前中止（退出码 2）。已写入的变更再次扫描时跳过，不改「是否确认」，也不重复通知。验证：沙箱（agent 192.168.110.24，nobody，Python 2.7.5）预览 1 次、执行 3 次（1.0.0 写入 3 条并发站内信；1.0.1 同一时间窗重跑写入 0 条、未发通知；1.0.1 新时间窗写入 2 条并发站内信），收件人都是 wwh；本地 PyPy 2.7.18 与 Python 3.11 预览覆盖属性负责人按用户名匹配、落到总负责人、谁都匹配不到、通知超 30 条的提示、昵称重名。未验证：页面上点选通知方式与总负责人的注入形态；回读数量对不上与发送接口报错两个失败分支；HOST × _agentStatus（两个测试环境近 8 个月都没有这个属性的变更记录，只验证到返回 0 条）。.24 的「变更记录」模型里留有验证写入的 5 条记录（巡检结果 3 条、巡检项定义 2 条）。导入说明在 ../development（INDEX id: change-record-scan-source），源码见 change-record-scan-tool-source。包的 sha256：351e5d1f21b7485cea00d58d23d9720f5919c1672c9863e703ca6bdf48e662ce"
+    added: "2026-12-24"
+
+  - id: change-record-scan-tool-source
+    name: 实例变更记录扫描工具源码
+    category: scripts
+    files: [EasyOps开发脚本合集/tools/change_record_scan.py]
+    version: "1.0.1"
+    history:
+      - {ver: "1.0.0", date: "2026-12-24", change: "初版归档：自包含、py2/py3 兼容、只用标准库（yaml 可选，没有时按固定格式逐行解析配置）——查变更历史、定负责人、去重、写入变更记录模型、发通知；构建脚本从这份取脚本正文"}
+      - {ver: "1.0.1", date: "2026-12-24", change: "报告里列出通知主题与正文；昵称重名时不按昵称取；记录按变更时间倒序"}
+    scenario: 「实例变更记录扫描」工具的已验证脚本源码——改版时改这份，再用 development/scripts/tools/build_change_record_scan_tool.py 打包；排障时读这份
+    notes: "本地调试：python change_record_scan.py -h（文件头有入参、接口、退出码、示例）；平台执行时入参由平台注入同名变量。py2 下 urllib2 的 URL 必须是字节串（见 objects.yaml#api_behavior.tool_py2_unicode_url）。"
+    added: "2026-12-24"

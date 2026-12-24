@@ -177,6 +177,8 @@ systems:
         update: "改仪表盘（PUT 全量覆盖——先 search 取现配再改再 PUT）"
         delete: "删单个仪表盘（DELETE /object/_DASHBOARD/instance/:id）"
         search: "查仪表盘 → 用 object_instance.search（object_id=_DASHBOARD）；配置结构/建盘流程见 flows/build-dashboard.yaml"
+      change_history:
+        list:   "查 CMDB 变更历史（GET /change/history）——按模型 / 属性 / 时间范围取实例变更明细；system=cmdb 且 with_children、without_total 必传（缺省 400）；同一事件可能有多份记录须按 event_id 去重；字段语义与坑见 objects.yaml#cmdb_change_history"
 
     # 常用模型速查表（本 deployment 的 CMDB 高频资源「自然语言→objectId」映射）
     # 编排直通挡/计数场景优先匹配此处 → 直出 objectId，省 object_model.list 搜索；
@@ -321,6 +323,8 @@ systems:
       # 实例类验收（cmdb-instance 场景）。OBJECT_ID=模型 id（如 TESTWWH@EASYOPS）；list 的 aq 是 urlencoded 查询 JSON。
       instance_list:   "${EASYOPS_CMDB_FRONTEND_URL}/next/next-cmdb-instance-management/next/{OBJECT_ID}/list?aq={urlencoded-query-json}"
       instance_detail: "${EASYOPS_CMDB_FRONTEND_URL}/next/next-cmdb-instance-management/next/{OBJECT_ID}/instance/{instanceId}"
+      # 变更历史详情（change_history.list 返回的 event_id）。注意 http 入口会 301 跳到 https（2026-12-24 .24 实测）。
+      change_history_detail: "${EASYOPS_CMDB_FRONTEND_URL}/next/cmdb-changelog/detail/{event_id}"
 
   # ============================================================================
   # EasyOps CMDB 采集任务调试面（资源发现创建/立即执行/历史详情）

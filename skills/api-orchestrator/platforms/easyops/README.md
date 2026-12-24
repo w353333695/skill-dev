@@ -106,9 +106,9 @@ scripts/run.sh --spec platforms/demo/easyops-cmdb.yaml object_instance search PH
 - 空结果（0 条）：stderr 无 total、stdout 空 → **exit 0 即代表 0 条**（新版错误可读到 stderr 且 exit≠0）。
 - 鉴权（cookie + org/user/endpoint）由 `auth.d/` + `env.d/demo.env` 自动加载，无需 export。
 
-## 三层体系（19 verb）
+## 三层体系（19 verb + 变更历史）
 
-`object_model`（模型：list/detail/import/import_check/export/delete）· `object_attr`/`object_relation`（属性/关系细粒度 CRUD + `object_relation.related_key` 跨模型链路发现）· `object_instance`（实例：search/import/delete——CRUD 全走批量，import 是建+改的 upsert 统一入口）。命令树与 body schema 详见 `easyops-cmdb.yaml`。
+`object_model`（模型：list/detail/import/import_check/export/delete）· `object_attr`/`object_relation`（属性/关系细粒度 CRUD + `object_relation.related_key` 跨模型链路发现）· `object_instance`（实例：search/import/delete——CRUD 全走批量，import 是建+改的 upsert 统一入口）· `change_history`（变更历史：list）。命令树与 body schema 详见 `easyops-cmdb.yaml`。
 
 ## 多模型关系链路（related_key + search 协同）
 
@@ -125,6 +125,30 @@ scripts/run.sh --spec platforms/demo/easyops-cmdb.yaml object_instance search PH
 | ② 查某网段有几个实例 | 直通 | `object_instance.search`（query ip $like），读 `data.total` |
 | ③ 给所有实例补属性 | 规划 | search 取列表 → import 定向改（keys=[instanceId]）→ flows/update-instances-batch.yaml |
 | ④ 按 ip 范围删实例 | 规划 | search 取 instanceIds → `object_instance.delete`（分号串）→ flows/delete-instances-by-range.yaml |
+
+## CMDB 变更历史（change_history，2026-12-24 接入）
+
+实例 / 模型 / 关系每次变更都会记一条事件，前端页面是 `/next/cmdb-changelog`。查「某模型某属性在某段时间改过什么」用
+`change_history.list`（`GET /change/history`，cmdb_service:8079）：
+
+```bash
+scripts/run.sh --spec $PLATFORMS_ROOT/easyops/easyops-cmdb.yaml change_history list \
+  --system cmdb --with_children true --without_total false \
+  --target_category HOST --field_id memo \
+  --start_time '2026-12-17 00:00:00' --end_time '2026-12-24 00:00:00' [--all]
+# 流式 NDJSON，一行一个事件；总数在 stderr 的 _meta.total
+```
+
+- 🔴`system=cmdb`、`with_children`、`without_total` 必传：后两个不传直接 400「with_children不是bool」（校验器里 `ParseBool("")` 报错）。
+  实例级明细在**子事件**里，所以要 `with_children=true`；顶层事件只是批量操作的汇总。
+- 🔴同一事件可能有多份记录：192.168.110.24 上每个事件存了 5 份内容相同的记录（790 行只有 158 个事件），172.30.0.90 上是 1 份。
+  调用方必须按 `event_id` 去重。
+- 变更发生的时间取 `ext_info._ts`；事件上的 `ctime` 是历史落库的时间，.24 实测晚 51 分钟到 6.5 小时。接口的时间过滤按落库时间。
+- `_agentStatus` 在两个环境近 8 个月都没有变更记录（osRelease、diskSize、memo 等有），原因未查明。
+- 详情页：`<前端地址>/next/cmdb-changelog/detail/<event_id>`。
+
+字段语义、全部参数与坑：`objects.yaml#cmdb_change_history`。基于它的成品：hub 的「实例变更记录扫描」工具
+（按配置扫描「模型 × 属性」的变更，写入「变更记录」模型 `CHANGE_RECORD@ONEMODEL` 并通知负责人）。
 
 ## EasyOps AutoOps 工具管理（tool_service）
 

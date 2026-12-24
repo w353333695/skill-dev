@@ -1,0 +1,118 @@
+{
+  "objectId": "CHANGE_RECORD@ONEMODEL",
+  "name": "变更记录",
+  "category": "运维管理.变更管理",
+  "icon": "fa fa-history",
+  "memo": "「实例变更记录扫描」工具写入的实例变更台账：每条对应 CMDB 变更历史里的一次实例变更。负责人查看后把「是否确认」改为「是」。",
+  "attrList": [
+    {
+      "id": "model",
+      "name": "模型",
+      "unique": "false",
+      "required": "true",
+      "description": "发生变更的实例所属模型（取配置里的 object_name）",
+      "value": {
+        "type": "str"
+      }
+    },
+    {
+      "id": "content",
+      "name": "变更内容",
+      "unique": "false",
+      "required": "true",
+      "description": "发生变化的属性（取配置里 attr 的 name）；一次变更命中多个属性时用「、」连接",
+      "value": {
+        "type": "str"
+      }
+    },
+    {
+      "id": "change_time",
+      "name": "变更时间",
+      "unique": "false",
+      "required": "true",
+      "description": "实例发生变更的时间",
+      "value": {
+        "type": "datetime"
+      }
+    },
+    {
+      "id": "change_url",
+      "name": "变更记录URL",
+      "unique": "true",
+      "required": "true",
+      "description": "CMDB 变更历史详情页链接；唯一键，同一条变更只写一条记录",
+      "value": {
+        "type": "str"
+      }
+    },
+    {
+      "id": "instance_url",
+      "name": "实例URL",
+      "unique": "false",
+      "required": "false",
+      "description": "发生变更的实例的详情页链接",
+      "value": {
+        "type": "str"
+      }
+    },
+    {
+      "id": "confirmed",
+      "name": "是否确认",
+      "unique": "false",
+      "required": "true",
+      "description": "负责人是否已查看确认这条变更；工具写入时为「否」",
+      "value": {
+        "type": "enum",
+        "regex": [
+          "是",
+          "否"
+        ],
+        "default": "否"
+      }
+    }
+  ],
+  "relation_list": [
+    {
+      "relation_id": "CHANGE_RECORD@ONEMODEL_owner_owned_change_record_USER",
+      "name": "CHANGE_RECORD@ONEMODEL_负责人_负责的变更记录_USER",
+      "left_object_id": "CHANGE_RECORD@ONEMODEL",
+      "left_id": "owner",
+      "left_description": "负责的变更记录",
+      "left_name": "负责人",
+      "left_min": 0,
+      "left_max": -1,
+      "right_object_id": "USER",
+      "right_id": "owned_change_record",
+      "right_description": "负责人",
+      "right_name": "负责的变更记录",
+      "right_min": 0,
+      "right_max": -1
+    }
+  ],
+  "indexList": [
+    {
+      "name": "u&change_url",
+      "propertyIds": [
+        "change_url"
+      ],
+      "unique": true
+    }
+  ],
+  "view": {
+    "visible": true,
+    "show_key": [
+      "model",
+      "content",
+      "change_time"
+    ],
+    "attr_order": [
+      "change_time",
+      "model",
+      "content",
+      "owner",
+      "confirmed",
+      "instance_url",
+      "change_url"
+    ]
+  }
+}

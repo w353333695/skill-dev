@@ -385,7 +385,7 @@ resources:
 
       # ---------- 执行状态（GET /tools/execution/status/:execId）—— 轮询 ----------
       get_status:
-        description: 取执行状态（仅状态，轻量）。轮询执行是否完成用这个，完成了再调 get_result/get_table 取数据。
+        description: 取执行状态（仅状态，轻量）。轮询执行是否完成用这个，完成了再调 get_result/get_table 取数据。⚠️结束的判据是 data.totalStatus：运行中是 run，结束是 success / failed（2026-12-24 .24 实测）；这个接口里的 exitStatus、endTime、startTime、status、agentData 始终是 null，不能拿它们判断，每主机的状态在 get_result 里。
         method: GET
         path: /tools/execution/status/{execId}
         params:

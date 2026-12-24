@@ -1,0 +1,151 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+u"""打包「实例变更记录扫描」EasyOps 工具（.tool.tar.gz）。
+
+把 Hub 归档的脚本源码（hub/scripts/EasyOps开发脚本合集/tools/change_record_scan.py，唯一的一份）
+和工具配置打成平台可导入的工具包：
+
+    实例变更记录扫描/
+        ._easyPackageConfig.dat   包元信息（packageId = toolId，导入时的 upsert 锚点，生成后不可变）
+        config                    工具配置（入参、输出、沙箱、超时、版本说明；vId 必须与 dat 里的 versionId 相同）
+        script                    脚本正文（原样，逐字节）
+
+用法：
+    python3 build_change_record_scan_tool.py --out <输出目录> [--version 1.0.1] [--version-id <32位16进制>]
+
+选项：
+    --out 目录          输出目录（必填）。产物名：工具_实例变更记录扫描_<版本>.tool.tar.gz；验证后 cp 到 hub/tools/
+    --version 版本号    工具版本名（config.vName），默认取 VERSION
+    --version-id 标识   版本 ID（32 位 16 进制）。出新一版时必须换新值，并与包内 vId 同时换——
+                        只换一处会撞平台上已有的版本，导入报 133039「工具导入时，存在冲突」。不填则用 VERSION_ID
+    -h, --help          显示本说明并退出
+
+改版流程：改 Hub 里的 change_record_scan.py（脚本里的 TOOL_VERSION 也要改）→ 把下面的 VERSION 与 VERSION_ID
+换成新值 → 运行本脚本 → 导入预检 → 重新导入 → 线上脚本与包内脚本逐字节比对。
+退出码：0 成功；1 参数或文件错误；2 打出来的包自检不通过。
+"""
+import argparse
+import io
+import json
+import os
+import re
+import sys
+import tarfile
+
+TOOL_NAME = u'实例变更记录扫描'
+VERSION = '1.0.1'
+PACKAGE_ID = 'f332eb95816c392f321a37e5555241fa'                 # toolId = packageId，不可变
+VERSION_ID = '031cc613a5d19b9395d7ec9110f6bb67'                 # 本版的版本 ID，改版时换新
+CATEGORY = 'CMDB.变更管理'
+MEMO = (u'扫描指定「模型 × 属性」在时间范围内的实例变更（CMDB 变更历史），把每条变更连同负责人写入「变更记录」模型，'
+        u'并通知负责人去查看、确认。默认预览，不写入不发通知；选「执行」才写入并发通知。沙箱运行。')
+V_DESC = [
+    u'初版：按配置逐个「模型 × 属性」查询 CMDB 变更历史（GET /change/history，含子事件），负责人按「配置里属性下的 owner → '
+    u'配置里模型的 owner → 总负责人」取第一个人，按变更记录URL 去重后写入「变更记录」模型（CHANGE_RECORD@ONEMODEL），'
+    u'并给每位负责人发一条通知（附变更记录实例列表 URL）。动作：预览（默认）/ 执行。',
+    u'1.0.1：报告里列出给每位负责人的通知主题与正文——预览时就能看到会发出什么，执行后能核对发出去的内容。功能不变。',
+]
+SCRIPT_SOURCE = os.path.join('..', '..', '..', 'hub', 'scripts', 'EasyOps开发脚本合集', 'tools',   # 相对本文件：Hub 归档的脚本源码
+                        'change_record_scan.py')
+TIMEOUT = 600
+
+
+def inputs():
+    u"""工具入参定义（ToolInput[]）。"""
+    return [
+        {'name': 'start_time', 'type': 'string', 'label': u'开始时间', 'memo': u'留空 = 结束时间的 7 天前。格式 2026-12-17 或 2026-12-17 10:00:00',
+         'multiple': False, 'required': False, 'primitive': True, 'hidden': False, 'cascade': False, 'default': ''},
+        {'name': 'end_time', 'type': 'string', 'label': u'结束时间', 'memo': u'留空 = 现在。只写日期时指当天 23:59:59',
+         'multiple': False, 'required': False, 'primitive': True, 'hidden': False, 'cascade': False, 'default': ''},
+        {'name': 'config', 'type': 'strings', 'label': u'配置', 'required': True, 'multiple': False, 'primitive': True, 'hidden': False, 'cascade': False,
+         'memo': u'必填。每项一个模型，attr 下每项一个关注的属性：\n'
+                 u'- object_id: HOST\n  object_name: 主机\n  owner: 王五\n  attr:\n    - id: _agentStatus\n'
+                 u'      name: Agent状态变化\n      owner: 张三\n'
+                 u'owner 是出现变更时通知谁：先看属性下的 owner，再看模型的 owner，最后看「总负责人」，取第一个人'},
+        {'name': 'general_owner', 'type': 'cmdbInstances', 'label': u'总负责人', 'memo': u'可选。配置里的 owner 都匹配不到 CMDB 用户时，通知这里选的人（按选择顺序取第一个）',
+         'cmdbAttrId': 'instanceId', 'cmdbObjectId': 'USER', 'multiple': True, 'required': False, 'primitive': False,
+         'hidden': False, 'cascade': False, 'cmdbSelector': 'simple-select',
+         'cmdbOptionSetting': {'displayFields': ['nickname', 'name'], 'sortFields': ['name'], 'sort': 'asc'}},
+        {'name': 'notify_method', 'type': 'cmdbInstance', 'label': u'通知方式', 'memo': u'必填。通知管理里已启用的通知方式',
+         'cmdbAttrId': 'name', 'cmdbObjectId': '_MSGSENDER_NOTIFY_CONFIG@EASYOPS', 'multiple': False, 'required': True, 'primitive': False,
+         'hidden': False, 'cascade': False, 'cmdbSelector': 'simple-select',
+         'cmdbOptionSetting': {'displayFields': ['name', 'description'], 'sortFields': ['name'], 'sort': 'asc'}},
+        {'name': 'action', 'type': 'enum', 'label': u'动作', 'memo': u'预览=只列出会写入的变更、会通知谁，不写 CMDB 不发通知；执行=写入「变更记录」并发通知',
+         'multiple': False, 'required': False, 'primitive': True, 'hidden': False, 'cascade': False,
+         'enum': [u'预览', u'执行'], 'default': u'预览'},
+        {'name': 'log_level', 'type': 'enum', 'label': u'日志级别', 'memo': u'排障时改为 DEBUG：输出每次请求的地址、请求体和完整响应体（默认只输出错误）',
+         'multiple': False, 'required': False, 'primitive': True, 'hidden': True, 'cascade': False,
+         'enum': ['ERROR', 'WARN', 'INFO', 'DEBUG'], 'default': 'ERROR'},
+    ]
+
+
+def tool_config(version, version_id):
+    u"""config 文件内容：ToolConfig 骨架 + ToolVersion 字段（缺字段导入能过但前端渲染异常，所以空值也给全）。"""
+    return {
+        'batchStrategy': None, 'blackList': [], 'containerSandbox': None, 'defaultAgents': [], 'defaultExecUser': '',
+        'deleteAuthorizers': [], 'envLinux': None, 'envWindows': None, 'execPreAuth': None, 'execTimeWindowConfig': [],
+        'execUser': '', 'executeAuthorizers': [], 'forceShutdown': False, 'functionType': '', 'inputs': inputs(),
+        'level': 0, 'listVisible': True, 'lockAgents': '',
+        'outputDefs': [{'id': 'summary', 'name': u'汇总'}, {'id': 'report', 'name': u'报告'}],
+        'readAuthorizers': [], 'readExecutionResultAuthorizers': [], 'readOnly': False, 'rootExecuteAuthorizers': [],
+        'rootModifyAuthorizers': [], 'sandboxRun': True, 'systemHide': False, 'tableDefs': [], 'tags': [],
+        'templateType': '', 'timeout': TIMEOUT, 'toolLibs': [], 'type': 'python', 'updateAuthorizers': [],
+        'vDesc': V_DESC, 'vId': version_id, 'vName': version, 'whiteList': [], 'windowsDefaultExecUser': 'System',
+        'windowsOnlyActiveSession': False, 'windowsSession': False,
+    }
+
+
+def package_dat(version_id):
+    u"""._easyPackageConfig.dat：包元信息。type 固定 "3"（平台导出写死的，与脚本语言无关）。"""
+    return {'package': {'authUsers': None, 'cId': '1', 'category': CATEGORY, 'conf': None, 'disable': False, 'icon': '',
+                        'installPath': None, 'memo': MEMO, 'name': TOOL_NAME, 'packageId': PACKAGE_ID, 'platform': 'linux',
+                        'repoId': '1', 'source': 'none', 'style': '', 'type': '3'},
+            'version': {'conf': '', 'memo': 'none', 'name': str(int(__import__('time').time())), 'packageId': PACKAGE_ID,
+                        'sign': '', 'source': '', 'sourceType': '', 'versionId': version_id}}
+
+
+def build(out_dir, version, version_id):
+    here = os.path.dirname(os.path.abspath(__file__))
+    with open(os.path.join(here, SCRIPT_SOURCE), 'rb') as stream:
+        script = stream.read()
+    members = [('._easyPackageConfig.dat', package_dat(version_id)), ('config', tool_config(version, version_id))]
+    files = {'script': script}
+    for name, data in members:
+        files[name] = json.dumps(data, ensure_ascii=False, indent=4).encode('utf-8')
+    # 自检：vId 与 versionId 必须相同；脚本前两行必须是 shebang 与编码声明（平台在它们后面注入变量）
+    problems = []
+    if json.loads(files['config'])['vId'] != json.loads(files['._easyPackageConfig.dat'])['version']['versionId']:
+        problems.append(u'config.vId 与 dat.version.versionId 不相同，导入会报 133039')
+    head = script.split(b'\n', 2)
+    if not head[0].startswith(b'#!') or not re.search(br'coding[:=]\s*utf-?8', head[1]):
+        problems.append(u'脚本前两行必须是 shebang 与 utf-8 编码声明')
+    if not os.path.isdir(out_dir):
+        os.makedirs(out_dir)
+    target = os.path.join(out_dir, u'工具_%s_%s.tool.tar.gz' % (TOOL_NAME, version))
+    with tarfile.open(target, 'w:gz', format=tarfile.GNU_FORMAT) as tar:
+        for name in ('._easyPackageConfig.dat', 'config', 'script'):
+            info = tarfile.TarInfo('%s/%s' % (TOOL_NAME, name))
+            info.size, info.mode, info.mtime, info.uid, info.gid = len(files[name]), 0o666, 0, 0, 0
+            info.uname = info.gname = ''
+            tar.addfile(info, io.BytesIO(files[name]))
+    return target, problems
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument('--out', required=True, help=u'输出目录')
+    parser.add_argument('--version', default=VERSION, help=u'工具版本名（默认 %s）' % VERSION)
+    parser.add_argument('--version-id', default=VERSION_ID, help=u'版本 ID，32 位 16 进制（默认取脚本里的 VERSION_ID）')
+    args = parser.parse_args()
+    if not re.match(r'^[0-9a-f]{32}$', args.version_id):
+        print(u'--version-id 必须是 32 位 16 进制，当前：%s' % args.version_id)
+        return 1
+    target, problems = build(args.out, args.version, args.version_id)
+    for item in problems:
+        print(u'[不通过] %s' % item)
+    print(u'已生成：%s（%d 字节）%s' % (target, os.path.getsize(target), u'' if not problems else u'——未通过自检，勿导入'))
+    return 2 if problems else 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

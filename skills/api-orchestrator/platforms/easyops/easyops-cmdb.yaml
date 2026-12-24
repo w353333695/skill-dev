@@ -793,3 +793,53 @@ resources:
           description: "标准 wrapper：{ code, message }"
           properties:
             code: { type: integer }
+
+  # -----------------------------------------------------------------------------
+  # 资源：change_history —— CMDB 变更历史（前端「变更日志」/next/cmdb-changelog）。
+  # 数据源：backend cmdb_service/history（route.go:11 ListChangeHistory +
+  # validators/ListChangeHistory_validator.go + history_service.go:384/genFilter:658）；
+  # 2026-12-24 在 192.168.110.24（org 1888）与 172.30.0.90（org 8888）真调实测。
+  # 用途：按「模型 × 属性 × 时间范围」取实例级变更明细；一次变更由 event_id 唯一标识，
+  # 详情页是 <前端地址>/next/cmdb-changelog/detail/<event_id>。
+  # 字段语义、坑与调用配方见 objects.yaml#cmdb_change_history。
+  # -----------------------------------------------------------------------------
+  change_history:
+    description: CMDB 变更历史（列存的操作日志）。list 按系统 / 模型 / 属性 / 事件 / 时间范围查变更事件；实例级明细在子事件里（with_children=true）。🔴system 必须传 cmdb，with_children 与 without_total 必须传合法布尔（true/false），缺省直接 400。
+    path: ""
+    operations:
+      # ---------- 查询（GET /change/history）----------
+      list:
+        description: 查询变更历史。返回事件列表（流式 NDJSON，一行一个事件；total 在 stderr 的 _meta 里）。调用方需要 permission:access_resource_change_log 权限。实例属性变更 = target_category（模型 ID）+ field_id（属性 ID）+ with_children=true；同一次变更可能有多份内容相同的记录，按 event_id 去重。
+        method: GET
+        path: /change/history
+        params:
+          system:          { in: query, type: string, required: true, description: "系统名。🔴固定传 cmdb；传别的报『request system is not cmdb』" }
+          with_children:   { in: query, type: boolean, required: true, description: "🔴必传 true 或 false（缺省报 400『参数格式错误，with_children不是bool』）。false=只查顶层事件；true=含子事件（实例级明细），可再配合 parent_event_id" }
+          without_total:   { in: query, type: boolean, required: true, description: "🔴必传 true 或 false（缺省同样 400）。分页查询时 true=不统计总数" }
+          page:            { in: query, type: integer, description: "页码，从 1 起；与 pageSize 同时大于 0 才走分页（带 total）" }
+          pageSize:        { in: query, type: integer, description: "每页条数，上限 3000（如 1000）" }
+          target_category: { in: query, type: string, description: "目标模型 ID（如 HOST、APP_SYSTEM@ONEMODEL）。精确匹配，不含子模型" }
+          target_id:       { in: query, type: string, description: "目标实例 ID；逗号分隔多个时对 target_id / target_category 做 $or" }
+          field_id:        { in: query, type: string, description: "模型属性 ID 或关系的边 ID——只返回改了它的变更（匹配 change_fields；只有实例编辑与实例关系事件带这个字段）" }
+          event:           { in: query, type: string, description: "事件名（topic），如 event.instance.modify、event.instance_relation.create；逗号分隔多个=任一" }
+          event_id:        { in: query, type: string, description: "按事件 ID 精确查" }
+          parent_event_id: { in: query, type: string, description: "父事件 ID（配合 with_children=true 查某次批量操作的子事件）" }
+          operator:        { in: query, type: string, description: "操作人（CMDB 用户名）" }
+          start_time:      { in: query, type: string, description: "开始时间，格式 YYYY-MM-DD HH:MM:SS，服务端本地时区；不传=近 1 个月" }
+          end_time:        { in: query, type: string, description: "截止时间，格式同上；不传=现在" }
+          ctime_order:     { in: query, type: string, description: "排序，asc=升序；其余（含不传）=降序" }
+          exclude_event:   { in: query, type: string, description: "排除的事件名，逗号分隔多个" }
+          maxResults:      { in: query, type: integer, description: "每页条数（上限 3000），与 nextToken 搭配做游标分页；此时 page/pageSize/total 无意义" }
+          nextToken:       { in: query, type: string, description: "游标，取上次返回的 nextToken；为空=末页" }
+        response:
+          type: object
+          description: "标准 wrapper：{ code, data: { list: [ChangeHistory], page, pageSize, total, nextToken } }。事件字段见 objects.yaml#cmdb_change_history（键名是下划线：event_id / target_id / ext_info）"
+          properties:
+            code: { type: integer }
+        pagination:
+          type: offset
+          page_in: query                  # GET 翻页号在 query（接口上限每页 3000）
+          items_path: data.list
+          page_param: page
+          size_param: pageSize
+          size: 1000
