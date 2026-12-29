@@ -4,11 +4,11 @@
 
 ## 依赖分层（核心轻量）
 
-核心包只依赖纯 python / 小 wheel 库（click / markdown / openpyxl / python-docx / pygments / pyyaml），任意 Python 版本秒装。重依赖按需以 **extras** 提供：
+核心包只依赖纯 python / 小 wheel 库（click / markdown / openpyxl / python-docx / pygments / pyyaml / pypdfium2 / Pillow），任意 Python 版本秒装。重依赖按需以 **extras** 提供：
 
 | 范围 | 安装 | 覆盖转换 |
 |------|------|---------|
-| 核心（默认） | `pip install doc-converter` | md/html/docx/excel/csv/json/代码高亮；**md→pdf 走系统 pandoc+xelatex** |
+| 核心（默认） | `pip install doc-converter` | md/html/docx/excel/csv/json/代码高亮、**PDF→图片**；**md→pdf 走系统 pandoc+xelatex** |
 | `[render]` | `pip install 'doc-converter[render]'` | md/html→pdf 的 playwright 路径、mermaid/代码→图片 |
 | `[pdf]` | `pip install 'doc-converter[pdf]'` | PDF→Word（拖 opencv-python ~60MB） |
 
@@ -53,6 +53,7 @@ doc-converter install-deps    # 封装 playwright install chromium
 | JSON/YAML -> Excel | `convert x.json -t xlsx` | 核心，自动扁平化嵌套 |
 | JSON/YAML -> CSV | `convert x.json -t csv` | 核心，自动扁平化嵌套 |
 | PDF -> Word | `convert x.pdf -t docx` | 需 `[pdf]` |
+| PDF -> PNG/JPEG | `convert x.pdf -t png` | 核心（PDFium 渲染）；`--options page=1` 指定页，多页时按页输出 |
 | 代码 -> 高亮HTML | `convert x.py -t html` | 核心（pygments，有 fallback） |
 | 代码 -> 高亮图片 | `convert x.py -t png` | 需 `[render]` |
 
@@ -139,6 +140,16 @@ doc-converter convert 手册.docx -t pdf --options timeout=240
 > 也可设置 `DOC_CONVERTER_LIBREOFFICE=/path/to/soffice` 或 `/path/to/libreoffice-install`。
 > 当前仅支持 `--options engine=libreoffice`；缺失依赖时不会静默降级到低保真链路。
 
+**PDF 转图片**（PDFium 渲染，不依赖外部程序）:
+```bash
+doc-converter convert 报销单.pdf -t png -o 报销单_p1.png --options page=1       # 只转第 1 页
+doc-converter convert 报销单.pdf -t jpg --options pages=1-3 --options dpi=300    # 第 1-3 页，300 dpi
+doc-converter convert 报销单.pdf -t png                                        # 不给页码 = 全部页
+```
+> 页码从 1 起，`pages` 支持 `1` / `1-3` / `1,3,5-7`。只转一页时图片写到 `-o` 指定的路径；
+> 转多页时每页一个文件，命名为 `<输出主名>_<页码>.<扩展名>`（上例第三条生成 `报销单_1.png`、`报销单_2.png`…）。
+> 输出白底、沿用页面自带的旋转方向；需要密码的加密 PDF 会报错，不支持传入密码。
+
 ### 额外选项
 
 通过 `--options` 传递:
@@ -159,6 +170,10 @@ doc-converter convert 手册.docx -t pdf --options timeout=240
 --options heading_numbering=true  # md->Word：标题自动编号 1./1.1./1.1.1.（写入样式，增删自动重排）
 --options mermaid_js=/path/to/mermaid.min.js  # md->Word/PDF：本地 Mermaid JS（默认自动发现 skill 的 assets/mermaid.min.js；也可 export MERMAID_JS_PATH）
 --options cjk_font="Noto Serif CJK SC"  # md→pdf (pandoc) 中文字体
+--options page=1                # PDF→图片：只转这一页（从 1 起；给了 page 时忽略 pages）
+--options pages=1,3,5-7         # PDF→图片：转指定页（默认全部页）
+--options dpi=300               # PDF→图片：分辨率（默认 200，范围 1-1000）
+--options quality=85            # PDF→图片：JPEG 质量 1-95（默认 90；PNG 忽略）
 ```
 
 ## 架构

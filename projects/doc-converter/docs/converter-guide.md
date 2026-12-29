@@ -136,6 +136,7 @@ doc_converter/converters/
 ├── docx_pdf.py          # Word → PDF（LibreOffice）
 ├── html_pdf.py          # HTML → PDF
 ├── pdf_docx.py          # PDF → Word
+├── pdf_image.py         # PDF → PNG/JPEG（PDFium 渲染）
 ├── csv_excel.py         # CSV ↔ Excel
 ├── json_table.py        # JSON/YAML → Excel/CSV
 ├── code_highlight.py    # 代码 → 高亮HTML/PNG

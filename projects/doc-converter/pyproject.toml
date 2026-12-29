@@ -14,6 +14,10 @@ dependencies = [
     "python-docx>=1.1",
     "pygments>=2.15",
     "pyyaml>=6.0",
+    # PDF→图片：PDFium 渲染引擎（Chrome 同款）+ Pillow 编码。两者都是自带预编译
+    # 二进制的小 wheel，不依赖 poppler/chromium 等外部运行时，所以进核心。
+    "pypdfium2>=5.16.1,<6",
+    "Pillow>=11.3,<11.4",  # 11.3 是支持 Python 3.9 的最后版本，卡住以保证 3.9 可用
 ]
 
 [project.optional-dependencies]

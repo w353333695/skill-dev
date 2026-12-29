@@ -1,6 +1,6 @@
 ---
 name: doc-converter
-description: This skill should be used when the user asks to "转换格式", "转PDF", "转图片", "导出Excel", "MD转PDF", "Word转Markdown", "docx转md", "提取Word图片", "Mermaid转图片", "CSV转Excel", "JSON转表格", "代码高亮", "提取表格", "提取大纲", "提取链接", "提取图片", "MD转JSON", "MD转纯文本", "格式转换", "PDF转Word", "convert to PDF", "export as image", "markdown to word", "docx to markdown", "word to md", "pdf to docx", or needs to convert documents between formats or extract content from files.
+description: This skill should be used when the user asks to "转换格式", "转PDF", "转图片", "导出Excel", "MD转PDF", "Word转Markdown", "docx转md", "提取Word图片", "Mermaid转图片", "CSV转Excel", "JSON转表格", "代码高亮", "提取表格", "提取大纲", "提取链接", "提取图片", "MD转JSON", "MD转纯文本", "格式转换", "PDF转Word", "PDF转图片", "PDF转PNG", "convert to PDF", "export as image", "markdown to word", "docx to markdown", "word to md", "pdf to docx", "pdf to png", or needs to convert documents between formats or extract content from files.
 ---
 
 # 文档格式转换 (Doc Converter)
@@ -9,7 +9,7 @@ description: This skill should be used when the user asks to "转换格式", "�
 
 ## 何时使用
 
-用户要"转格式""转 PDF""转图片""导出 Excel""MD 转 Word""Word 转 Markdown""提取表格""Mermaid 转图片""CSV 转 Excel""JSON 转表格""代码高亮""PDF 转 Word"等。
+用户要"转格式""转 PDF""转图片""导出 Excel""MD 转 Word""Word 转 Markdown""提取表格""Mermaid 转图片""CSV 转 Excel""JSON 转表格""代码高亮""PDF 转 Word""PDF 转图片"等。
 
 ## 怎么调
 
@@ -34,6 +34,17 @@ bash skills/doc-converter/scripts/run.sh doc-converter convert 手册.docx -t pd
 
 `docx→pdf` 依赖外部 LibreOffice（优先 `DOC_CONVERTER_LIBREOFFICE`，其次系统 `soffice`，最后项目内便携安装）。先用 `check docx pdf` 确认；该路径直接渲染 OOXML，保留标题、编号、表格、图片、分页和 PDF 书签。
 
+**PDF 转图片**（PDFium 渲染，核心依赖，不需要 chromium/poppler）:
+```bash
+# 只转第 1 页（页码从 1 起）；格式由 -o 的扩展名决定（png / jpg）
+bash skills/doc-converter/scripts/run.sh doc-converter convert 报销单.pdf -t png -o 报销单_p1.png --options page=1
+# 指定页与分辨率：pages 支持 1 / 1-3 / 1,3,5-7；dpi 默认 200；JPEG 质量用 quality（默认 90）
+bash skills/doc-converter/scripts/run.sh doc-converter convert 报销单.pdf -t jpg --options pages=1-3 --options dpi=300
+# 不给页码 = 全部页，每页一个文件：<输出主名>_<页码>.<扩展名>
+bash skills/doc-converter/scripts/run.sh doc-converter convert 报销单.pdf -t png
+```
+只转一页时图片写到 `-o` 指定的路径；转多页时 `-o` 只当主名用，`[输出]` 行给出所在目录。输出白底、沿用页面自带的旋转方向；需要密码的加密 PDF 会报错（不支持传密码）。
+
 **分发态**（`scripts/setup.sh` 装好 CLI 后裸调）:
 ```bash
 doc-converter convert <输入> -t <目标格式> [-o 输出] [--extract ...] [--options k=v]
@@ -42,9 +53,9 @@ doc-converter convert <输入> -t <目标格式> [-o 输出] [--extract ...] [--
 ## 工作流
 
 1. **识别需求**：源文件路径/格式、目标格式、是否提取部分内容（`--extract mermaid|table|outline|links|images|code`）、额外选项（主题/编码/横向等，用 `--options k=v`）。
-2. **检查依赖**：先 `doctor` 或 `check <源> <目标>`。chromium 缺失跑 `doc-converter install-deps`；pandoc 缺失（docx→md 用）提示系统安装（`brew install pandoc` / `apt install pandoc`）；LibreOffice 缺失（docx→pdf 用）提示安装系统包或设置 `DOC_CONVERTER_LIBREOFFICE`。
+2. **检查依赖**：先 `doctor` 或 `check <源> <目标>`。chromium 缺失跑 `doc-converter install-deps`；pandoc 缺失（docx→md 用）提示系统安装（`brew install pandoc` / `apt install pandoc`）；LibreOffice 缺失（docx→pdf 用）提示安装系统包或设置 `DOC_CONVERTER_LIBREOFFICE`。pdf→图片 属核心依赖，不需要这些外部程序，直接转换即可。
 3. **执行转换**：构造 `convert` 命令；不指定 `-o` 则默认同名换后缀。
-4. **产物后处理**：多 mermaid 块会输出多张图到目录；Word→Markdown 的图片默认在输出同目录 `_assets/<文件名>/`，md 内为相对引用（可用 `--options media_dir=...` 自定义）。
+4. **产物后处理**：多 mermaid 块会输出多张图到目录；Word→Markdown 的图片默认在输出同目录 `_assets/<文件名>/`，md 内为相对引用（可用 `--options media_dir=...` 自定义）；PDF→多张图片时每页一个文件 `<输出主名>_<页码>.<扩展名>`（页码是 PDF 里的真实页码，转了哪些页见 `[OK]` 行）。
 
 ## 速查与细节
 
@@ -53,7 +64,7 @@ doc-converter convert <输入> -t <目标格式> [-o 输出] [--extract ...] [--
 
 ## 依赖
 
-skill 不携带依赖、不建 venv。能力 project **核心包轻量**（纯 python 库）；重依赖按需 extras：md→pdf 主路径装 `[typst]`（pandoc3+typst，原生中文/表格/代码高亮，免 TexLive）、PDF/截图/mermaid 嵌入装 `[render]`、PDF→Word 装 `[pdf]`。md→pdf 引擎链自动回退：pandoc3+typst → 系统 pandoc+xelatex → playwright。分发态由 `scripts/setup.sh` 装 CLI（vendor whl 优先），运行时大件 chromium 用 `doc-converter install-deps` 装（缓存在 `~/.cache/ms-playwright`，全局共享）。
+skill 不携带依赖、不建 venv。能力 project **核心包轻量**（纯 python 库 + PDF 渲染用的小 wheel pypdfium2/Pillow）；重依赖按需 extras：md→pdf 主路径装 `[typst]`（pandoc3+typst，原生中文/表格/代码高亮，免 TexLive）、PDF/截图/mermaid 嵌入装 `[render]`、PDF→Word 装 `[pdf]`。PDF→图片 属核心依赖，不需要任何 extra。md→pdf 引擎链自动回退：pandoc3+typst → 系统 pandoc+xelatex → playwright。分发态由 `scripts/setup.sh` 装 CLI（vendor whl 优先），运行时大件 chromium 用 `doc-converter install-deps` 装（缓存在 `~/.cache/ms-playwright`，全局共享）。
 
 Word→PDF 不依赖 Python extra，依赖外部 LibreOffice：macOS `brew install --cask libreoffice`，Debian/Ubuntu `apt install libreoffice-writer`，或设置 `DOC_CONVERTER_LIBREOFFICE` 指向 `soffice`/安装目录。LibreOffice 不随 whl/skill 打包。
 

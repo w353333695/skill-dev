@@ -21,6 +21,7 @@
 | JSON/YAML -> Excel | `convert x.json -t xlsx` | 自动扁平化嵌套 |
 | JSON/YAML -> CSV | `convert x.json -t csv` | 自动扁平化嵌套 |
 | PDF -> Word | `convert x.pdf -t docx` | 全量，保留排版和表格 |
+| PDF -> PNG/JPEG | `convert x.pdf -t png --options page=1` | 按页输出：`page=1` 或 `pages=1,3-5`；不给 = 全部页 |
 | 代码 -> 高亮HTML | `convert x.py -t html` | 全量，Pygments 语法高亮 |
 | 代码 -> 高亮图片 | `convert x.py -t png` | 全量 |
 
@@ -44,6 +45,10 @@ doc-converter convert doc.md -t txt -o doc.txt
 doc-converter convert 手册.docx -t md -o 手册.md
 # 自定义图片目录
 doc-converter convert 手册.docx -t md -o 手册.md --options media_dir=assets/img
+
+# PDF 转图片（页码从 1 起；不给页码 = 全部页，每页一个文件 <主名>_<页码>.<扩展名>）
+doc-converter convert 报销单.pdf -t png -o 报销单_p1.png --options page=1
+doc-converter convert 报销单.pdf -t jpg --options pages=1-3 --options dpi=300
 ```
 
 ## 额外选项（--options k=v）
@@ -61,6 +66,10 @@ doc-converter convert 手册.docx -t md -o 手册.md --options media_dir=assets/
 --options h1_page_break=true    # md->Word：H1 段前分页写入 Heading 1 样式（cover=true 时默认开启）
 --options heading_numbering=true  # md->Word：标题自动编号 1./1.1./1.1.1.（写入样式，增删自动重排）
 --options mermaid_js=/path/to/mermaid.min.js  # md->Word/PDF：本地 Mermaid JS（默认自动发现 skill 的 assets/mermaid.min.js；也可 export MERMAID_JS_PATH）
+--options page=1               # PDF→图片：只转这一页（从 1 起；给了 page 时忽略 pages）
+--options pages=1,3,5-7        # PDF→图片：转指定页（默认全部页）
+--options dpi=300              # PDF→图片：分辨率（默认 200，范围 1-1000）
+--options quality=85           # PDF→图片：JPEG 质量 1-95（默认 90；PNG 忽略）
 ```
 
 ## 依赖自检
@@ -70,7 +79,7 @@ doc-converter doctor          # 核心依赖 + 可选 extras + 运行时大件
 doc-converter install-deps    # 装 chromium（装 [render] 后）
 ```
 
-核心转换无需重依赖。按需装 extras：
+核心转换无需重依赖。PDF→图片 属核心依赖（PDFium 渲染），不需要 chromium/poppler。按需装 extras：
 ```bash
 pip install 'doc-converter[typst]'    # md→pdf 主路径（pandoc3+typst，原生中文/表格/代码高亮）
 pip install 'doc-converter[render]'   # PDF/截图渲染、mermaid 嵌入、代码→图片

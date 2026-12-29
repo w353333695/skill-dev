@@ -57,18 +57,44 @@ def main() -> None:
 
 @main.command()
 @click.argument("input", type=click.Path(exists=True))
-@click.option("-t", "--target", required=True, help="目标格式 (如 pdf/png/xlsx)")
-@click.option("-s", "--source", default=None, help="源格式 (默认从扩展名推断)")
-@click.option("-o", "--output", default=None, help="输出文件路径")
-@click.option("--extract", default=None, help="提取模式 (mermaid/table/outline/links/images/code)")
+@click.option("-t", "--target", required=True, help="目标格式 (如 pdf/png/jpg/xlsx)；全部可选值见 list")
+@click.option("-s", "--source", default=None, help="源格式 (默认: 从输入文件的扩展名推断)")
+@click.option(
+    "-o",
+    "--output",
+    default=None,
+    help="输出文件路径 (默认: 输入文件同目录、同名、换成目标格式的扩展名)",
+)
+@click.option(
+    "--extract",
+    default=None,
+    help="只转换文档的一部分: mermaid/table/outline/links/images/code (默认: 整篇转换)",
+)
 @click.option(
     "--options",
     "options",
     multiple=True,
-    help="额外选项 key=value；docx→pdf 支持 engine/infer_title/timeout",
+    help=(
+        "转换选项 key=value，可重复给出 (默认: 各转换器自带的默认值)。"
+        "值按 JSON 解析: true/3/1.5 是布尔/整数/小数，其余按字符串。"
+        "pdf→图片: page/pages/dpi/quality；docx→pdf: engine/infer_title/timeout；"
+        "更多见项目 README 的「额外选项」"
+    ),
 )
 def convert(input, target, source, output, extract, options):
-    """执行转换。"""
+    """把 INPUT 转成目标格式，或只提取其中一部分内容。
+
+    退出码: 0 成功；1 不支持的转换 / 缺少依赖 / 转换失败（原因输出到 stderr）；
+    2 命令行参数错误。
+
+    \b
+    示例:
+      doc-converter convert 手册.md -t pdf                      # 同目录生成 手册.pdf
+      doc-converter convert 手册.docx -t pdf -o out/手册.pdf     # 指定输出路径
+      doc-converter convert 报销单.pdf -t png --options page=1  # PDF 第 1 页转成图片
+      doc-converter convert 报销单.pdf -t jpg --options pages=1-3 --options dpi=300
+      doc-converter convert doc.md -t png --extract mermaid -o diagram.png
+    """
     input_path = Path(input)
     source_fmt = source or input_path.suffix.lstrip(".")
     target_fmt = target

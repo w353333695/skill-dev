@@ -17,6 +17,7 @@ def test_registry_non_empty():
     assert "md-html" in names
     assert "md-txt" in names
     assert "md-json" in names
+    assert "pdf-image" in names
 
 
 def test_get_converter():
@@ -37,6 +38,7 @@ def test_list_conversions_contains_known():
     assert ("csv", "xlsx", "csv-excel") in paths
     assert ("md", "txt", "md-txt") in paths
     assert ("md", "json", "md-json") in paths
+    assert ("pdf", "png", "pdf-image") in paths
 
 
 def test_converter_dependencies_use_pip_names():
