@@ -1,0 +1,312 @@
+# =============================================================================
+# formats/alert-kit/template-variables.yaml
+# EasyOps 告警模板的变量与写法：事件信息模板 / 告警解除信息模板 / 通知内容模板（标题、内容、解除标题、解除内容）。
+#
+# 本文件是「告警模板」知识的权威位置（2026-12-31 初版）：模板引擎与语法、自定义过滤器、三类模板各自的变量、
+# 为空时的默认内容、平台前端帮助文案原文、按指标类型怎么配、缺值与出错行为、入库前怎么校验。
+# 相关文件（本格式包内）：
+#   alert-policy-pieces.yaml   —— 积木里模板对应的键（event_template / recover_template / subject_template / content_template / …）
+#   alert-rule-template.yaml   —— 模板字段挂在哪个策略的哪个位置（告警条件策略的 templates、通知策略的 templates）
+# 相关文件（本平台目录内）：
+#   objects.yaml —— 各对象的字段表与操作副作用；导入工具的模板校验行为见 api_behavior.alert_policy_idempotent_import
+#
+# 证据口径：路径前缀相对平台源码根 resources/platform/（只读）：
+#   AC/ = 03-business/02-hyperinsight/alert_channel/（告警通道：模板在这里渲染）
+#   FE/ = 01-frontend/02-web/next-apps-hyper-insign-v2/apps/events/src/（事件中心前端：帮助文案、内置模板样例）
+#   「232 样例」= 2026-12-31 从 172.30.0.232 取回的真实策略实例。
+# 标注：【源码确认】读到了实现代码或平台自带的文案；【推断】由多处证据推出、没有直接代码（模板引擎 pongo2 的源码不在本地，
+#   它的空值语义按 v4 的公开语义推断）；「未找到」搜过没有；「未验证」没有实测。
+# =============================================================================
+
+# -----------------------------------------------------------------------------
+# 一、模板引擎与语法
+# -----------------------------------------------------------------------------
+engine:
+  what: |
+    引擎是 pongo2 v4（github.com/flosch/pongo2/v4 v4.0.2，AC/go.mod:16；AC/pkg/template/template.go:11-12），Django / Jinja2 风格：
+      · 输出 {{ 表达式 }}；语句 {% if %} {% for %} … {% endif %} {% endfor %}；过滤器用管道 |，过滤器的参数用冒号 :（如 {{time|ts2str:'%H:%M'}}）；
+      · 点分取键 {{a.b.c}}；循环里可用 forloop.Counter（从 1 起）；{% for key, value in map sorted %} 按 key 排序遍历 map；条件里可用 || 与 !=（平台默认模板的写法）。
+    渲染入口 AC/pkg/template/template.go:40-65（RenderMulti）：渲染前自动往上下文加 easyops_ip（web.gateway 的地址，:41）。
+    上下文 = 事件 context（alert_channel internal/event/types/event.go 里逐键赋值）+ 几个模板专用键，见「二」「三」。
+    模板写错不会中断告警：渲染结果被替换成错误文本，照常作为事件内容 / 通知内容发出（见「四、缺值与出错行为」）。
+  compat_writes_nobody_calls: |
+    【源码确认】下面这些「兼容写法」没有生效：AC/internal/template/transform.go 与 AC/pkg/template/transform.go 里有一套把
+      {{a.b.c}}、{{x|join(',', 'name')}}、{{x|ts2str('%H:%M')}}、{{x|default('无', true)}}、{{m['k'].a.b}} 改写成自定义过滤器的正则变换函数 transform，
+      但没有任何地方调用它（全仓搜 transform( 只有定义与测试）。所以模板按 pongo2 原生语法解析：
+      · 过滤器参数用冒号，写成函数括号 ts2str('%H:%M') 不生效；
+      · 「列表里每个元素的某字段」要用 |mjoin、|value、|jsonpath 取；{{a.b.c}} 是对 map 逐级取键（中遇到列表：下一段是数字 → 取下标，否则对每个元素继续取、返回列表；键不存在 → null，filters_builtin.go:144-189）。
+
+# -----------------------------------------------------------------------------
+# 二、自定义过滤器与标签（告警通道注册的；pongo2 内置过滤器也能用）
+# 注册表：AC/pkg/template/filters_builtin.go:18-33；showname 在 AC/cmd/alert_channel_go/main.go:404-408 单独注册。
+# -----------------------------------------------------------------------------
+filters:
+  custom:
+    - { name: mjoin,        write: "{{ x|mjoin:', name' }}  或  {{ x|mjoin:'； target' }}", effect: "列表按分隔符拼接每个元素的某字段；参数「分隔符 键名」（以空格分开），第一个参数以逗号开头时分隔符就是逗号；非列表输入原样返回；元素没有该键则跳过", evidence: "filters_builtin.go:60-86" }
+    - { name: ts2str,       write: "{{ time|ts2str:'%Y-%m-%d %H:%M:%S' }}", effect: "秒级时间戳按 C 风格布局格式化（%Y %m %d %H %M %S）", evidence: "filters_builtin.go:88-92" }
+    - { name: mvalue,       write: "{{ m|mvalue:'key' }}", effect: "取 map 的某个键；不是 map 或没有该键 → 空串。常用于取某个告警维度 {{alertDims|mvalue:'<维度ID>'}}", evidence: "filters_builtin.go:94-101" }
+    - { name: value,        write: "{{ x|value:'a.b.c' }}  或  {{ origin|value:'0.target' }}", effect: "按点分路径取值：键不存在 → null；中间是列表且下一段是数字 → 取该下标；是列表且不是数字 → 对每个元素继续取、返回列表", evidence: "filters_builtin.go:144-215" }
+    - { name: jsonpath,     write: "{{ instance|jsonpath:'$.owner[*].name' }}", effect: "JSONPath 取值；路径不合法时【返回值是错误文本字符串】", evidence: "filters_builtin.go:205-211" }
+    - { name: count,        write: "{{ x|count }}", effect: "长度", evidence: "filters_builtin.go:103-105" }
+    - { name: count_is,     write: "{{ x|count_is:3 }}", effect: "长度是否等于 n", evidence: "filters_builtin.go:107-109" }
+    - { name: index,        write: "{{ x|index:0 }}", effect: "取列表第 n 项，越界返回原值", evidence: "filters_builtin.go:111-117" }
+    - { name: unique,       write: "{{ x|unique }}", effect: "去重（非列表原样返回）", evidence: "filters_builtin.go:217-231" }
+    - { name: render_related_metric, write: "{{ relatedMetricData|render_related_metric:'default' }}（default 行文本 / markdown / html / table）", effect: "渲染指标丰富结果 {name, headers, rows}；输入不可切片（如变量不存在）→ 原样返回", evidence: "filters_builtin.go:233-395" }
+    - { name: duration_format, write: "{{ duration|duration_format:'zh' }}", effect: "秒数 → 「1天2小时3分钟4秒」；语言参数不认识时按 zh", evidence: "filters_builtin.go:435-472" }
+    - { name: setkey,       write: "{{ m|setkey:'k' }}", effect: "给 map 增改键（配合 setvalue）", evidence: "filters_builtin.go:397-406" }
+    - { name: setvalue,     write: "{{ m|setkey:'k'|setvalue:'v' }}", effect: "给 map 增改值", evidence: "filters_builtin.go:408-418" }
+    - { name: exclude,      write: "{%prettyAlertDims alertDims|exclude:'fs_name,fs_type' ';' ','%}", effect: "从 map 里删除指定字段（逗号分隔），常用来在 prettyAlertDims 前隐藏维度", evidence: "filters_builtin.go:541-550；FE/i18n.yaml:880 EVENT_READABLE_DIMENSIONS_DESC" }
+    - { name: showname,     write: "{{ collectorJob|showname }}  或  {{ instance|showname }}", effect: "CMDB 实例 map → 显示名：map 里带 showname 键直接返回；否则用 _object_id / org / instanceId 查 CMDB 取 showKey。输入不是 map → 'invalid input'；_object_id 或 org 为空、查询为空、查询出错 → 返回对应的错误文本（不是报错）", evidence: "AC/cmd/alert_channel_go/main.go:404-408；AC/pkg/event/templatefilter/templatefilter.go:22-77" }
+  tag_pretty_alert_dims: |
+    {% prettyAlertDims alertDims ';' ',' %}：把告警维度 map 渲染成「维度显示名=值1,值2;维度显示名=值」——键用上下文里的 dimDisplayNameMap 换成显示名，
+    第二、三个参数是键分隔符与值分隔符（filters_builtin.go:474-539）。前端「变量」抽屉里的写法是 {%prettyAlertDims alertDims ';' ','%}（FE/Components/TplAlertRuleNotifyStrategyFormV2.yaml:1465）。
+  builtin_examples: |
+    pongo2 内置过滤器可直接用，平台文案与模板里出现过的：join（{{x|unique|join:','}}）、integer（{{countEvent|integer}}）、floatformat、default、length、safe、escape、date 等。
+    导入工具的已知过滤器清单 TEMPLATE_FILTERS = 平台注册的 + pongo2 内置的（hub/scripts/EasyOps开发脚本合集/tools/alert_policy_tool.py:343-351）。
+
+# -----------------------------------------------------------------------------
+# 三、事件信息模板 / 告警解除信息模板（告警条件策略 ALERT_CONDITION_STRATEGY 上）
+# -----------------------------------------------------------------------------
+event_template:
+  where: |
+    字段位置（alert-rule-template.yaml#strategies.condition.fields.templates 有字段说明，这里讲渲染时取哪一个）：
+      · 「或」策略（conditionsOperator=or）：取 multiConditions[0].templates；策略级 templates 有值时以策略级为准
+        （AC/internal/event/action/metricthreshold/metricthreshold.go:146-151、1117-1118：metricRule.AlertConditions = strategy.MultiConditions[0]，策略级非 nil 就覆盖它）。
+        写在 multiConditions[1] 及之后指标上的模板不会被用到；指标级模板在 232 上根本存不进平台——创建映射丢掉它，
+        更新接口原样提交后 CMDB 里也没有（multiConditions 结构体没有 templates 子字段，2026-12-31 实测）——所以模板只写在策略级。
+      · 「且」策略（conditionsOperator=and）：只用策略级 templates.originContentTemplate / originContentRecoverTemplate（metricthreshold.go:1222-1254）。
+      · 告警产生时用 originContentTemplate，解除时用 originContentRecoverTemplate（getOriginContentTemplate，:923-928）。渲染结果写入事件的 originContent（告警列表「告警信息」的来源），
+        通知内容模板里的 {{originContent}} 就是它。
+  or_context: |
+    「或」策略的上下文（renderOriginContent，metricthreshold.go:930-951；ti.context 来自 getAlertThreshold :189-444）：
+      公共键：metricName（指标显示名）、metricValue（带单位的值）、metricThreshold（阈值描述，带单位）、thresholdValue（同 metricThreshold，为与通知模板变量一致而设）、
+                alertDims（告警维度 map）、collectorJob（采集任务 {instanceId, org, _object_id}，监测采集任务状态时配 collectorJob|showname）、easyops_ip。
+      按比较器多出来的键：
+        bigger_than / smaller_than / equal / unequal / include / exclude → metricDirection = 大于 / 小于 / 等于 / 不等于 / 包含 / 不包含（:213-273）
+        diff / diff_day → metricDirection（与平均值的大小方向：大于 / 小于）、metricAverageValue（比较周期的指标平均值）、diffValue（变化绝对值）、diffThresholdValue、diffRate（带 %）、diffRateThreshold（:318-352）
+        is_empty / not_empty → metricDirection = 为空字符串 / 非空字符串（:367、381）；dynamic → 大于动态阈值 / 小于动态阈值；transition → 状态发生变更；predict_* → metricDirection
+      解除时（getRecoverThreshold :700-852）metricDirection 的取值换成 不大于 / 不小于 / 等于 / 不等于 / 不包含 / 包含 / 状态未变更（:774-912），diff 只有阈值 > 0 的项才列出、写成「变化绝对值X(阈值)」（:722）。
+    上下文里【没有】实例属性、关系属性、relatedMetricData——那些是通知内容模板的上下文。
+  and_context: |
+    「且」策略的上下文只有一个键 metrics（map，键 = 指标显示名；metricthreshold.go:1242-1244），每个值是事件的 metrics[] 的一项：
+    {name, displayName, value, dims, dimDisplayNames, unit, mode, direction, thresholdComparator, thresholdValue, threshold, tolerance}。
+    所以「且」策略的自定义模板要写成 {{ metrics|mvalue:'文件系统使用百分比'|mvalue:'value' }}（232 样例「磁盘故意告警」的写法：按显示名取 map、再取 value）。
+  and_default: |
+    「且」策略的默认模板（策略级模板为空时，metricthreshold.go:1231、1238；原文）：
+      告警：{% for metricDisplayName, metric in metrics sorted %}{% if forloop.Counter != 1 %}; {% endif %}{{ metric.displayName }}: {{ metric.value }}{{ metric.direction }}{{ metric.threshold }}{% endfor %}
+      解除：{% for metricDisplayName, metric in metrics sorted %}{% if forloop.Counter != 1 %}; {% endif %}{% if metric.thresholdComparator == "is_empty" || metric.thresholdComparator == "not_empty" %}{% if metric.value == "" %}{{ metric.displayName }}: 为空字符串{% else %}{{ metric.displayName }}: {{ metric.value }}值，非空字符串{% endif %}{% else %}{{ metric.displayName }}: {{ metric.value }}({{ metric.threshold }}){% endif %}{% endfor %}
+    即每个指标「显示名: 值 方向 阈值」用「; 」连接。「且」策略渲染出错时只记日志、不设置 originContent（:1245-1248 直接 return）——与「或」策略「错误文本成为内容」不同。
+  default_when_empty: |
+    「或」策略模板为空时的默认内容：<指标显示名>: <值+单位><描述>（getOriginContent，metricthreshold.go:1256-1258），
+      描述 = 比较器方向 + 阈值，如「大于90%」；diff 是「小于100MB，变化绝对值100大于50，变化率100%大于50%」；例：probe_success: 0小于1。
+    前端说明「模板为空时按默认模板显示」（FE/i18n.yaml:720）。
+  frontend_help_text: |
+    平台前端帮助文案原文——事件信息模板（FE/i18n.yaml:1059-1085，EVENT_INFO_TEMPLATE_USAGE_DESCRIPTION_YMAL）：
+      # 事件信息模板用于当前指标发生告警事件时，对事件进行描述的信息
+      # 使用双花括号来引用变量，例如：{{metricName}} 表示告警指标，{{metricValue}} 表示告警值
+      # 阈值判断的比较器为【大于、小于、等于、不等于、包含、不包含、为空字符串、非空字符串】时支持3个变量，如下：
+      # metricName: 指标名
+      # metricValue: 指标值(带单位)
+      # metricThreshold: 阈值(带单位)
+      # collectorJob|showname：IT资源监控的采集任务名称，监测采集任务状态时适用
+      # 示例如下:
+      事件信息模板: {{metricName}} 为 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}。当前主机不可用，请及时处理
+      事件信息: probe_success为0，小于阈值1。当前主机不可用，请及时处理
+      # 阈值判断的比较器为【突增突降、日同比】时支持8个变量，如下：
+      # metricName: 指标名
+      # metricValue: 指标值(带单位)
+      # metricAverageValue: 比较周期的指标平均值(带单位)
+      # metricDirection: 与平均值的大小方向(大于/小于)
+      # diffValue: 变化绝对值
+      # diffThresholdValue: 变化绝对值阈值
+      # diffRate: 变化率(带%)
+      # diffRateThreshold: 变化率阈值(带%)
+      # collectorJob|showname：IT资源监控的采集任务名称，监测采集任务状态时适用
+      # 示例如下：
+      事件信息模板: {{metricName}} 当前为 {{metricValue}} {{metricDirection}} {{metricAverageValue}}，变化绝对值 {{diffValue}} 大于 {{diffThresholdValue}}，变化率 {{diffRate}} 大于 {{diffRateThreshold}}。当前主机的入流量发生突变，可能有关联服务发生故障，请及时处理。
+      事件信息: host_net_bit_in当前为0MB小于100MB，变化绝对值100大于50，变化率100%大于50%。当前主机的入流量发生突变，可能有关联服务发生故障，请及时处理。
+    告警解除信息模板（FE/i18n.yaml:1946-1972，ALERT_RELEASE_TEMPLATE_COMMENT_YMAL）：
+      # 告警解除信息模板用于当前指标的告警解除时，对解除情况进行描述的信息
+      # 使用双花括号来引用变量，例如：{{metricName}} 表示告警指标，{{metricValue}} 表示告警值
+      # 阈值判断的比较器为【大于、小于、等于、不等于、包含、不包含、为空字符串、非空字符串】时支持3个变量，如下：
+      # metricName: 指标名
+      # metricValue: 指标值(带单位)
+      # metricThreshold: 阈值(带单位)
+      # collectorJob|showname：IT资源监控的采集任务名称，监测采集任务状态时适用
+
+      # 示例如下:
+      告警解除信息模板: {{metricName}} 为 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}。当前主机已解除告警状态
+      告警解除信息: probe_success为1，不小于阈值1。当前主机已解除告警状态
+
+      # 阈值判断的比较器为【突增突降、日同比】时支持8个变量，如下：
+      # metricName: 指标名
+      # metricValue: 指标值(带单位)
+      # metricAverageValue: 比较周期的指标平均值(带单位)
+      # metricDirection: 与平均值的大小方向(大于/小于)
+      # diffValue: 变化绝对值
+      # diffThresholdValue: 变化绝对值阈值
+      # diffRate: 变化率(带%)
+      # diffRateThreshold: 变化率阈值(带%)
+      # collectorJob|showname：IT资源监控的采集任务名称，监测采集任务状态时适用
+
+      # 示例如下：
+      告警解除信息模板: {{metricName}} 当前为 {{metricValue}} {{metricDirection}} {{metricAverageValue}}，变化绝对值 {{diffValue}} 小于 {{diffThresholdValue}}，变化率 {{diffRate}} 小于 {{diffRateThreshold}}。当前主机的入流量突变状态已解除。
+      告警解除信息: host_net_bit_in当前为90MB小于100MB，变化绝对值10小于50，变化率10%小于50%。当前主机的入流量突变状态已解除。
+    注意：文案说「支持 3 个变量」，示例里却用了 metricDirection——渲染上下文里确实有它（见 or_context），是文案漏写；另外上下文里还有 alertDims / thresholdValue / easyops_ip 文案没列。
+  by_metric_type:
+    - { metric_type: "阈值类（bigger_than / smaller_than / equal / unequal / include / exclude）", how: "事件信息：{{metricName}} 为 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}。<处理建议>；解除信息：{{metricName}} 为 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}。<已恢复说明>——解除时 metricDirection 自动变成「不大于 / 不小于 / …」，同一段写法两边都能用。不写模板 = 平台默认「指标显示名: 值+单位 方向 阈值」" }
+    - { metric_type: "状态类 / 突变类（diff / diff_day）", how: "用 8 个变量：{{metricName}} 当前为 {{metricValue}} {{metricDirection}} {{metricAverageValue}}，变化绝对值 {{diffValue}} 大于 {{diffThresholdValue}}，变化率 {{diffRate}} 大于 {{diffRateThreshold}}。阈值写 [null, null]（任意变化都告警）时 diffThresholdValue / diffRateThreshold 为空，只写用得上的变量，如 {{metricName}} 由 {{metricAverageValue}} 变为 {{metricValue}}，变化绝对值 {{diffValue}}" }
+    - { metric_type: "文本指标（dataType=string，比较器 include / exclude / equal / unequal / is_empty / not_empty）", how: "metricDirection 取 包含 / 不包含 / 等于 / 不等于 / 为空字符串 / 非空字符串；metricThreshold 是字符串阈值（is_empty / not_empty 时为空）。变量写法同阈值类；前端说明：当指标可能上报具体值、也可能上报空值时，用「为空字符串」「非空字符串」比较器（FE/i18n.yaml:2369）" }
+    - { metric_type: "「且」条件（conditionsOperator=and）", how: "上下文只有 metrics（map，键 = 指标显示名），没有 metricName / metricValue 等单指标变量；不写模板 = 平台默认（见 and_default）。自定义写法 {{ metrics|mvalue:'<指标显示名>'|mvalue:'value' }}（232 样例）。232 上「内存故意触发告警」（or）的事件模板里用了 {{relatedMetricData|render_related_metric:'default'}}——见「六、232 现网观察」" }
+  recover_direction: "解除时不用另写一套方向词：同一个 {{metricDirection}} 在告警时是「大于」，解除时自动是「不大于」（getRecoverThreshold，metricthreshold.go:774-912）。"
+
+# -----------------------------------------------------------------------------
+# 四、通知内容模板（通知策略 ALERT_NOTIFY_STRATEGY 的 templates）
+# -----------------------------------------------------------------------------
+notify_template:
+  four_templates: |
+    通知策略的 templates 有四个键（alert-rule-template.yaml#strategies.notify.fields.templates；AC/internal/event/action/notify/notify.go:374-399 把它转成运行时的 NotifyRule_Templates）：
+      subjectTemplate          告警标题          contentTemplate          告警内容
+      recoverySubjectTemplate  解除标题          recoveryContentTemplate  解除内容
+    告警产生用前两个，解除用后两个（getAlertTemplate，notify.go:127-150）。不写 = 标题用平台默认标题，内容为空串。
+    232 样例（通知策略「host」）只写了 contentTemplate，标题走默认；它的内容就是下面「内置通知模板」的事件告警那一段，中间插了一行 {{relatedMetricData|render_related_metric:'default'}}。
+    旧体系的独立通知策略 _EVENT_NOTIFY_RULE 的 templates 结构相同，但它对阈值告警不生效（策略链事件只认规则上挂的通知策略，alert-rule-template.yaml#overview.legacy_system）。
+  default_subject: |
+    标题模板为空时的默认标题（notify.go:127-150 原文；按是否分组事件、是否解除四种）：
+      告警 · 非分组：  【{{levelName}}】 {{time|ts2str:'%H:%M'}}#{{target}}告警
+      告警 · 分组：    【{{levelName}}】 {{time|ts2str:'%H:%M'}}#{{origin|value:'0.target'}}等{{countEvent|integer}}项告警{% if countRecoverEvent %}，其中{{countRecoverEvent|integer}}项已解除{% endif %}
+      解除 · 非分组：  【恢复】 {{time|ts2str:'%H:%M'}}#{{target}}已解除
+      解除 · 分组：    【恢复】 {{time|ts2str:'%H:%M'}}#{{origin|value:'0.target'}}等{{countEvent|integer}}项告警已解除
+    告警通道里没有默认内容模板（contentTemplate 为空就是空串）。前端旧详情页保存时自动生成的标题文字略有不同（【告警解除】 {{time|ts2str:'%H:%M'}}#{{target}}告警已解除，FE/i18n.yaml:889）——那是前端拼好提交的 subjectTemplate，不是后端默认。
+  context_assembly: |
+    通知内容模板的上下文 = 事件 context + 几个专用键（notify.go:186-192）：metricName 被覆盖成【指标显示名】（为空时覆盖成空串）；alertReceivers；easyops_ip；
+    metricUnit 按服务配置 metric_unit_map 换成显示名（AC/internal/util/util.go:12-23）。事件 context 的键在 AC/internal/event/types/event.go 逐键赋值（下表行号）。
+  variables:
+    event: |
+      事件类变量（非分组与分组事件的顶层都能用；行号 = event.go 的赋值点）：
+        eventId 事件 ID（:843；详情页 /next/events/{{eventId}}/detail）        alertId 告警 ID：策略 + 等级 + 实例 + 指标 + 维度相同则相同，用于告警收敛（:403）
+        ruleId 规则 ID（:1259；规则详情页 /next/events/alert-rule/detail/{{ruleId}}）  ruleName 规则名（:1264）  alertRuleId 告警条件策略 ID（:412）  alertRuleVersion 规则版本（:421）
+        strategyType alertConditionStrategy / thirdPartyEvent / alertGroupRuleGroupStrategy…（:1250）
+        time / timestamp 事件时间，秒（:844-845）   startTime 首次告警时间，秒（:858）   duration 距首次告警的秒数（:862）   notifyTime 通知时间，秒（:871）
+        level 等级 ID：info / warning / critical / emergency（:451）   levelName / alert_level 等级显示名（:452-453，两套口径见 level_display_names）
+        source / sourceName 来源 ID / 显示名（system → 统一数据告警）（:433-434）
+        objectId / instanceId 告警对象的模型 / 实例（:517、527）   target / alert_target 告警对象显示名（实例 showKey，由资源信息丰富填充）（:537-538）
+        type alert / change / event（:458）   isRecover 是否恢复（:483）   recoverType auto / manual（:508）   isNotify（:492）   isGroup 是否分组事件（:897）
+        status sent / unsent / block / inhibit / group …（state_machine.go:67）
+        originContent 告警基础信息 = 条件策略「事件信息模板」的渲染结果（:773）   content / subject 渲染后的通知内容 / 标题（:764、755）   originTitle 告警标题（系统事件用）（:778）
+        metricName 指标名——【通知模板里 = 指标显示名】（notify.go:192 覆盖）   metricDisplayName 指标显示名（:679）
+        metricValue / alert_value 告警值（:547-548）   metricUnit / unit 指标单位（已换显示名）（:708-709）
+        alertThreshold / metricThreshold / alert_threshold 阈值描述（如 75%；动态阈值带「(动态阈值)」）（:714-716）   metricThresholdValue 阈值原值（:725）   metricThresholdComparator 比较器 ID（:734）
+        objectMetricName <模型>:<指标>（:665）   alertMetrics ["<模型>:<指标>", …]（:675）
+        alertDims / alert_dims 告警维度 map：指标维度 + 内置维度 + 资源信息丰富出来的维度（:644-645、967-983）   dimDisplayNameMap 维度 ID → 显示名（:699）
+        metrics map，键 = 指标显示名；值 {name, displayName, value, dims, dimDisplayNames, unit, direction, mode, thresholdComparator, thresholdValue, threshold, tolerance}（:559-611）——「且」条件逐指标的结果
+        collectorJob {instanceId, org, _object_id}（:624）——{{collectorJob|showname}} 得到采集任务名
+        instance CMDB 实例字段 map：告警实例自身 + 资源信息丰富取回的字段与关联实例（:955）   field 事件附加字段（如 field.content 原始告警内容）（:942）
+        relatedMetricData 指标丰富结果 [{name, headers[], rows[][]}]（:1282）   alertReceivers [{name, method, showName}]，按 name:method 去重（:821）   alertReceiverUserGroupIds（:1858）
+        org 组织号（:933）   alertCount 告警次数（:884）   notify.Content 本事件全部通知内容用空格拼接（:1843-1851）   ingestionContent 第三方事件接入内容（:372）
+        easyops_ip 平台网关地址（pkg/template/template.go:41）
+      前端「变量」抽屉列出的非分组变量与此一致（FE/Components/TplAlertRuleNotifyStrategyFormV2.yaml:1419-1481）：time|ts2str、startTime|ts2str、duration|duration_format、levelName、sourceName、target、metricName、metricValue、metricUnit、objectId、instanceId、source、level、originContent、eventId、alertId、ruleId、alertRuleId、alertReceivers、collectorJob|showname、prettyAlertDims alertDims ';' ','、alertDims|mvalue:'dimName' 及六个内置告警维度。
+    group: |
+      分组事件专有（event.go:313-351、905-910；前端 :1498-1575）：
+        countEvent / countRecoverEvent 分组内事件数 / 已解除数
+        origin 分组内原始事件数组，每项带上面的事件字段：origin.time、origin.target、origin.levelName、origin.sourceName、origin.metricName、origin.metricValue、origin.metricUnit、origin.objectId、origin.instanceId、origin.source、origin.level、origin.originContent、origin.alertDims、origin.isRecover…
+        eventTargetList   groupInfo.groupRuleId / groupInfo.groupKey 分组规则 ID / 分组键
+        取第一条的告警对象：{{origin|value:'0.target'}}（默认标题的写法，notify.go:133、143）；全部分组对象的显示名：{{origin|mjoin:'； target'}}。
+    builtin_alert_dims: |
+      内置告警维度（alertDims 里由资源信息丰富按监控资源配置填入，AC/internal/event/constant/constant.go；前端 *_TIP 文案）：
+        appSystemIds / serviceSets / appIds 当前资源所关联的系统（APP_SYSTEM@ONEMODEL）/ 环境（SERVICE_SET@ONEMODEL）/ 应用（APPLICATION@ONEMODEL）的实例 ID 列表，
+        appSystemNames / serviceSetNames / applicationNames 对应的显示名列表；没有配置关联路径时为空。取法 {{alertDims|mvalue:'appSystemNames'|join:','}}。
+    custom_variable: |
+      自定义变量（取 CMDB 属性 / 关系）——能取到哪些取决于资源信息丰富策略取回了什么：策略链下取规则上 fillType=resourceInfo 的丰富策略的 fields[].key
+      （AC/internal/event/action/fillinstance/fillinstance.go:82-119），取回后 e.SetInstance（:153）→ 上下文的 instance。前端说明原文（FE/i18n.yaml:494-505 CUSTOM_VARIABLE_DEFINITION_TIPS）：
+        自定义变量可从CMDB输出资源的指定属性或者关系，以便于在通知内容中使用。变量ID与模型定义中的属性或关系ID保持一致。
+        **基本自定义变量定义语法：**
+        {relationId.relationId.attrId} {description}
+        **例如:**
+        >owner.name 主机的负责人
+        >_deviceList.appId.name 主机关联的应用
+        **对应在通知内容使用：**
+        >{{instance.owner|mjoin:', name'}} 表示主机实例关联的负责人姓名，并用逗号分割
+        >{{instance._deviceList.appId.name}} 标识主机实例关联的应用名称
+        前往 [模型设置](/next/cmdb-model-management) 了解可以使用的属性和关系字段。
+      资源信息丰富后的用法（FE/i18n.yaml:204-212 OBJECT_ABUNDANCE_MARKDOWN_VALUE 原文）：
+        {{instance|jsonpath:'$.owner[*].name'|unique|join:','}} //表示主机运维负责人姓名，'unique'表示返回的数据去重，并用逗号分隔
+        {{instance|jsonpath:'$. _deviceList[*].appId[*].name'|unique|join:','}} //表示主机实例关联的应用名称
+        {{alertDims|mvalue:'cSystemNames'|join:','}} //表示通过自定义查询语句丰富的系统名称字段，'cSystemNames'可替换为对应丰富字段ID
+      指标丰富：{{relatedMetricData|render_related_metric:'default'}}（FE/i18n.yaml:1575-1580）。事件信息变量「若使用事件信息变量，仅能用作告警事件的诊断时生效。信息为数组时，将以逗号分隔字符串返回。」（FE/i18n.yaml:929）。
+  builtin_templates: |
+    内置通知模板原文（前端「变量」抽屉「内置通知模板」页签，可直接当告警 / 解除内容模板的底版；FE/i18n.yaml:865-872、2009-2015、321-328、1202-1204、1513-1516）：
+      {# 事件告警 #}
+      {{time|ts2str:'%H:%M'}}发生{{levelName}}告警
+       告警资源：{{target}}
+       告警信息：{{originContent}}
+       告警首次发生时间：{{startTime|ts2str:'%Y-%m-%d %H:%M'}}
+       距离首次告警的持续时长：{{duration|duration_format:'zh'}}
+       事件详情：http://YOUR-EASYOPS-HOST/next/events/{{eventId}}/detail
+       规则详情：http://YOUR-EASYOPS-HOST/next/events/alert-rule/detail/{{ruleId}}
+      {# 事件告警解除 #}
+      {{time|ts2str:'%H:%M'}}{{levelName}}告警已解除
+       告警资源：{{target}}
+       告警信息：{{originContent}}
+       告警首次发生时间：{{startTime|ts2str:'%Y-%m-%d %H:%M'}}
+       事件详情：http://YOUR-EASYOPS-HOST/next/events/{{eventId}}/detail
+       规则详情：http://YOUR-EASYOPS-HOST/next/events/alert-rule/detail/{{ruleId}}
+      {# 分组事件告警-平铺 #}
+      {{time|ts2str:'%H:%M'}}发生{{levelName}}告警（{{countEvent|integer}}项）{% if countRecoverEvent %}，其中{{countRecoverEvent|integer}}项已解除{% endif %}{% for event in origin %}
+      - - - - - - - - - -
+      {% if event.isRecover %}{{event.time|ts2str:'%H:%M'}}{{event.levelName}}告警已解除
+      {% endif %}{% if not event.isRecover %}{{event.time|ts2str:'%H:%M'}}发生{{event.levelName}}告警
+      {% endif %}告警资源：{{event.target}}
+      告警信息：{{event.originContent}}{% endfor %}
+      {# 分组事件告警-精简 #}
+      {{time|ts2str:'%H:%M'}}发生{{levelName}}告警（{{countEvent|integer}}项）{% if countRecoverEvent %}，其中{{countRecoverEvent|integer}}项已解除{% endif %}
+      告警资源：{{origin|mjoin:'； target'}}
+      {# 分组事件告警解除 #}
+      {{time|ts2str:'%H:%M'}}{{levelName}}告警已解除（{{countEvent|integer}}项）
+      告警资源：{{origin|mjoin:'； target'}}
+    YOUR-EASYOPS-HOST 是占位符：平台「基于模板新建」时会把它替换成请求的 domainId（平台访问地址）；积木导入不替换，要么写实际地址，要么用 {{easyops_ip}}（【推断】它就是网关地址）。
+  level_display_names: |
+    等级显示名 levelName 有两套口径（AC/internal/event/config/config.go:10-26），按事件的 strategyType 选：非策略链事件用「3.0」那套，阈值告警 / 第三方事件（大禹）用第二套；
+    两套都可被配置中心 / 网关拉取的值覆盖（AC/cmd/alert_channel_go/main.go:197、240-267）。
+      等级 ID      3.0（非策略链事件）    大禹（阈值 / 第三方事件，策略链）
+      message      提示                   提示
+      info         通知                   警告
+      warning      警告                   错误
+      critical     紧急                   严重
+      emergency    危急                   致命
+    所以积木里配 info / warning / critical 三档的通知，收到的标题分别是【警告】【错误】【严重】。
+
+# -----------------------------------------------------------------------------
+# 五、缺值与出错行为
+# -----------------------------------------------------------------------------
+errors:
+  table:
+    - { case: "变量不存在", behavior: "渲染为空串，不报错", mark: "【推断】pongo2 对未定义变量不报错（引擎源码不在本地，按 v4 公开语义）" }
+    - { case: "mjoin / mvalue / value / unique / render_related_metric 遇到空值、非列表或键不存在", behavior: "mjoin 非列表原样返回；mvalue 不是 map 或没有该键 → 空串；value 缺键 → null（渲染为空）；unique / render_related_metric 不可切片 → 原样返回", mark: "【源码确认】filters_builtin.go:71-101、144-189、217-231、367-371" }
+    - { case: "ts2str 遇到空值", behavior: "把它当 0 → 渲染成 1970-01-01 08:00（东八区）", mark: "【推断】in.Integer() 对 nil 的取值依赖 pongo2" }
+    - { case: "duration_format 遇到空值", behavior: "0秒", mark: "【推断】同上" }
+    - { case: "jsonpath 路径不合法", behavior: "输出错误文本字符串（pongo2.AsValue(err.Error())）", mark: "【源码确认】filters_builtin.go:205-211" }
+    - { case: "showname 输入不是 map、_object_id / org 为空、查询出错", behavior: "输出 'invalid input' / '_object_id is empty' / 'org is empty' / 'query is empty' / 错误文本", mark: "【源码确认】templatefilter.go:22-77" }
+    - { case: "模板语法错误（{{ }} / {% %} 不配对、过滤器不存在、标签没结束）", behavior: "整个模板的渲染结果 = `模板名` parser failed: <原因>, template: <模板原文>；通知照常发出（只打 Warn 日志）", mark: "【源码确认】pkg/template/template.go:46-52；notify.go:236-239" }
+    - { case: "模板执行失败（变量取值出错等）", behavior: "结果 = `模板名` execute failed: <原因>, template: <原文>, context: <整份上下文 JSON>；通知照常发出——错误文本里带整份上下文", mark: "【源码确认】template.go:53-59；notify.go:236-239" }
+    - { case: "事件信息模板（「或」策略）出错", behavior: "错误文本直接成为事件内容 originContent", mark: "【源码确认】metricthreshold.go:944-947" }
+    - { case: "事件信息模板（「且」策略）出错", behavior: "只记日志、不设置 originContent（事件内容为空）", mark: "【源码确认】metricthreshold.go:1245-1248" }
+    - { case: "标题模板为空", behavior: "用默认标题（见 notify_template.default_subject）", mark: "【源码确认】notify.go:127-150" }
+    - { case: "内容模板为空", behavior: "通知内容为空串，不报错", mark: "【源码确认】notify.go:141-150、374-399" }
+  why_it_matters: "平台保存模板时不校验语法（事件中心的流程只是把 templates 原样写进 CMDB）；错误要到告警发生、渲染的那一刻才暴露，而且是「错误文本被当成内容发给通知人」。所以模板正确性的验证不是「保存成功」，而是「通知调试看渲染结果」或真实告警。"
+  validate_before_import: |
+    入库前怎么校验：
+      · 导入工具的检查（hub/scripts/EasyOps开发脚本合集/tools/alert_policy_tool.py 的 _check_template）：{{ 与 }}、{% 与 %} 不成对、块标签配不上（if / for / raw / filter / block / with / spaceless / autoescape 没有对应的 end*）→ 【错误】，整段文本不写入；
+        变量名不在内置变量清单（事件模板 EVENT_TEMPLATE_VARS、通知模板 TEMPLATE_VARS，以 instance. / alertDims. / metrics. / groupInfo. / notify. / field. / origin. / forloop. 开头的自定义变量不提醒）、过滤器名不在 TEMPLATE_FILTERS → 【提醒】，要人核对。
+      · 导入后在页面上点「通知调试」（alert_service POST /api/v1/debug_alert_notify_strategy）：用请求里给的条件策略、通知策略、丰富策略造一条告警事件和一条解除事件各渲染一遍，返回 notifyContent / recoverContent；
+        不返回接收人与标题；不判重复 / 屏蔽 / 生效时间、不过滤用户 state、不处理 receiverRelations；不支持分组事件。
+      · 事件信息模板的实际渲染（originContent）会出现在 notifyContent 的 {{originContent}} 里，所以通知调试也能看到事件信息模板的效果。
+      · 平台保存模板等文本时会去掉结尾换行：积木里多行模板末尾的换行读回来会没有，导入工具比较时两边都不看结尾换行（alert_policy_tool.py diff_list 的注释与实现）。
+
+# -----------------------------------------------------------------------------
+# 六、232 现网观察（以目标环境实际渲染为准，未验证）
+# -----------------------------------------------------------------------------
+observed_232:
+  - { fact: "「或」策略「内存故意触发告警」（instanceId 663d5471f3931）的 originContentTemplate 用了 {{relatedMetricData|render_related_metric:'default'}}", implication: "本地源码 renderOriginContent 的上下文里没有 relatedMetricData 这个键（metricthreshold.go:934-941；它属于通知内容模板的上下文）。按本地源码【推断】：未定义变量经 render_related_metric 时输入不可切片、原样返回 → 渲染成空串；但 232 的实际渲染结果没有取回看过——以目标环境实际渲染为准，未验证。要在事件信息里带出指标丰富，先在 232 上触发一次看 originContent。" }
+  - { fact: "「且」策略「磁盘故意告警」（663dd105699cd）的模板写成 {{ metrics|mvalue:'文件系统使用百分比'|mvalue:'value' }}，两个指标各一段", implication: "与本地源码的「且」上下文（只有 metrics map，键 = 指标显示名）一致；渲染效果未取回验证。" }
+  - { fact: "通知策略「host」（663daa8ba6d7d）只写了 contentTemplate，正文是内置「事件告警」模板加一行 {{relatedMetricData|render_related_metric:'default'}}，链接仍是占位符 http://YOUR-EASYOPS-HOST/…；notifyConfigs 四档里 emergency 档没有 receiverRelations，另有一个 receiverOwners: null 的键", implication: "标题走后端默认标题；链接占位符不会被平台替换（只有「基于模板新建」替换 domainId），实际通知里的链接是坏的——积木里要写实际地址。receiverOwners 契约里没有、含义未找到。" }

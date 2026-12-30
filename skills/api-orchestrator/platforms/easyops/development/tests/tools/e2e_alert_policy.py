@@ -61,7 +61,7 @@ interval: 60
 event_template: |
   {{metricName}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}
 recover_template: |
-  {{metricName}} 当前值 {{metricValue}}，不再{{metricDirection}} 阈值 {{metricThreshold}}
+  {{metricName}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}，已恢复
 suggestion: |
   1. 登录主机查看占用内存最高的进程
 conditions:
@@ -118,6 +118,7 @@ CONDITION_NAME = u'E2E_条件-内存使用率'
 
 
 def load_tool():
+    sys.dont_write_bytecode = True      # 工具源码在 hub 里，不在它旁边留 __pycache__
     spec = importlib.util.spec_from_file_location('alert_policy_tool_e2e', TOOL)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)

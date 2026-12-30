@@ -654,3 +654,39 @@ transitions:
         pick: Excel（平台实例导出格式）或实例 JSON（keys=[name]，datas）
         to: [instance_excel.validate, instance_excel.import, object_instance.import, policy.create]
         how: "先 validate（不落库的导入预检）再导入；三条落地路径的取舍见 objects.yaml#permission_policy.api_behavior.write_paths"
+  # ---- 事件中心：自然语言 → 告警策略积木 → 导入（event_center-PF:12006，2026-12-31；步骤全文见 flows/configure-alert-policy.yaml）----
+  - name: alert_policy_configure
+    desc: "把自然语言告警需求做成积木并导入平台：查目标环境现有规则 / 策略 / 通知组 → 核实指标、模型关系、监控范围命中数 → 写积木 → 本地校验 → 导入工具预览 → 用户确认 → 导入 → 回读 → 通知调试"
+    steps:
+      - from: alert_rule.search
+        pick: 规则的 name / objectId / enabled / priority（fields 取轻量列表）
+        to: ["写积木（rule 积木的 name 不能与现有规则重名）", "alert_rule enable（用户要启用时取 instanceId）"]
+        how: "run.sh … alert_rule search --giraffe-contract-name easyops.api.event_center.alert_rule.SearchAlertRule --body {page:1,pageSize:300,fields:[instanceId,name,objectId,enabled,priority],query:{objectId:<模型ID>}} > rules.ndjson；规则名全局唯一"
+      - from: alert_condition_strategy.list
+        pick: 同模型已有策略的 name（另用 cmdb_instances_strategy.list / alert_notify_strategy.list / alert_metric_fill_strategy.search 各取一类）
+        to: ["写积木（同模型内名称不能重复）", "导入工具（按「模型 + 名称」决定新建 / 不变 / 更新）"]
+        how: "body 不给 fields（给了之后没列出的字段是占位值）；导入后用同一接口 query:{name:<积木名称>} 回读。ID 都是 instance_id（13 位），alert_rule_strategy delete 的第二个位置参数就是它"
+      - from: notify_group_strategy.search
+        pick: 通知组的 name / objectId（通知策略积木按名称引用通知组）
+        to: ["写积木（notify.configs[].groups）", "notify_group_strategy.delete（回滚时取 instanceId）"]
+        how: "body 必须带 query（没条件给 {}）；通知组按 name 全局唯一"
+      - from: collector_metric.list
+        pick: 指标的 metricName / unit / dims
+        to: ["写积木（conditions[].metric、enrich.metrics；threshold 写指标自身单位的值）"]
+        how: "--endpoint backend_legacy，body {page:1,pageSize:500,objectId:<模型ID>,metricNames:<逗号分隔>}；指标不在返回里 = 套件没导入或没激活，不导入引用它的条件"
+      - from: object_model.detail
+        pick: 属性的取值（监控范围的 query）、指向 USER / USER_GROUP 的关系边 ID（通知人路径）
+        to: ["写积木（target.query、notify_group.self_fields、notify.configs[].relations）"]
+        how: "关系 ID 是环境相关的，以目标环境的模型详情为准；通知组的关联资源负责人路径另用 object_relation.related_key 取 reverseQueryKey"
+      - from: object_instance.search
+        pick: 监控范围命中数与模型实例总数（stderr 的 _meta.total）
+        to: ["用户确认（范围是否合理）", "notify_rule_debug.preview（instanceId 取一台真实实例）"]
+        how: "query 用积木里的 query 原样、page_size:1 只看 total"
+      - from: "alert_policy_tool --action 预览 / --action 导入"
+        pick: 每个积木的 新建 / 不变 / 更新 / 保持现状 与差异、错误位置与改法、提醒；导入后各对象的 instanceId
+        to: [alert_rule.get, alert_condition_strategy.list, notify_rule_debug.preview]
+        how: "预览 exit 0 且错误 0 才导入；导入 exit 0 后用规则 ID get 回读、按名称 list 回读各策略；规则 ID 也可从 alert_rule search（query.name）取"
+      - from: alert_condition_strategy.list
+        pick: 策略全文（alertConditionStrategy 对象；通知策略全文另用 alert_notify_strategy.list 按名称回读，都是导入后的条目）
+        to: [notify_rule_debug.preview]
+        how: "连同 objectId / instanceId / level / selectMetric 一起作为请求体；不落库、不发送，只看 notifyContent / recoverContent"

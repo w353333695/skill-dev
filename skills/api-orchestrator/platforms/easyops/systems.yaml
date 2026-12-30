@@ -1112,7 +1112,7 @@ systems:
         contract_lookup_by_name: "FLOW_BUILDER_API_CONTRACT@EASYOPS 除了按 uri 模糊查，也可以按名称精确查：query {name: <接口名>}，拿 method、endpoint.uri、version（request/response 的 schema 在记录里是空的，请求体格式要看前端调用处的参数）。"
 
         kit_import_via_curl: "2026-12-16 配置环境实测：curl -F 直连 EASYOPS_COLLECTOR_PLUGIN_BACKEND_URL，请求头只带 Host/org/user（不需要 Cookie）。新套件 POST /api/v1/plugin/import（attachment + name/version/category/upsert=false），返回 data.instanceId、agentType；升级 PUT /api/v1/plugin/import_update/{instanceId}（attachment + version），instanceId 不变。升级前先 GET /api/v1/plugin/export/{instanceId} 导出当前包备份。已启用的套件升级后保持 enabled；未启用的导入后是 available，激活后变 enabled。"
-        activation_readback: "2026-12-16 配置环境实测（三个套件）：内部直连激活的响应顶层是 code，data.totalStatus=success，data.resources 是列表，每项 name/result/count（指标集、dashboard、告警策略、采集策略、资源实例、告警规则各一项）。带 alertRule 的套件会在 ALERT_RULE 里生成一条规则（名称是规则 JSON 的 name），默认 enabled=false，要在事件中心启用后才生效；同一个模型上已有的旧规则不会自动停用。规则内容与包内一致（把套件重新导出，核对导出包里的 alertRule）。2026-12-17 补充：模型上已有同名规则时，激活不会再生成、也不会更新它——资源清单里「告警规则」count=0，套件包里的规则已经是新版本，平台上的规则还是旧的（交换机模型上的「交换机监控默认告警模板」662bcca507889 仍是 16 条，套件包里是 17 条）。套件升级带了新规则时，要另外核对平台上那条规则的内容。notRequireJob=true、needUpdateJob=false 时激活前后 _COLLECTOR_JOB 数量不变。"
+        activation_readback: "2026-12-16 配置环境实测（三个套件）：内部直连激活的响应顶层是 code，data.totalStatus=success，data.resources 是列表，每项 name/result/count（指标集、dashboard、告警策略、采集策略、资源实例、告警规则各一项）。带 alertRule 的套件会在 ALERT_RULE 里生成一条规则（名称是规则 JSON 的 name），默认 enabled=false，要在事件中心启用后才生效；同一个模型上已有的旧规则不会自动停用。规则内容与包内一致（把套件重新导出，核对导出包里的 alertRule）。2026-12-17 补充：模型上已有同名规则时，激活不会再生成、也不会更新它——资源清单里「告警规则」count=0，套件包里的规则已经是新版本，平台上的规则还是旧的（交换机模型上的「交换机监控默认告警模板」662bcca507889 仍是 16 条，套件包里是 17 条）。套件升级带了新规则时，要另外核对平台上那条规则的内容。notRequireJob=true、needUpdateJob=false 时激活前后 _COLLECTOR_JOB 数量不变。2026-12-31 起新流程的套件包不再带 alertRule，告警内容以积木交付（formats/alert-kit/alert-policy-pieces.yaml）；存量包激活仍会生成一条不启用的规则，用积木时不要启用它。"
         cmdb_search_fields: "2026-12-16 配置环境实测：_COLLECTOR_JOB 可检索 instanceId/objectId/enabled/jobName；ALERT_RULE 可检索 instanceId/name/objectId/enabled/priority。alertConditionStrategy、cmdbInstanceStrategy 不能按字段检索（报 Can not find … relation of ALERT_RULE），按 instanceId 数组过滤也不支持；page_size 上限 3000。api-cli 的 --format json 输出是每行一条（JSON Lines），第一行是 _meta 元信息。读单个实例的完整内容（含关联的策略）：直连 CMDB 后端 GET /object/<模型ID>/instance/<实例ID>?ignoreAttrPermission=true（请求头 Host/org/user，不带 /v2、/v3 前缀）。告警规则的条件策略在 data.alert_condition_strategies（下划线键名；每组里的 multiConditions、andConditions 可直接解析），关联套件在 data.collectorPlugin。plugin list 必须带 --page=1 --pageSize=N（否则报 page参数不存在）。"
         diagnosis: "维度和__future__注入兼容仅为此前识别的风险点；未建立与无时序的因果关系，不记为确定根因。"
 
@@ -1400,18 +1400,25 @@ systems:
   # alert_service —— 告警服务（logic.alert_service:8131）：当前告警查询 + 手动关闭
   # 2026-12-14/15 接入。来源：前端「告警列表 → 关闭」抓包的两个接口，按平台公约
   # （platform_conventions.internal_api_requests）登记为内部 API 直连，不走前端网关。
-  # 对象字段与副作用 → objects.yaml#monitor_event_active / #monitor_event_recovery；
+  # 2026-12-31 追加：通知组 notify_group_strategy（_EVENT_NOTIFY_GROUP_STRATEGY，新菜单「告警规则 → 通知组」仍在用）与
+  # 通知调试 notify_rule_debug（不落库）；来源 alert_service/monitor_rule 的源码，232 真调通过。
+  # 对象字段与副作用 → objects.yaml#monitor_event_active / #monitor_event_recovery / #notify_group_strategy；
   # 字段锚 → entities.yaml#alert_event_id；编排步骤 → flows/close-alerts-batch.yaml；
   # 平台内批量执行的成品工具 → hub/INDEX.yaml 的 batch-close-alerts-tool。
+  # 现行告警规则（策略链）的接口不在这里，在 event_center（下一段）。
   # ===========================================================================
   alert_service:
     description: |
-      EasyOps 告警服务（alert_service:8131，ENS 名 logic.alert_service）—— 当前覆盖告警事件两个能力：
+      EasyOps 告警服务（alert_service:8131，ENS 名 logic.alert_service）—— 当前覆盖四组能力：
       ① monitor_event.search_not_recover —— 查询当前（未恢复）告警（前端「事件 → 告警列表 → 当前告警」页的数据源）；
       ② monitor_event_recovery.update —— 手动关闭告警，即把告警标为已恢复（前端列表「关闭」按钮调用的接口）。
-      两者配合：按来源/模型/指标筛出一批挂起的告警并批量关闭。
+      ①②配合：按来源/模型/指标筛出一批挂起的告警并批量关闭。
+      ③ notify_group_strategy —— 通知组（模型级的通知人模板：资源负责人 / 关联资源负责人 / 指定的人），通知策略按 ID 引用它；
+      ④ notify_rule_debug.preview —— 通知调试：按给定的条件 / 通知 / 丰富策略造一条告警与解除事件，返回渲染后的通知内容，不落库。
       与 data_exchange 的分工：data_exchange.tsdb_column 直接读写告警存储表（物理删数据，不产生恢复流程）；
       这里是告警业务接口（走完整的恢复流程：恢复通知、状态清理、归档）。要「关闭」告警用这里，不要删表。
+      与 event_center 的分工：告警规则与七类策略的配置接口在事件中心（12006），这里只有通知组与通知调试；
+      旧版「告警设置」（/api/v1/metric_threshold_rule 等 _EVENT_* 模型，前端标注即将下线）没有接入。
     spec: easyops-alert-service.yaml        # api-cli 清单，相对本目录
     default_endpoint: backend               # 直连 alert_service :8131
 
@@ -1432,6 +1439,14 @@ systems:
         search_not_recover: "查询当前（未恢复）告警（数据源 monitor_event_last 表；body 的 page/page_size/st 必填；query 透传；固定不含已转工单的告警；可 --all 翻页，总数在 stderr _meta.total）"
       monitor_event_recovery:
         update: "手动关闭（恢复）告警——ids 为 eventId 列表（24 位 hex）；不可撤销、异步生效；api-cli 写闸门动词，需 --yes"
+      notify_group_strategy:
+        search:               "通知组列表（POST 只读；page / page_size / query 三个都必填，query 没条件就给 {}，不带会 HTTP 500 空响应体）；服务端按当前用户可管理的模型过滤，请求里的 $or 被覆盖"
+        get:                  "通知组详情（receiverFields / receiverPathList / extendReceivers / extendReceiverGroups）；要 monitor:configuration_access"
+        create:               "【写·2026-12-31 实测】新建通知组（name 必填且全局唯一，重名 409「名称不能重复」；objectId 可选，不写 = 所有模型可用）；要 monitor:configuration_manage；发系统事件"
+        update:               "【写·实测】更新通知组——整体提交，没带的字段会被清空；要 monitor:configuration_manage"
+        delete:               "【写·实测】删除通知组——不检查是否仍被通知策略引用（引用它的那档通知会不再发送）；要 monitor:configuration_manage"
+      notify_rule_debug:
+        preview:              "通知调试（POST，不落库、不发送）：携带条件 / 通知 / 丰富策略对象造一条告警与一条解除事件，返回渲染后的 notifyContent / recoverContent；只返回内容，不返回接收人"
 
     runtime:
       ens_name: logic.alert_service
@@ -1493,6 +1508,26 @@ systems:
         · org 取 conf.yaml 的 base.client_id，读不到回退 EASYOPS_ORG，缺失必须报错；user 取注入的 EASYOPS_USER。
         · 只读连通性探测用 POST not_recover/_search（page_size=1）；失败则在批量读取前停下。
       sandbox_verified: "已在 192.168.110.24 的 agent 沙箱验证（2026-12-15，以 nobody 执行）：预览成功；选「执行」但不填告警模型与指标时被拒绝、接口请求数为 0。执行记录与未验证项见 hub/INDEX.yaml 的 batch-close-alerts-tool。"
+      notify_group_and_debug: |
+        通知组与通知调试（2026-12-31 接入，172.30.0.232 真调通过）。来源：alert_service/monitor_rule/route.go:13,20,23,32,42,51、
+        notify_group_strategy_service.go:20-168、notify_strategy_service.go:28-116、validators/request_validate_trees.go:39,51,115,159,195。
+        · 路由是普通 gin 路由，不需要 giraffe-contract-name；org / user / Host 三件 header 同上。
+        · 权限点：写要 monitor:configuration_manage（没有 → 403「No Monitor Manage Permission」），读要 monitor:configuration_access；
+          通知调试没有权限校验。232 上 easyops 是管理员，无权限的分支没有实测。
+        · 🔴search 的 body 必须带 query（没条件给 {}）：不带 → HTTP 500 且响应体为空（服务端对空指针取值，实测）。
+          page / page_size 必填 ≥1，缺 page 报 400「必填key page 不存在」这类（校验树）。
+        · 名称按 name 全局查重、不分模型（实测同名不同模型也拒绝）：重名 → HTTP 409 {code:100007, ERR_ALREADY_EXISTS, 「名称不能重复」}；
+          缺 name → HTTP 400 {code:100000, ERR_INVALID_ARGUMENT, 「必填key name 不存在」}。
+        · update 是整体提交：实测只给 name 时 exit 0，之后 receiverFields / extendReceivers 为 []、objectId / description 为 ""。
+        · body 里带模型里没有的字段被接受（exit 0），get 回读没有它（不落库）。
+        · delete 不检查是否仍被通知策略引用（源码 :46-68）；删后 get → HTTP 500「Can not find instance <id> of _EVENT_NOTIFY_GROUP_STRATEGY object」。
+        · 通知调试 preview：请求直接带策略对象（alertConditionStrategy / alertNotifyStrategy / alertMetricFillStrategies），
+          「或」策略要给 selectMetric；实测返回 alertCount=2、target='<实例显示名>(<IP>)'、alertMetrics=[{metricName, metricDisplayName,
+          metricValue}]、notifyContent / recoverContent（模板渲染结果）；不返回接收人与标题，用的是简化版通知（不判重复 / 屏蔽 / 生效时间，
+          不处理 receiverRelations——alert_channel_go/pkg/event/action/notify/notify.go:84-174）。模板语法错误时错误文本就是内容（不拦截）。
+        · 通知组的字段怎么配（receiverFields 取本模型指向用户的关系边 ID、receiverPathList 的 reverseQueryKey 用 CMDB
+          object_relation.related_key 现取）→ objects.yaml#notify_group_strategy、formats/alert-kit/alert-policy-pieces.yaml。
+        没实测：receiverPathList 的建法（端到端只建了 receiverFields + extendReceivers 的通知组）、普通账号的权限分支。
       other_endpoints: |
         同服务尚未接入的端点（两个 route.go 共注册 24 个，giraffe 生成文件即全集；需要时按 onboarding 步 3 补证据）：
           GET  /api/v1/monitor_event/:id                 单条详情，取数函数与关闭接口相同（实测 HTTP 200 code=0）
@@ -1504,12 +1539,222 @@ systems:
 
     acceptance_urls:
       active_alert_list: "${EASYOPS_CMDB_FRONTEND_URL}/next/events/events-list?key=0"   # 前端「当前告警」页（抓包 referer 的路径，key=0）；query 可带 from/to/page/pageSize。页面只显示未响应的告警，可能比接口查出的少
+      notify_group_list: "${EASYOPS_CMDB_FRONTEND_URL}/next/events/alert-rule/notify-users"   # 新菜单「告警规则 → 通知组」列表（前端 Menus/hyper-insight-events-alert-rules-submenu.yaml 的 to，Pages/AlertRule/NotifyUsers/NotifyUsers/route.yaml:334）
+      notify_group_edit: "${EASYOPS_CMDB_FRONTEND_URL}/next/events/alert-rule/notify-users/{instanceId}/edit"   # 通知组编辑页（Pages/AlertRule/NotifyUsers/Edit/route.yaml:35）
 
     export_recipe: |
-      本域没有可导出的配置对象（告警事件是运行数据，不做成离线交付物）。可交付的能力是工具包
-      hub/tools/工具_批量关闭告警_<版本>.tool.tar.gz——前端 /next/tool/management →「导入」，
-      或 tool_package.import（SDK，multipart）。
+      告警事件是运行数据，不做成离线交付物；可交付的能力是工具包 hub/tools/工具_批量关闭告警_<版本>.tool.tar.gz——
+      前端 /next/tool/management →「导入」，或 tool_package.import（SDK，multipart）。
       要把查询结果带离线：monitor_event.search_not_recover --all 取 NDJSON 后转表格（Excel 优先，见 references/hub.md「交付物格式」）。
+      通知组是配置对象，导出 / 导入走告警策略积木导入工具的「导出」/「导入」（与事件中心的策略一起，见 systems.yaml#event_center.export_recipe）；
+      只要实例 JSON 时用 notify_group_strategy search --all 取 NDJSON。
+
+  # ===========================================================================
+  # event_center —— 事件中心（event_center-PF:12006）：现行告警规则（策略链）的配置接口
+  # 2026-12-31 接入。接口是 giraffe 流程定义（不是 go 服务的路由），每个接口一个契约名（请求头 giraffe-contract-name）。
+  # 读接口全部真调通过；写接口除分组压缩 / 通知屏蔽 / 通知抑制三类与规则模板外都真调通过
+  # （development/tests/tools/e2e_event_center_api.py，89 项，172.30.0.232）。
+  # 对象字段与副作用 → objects.yaml#alert_rule / #cmdb_instances_strategy / #alert_condition_strategy /
+  # #alert_metric_fill_strategy / #alert_notify_strategy / #alert_event_strategy；
+  # 规则结构与模板变量 → formats/alert-kit/alert-rule-template.yaml、template-variables.yaml；
+  # 积木（怎么写、怎么导入、怎么组合）→ formats/alert-kit/alert-policy-pieces.yaml；
+  # 编排步骤 → flows/configure-alert-policy.yaml；通知组与通知调试 → alert_service 段。
+  # ===========================================================================
+  event_center:
+    description: |
+      EasyOps 事件中心（流程服务 event_center-PF，ENS 名 logic.event_center-PF，端口 12006）——现行「告警规则」的配置接口。
+      告警规则（ALERT_RULE）是壳，用七个关系字段挂策略实例：监控目标 CMDB_INSTANCES_STRATEGY、告警条件 ALERT_CONDITION_STRATEGY、
+      告警丰富 ALERT_METRIC_FILL_STRATEGY、通知策略 ALERT_NOTIFY_STRATEGY、分组压缩 ALERT_GROUP_STRATEGY、通知屏蔽
+      ALERT_NOTIFY_BLOCK_STRATEGY、通知抑制 ALERT_NOTIFY_INHIBIT_STRATEGY（每类按「模型 + 名称」唯一，规则名全局唯一）。
+      • alert_rule                  告警规则：search / get / create / update / delete / enable / clone
+      • cmdb_instances_strategy     监控目标：list / create / update
+      • alert_condition_strategy    告警条件：list / create / update
+      • alert_metric_fill_strategy  告警丰富：search / create / update
+      • alert_notify_strategy       通知策略：list / create / update
+      • alert_group_strategy / alert_notify_block_strategy / alert_notify_inhibit_strategy
+                                    分组压缩 / 通知屏蔽 / 通知抑制：list / create / update（写未实测，导入工具也不支持）
+      • alert_rule_strategy         七类策略的通用删除（delete）
+      • alert_rule_template         平台自带的告警规则模板（list_resources 实测；get / create_rule_by_template 未实测）
+      通知组与通知调试在告警服务（alert_service 的 notify_group_strategy / notify_rule_debug），通知策略里引用的通知组要去那里建。
+      常用诉求「把监控套件的告警内容做成积木并导入平台」走 flows/configure-alert-policy.yaml（用导入工具，不逐个调这里的接口）；
+      逐个策略地建 / 改 / 查 / 删、或脚本编排时才用本清单。
+    spec: easyops-event-center.yaml        # api-cli 清单，相对本目录
+    default_endpoint: backend              # 直连 event_center-PF :12006
+
+    endpoints:
+      backend:
+        base_url: ${EASYOPS_EVENT_CENTER_BACKEND_URL}   # 值在部署根 env.d/<环境>.env（http://<ip>:12006）
+        host: admin.easyops.local                       # IP 直连，Host 由 endpoint.Host 注入
+        path_prefix: ""                                 # 每个 op 写完整路径（启用接口 POST /api/enable_alert_rule 没有 /api/v1 前缀）
+        auth: none                                      # 内部 API 不依赖 cookie；org/user 由 endpoint.headers 注入
+        headers:
+          org: ${EASYOPS_ORG}                           # EasyOps 租户 org（权限点按 user 校验、系统事件按 user 署名）
+          user: ${EASYOPS_USER}                         # 执行者用户名
+          # giraffe-contract-name 逐接口不同，不能设在 endpoint 上：清单里每个 operation 的 --giraffe-contract-name 参数
+
+    auth: none                              # 直连 backend 免 cookie（org + user + Host 三件 header）
+
+    env:                                     # 环境变量契约（值在部署根 env.d/<dep>.env，勿从此处取）
+      EASYOPS_EVENT_CENTER_BACKEND_URL: ""   # event_center-PF 后端完整 URL；端口事实见 runtime.ports
+      EASYOPS_ORG: ""                         # 租户 org（与 cmdb 共用）
+      EASYOPS_USER: ""                        # 执行者用户名（与 cmdb 共用）
+      EASYOPS_CMDB_FRONTEND_URL: ""           # 前端页面完整 URL（验收）；地址形如 http://<平台IP>，值在部署根
+
+    capabilities:                            # resource.verb → 用途（编排挡据此判意图可达性）
+      alert_rule:
+        search:   "规则列表（POST 只读；body 的 page / pageSize 必填，query 是 CMDB 检索条件；返回实例原样，含七个关系字段里的策略全文）"
+        get:      "规则详情：规则本体 + 七类策略全文（驼峰键）；要 monitor:configuration_access 与 ABAC 策略校验"
+        create:  "【写·实测】新建规则（name / objectId / priority 必填；name 全局唯一，重名 400「名称不能重复」）；新建的规则不启用；策略 ID 先各自 create"
+        update:  "【写·实测】更新规则——整体提交（漏关系数组 → 500 表达式错误，给 [] 是解绑）；只改启用状态用 enable"
+        delete:  "【写·实测】删除规则（不级联：策略实例留下成为孤立数据，要逐个走 alert_rule_strategy delete）"
+        enable:  "【写·实测·不在写闸门里】启用 / 停用规则（body instanceId + enabled），只改 enabled 一个字段，同步规则状态给评估引擎"
+        clone:   "【写·实测·不在写闸门里】克隆规则及其挂的全部策略（名字加 suffix）；重名靠 CMDB 唯一索引报错，中途失败不回滚"
+      cmdb_instances_strategy:
+        list:     "监控目标策略列表（POST 只读；page / pageSize 必填）"
+        create:   "【写·实测】新建监控目标（name / objectId / instances{objectId, type: all|constant|search, query}）；同模型内名称唯一"
+        update:   "【写·实测】更新监控目标——整体提交（instanceId 在 body）；更新后同步引用它的规则的状态"
+      alert_condition_strategy:
+        list:     "告警条件策略列表（POST 只读；返回补了指标显示名 / 单位；给了 fields 时没列出的字段是占位值；不带 alert_rules）"
+        create:   "【写·实测】新建告警条件（conditionType metricThreshold / eventFilter，conditionsOperator or / and）；发系统事件；指标级模板存不下，只能用策略级 templates"
+        update:   "【写·实测】更新告警条件——21 个字段整体提交，version 自动 +1，发系统事件并同步规则状态"
+      alert_metric_fill_strategy:
+        search:   "告警丰富策略列表（v2 状态流，POST 只读；page / pageSize 必填；驼峰键）——平台上一旦有 fillType 为空的实例本接口就对所有人 500"
+        create:   "【写·实测】新建告警丰富（fillType metric / resourceInfo 必填且只能是这两个值；metric 时 metrics 非空、type 必给）；发系统事件；没有权限点校验"
+        update:   "【写·实测】更新告警丰富——按 fillType 整体提交（instanceId 在路径）；发系统事件"
+      alert_notify_strategy:
+        list:     "通知策略列表（POST 只读；page / pageSize 必填；返回含 notifyConfigs / templates 与反向关系 alert_rules）"
+        create:   "【写·实测】新建通知策略（notifyConfigs 按等级配通知方式与通知人；空数组的键不落库）；发系统事件、同步资源监控配置"
+        update:   "【写·实测】更新通知策略——整体提交（instanceId 在 body）；每次先把旧版本存进 _EVENT_METRIC_THRESHOLD_HISTORY"
+      alert_group_strategy:
+        list:     "分组压缩策略列表（POST 只读；没有权限点校验）"
+        create:   "【写·未实测】新建分组压缩（八个字段都必给）"
+        update:   "【写·未实测】更新分组压缩——整体提交（instanceId 在 body）"
+      alert_notify_block_strategy:
+        list:     "通知屏蔽策略列表（POST 只读；没有权限点校验）"
+        create:   "【写·未实测】新建通知屏蔽（请求体原样落库；重名 409）"
+        update:   "【写·未实测】更新通知屏蔽——整体提交（instanceId 在 body）"
+      alert_notify_inhibit_strategy:
+        list:     "通知抑制策略列表（POST 只读；没有权限点校验）"
+        create:   "【写·未实测】新建通知抑制"
+        update:   "【写·未实测】更新通知抑制——整体提交；没有权限点校验"
+      alert_rule_strategy:
+        delete:   "【写·实测】删除一个策略实例（位置参数：type 七个值之一、instanceId）；不检查是否仍被规则引用；只有删条件策略会同步规则状态"
+      alert_rule_template:
+        list_resources:         "有告警规则模板的资源对象（GET 只读；232 上模板没初始化，返回空列表）"
+        get:                    "【未实测】模板详情"
+        create_rule_by_template: "【写·未实测】按模板一次建出整条规则（监控目标 + 条件 + 通知 + 分组 + 丰富 + 规则）"
+
+    runtime:
+      ens_name: logic.event_center-PF
+      ports: { event_center: 12006 }
+      port_source: "流程包 _flows/event_center-PF/1.47.1/configs/flow/event_center.json 的 project.port = 12006；ens-routing.json 里 logic.event_center-PF → 12006，主机与环境其它后端相同（2026-12-17 配置环境直连实测过 DELETE /api/v1/alert-rule/alert-rule/<id>）"
+      host_header: admin.easyops.local
+      env_required:                          # 调用前就位（run.sh 自动 source 部署根 env.d）
+        - EASYOPS_EVENT_CENTER_BACKEND_URL
+        - EASYOPS_ORG
+        - EASYOPS_USER
+      auth: |
+        直连 :12006 免 cookie——org + user + Host 三件 header（与 alert_service 同款）。user 是执行者身份：权限点按它校验，
+        系统事件「【系统事件】<user>…」按它署名，CMDB 实例的 creator / modifier 也是它。
+      contract_header: |
+        每个接口是一个 giraffe 流程，请求头 giraffe-contract-name = 契约的 namespace.name（点号连接、不带版本），逐接口不同——
+        清单里每个 operation 的 --giraffe-contract-name 参数写着该传的值（`<resource> <verb> --help` 可见；api-cli 不校验它必填）。
+        实测 2026-12-31：漏传 → HTTP 400 {code:100000, ERR_INVALID_ARGUMENT, 「get giraffe-contract-name none」}；
+        带版本（GetAlertRule@1.0.3）→ HTTP 404 {code:100005, ERR_NOT_FOUND, 「contract … not found」}。两者 api-cli 都 exit 3。
+      endpoint_source: |
+        端点面就是流程定义：configs/flow/event_center.json（CreateAlertRule v1.0.29、UpdateAlertRule v1.0.24、GetAlertRule v1.0.22、
+        SearchAlertRule v1.0.7、DeleteAlertRule v1.0.19、EnableAlertRule v1.0.15、CloneAlertRule v1.0.19、七类策略的
+        Create / Update / List、DeleteStrategy v1.0.8）与 configs/state_flow/{SearchMetricFillStrategyV2, GetAlertRuleTemplate,
+        ListAlertTemplateResource, CreateAlertRuleByTemplate}.json（v2 状态流，不在 event_center.json 里）。
+        本地源码副本里没有事件中心的 go 服务；平台契约库 FLOW_BUILDER_API_CONTRACT@EASYOPS 也能按名称查到这些契约
+        （systems.yaml#collector_service.runtime.gateway_monitor_lifecycle.contract_lookup_by_name）。
+      wrapper: |
+        成功：{code:0, codeExplain, error:"", data}（v1 流程的 codeExplain 是 null，v2 状态流是 ""）；data 的形态逐接口见清单
+        （create 多为 {instanceId, name}，列表为 {page, pageSize, total, list[]}）。列表接口 stdout 是流式 NDJSON、总数在 stderr 的
+        _meta.total；空结果 stdout 空、stderr 无 total、exit 0。单对象接口 stdout 是整份 JSON。
+      error_shape: |
+        实测 2026-12-31（172.30.0.232），api-cli 对 HTTP 4xx / 5xx 一律 exit 3，error 文案带完整响应体：
+        · 流程里的参数检查 / 查重名：HTTP 400 {code:100000, codeExplain:"ERR_INVALID_ARGUMENT", error:"<文案>"}。文案实测到的有
+          「名称不能重复」（规则全局查重；策略按模型 + 名称）、「规则名称不为空」「规则资源类型不能为空」「优先级不能为空」（create 规则缺
+          name / objectId / priority）、「metrics不能为空」「relatedResourceId不能为空」（create 告警丰富）、「策略类型错误」（通用删除 type 非法）、
+          「get giraffe-contract-name none」（缺契约头）。
+        · 流程直接读请求里不存在的键：HTTP 500 {code:100010, ERR_UNKNOWN, 「exec expr err, err: exec expr err, err: undefined field
+          'request.body.<键>'」}——如 update 规则漏了关系数组、create 告警丰富漏了 fillType。什么都没写。
+        · 实例不存在（get / enable / 删除后回读）：HTTP 500 {code:500, ERR_UNKNOWN_ERROR, 「code:133116 codeExplain:get instances by id failed,
+          code:300305, message:Can not find instance <id> of <模型> object error:没有权限查看或实例不存在」}——不是 404。
+        · 撞 CMDB 唯一索引（策略的 (name, objectId) 索引 u&name&objectId；克隆重名时出现）：HTTP 500 {code:500, ERR_UNKNOWN_ERROR,
+          「code:133126 codeExplain:batch create instance failed, code:300306, message:Duplicated index value, object_id:<模型>, index_name:
+          u&name&objectId … 已存在重复的实例」}。
+        · 流程定义里还有、没实测到的：权限点不过 → ERR_PERMISSION_DENIED「无权限」；按模板新建时指标一个都不存在 → 4220
+          「告警规则创建失败，原因：平台未初始化监控指标，建议前往采控平台进行指标初始化和采集」。
+      permissions: |
+        权限点：读接口 monitor:configuration_access（规则 get / search、监控目标 / 告警条件 / 通知策略的 list）；写接口
+        monitor:configuration_manage（规则与监控目标 / 告警条件 / 通知策略 / 分组 / 屏蔽 / 抑制的 create / update、规则 delete / enable / clone）。
+        规则的 get / update / delete / enable / clone 另有 ABAC 策略校验（动作 monitor:alert_rule、资源 ALERT_RULE、资源 id = 本规则）。
+        🔴流程里没有权限校验的接口：告警丰富的 search / create / update、分组 / 屏蔽 / 抑制的 list、通知抑制的 update、通用删除
+        （alert_rule_strategy delete）。232 上 easyops 是管理员，无权限的分支没有实测。
+      write_semantics: |
+        整体提交还是局部（实测）：规则 update、监控目标 / 告警条件 / 通知策略 / 告警丰富的 update 都是整体提交（请求里没带的字段
+        被写成空或缺省值；规则 update 漏关系数组直接 500），先读回现状再改；只有规则 enable 是局部（只改 enabled）。
+        create 都是只写请求里给的字段（有缺省兜底的写缺省值）。
+        重名：规则按 name 全局查重，策略按「模型 + 名称」查重（模型上有 (name, objectId) 唯一索引），报「名称不能重复」。
+        副作用：规则与监控目标 / 告警条件的写接口会把规则状态同步给评估引擎（metadata_center 的 UpsertAlertRuleStates，
+        alert_condition_strategy create 除外——策略此时还没挂到规则上）；告警条件 / 通知 / 丰富 / 分组 / 屏蔽 / 抑制的 create / update
+        发系统事件，规则与监控目标的写接口不发；新建的规则默认不启用。全文以流程定义为准，摘要见清单各 operation 的 description。
+      landmines: |
+        🔴告警丰富 create 的 fillType 给空串能建出来（exit 0），但此后 alert_metric_fill_strategy search 对所有人返回 HTTP 500
+          {code:100010, ERR_UNKNOWN, 「… cel exec err: undefined field 'data.fillType'」}，直到把那条策略删掉（2026-12-31 实测）。
+          创建时 fillType 只能是 metric / resourceInfo；列表接口突然 500 时先用 CMDB 实例检索看 ALERT_METRIC_FILL_STRATEGY 里有没有没有 fillType 的实例。
+        🔴规则 update 省略关系数组 → 500 表达式错误（不是静默清空）；给 [] 才是解绑。
+        🔴alert_condition_strategy list 给了 fields 时，没列出的字段在返回项里是占位值（数值 -1、字符串 ""）——要真实值不要给 fields；
+          返回项不带 alert_rules，哪些规则在用某个策略要用 CMDB 实例检索（fields 加 alert_rules）。
+        🔴写在单个指标上的事件信息模板存不进平台：232 的 ALERT_CONDITION_STRATEGY.multiConditions 结构体只有 metricName / alertDims /
+          metricUnit / type / comparators / detectWindow / alertCount / recoverCount / mode 九个子字段，create 的映射丢掉 templates，
+          update 原样提交后 CMDB 里也没有——「或」策略只能用策略级 templates。
+        🔴通知策略 notifyConfigs 里给空数组的键不会存下来（回读只剩 level 与 receiverOwners: null）；判断「这一档不通知」要看 methods 键不存在或为空。
+        🔴api-cli 的写闸门只认 create / update / delete 三个动词名：enable / clone / 通用删除之外的两个（alert_rule enable、alert_rule clone）
+          是写操作却不需要 --yes，脚本里要自己确认。
+      rule_state_sync: |
+        事件中心的写接口会把规则状态同步给评估引擎（metadata_center stream 的 POST /api/v1/alert-rule/states/upsert，
+        03-business/02-hyperinsight/metadata_center/stream/route.go；评估引擎从 GET /api/v1/stream/alert/states 拉），
+        直接写 CMDB 实例不会——要改策略就走这里的接口或导入工具，不要用通用实例导入去写 ALERT_RULE 与策略模型。
+        告警通道读规则有缓存，策略改完到生效有一段延迟。
+      verified: |
+        2026-12-31 在 172.30.0.232（org 18832008，用户 easyops）经本清单 run.sh 真调，脚本 development/tests/tools/e2e_event_center_api.py
+        89 项通过：读接口全部（规则 search / get、七类策略 list / search、模板 list_resources）；监控目标 → 告警条件 → 通知策略 → 告警丰富
+        （resourceInfo）各自的 create → 读回 → update → 读回；规则 create（不启用）→ get → update → enable 切换 → clone；规则 delete 与
+        通用删除（四类）并回读确认不存在；必填 / 重名 / 非法 type / 缺契约头的报错原文。结束时 232 上没有 E2ECLI 开头的对象，
+        原有 1 条规则 + 6 个策略实例的 ID 集合不变。导入工具另有一份端到端（e2e_alert_policy.py，8 步：另覆盖改阈值只更新一条、内容不同时保持现状、导出的积木原样导回、规则分段导入引用平台上已有的策略）。
+      not_verified: |
+        分组压缩 / 通知屏蔽 / 通知抑制的 create / update；告警丰富的 metric 形态（指标丰富）的 create / update；规则模板 get 与
+        create_rule_by_template（232 上 ALERT_RULE_TEMPLATE 没有实例）；普通账号的权限路径；enable 时「该规则可能被删除或者您没有权限」
+        分支；通知组 receiverPathList 的建法；导入后告警实际触发与通知发送；接口对名称长度（页面 36 个字符）是否校验。
+      division_with_alert_service: |
+        事件中心管现行告警规则（策略链）与七类策略；告警服务 8131 管告警事件（查询 / 关闭）、通知组（_EVENT_NOTIFY_GROUP_STRATEGY，
+        新菜单仍在用）、通知调试，以及旧版「告警设置」（/api/v1/metric_threshold_rule 等 _EVENT_* 模型，前端标注即将下线，未接入）。
+        两边是不同端口，api-cli 的 endpoint 是 service 级，所以是两份清单、两个系统段。
+      pieces_and_tool: |
+        监控套件的告警内容以「积木」交付（formats/alert-kit/alert-policy-pieces.yaml）：导入 / 预览 / 导出用平台工具
+        hub/scripts/EasyOps开发脚本合集/tools/alert_policy_tool.py（它内部调的就是本清单的这些接口 + CMDB 检索），编排走
+        flows/configure-alert-policy.yaml。本清单用于逐个策略地操作、查证、清理，或给别的脚本做编排。
+
+    acceptance_urls:
+      alert_rule_list: "${EASYOPS_CMDB_FRONTEND_URL}/next/events/alert-rule/list"     # 告警规则列表（Menus/hyper-insight-events-alert-rules-submenu.yaml 的 to = ${APP.homepage}/alert-rule/list；${APP.homepage} = /next/events，app.yaml homepage: /events）
+      alert_rule_detail: "${EASYOPS_CMDB_FRONTEND_URL}/next/events/alert-rule/detail/{ruleId}"   # 规则详情（Pages/AlertRule/RuleId/route.yaml:25）
+      alert_rule_templates: "${EASYOPS_CMDB_FRONTEND_URL}/next/events/alert-rule/templates"   # 告警规则模板页，可「一键初始化」（Pages/AlertRule/Templates/route.yaml:9）
+      alert_rule_create_from_template: "${EASYOPS_CMDB_FRONTEND_URL}/next/events/alert-rule/{templateId}/create-rule"   # 按模板新建（Pages/AlertRule/CreateRule/route.yaml:9）
+      system_rule_list: "${EASYOPS_CMDB_FRONTEND_URL}/next/events/alert-rule/system-rule"   # 系统告警规则（Pages/AlertRule/SystemRule/route.yaml:11）
+      notify_block_list: "${EASYOPS_CMDB_FRONTEND_URL}/next/events/alert-rule/notify-block?status=true-active"   # 告警屏蔽（独立页，菜单 to 原样）
+      notify_group_list: "${EASYOPS_CMDB_FRONTEND_URL}/next/events/alert-rule/notify-users"   # 通知组（与 alert_service 段的 acceptance_urls 相同）
+
+    export_recipe: |
+      导出 = 导入工具的「导出」操作（hub/scripts/EasyOps开发脚本合集/tools/alert_policy_tool.py，--help 有全部说明）：
+        python3 hub/scripts/EasyOps开发脚本合集/tools/alert_policy_tool.py --action 导出 --object-id HOST --base-url http://<平台IP>
+        （需环境变量 EASYOPS_ORG、EASYOPS_USER；--object-id 只导一个模型）→ 把平台上该模型的监控目标 / 告警条件 / 告警丰富 / 通知策略 /
+      规则（含通知组）转成积木文本，落在 hub/alert-policy/ 的对应文件里；导入回去是同一工具的「预览」→「导入」（平台上是 AutoOps 工具
+      「告警策略积木导入」，粘贴积木文本）。积木的文件布局与命名见 formats/alert-kit/alert-policy-pieces.yaml。
+      只要实例 JSON、不做成交付物时用本清单的 list / search 加 --all 取 NDJSON；规则连策略全文用 alert_rule get。
+      分组压缩 / 通知屏蔽 / 通知抑制三类工具不支持，只能用 list 取 JSON。
 
   # ============================================================================
   # EasyOps 权限中心（permission_service:8269）—— ABAC 策略配置

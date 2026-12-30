@@ -19,10 +19,10 @@ what:
   rule: |
     积木是平台上一个可以独立存在、可以被告警规则反复绑定的策略实例。平台上的告警规则（ALERT_RULE）本身就是
     「一条规则 + 若干个策略实例」：规则用关系字段挂策略的实例 ID，页面「告警规则 → 编辑 → 添加策略」有两种方式——
-    「创建并绑定策略」和「绑定已有策略」（按名称搜索同一模型下的策略）。导入工具只负责把积木变成平台上的策略实例，
+    「新建并绑定策略」和「绑定已有策略」（按名称搜索同一模型下的策略）。导入工具只负责把积木变成平台上的策略实例，
     组合这一步由人在页面上完成（或用一段「规则」积木声明组合，工具代建）。
   evidence:
-    - "前端 apps/events/src/Components/TplAlertRuleAddStrategyModalV2.yaml：添加策略弹窗的单选是「创建并绑定策略 / 绑定已有策略」，绑定已有策略时按 objectId、名称模糊搜索，排除本规则已绑定的"
+    - "前端 apps/events/src/Components/TplAlertRuleAddStrategyModalV2.yaml：添加策略弹窗的单选是「新建并绑定策略 / 绑定已有策略」，绑定已有策略时按 objectId、名称模糊搜索，排除本规则已绑定的"
     - "前端 apps/events/src/Functions/getAlertRuleConfig.yaml：七类策略各自的列表接口、默认值、中文名（监控目标 / 告警条件策略 / 通知策略 / 告警丰富策略 / 分组压缩策略 / 通知屏蔽策略 / 通知抑制策略）"
     - "alert_channel/internal/remotes/rule/rule.go:523-556：告警通道读规则时带七个关系字段"
   kinds:
@@ -198,7 +198,7 @@ fields:
       - "and 的同一组里同一个指标只能出现一次（页面上同一个指标只保留一个条件，2026-12-16 用户在平台上实证）。状态类的「变化且不等于正常」要用两个指标：状态码 diff、实际状态 unequal。"
       - "不同指标不能用 and 连起来要求它们「同时变化」；一种状态写一段积木。"
       - "状态类（or 里的 diff、and 的端口状态）：连续 1 点命中 1 点触发、不自动解除（recover: 0），须人工确认关闭；阈值类默认 3 / 3 / 1。"
-      - "一段积木只写策略级的 event_template / recover_template：创建接口会丢掉写在单个指标上的模板。"
+      - "一段积木只写策略级的 event_template / recover_template：写在单个指标上的模板存不进平台（创建接口丢掉，更新后平台上也没有，232 实测）。"
   enrich:
     event_filter: "all（默认）/ query"
     source: "instance（默认）= 告警实例自己的其它指标；relation = 关联资源上的指标（要写 related_resource）"
@@ -229,6 +229,7 @@ fields:
       users: "指定通知人（登录名）"
       user_groups: "指定用户组"
   notify_group:
+    name_rule: "通知组的名称在平台上全局唯一：不同模型下同名也报「名称不能重复」（告警服务按 name 查重，232 实测）。名称里带上模型名，如 主机负责人；不限模型的通知组（不写 object_id）更要起一个不会撞的名字"
     self_fields: "告警模型上指向用户 / 用户组的关系，如 owner"
     paths: "列表，每项 dst（路径终点模型 ID）、key（从终点模型反向回到告警模型的查询键，用 CMDB 接口 object_relation_related_key 取，如 serviceSets.hosts）、fields（终点模型上指向用户的关系，如 owner）、label"
     users: "指定通知人（登录名）"
@@ -303,7 +304,7 @@ workflow:
 verified:
   when: "2026-12-31，172.30.0.232（org 18832008）"
   evidence:
-    - "导入工具端到端 7 步通过（development/tests/tools/e2e_alert_policy.py）：导出已有策略 → 预览 6 个新建 → 导入并回读 → 再预览全部不变 → 改阈值只更新一条 → 平台导出的积木原样导回全部不变 → 错误文本不写入并清理，原有策略一个不少。"
+    - "导入工具端到端 8 步通过（development/tests/tools/e2e_alert_policy.py）：导出已有策略 → 预览 6 个新建 → 导入并回读 → 再预览全部不变 → 改阈值只更新一条 → 平台导出的积木原样导回全部不变 → 规则分段导入（引用平台上已有的策略）→ 错误文本不写入并清理，原有策略一个不少。"
     - "hub 里 11 个套件包内的 16 组告警条件、232 上 7 个真实策略实例：转成积木再读回，逐字段相同。"
     - "解析结果与标准 YAML 解析器一致（Python 3 + PyYAML）；Python 2.7（PyPy 2.7.18）下解析、渲染、往返都通过。"
 unverified:

@@ -1,0 +1,214 @@
+# 流程模板：自然语言告警需求 → 告警策略积木 → 本地校验 → 预览 → 用户确认 → 导入平台 → 回读 → 完结交付。
+# 2026-12-31 接入 event_center-PF:12006（easyops-event-center.yaml）与 alert_service 的通知组 / 通知调试。
+# 开走之前必须读：
+#   formats/alert-kit/alert-policy-pieces.yaml   —— 积木是什么、放哪、怎么写、怎么导入、怎么组合（全文）
+#   formats/alert-kit/alert-rule-template.yaml   —— 规则与七类策略的结构、字段、取值、接口表、副作用
+#   formats/alert-kit/template-variables.yaml    —— 事件信息 / 解除信息 / 通知内容模板的变量与写法
+#   objects.yaml#api_behavior.alert_policy_idempotent_import / alert_policy_scope_by_cmdb_model /
+#     alert_policy_notify_receivers_by_relation / alert_policy_and_condition_limits（导入怎么幂等、监控范围怎么按模型设计、
+#     通知人怎么按关系配、「且」条件的限制）
+# 接入面、契约名、实测的报错形态 → systems.yaml#event_center.runtime；通知组与通知调试 → systems.yaml#alert_service.runtime.notify_group_and_debug；
+# 对象与副作用 → objects.yaml#alert_rule 等七个对象块。
+name: configure-alert-policy
+intent: 把一句自然语言告警需求（监控什么、什么情况告警、告给谁、带出哪些信息）做成 EasyOps 的「告警策略积木」，校验、预览、经用户确认后导入平台成为可被告警规则绑定的策略实例，回读核对后交付积木文件与导入说明
+trigger: ["配告警策略", "配告警规则", "做一个告警积木", "告警策略积木", "把这个套件的告警导入平台", "给 XX 模型加一条阈值告警", "XX 指标超过 N 就告警", "告警通知给负责人", "监控目标只选 agent 正常的主机", "告警丰富", "通知组", "导入告警积木", "预览告警积木", "导出告警积木"]
+guard: 规划挡（导入是写操作、会在平台上建实例并发系统事件；预览不写；用户确认后才导入；规则默认不启用，启用另行确认）
+
+key_rule: |
+  🔴默认先出积木文件和预览报告，不写平台：自然语言 → 积木文本 → 本地校验 → 预览（不写）→ 用户确认 → 导入。导入是单独的一步。
+  🔴交付物是积木（hub/alert-policy/ 下的文本文件），不是 xlsx、不是套件包里的 alertRule（2026-12-31 起两者都退役：
+    formats/alert-kit/alert-policy-pieces.yaml 的 workflow 一节）。套件级（告警条件、指标丰富）名称带套件名，模型级（监控目标、通知策略、
+    通知组）跟资源模型走；放哪个目录、怎么命名 → alert-policy-pieces.yaml#layout。
+  🔴积木只能表达七类策略里的六类（监控目标 / 告警条件 / 指标丰富 / 资源信息丰富 / 通知组 / 通知策略 / 规则）；分组压缩、通知屏蔽、
+    通知抑制导入工具不支持，要配只能在页面上配或走 easyops-event-center.yaml 的接口（这三类的写接口未实测）。
+  🔴名称在同一模型内不能重复（平台按「模型 + 名称」查重、按它决定新建还是更新），规则名全局唯一。给一批积木加统一前缀，之后好识别、好回退；
+    套件激活自动生成的规则可能占着名字（如「交换机监控默认告警模板」）——积木里的规则要换名，不要去启用那条自动生成的规则
+    （systems.yaml#collector_service.runtime.gateway_monitor_lifecycle.activation_readback）。
+  🔴导入前先核实三件事（alert-policy-pieces.yaml#import.checks_before_import）：① 引用的指标已在该模型上存在（套件已导入并激活）——
+    指标不存在时条件不会触发、导入不报错；② 通知方式、通知组名称、关系路径里的关系 ID 以目标环境为准；③ 模板语法——平台不拦截，
+    错误文本会被当成内容发出去，预览看「提醒」、导入后用通知调试看渲染。
+  🔴按条件筛选的监控范围（scope: search）每次求值现查 CMDB，条件写错导入时不会暴露——导入前用 CMDB 实例检索数一下命中多少实例，
+    命中 0 或多得不合理就先告诉用户（objects.yaml#api_behavior.alert_policy_scope_by_cmdb_model）。
+  🔴「且」与「或」不能混在一组策略里；「且」组同一个指标只能出现一次；不同指标不能用 and 要求「同时变化」（一种状态写一段积木）——
+    objects.yaml#api_behavior.alert_policy_and_condition_limits。写在单个指标上的模板存不进平台，只写策略级模板
+    （systems.yaml#event_center.runtime.landmines）。
+  🔴拿不准的就问，不要替用户定：阈值取多少与哪几档、监控范围（全部 / 条件 / 指定实例）、通知人走哪条关系、通知方式用哪个、
+    规则要不要启用（默认不启用）、是否覆盖平台上同名策略（默认「内容不同时是否更新 = 否」，保持现状）。
+  🔴接口层没有的校验别指望平台兜底：指标是否存在、枚举取值、关系路径、模板语法都不在服务端校验
+    （systems.yaml#event_center.runtime.write_semantics），全靠积木校验和预览。
+  工具：导入 / 预览 / 导出用 hub/scripts/EasyOps开发脚本合集/tools/alert_policy_tool.py（--help 有积木语法与全部字段；开发机 Python 3
+    直连，需要 --base-url 与 EASYOPS_ORG / EASYOPS_USER）；平台上是 AutoOps 工具「告警策略积木导入」（粘贴积木文本）。
+    有构建脚本的套件，告警条件由构建脚本生成 conditions/ 下的文件（development/scripts/alert_pieces.py），不要手改生成的文件。
+    查证与回读用 api-cli（easyops-event-center.yaml / easyops-alert-service.yaml / easyops-cmdb.yaml），不用 curl。
+
+prerequisites:
+  env: [EASYOPS_EVENT_CENTER_BACKEND_URL, EASYOPS_ALERT_SERVICE_BACKEND_URL, EASYOPS_ORG, EASYOPS_USER, EASYOPS_CMDB_BACKEND_URL, EASYOPS_COLLECTOR_SERVICE_LEGACY_URL]
+  payload: |
+    一句自然语言告警需求。至少要说得出「监控哪个模型 / 哪个套件」「什么情况告警（指标、比较器、阈值、档位）」；
+    通知人、通知方式、带出信息可以没有（没有就不建通知策略 / 丰富策略）。套件级积木要有套件名（套件 plugin.yaml 的 name）与版本。
+  tool_env: "python3（标准库即可）；导入工具在开发机直连平台，平台地址用 --base-url http://<平台IP>（有 agent 配置文件时不用给）"
+  account: "导入用的账号要有 monitor:configuration_manage（管理员，如 easyops）；普通账号的权限路径没有实测"
+
+steps:
+  - n: 1
+    desc: "读文头列的几份资料，确认需求落的是现行告警规则（策略链：监控目标 / 告警条件 / 告警丰富 / 通知策略 / 通知组）而不是旧版「告警设置」或套件包内 alertRule——后两者不在本流程"
+    expect: "能说出需求的每一项对应哪类积木（target / condition / enrich / resource / notify_group / notify / rule）、是模型级还是套件级"
+    on_fail: "需求是批量关闭告警 → flows/close-alerts-batch.yaml；是要开发整个监控套件 → development/docs/monitor-kits/README.md，告警积木只是其中一步"
+
+  - n: 2
+    op: alert_rule.search
+    desc: "查目标环境现有规则：这个模型上已经有哪些规则、叫什么、是否启用（防规则名撞车、看该模型是否已有一条启用的规则）"
+    args:
+      - 'scripts/run.sh --spec $PLATFORMS_ROOT/easyops/easyops-event-center.yaml alert_rule search --giraffe-contract-name easyops.api.event_center.alert_rule.SearchAlertRule --body {page:1,pageSize:300,fields:[instanceId,name,objectId,enabled,priority],query:{objectId:<模型ID>}} > tmp/<task>/rules.ndjson'
+    dataflow: "stdout 每行一条规则，总数在 stderr 的 _meta.total。规则名在这里出现过就不能再用（全局唯一）"
+    expect: "exit 0；没有规则时 stdout 为空（也要把文件建出来）"
+    on_fail: "HTTP 400「get giraffe-contract-name none」→ 漏了 --giraffe-contract-name（每个接口的契约名看 `<resource> <verb> --help`）；HTTP 404「contract … not found」→ 契约名带了版本"
+
+  - n: 3
+    op: alert_condition_strategy.list
+    desc: "查目标环境现有策略（防同名、看现状）：告警条件、监控目标、通知策略、告警丰富各列一遍，按模型过滤；只取 instanceId / name / objectId"
+    args:
+      - 'EC=$PLATFORMS_ROOT/easyops/easyops-event-center.yaml; C=easyops.api.event_center.alert_rule'
+      - 'scripts/run.sh --spec $EC alert_condition_strategy list --giraffe-contract-name $C.ListAlertConditionStrategy --body {page:1,pageSize:300,query:{objectId:<模型ID>}} > tmp/<task>/conditions.ndjson'
+      - 'scripts/run.sh --spec $EC cmdb_instances_strategy list --giraffe-contract-name $C.ListCmdbInstancesStrategy --body {page:1,pageSize:300,query:{objectId:<模型ID>}} > tmp/<task>/targets.ndjson'
+      - 'scripts/run.sh --spec $EC alert_notify_strategy list --giraffe-contract-name $C.ListAlertNotifyStrategy --body {page:1,pageSize:300,query:{objectId:<模型ID>}} > tmp/<task>/notifies.ndjson'
+      - 'scripts/run.sh --spec $EC alert_metric_fill_strategy search --giraffe-contract-name $C.SearchAlertMetricFillStrategy --body {page:1,pageSize:300,query:{objectId:<模型ID>}} > tmp/<task>/fills.ndjson'
+    dataflow: "🔴alert_condition_strategy list 不要给 fields（给了之后没列出的字段是占位值 -1 / \"\"）。返回项不带 alert_rules：要看某个策略被哪些规则用着，用 CMDB 实例检索 fields 加 alert_rules"
+    expect: "四个都 exit 0。同名策略已存在时，导入会按「内容相同 = 不变 / 不同 = 更新或保持现状」处理（objects.yaml#api_behavior.alert_policy_idempotent_import）——把同名项列给用户看"
+    on_fail: "alert_metric_fill_strategy search 整个接口 500（cel exec err: undefined field 'data.fillType'）→ 平台上有 fillType 为空的丰富策略，先用 CMDB 实例检索定位，告诉用户（systems.yaml#event_center.runtime.landmines）"
+
+  - n: 4
+    op: notify_group_strategy.search
+    desc: "查目标环境现有通知组（通知策略按名称引用通知组；已存在的直接引用，不重建）"
+    args:
+      - 'scripts/run.sh --spec $PLATFORMS_ROOT/easyops/easyops-alert-service.yaml notify_group_strategy search --all --body {page:1,page_size:200,query:{}} > tmp/<task>/notify_groups.ndjson'
+    dataflow: "每行一个通知组（name / objectId / receiverFields / receiverPathList / extendReceivers / extendReceiverGroups）。不写 objectId 的组对所有模型可用"
+    expect: "exit 0；没有通知组时 stdout 为空"
+    on_fail: "HTTP 500 且响应体为空 → body 没带 query（没条件也要给 {}）；403「No Monitor Manage Permission」类 → 账号没有 monitor:configuration_access"
+
+  - n: 5
+    desc: "查 hub 里现有的积木：这个模型 / 套件是否已经有积木（直接用、改一段、或追加一段），别重复造"
+    args:
+      - 'python3 $PLATFORMS_ROOT/easyops/development/scripts/alert_pieces.py list > tmp/<task>/pieces_list.txt'
+      - 'ls $PLATFORMS_ROOT/easyops/hub/alert-policy/targets $PLATFORMS_ROOT/easyops/hub/alert-policy/notify $PLATFORMS_ROOT/easyops/hub/alert-policy/conditions $PLATFORMS_ROOT/easyops/hub/alert-policy/enrich'
+      - 'python3 $PLATFORMS_ROOT/easyops/development/scripts/alert_pieces.py show <候选文件> | head -200'
+    dataflow: "目录与命名的约定 → formats/alert-kit/alert-policy-pieces.yaml#layout；有构建脚本的套件，conditions/ 下的文件是生成的，改条件要改构建脚本后重新构建"
+    expect: "能回答「这个模型 / 套件已有哪些积木、各在哪个文件」"
+    on_fail: "hub/alert-policy 还没有这个模型的文件 → 新建（targets/监控目标_<模型ID>.txt、notify/通知策略_<模型ID>.txt、conditions/告警条件_<套件名>.txt），并在 hub/INDEX.yaml 登记（references/hub.md；主会话统一生成 alert-policy 条目时交给它）"
+
+  - n: 6
+    op: collector_metric.list
+    desc: "核实积木引用的指标在目标模型上存在，并记下单位（阈值要写指标自身单位的值，不是页面显示值）"
+    args:
+      - 'scripts/run.sh --spec $PLATFORMS_ROOT/easyops/easyops-collector-service.yaml collector_metric list --endpoint backend_legacy --body {page:1,pageSize:500,objectId:<模型ID>,metricNames:"<指标1>,<指标2>"} > tmp/<task>/metrics.json'
+    dataflow: "data.list[] 每项 metricName / displayName / unit / dims；对照积木里 conditions[].metric 与 enrich.metrics[]，缺哪个就是套件没导入或没激活"
+    expect: "积木引用的指标都在返回里，单位已知（如 percent(1)：页面显示 1% 时阈值写 0.01）"
+    on_fail: "指标不在 → 告诉用户先导入并激活对应套件（develop-and-import-kit.yaml），不要导入引用了不存在指标的条件（不会触发、也不报错）"
+
+  - n: 7
+    op: object_model.detail
+    desc: "读模型确认两件事：① 监控范围要用的属性及其取值（如 HOST 的 _agentStatus：未安装 / 异常 / 正常 / 已卸载）；② 通知人要走的关系——模型上指向用户 / 用户组的关系边 ID（receiverFields、receiverRelations 的最后一段）"
+    args:
+      - 'scripts/run.sh --spec $PLATFORMS_ROOT/easyops/easyops-cmdb.yaml object_model detail <模型ID> --ignoreAttrPermission=true > tmp/<task>/model_<模型ID>.json'
+      - '# 通知组要配「关联资源负责人」时，取从终点模型反向回到本模型的键：'
+      - 'scripts/run.sh --spec $PLATFORMS_ROOT/easyops/easyops-cmdb.yaml object_relation.related_key --src_object_id <模型ID> --dst_object_id <终点模型ID> > tmp/<task>/related_key_<终点模型ID>.json'
+    dataflow: "attrList 里看属性的 enum；relation_list 里对端是 USER / USER_GROUP 的关系，本模型这一侧的 id 就是 receiverFields 的值；related_key 的 reverseQueryKey 填 receiverPathList[].key。关系 ID 是环境相关的，以目标环境的模型详情为准"
+    expect: "监控范围的属性存在且有取值；通知关系的边 ID 找到（找不到就告诉用户，不要凭别的环境的 ID 硬写）"
+    on_fail: "模型详情取不到 → 模型 ID 写错或不属于这个环境；objects.yaml#api_behavior.alert_policy_notify_receivers_by_relation 有五种来源的写法与反例"
+
+  - n: 8
+    op: object_instance.search
+    desc: "【监控范围是按条件筛选（scope: search）或指定实例（constant）时必做】用积木里的 query 原样数一下命中多少实例，再数一下模型全部实例"
+    args:
+      - 'scripts/run.sh --spec $PLATFORMS_ROOT/easyops/easyops-cmdb.yaml object_instance search <模型ID> --body {fields:[instanceId],page:1,page_size:1,query:<积木里的 query>} > /dev/null'
+      - 'scripts/run.sh --spec $PLATFORMS_ROOT/easyops/easyops-cmdb.yaml object_instance search <模型ID> --body {fields:[instanceId],page:1,page_size:1,query:{}} > /dev/null'
+    dataflow: "两次的 stderr _meta.total 就是命中数 / 总数。监控目标是模型 ID 精确匹配、不做父子模型展开"
+    expect: "命中数合理（与用户说的范围对得上）；0 条或等于总数时向用户说明（前者条件永远不命中，后者等于写 all）"
+    on_fail: "query 报 Invalid query field → 属性 ID 在这个环境的模型上不存在，回第 7 步核对；struct 字段上的 $exists 不可靠（objects.yaml#api_behavior.relation_data_probe）"
+
+  - n: 9
+    desc: "写积木：按 alert-policy-pieces.yaml#syntax / #fields 的写法，把需求逐项写成积木文本——先查 hub 现有文件，有就改 / 追加，没有就新建；只写积木能表达的键（不认识的键会报错）"
+    dataflow: "需求 → 积木：监控对象 → object_id；范围 → scope / query；告警条件 → conditions（metric / comparator / thresholds / window / count / recover）、operator、event_template、suggestion；带出信息 → enrich（metrics）或 resource（fields）；通知人 → notify_group（self_fields / paths / users / groups）与 notify.configs（groups / relations / users / methods）；组合 → rule（按名称引用其它积木）。模板变量 → template-variables.yaml"
+    expect: "每段积木有 type / name / object_id；名称符合命名规则（套件级 <套件名>-<条件组>，模型级 <模型中文名>-<范围>，不超过 36 个字符）；kit / kit_version / source 标记写了"
+    on_fail: "一句话里既要「或」又要「且」→ 拆成两段 condition 积木；既要阈值又要状态 → 两段积木；通知人说不清 → 问用户，不要猜关系"
+
+  - n: 10
+    desc: "本地校验（不连平台）：python3 development/scripts/alert_pieces.py check <文件>——积木文本能解析、同一模型下没有重名；有构建脚本的套件再跑一次构建确认生成的文件与脚本一致"
+    args:
+      - 'python3 $PLATFORMS_ROOT/easyops/development/scripts/alert_pieces.py check'
+    expect: "exit 0；报出重复名称 / 不认识的键时回到第 9 步改"
+    on_fail: "同模型重名 → 改名（平台按「模型 + 名称」查重，重名导入会变成「更新」，把别人的策略覆盖掉）"
+
+  - n: 11
+    desc: "预览（不写任何数据）：开发机跑导入工具的「预览」，把每个积木会「新建 / 不变 / 更新 / 保持现状」和具体差异、文本错误的位置与改法、模板提醒列出来"
+    args:
+      - 'EASYOPS_ORG=<org> EASYOPS_USER=<用户> python3 $PLATFORMS_ROOT/easyops/hub/scripts/EasyOps开发脚本合集/tools/alert_policy_tool.py --action 预览 --text-file <积木文件> --base-url http://<平台IP> > tmp/<task>/preview.txt; echo "exit=$?"'
+    dataflow: "org / 用户 / 平台地址从部署根的环境文件取（scripts/run.sh env --exports 给出环境文件路径；不要自己拼 env.d 路径）。工具的退出码：0 成功 / 1 导入有失败项 / 2 没有写入任何数据就结束（文本有错、环境不通、预览有错、没有积木）"
+    expect: "exit 0，错误 0；「将更新」的条目与差异、「提醒」逐条看过"
+    on_fail: "exit 2 → 按报告里的位置与改法改积木，回到第 10 步；环境不通 → 核对 --base-url 与 EASYOPS_ORG / EASYOPS_USER，不要带着空 org 去调"
+
+  - n: 12
+    desc: "把预览报告整理给用户：每个积木的中文解读（监控什么、什么情况告警、通知给谁、带出什么）+ 平台上将发生什么（新建 / 更新几条、更新了什么）+ 第 6 / 8 步的核实结果 + 未验证项；逐条确认"
+    expect: "用户确认积木内容，并明确说要不要导入、内容不同时要不要更新（默认保持现状）、规则要不要启用（默认不启用）"
+    on_fail: "用户要改 → 回第 9 步；用户不确认 → 到此为止，平台没有任何改动，把积木文件和预览报告留下"
+
+  - n: 13
+    desc: "【仅当用户要求导入】导入：同一条命令把「预览」换成「导入」。要留底时先导出目标模型现有的积木（--action 导出 --object-id <模型ID>）"
+    args:
+      - 'EASYOPS_ORG=<org> EASYOPS_USER=<用户> python3 $PLATFORMS_ROOT/easyops/hub/scripts/EasyOps开发脚本合集/tools/alert_policy_tool.py --action 导出 --object-id <模型ID> --base-url http://<平台IP> > tmp/<task>/export_before.txt'
+      - 'EASYOPS_ORG=<org> EASYOPS_USER=<用户> python3 $PLATFORMS_ROOT/easyops/hub/scripts/EasyOps开发脚本合集/tools/alert_policy_tool.py --action 导入 [--overwrite 否] --text-file <积木文件> --base-url http://<平台IP> > tmp/<task>/import.txt; echo "exit=$?"'
+    dataflow: "输出 summary（第一行是结论和计数）与 report（逐个积木的结果、差异、错误原文与改法、提醒）。写入顺序 通知组 → 监控目标 → 告警条件 → 指标丰富 / 资源信息丰富 → 通知策略 → 规则；先全部校验再写入，任何一处文本有错都不会写入"
+    expect: "exit 0，失败 0；新建的规则 enabled=false"
+    on_fail: "exit 1 → 已写入的不会回滚：按 report 的失败项改积木后只重导失败的那几段（重复导入是幂等的，已写入的会是「不变」）；exit 2 → 没有写入任何数据，看报告"
+
+  - n: 14
+    op: alert_rule.get
+    desc: "回读：有规则积木时取规则与它挂的策略全文逐项核对；没有规则积木时用第 3 / 4 步的列表按名称回读各策略"
+    args:
+      - 'scripts/run.sh --spec $PLATFORMS_ROOT/easyops/easyops-event-center.yaml alert_rule get <规则ID> --giraffe-contract-name easyops.api.event_center.alert_rule.GetAlertRule > tmp/<task>/rule_after.json'
+      - 'scripts/run.sh --spec $PLATFORMS_ROOT/easyops/easyops-event-center.yaml alert_condition_strategy list --giraffe-contract-name easyops.api.event_center.alert_rule.ListAlertConditionStrategy --body {page:1,pageSize:50,query:{name:<积木名称>}} > tmp/<task>/condition_after.ndjson'
+    dataflow: "规则 ID 从导入报告或第 2 步的 search（query.name）取；get 返回的键是驼峰（alertConditionStrategies 等），每项带 instanceId / name 与策略全文"
+    expect: "名称、objectId、监控范围、各档阈值、收敛时间、通知配置与积木一致；规则 enabled=false；挂的策略 ID 都是本次导入的"
+    on_fail: "字段与积木不一致 → 看导入报告里是不是「保持现状」（内容不同但是否更新 = 否）；列表里多出同名策略 → 不是本流程建的（平台按模型 + 名称唯一，不会重复），告诉用户"
+
+  - n: 15
+    op: notify_rule_debug.preview
+    desc: "【有通知策略时】通知调试：用导入的条件策略 + 通知策略对象和一台真实实例造一条告警与解除事件，看渲染出来的通知内容（模板语法错误在这里才看得出来）"
+    args:
+      - 'scripts/run.sh --spec $PLATFORMS_ROOT/easyops/easyops-alert-service.yaml notify_rule_debug preview --body @tmp/<task>/debug_body.json > tmp/<task>/debug.json'
+    dataflow: "body：objectId、alertRuleId（可空）、instanceId（第 8 步或 CMDB 检索取一台真实实例）、level、selectMetric（「或」策略必给）、alertConditionStrategy（list 回读的条目）、alertNotifyStrategy（list 回读的条目）、alertMetricFillStrategies[]。不落库、不发送"
+    expect: "code 0；notifyContent / recoverContent 是预期的文字，没有「parser failed」「execute failed」这类错误文本"
+    on_fail: "内容里有错误文本 → 模板语法或变量写错（template-variables.yaml#errors），改积木 → 第 10 步 → 第 13 步重导（会走「更新」）→ 再调试；调试不判屏蔽 / 生效时间、不处理 receiverRelations，接收人是否正确要触发一次真实告警或用 CMDB 检索手工核对"
+
+  - n: 16
+    desc: "组合与启用（用户决定）：组合由人在页面上做——「告警规则」编辑页 → 添加策略 → 绑定已有策略 → 按名称选；或积木里用 type: rule 声明组合、随积木导入。启用是另一条指令：alert_rule enable（写操作，不在 api-cli 写闸门里，调用前再确认一次）"
+    args:
+      - '# 启用前先确认：规则的条件不可能误报（阈值 / 范围与用户核对过）、通知方式与通知人正确、同一模型没有另一条覆盖同一指标的启用规则'
+      - 'scripts/run.sh --spec $PLATFORMS_ROOT/easyops/easyops-event-center.yaml alert_rule enable --giraffe-contract-name easyops.api.event_center.alert_rule.EnableAlertRule --body {instanceId:<规则ID>,enabled:true}'
+    dataflow: "一个模型通常只留一条启用的规则，把各套件的条件都绑在它上（高优先级覆盖低优先级，多条规则各带一套监控目标和通知会重复告警）→ alert-policy-pieces.yaml#compose。启用会同步规则状态给评估引擎，很快开始评估"
+    expect: "用户明确要求启用才做；启用后 get 回读 enabled=true"
+    on_fail: "用户没要求启用 → 不启用，交付物里写明「规则未启用」"
+
+  - n: 17
+    desc: "完结交付：积木文件（hub/alert-policy/ 下，内容与导入的一致）+ 导入说明（每个积木的名称、绑到哪个模型的规则、是否启用、未验证项）+ 前端验收地址；成品按 references/hub.md「完结交付」登记"
+    expect: "用户能拿到积木文件与说明；说明里写明哪些做了（预览 / 导入 / 回读 / 通知调试）、哪些没做（告警实际触发、通知发送、接收人是否正确）"
+    on_fail: "hub 登记失败不影响交付，如实说明"
+
+side_effects: "见 objects.yaml#alert_rule.side_effects、#cmdb_instances_strategy.side_effects、#alert_condition_strategy.side_effects、#alert_metric_fill_strategy.side_effects、#alert_notify_strategy.side_effects、#notify_group_strategy.side_effects（各写接口的行为与实测状态）；接口的报错形态与坑见 systems.yaml#event_center.runtime；导入工具的行为（幂等、写入顺序、只改积木表达的字段、不删除）见 formats/alert-kit/alert-policy-pieces.yaml#import.behavior 与 objects.yaml#api_behavior.alert_policy_idempotent_import"
+rollback: |
+  导入工具不删除任何东西；要撤销按对象走接口（都是写操作，先 get / list 回读确认 ID，删后再回读确认不存在）：
+  · 规则 → alert_rule delete（DELETE /api/v1/alert-rule/alert-rule/:instanceId）。🔴不级联：规则上挂的策略实例都还在，成为孤立数据，要逐个删。
+  · 七类策略 → alert_rule_strategy delete（DELETE /api/v1/alert-rule/general-delete/:type/:instanceId；位置参数先 type 后 instanceId，
+    type 取 alertConditionStrategy / alertGroupStrategy / alertMetricFillStrategy / alertNotifyBlockStrategy / alertNotifyInhibitStrategy /
+    alertNotifyStrategy / cmdbInstancesStrategy）。删前先确认没有规则在用它（objects.yaml#cmdb_instances_strategy.side_effects 的
+    alert_rule_strategy.delete 一条），所以顺序是先删规则再删策略。
+  · 通知组 → notify_group_strategy delete（告警服务）。删前先确认没有通知策略引用它（objects.yaml#notify_group_strategy.side_effects）。
+  · 更新过的同名策略：用第 13 步导出的留底（--action 导出）重新导入恢复；规则上绑定的分组 / 屏蔽 / 抑制策略导入工具不动，无需回滚。
+  按名称前缀找全本次建的对象（第 2 / 3 / 4 步的列表按 query.name 过滤），删前把清单给用户看。
+acceptance: |
+  第 11 步预览 exit 0、错误 0；第 13 步导入 exit 0、失败 0；第 14 步回读：策略名称 / 模型 / 监控范围 / 各档阈值 / 通知配置与积木一致，
+  规则 enabled=false（用户要求启用时为 true）；有通知策略时第 15 步通知调试的渲染结果没有错误文本。
+  前端核对（systems.yaml#event_center.acceptance_urls）：告警规则列表 /next/events/alert-rule/list、规则详情
+  /next/events/alert-rule/detail/{ruleId}、通知组 /next/events/alert-rule/notify-users。
+  未验证项写进交付说明：告警实际触发与解除、通知发送、接收人是否正确（导入工具的端到端也只验证到平台上的数据与绑定关系，
+  alert-policy-pieces.yaml#verified）。

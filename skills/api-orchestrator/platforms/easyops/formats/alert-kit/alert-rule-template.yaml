@@ -1,167 +1,591 @@
 # =============================================================================
 # formats/alert-kit/alert-rule-template.yaml
-# 监控套件配套告警规则模板（xlsx）—— 结构/条件类型/导入用法。
+# EasyOps 告警规则（策略链）的结构：规则与七类策略的字段树、默认值、服务端校验与报错原文、运行时语义、
+# 接口、操作副作用、旧体系、平台自带的规则模板、套件包内 alertRule 的格式与现状。
 #
-# 归档说明（2026-10-21 用户纠偏）：告警规则模板是独立交付物形态，归 alert-kit，
-# 不挂 dashboard-kit（告警归告警、盘归盘）。xlsx 克隆源=光纤交换机监控模板。
+# 本文件是「告警规则结构」的权威说明（2026-12-31 起）。此前的内容是监控套件配套告警规则模板 xlsx 的说明；
+# xlsx 模板已退役（用户 2026-12-31 决定），告警内容改用「告警策略积木」交付。文件名保留，因为别的文件引用它。
 #
 # 相关文件（本格式包内）：
-#   （暂单文件；xlsx 列结构/条件 JSON/导入流程都在此，避免碎片化）
-# 相关 kit：dashboard-kit/dashboard-config.yaml（盘）；hub monitor-kits（<套件>_告警规则模板.xlsx 落位）
+#   alert-policy-pieces.yaml —— 积木：是什么、放在 hub 哪里、怎么写、怎么导入、怎么组合
+#   template-variables.yaml  —— 事件信息 / 告警解除信息 / 通知内容模板的变量、过滤器、默认内容、出错行为（模板知识的权威位置）
+# 相关文件（本平台目录内）：
+#   objects.yaml —— 七个对象（alert_rule / cmdb_instances_strategy / alert_condition_strategy / alert_metric_fill_strategy /
+#                   alert_notify_strategy / alert_group_strategy / notify_group_strategy）的接口级字段表、关系、约束；
+#                   操作副作用（side_effects，按 resource.verb 列）以 objects.yaml 为权威位置，本文件「七、副作用」只写一句话 + 指针；
+#                   api_behavior 段有：导入怎么幂等、监控范围按 CMDB 模型设计、通知人按关系配、「且」条件的限制
+#   easyops-event-center.yaml / easyops-alert-service.yaml —— api-cli 清单（接口逐条的调用方式与契约名）
+#   systems.yaml#event_center —— 端口、请求头、响应包装、权限点
+#
+# 证据口径：每条关键事实后给「路径:行号」。路径前缀（相对平台源码根 resources/platform/，只读）：
+#   AC/     = 03-business/02-hyperinsight/alert_channel/        告警通道（读规则、匹配、渲染）
+#   AS/     = 03-business/02-hyperinsight/alert_service/        告警服务（旧体系接口、通知组、通知调试）
+#   MC/     = 03-business/02-hyperinsight/metadata_center/      评估引擎侧（规则状态、监控范围求值）
+#   CMDB/   = 03-business/01-cmdb/cmdb_service/                 内置模型定义
+#   EC-PF/  = 03-business/02-hyperinsight/_flows/event_center-PF/1.47.1/configs/   事件中心流程包（1.47.1）
+#   FE/     = 01-frontend/02-web/next-apps-hyper-insign-v2/apps/events/src/        事件中心前端
+#   「event_center.json#<接口名>」= EC-PF/flow/event_center.json 的 flows 列表（62 个）里该接口的流程——事件中心接口的服务端逻辑就是它的步骤（flowConfig）。
+#     本文统一用接口名（契约 contract.name）引用；流程 id 与接口名不完全相同，按 id 找时对照：CreateAlertConditionStrategy=CreateConditionStrategy、
+#     UpdateAlertConditionStrategy=UpdateConditionStrategy、ListAlertConditionStrategy=ListConditionStrategy、Create/Update/ListCmdbInstancesStrategy=Create/Update/ListInstancesStrategy、
+#     CreateAlertNotifyStrategy=CreateNotifyStrategy、CreateAlertMetricFillStrategy=CreateFillStrategy、Create/Update/ListAlertNotifyBlockStrategy=CreateBlockStrategy/UpdateBlockStrategy/ListNotifyBlockStrategy、
+#     Create/Update/ListAlertNotifyInhibitStrategy=CreateInhibitStrategy/UpdateInhibitStrategy/ListAlertInhibitStrategy；规则、分组策略、丰富策略的 Update / Search、通知策略的 Update / List、
+#     DeleteStrategy 的流程 id 与接口名相同。按模板新建与模板读取三流程在 flowsV2 与 EC-PF/state_flow/*.json 里。
+#   「232 样例」= 2026-12-31 从 172.30.0.232（org 18832008）取回的真实实例：规则「主机告警」（HOST）及其 7 个策略实例，CMDB 详情接口原文。
+# 标注：【源码确认】读到了实现代码或平台自带的流程 / 契约 / 文案；【推断】由多处证据推出、没有直接代码；「未找到」= 搜过没有；「未验证」= 没有实测。
 # =============================================================================
 
 # -----------------------------------------------------------------------------
-# 一、模板形态与落位
+# 一、总览：现行体系、入口、旧体系、告警通道的处理顺序
 # -----------------------------------------------------------------------------
-template_form:
-  desc: |
-    监控套件配套告警规则模板 = hub/monitor-kits/<套件名>_告警规则模板_<版本>.xlsx（2026-09-17 起带版本号；个别旧模板仍是无版本名）。
-    结构：两行表头 + 规则数据（克隆光纤交换机监控告警规则模板实测结构）。一行 = 一组告警条件策略；hub 里绝大多数模板只有一行
-    （一条规则、一组「或」策略）。一条规则有多组条件策略时用多行：规则级各列相同，只改条件策略组的列（见下文 xlsx_multi_row；
-    路由器 1.4.4 两行、光纤交换机 1.0.23 三行、通用交换机 1.2.4 两行）。
-    关键列（0 起）：
-      0=模板名称 | 1=资源模型(objectId) | 2=规则名称格式 | 3=优先级 | 4=条件策略名称格式
-      5=告警命中个数 | 6=告警间隔 | 9=复合条件关系（or / and）| 10=告警判断窗口 | 11=粒度 | 12=描述
-      13=AND 告警多条件（andConditions JSON，条件关系为 and 时用）| 17=复合告警条件（multiConditions JSON——核心，见 condition_types）
-      20=告警恢复个数 | 22=目标策略名称格式 | 23=规则描述 | 49=通知策略名称格式 | 55=通知策略描述
-      其余：告警条件策略/分组/丰富/通知策略列，从克隆源原样保留。
-  hub_convention: "与套件 zip 同 INDEX 条目 files（参照光纤交换机条目：套件+配套告警 xlsx 两件）；一个模型一个告警模板文件，挂在能满足它的套件上——模板引用的指标必须由同名下的套件输出。2026-12-16 教训：模板挂在 metricbeat 型通用交换机监控名下，却引用了只有 Python 版交换机监控才输出的指标，用户核对时发现「实际套件里没有」。"
-  import_usage: "管理端 → 事件中心 → 告警规则 → Excel 导入，选该 xlsx；资源模型列已锁定目标 objectId"
+overview:
+  model: |
+    现行体系里「告警规则」不是单个对象，而是一组 CMDB 实例：主规则 ALERT_RULE 是壳，用 7 个关系字段挂 7 类策略实例（策略链）。
+    策略实例可以独立存在、被多条规则复用；页面上「告警规则 → 编辑 → 添加策略」有「新建并绑定策略」「绑定已有策略」两种方式
+    （FE/i18n.yaml:382、2756；FE/Components/TplAlertRuleAddStrategyModalV2.yaml:36-38）。
+    证据：AC/internal/remotes/rule/rule.go:523-556（告警通道取规则时带 7 个关系字段）；event_center.json#GetAlertRule（返回 7 组策略对象）。
+  entry: |
+    入口是事件中心（event_center）：
+    · 端口 12006（EC-PF/flow/event_center.json 的 project.port）。
+    · 接口是「流程定义」：每个接口对应 event_center.json 里一个流程，服务端逻辑 = 权限点校验 → 参数校验 → 重名检查 → 写 CMDB 实例 →
+      同步评估引擎的规则状态 → 发系统事件。各流程的步骤见「六、接口」。
+    · 请求头带 giraffe-contract-name: easyops.api.event_center.alert_rule.<接口名>——点号连接、不带版本（接口名如 CreateAlertRule、
+      DeleteStrategy；写成 @DeleteAlertRule 或带 :1.0.0 都报 contract not found，见 systems.yaml#collector_service.runtime.gateway_monitor_lifecycle.rule_update_recipe）。
+      导入工具的写法：CONTRACT_PREFIX = 'easyops.api.event_center.alert_rule.' + 流程名（hub/scripts/EasyOps开发脚本合集/tools/alert_policy_tool.py:200、1833）。
+    · 页面在 /next/events/alert-rule/… 下：告警规则 alert-rule/list（含新建、详情、系统告警规则 system-rule、基于模板新建 :templateId/create-rule）、
+      告警规则模板 alert-rule/templates、分组抑制 alert-rule/group-rule（需特性开关 enabled-group-rule）、告警屏蔽 alert-rule/notify-block、
+      通知组 alert-rule/notify-users、webhook 推送 alert-rule/webhook（FE/Menus/hyper-insight-events-alert-rules-submenu.yaml）。
+    · 通知组、webhook 推送、通知调试不在事件中心，走告警服务 alert_service（8131，见「六、接口」的 alert_service 段）。
+  legacy_system: |
+    另有一套旧的「告警设置」：告警服务 alert_service（8131）的 /api/v1/*_rule 接口，写 _EVENT_* 模型（路由全集 AS/monitor_rule/route.go:7-56）：
+    _EVENT_METRIC_THRESHOLD_RULE 阈值判断策略、_EVENT_NOTIFY_RULE 通知策略、_EVENT_GROUP_RULE 分组压缩、_EVENT_INHIBIT_RULE 告警抑制、
+    _EVENT_NOTIFY_BLOCK_RULE 通知屏蔽、_EVENT_METRIC_FILL_RULE 告警丰富、_EVENT_AUTO_RECOVERY_RULE 故障自愈、_EVENT_WEBHOOK_RULE webhook 推送；
+    页面在 /next/events/alert-config/…（FE/Pages/AlertConfig/route.yaml，菜单「告警设置」FE/Menus/hyper-insight-events-submenu.yaml）。
+    前端把这套标为「即将下线」：FE/i18n.yaml:1102「一站式告警配置…原有的告警设置相关配置功能即将下线」、:1507「基于策略链的告警规则已全线上线」。
+    告警通道按事件的 strategyType 分流：alertConditionStrategy（阈值告警）/ thirdPartyEvent 走策略链分支，只认 ALERT_RULE 上挂的策略；
+    其余事件才去查 _EVENT_NOTIFY_RULE 全局列表，且只取第一条命中（AC/internal/event/types/event.go:1957-1962；
+    AC/internal/event/action/notify/notify.go:303-372）。两套分支互不使用对方的配置。给阈值告警配的通知策略，权威载体是规则上挂的 ALERT_NOTIFY_STRATEGY。
+    细节见「八、旧体系」。
+  pipeline: |
+    告警通道处理一条事件的动作顺序（AC/cmd/alert_channel_go/main.go:500-563、595-604）：
+      drop（条件策略的屏蔽时间内 → 直接丢弃）→ display_name_convert → metric_threshold（阈值判断、渲染事件信息模板）
+      → fill_instance（资源信息丰富）→ fill_metric（指标丰富）→ notify（匹配通知策略、解析通知人、渲染内容、生成通知记录；不发送）
+      → auto_recovery → block（通知屏蔽）→ group（分组压缩）→ inhibit（通知抑制）→ [fault_analysis 可选]
+      → webhook → block（第二次）→ notify_sender（真正发送）→ 入库 → information_recorder。
+    每个动作执行前先看事件是否被屏蔽（AC/internal/event/handler.go:180-183）；每个动作的处理记录追加到事件的 handlers[]（:193-207），
+    事件详情里的「处理链路」就是它，可用来核对策略有没有命中。
+    阈值比较、连续命中计数、恢复判定都不在告警通道：事件到达时 triggeredCondition（「或」）与 alertInfoList（「且」的逐指标结果）已由上游评估引擎算好
+    （AC/internal/event/action/metricthreshold/metricthreshold.go:1083-1085、1169）。评估引擎源码不在本地。
 
 # -----------------------------------------------------------------------------
-# 二、复合告警条件（multiConditions JSON，第 18 列）
+# 二、ALERT_RULE（告警规则）的字段树
+# 证据：event_center.json#CreateAlertRule 的 create 步骤（创建时的实例映射与缺省值）、#UpdateAlertRule 的 update 步骤、#GetAlertRule 的 response 映射；232 样例 ALERT_RULE__663d5524c9245。
 # -----------------------------------------------------------------------------
-condition_types: |
-  指标条件两种形态（multiConditions[] 每条 = 一个指标的告警条件）：
-  · 阈值类 type=bigger_than/smaller_than：threshold 标量 + comparator.type 同名，
-    info/warning/critical 分级阈值（如 CPU 60/70/90）。detectWindow=3、alertCount=3（连续命中）。
-  · 值变化类 type=diff（🔴状态类指标必用——unequal/≠ 会把备用/未启动等稳态误报，2026-10-21 用户纠偏）：
-      "type": "diff",
-      "threshold": [null, null],            // 数组形（阈值类是标量）；null=任意跃变都触发
-      "displayThreshold": [null, null],
-      "params": [{"key":"offset","value":0}, {"key":"window","value":8}],
-      "comparators": [{level, threshold:[x,null], displayThreshold, displayUnit, params, tolerance}]
-                                            // 🔴comparators 内【无 type 键】（与阈值类不同）
-      "alertCount": 1,                       // 🔴必须=1（用户立规：状态突变一旦变化就要告警，
-                                            //   等 N 点漏报/迟报；恢复侧才谈缓冲）
-      "recoverCount": 0,                     // 🔴必须=0=不自动恢复（用户立规：状态反复变化不能
-                                            //   作为恢复条件——防抖恢复会掩盖反复抖动；须人工确认后关闭）
-      "detectWindow": 1
-    样例真源：用户导出的 system_cpu_total_norm_pct diff 条件（2026-10-21）。
-  · 恢复语义按类型分（2026-10-21 用户立规）：
-      阈值类（bigger_than 等）recoverCount=1 自动恢复——使用率类指标回落即正常，无需人工；
-      状态类（diff）recoverCount=0 不恢复——状态反复变化不能作为恢复条件，须人工确认关闭。
-  克隆法：load_workbook 克隆源 → 改第 1 列模型/第 0 列模板名/第 2 列规则名格式/第 18 列条件 JSON → save。
+rule:
+  model: ALERT_RULE
+  name_key: "name 全局唯一：重名检查只按 name 查 ALERT_RULE（不分模型），命中报 ERR_INVALID_ARGUMENT「名称不能重复」；更新时排除自身。"
+  fields:
+    instanceId: { type: string, desc: "13 位实例 ID，平台生成（CMDB CreateInstance，only_instance_id=true）；创建 / 更新 / 克隆接口都返回它" }
+    name:       { type: string, required: true, desc: "规则名。缺 → ERR_INVALID_ARGUMENT「规则名称不为空」。页面上规则名的长度上限未核实（策略名是 36，见各策略）" }
+    objectId:   { type: string, required: true, desc: "资源模型 ID（如 HOST、SWITCH@ONEMODEL）。缺 → 「规则资源类型不能为空」。规则下各类策略的 objectId 都取它（通知策略表单里「适用的告警资源类型」是 disabled 自动带出，FE/Components/TplAlertRuleNotifyStrategyFormV2.yaml:304-310）" }
+    priority:   { type: integer, required: true, desc: "优先级。缺 → 「优先级不能为空」（创建映射里的缺省 -1 走不到）。语义：同一个实例同一个指标有多个告警策略时，高优先级策略覆盖低优先级，相同则都发送（FE/i18n.yaml:2020）；告警通道匹配第三方事件过滤策略时按 Priority 降序，只处理不低于当前最高优先级的规则（AC/internal/event/handler.go:449-457）。按模板创建缺省 50（EC-PF/state_flow/CreateAlertRuleByTemplate.json）。通知策略运行时的优先级取规则的 priority（notify.go:374-399）" }
+    enabled:    { type: bool, default: false, desc: "是否启用。创建缺省 false；更新接口直接取请求值（不传会被写成空）；单独切换用 POST /api/enable_alert_rule。告警通道只取 enabled=true 的规则（rule.go:539）" }
+    description:      { type: string, default: '""', desc: "描述；创建缺省空串" }
+    monitorResourceName: { type: string, default: '""', desc: "资源对象显示名；创建缺省空串。232 样例值为 HOST（与 objectId 相同）。使用方未找到（搜过 alert_service / alert_channel）" }
+    appSystemId:      { type: string, default: '""', desc: "所属系统；可空。参与只读字段 isSystemRule 的推导" }
+    serviceSetId:     { type: string, default: '""', desc: "所属服务集；可空" }
+    disabledStrategies: { type: "string[]", default: "[]", desc: "缺省空数组。含义未找到实现（搜过 alert_service / alert_channel），【推断】停用的策略 ID 列表" }
+    whiteList:        { type: "string[]", default: "[]", desc: "缺省空数组。含义未找到（只出现在契约与字段映射里）" }
+    template:         { type: "string（契约）/ 实例上是数组（232 样例 []）", default: "[]", desc: "来源规则模板的 ID；仅创建时写入（UpdateAlertRule 的请求体与更新映射里都没有它）。套件包激活生成的规则此项为 []" }
+    alertRuleType:    { type: string, desc: "规则类型，仅创建时写入：请求给了非空值就用它；否则 objectId == _COLLECTOR_JOB 且某个条件策略的 multiConditions 里有 metric_status 指标时自动置 metricStatusAbnormal（event_center.json#CreateAlertRule 的 GetAlertRuleType 步骤与 create 映射）。更新接口不带它" }
+    isSystemRule:     { type: bool, readonly: true, desc: "只读、不落库：GetAlertRule 响应里现算——_RES_MONITOR_CONFIG（监控资源配置）的 relatedObjects 里该模型配了非空 appSystemPath，且（配置不是 isOtherResourceMonitor 或规则带 appSystemId）→ true（event_center.json#GetAlertRule 的 response / getResource 步骤）" }
+    collectorPlugin:  { type: "array", desc: "232 样例 ALERT_RULE 上有 collectorPlugin: []——关联的套件（套件激活生成的规则用它关联套件）；GetAlertRule 契约里没有这个字段，CMDB 详情接口里才有（systems.yaml#collector_service.runtime.gateway_monitor_lifecycle.cmdb_search_fields）" }
+    relations:        { type: "string[]（写入：实例 ID 数组，流程映射成 [{instanceId}]）/ object[]（读取：策略对象）", desc: "7 个关系字段，见「三、关系」。更新时整体替换：请求里没带的会被写成空" }
+  create_side_notes: |
+    · 创建后调 AsyncUpsertAlertRuleStates（只带条件策略 id）和 AsyncPredictAlertBaseline（动态基线）；创建没有 ABAC 策略校验，只校验权限点 monitor:configuration_manage。
+    · 更新先读旧实例的 alert_condition_strategies，更新后调 AsyncUpsertAlertRuleStates，deleteInstanceIds = 旧的条件策略、instanceIds = 新的；
+      另有 ABAC 策略校验（动作 monitor:alert_rule、资源 ALERT_RULE、资源 id = 规则 instanceId，不过 → ERR_PERMISSION_DENIED「无权限」）。
+    · 克隆（POST /api/v1/alert-rule/clone，body {instanceId, suffix}）把 7 类策略逐个 CloneInstances（名称加 suffix），再建新规则（名称加 suffix），
+      enabled 照抄原规则——克隆一条已启用的规则，新规则也是启用的（event_center.json#CloneAlertRule 的 createAlertRule 映射）。
 
 # -----------------------------------------------------------------------------
-# 三、路由器监控模板现行条件（参照实例）
+# 三、7 个关系字段 ↔ 策略模型 ↔ 通用删除接口的 type ↔ 中文名 ↔ 页面叫法
+# 证据：rule.go:523-556；event_center.json#DeleteStrategy 的 objectId 映射；FE/Functions/getAlertRuleConfig.yaml（七类策略的列表接口、默认值、标题用的 i18n key）；FE/i18n.yaml 中文名行号。
 # -----------------------------------------------------------------------------
-router_example: |
-  当前 hub 落位版本（路由器监控_告警规则模板_1.4.0.xlsx）18 条 = 1.3.x 的 6 条原样 + 1.4.0 对齐 Zabbix 新增的 12 条。
-  1.3.x 的 6 条（2026-10-21 定稿，1.4.0 未改）：
-    snmp_netware_cpu_utilization      bigger_than  info@60/warning@70/critical@90
-    snmp_netware_memory_utilization   bigger_than  info@70/warning@80/critical@90
-    snmp_netware_temperature_val      bigger_than  warning@60/critical@75
-    snmp_netware_fan_status           diff         alert=1/recover=0（任意跃变即报，不自动恢复）
-    snmp_netware_power_status         diff         alert=1/recover=0
-    m_port_oper_status               diff         alert=1/recover=0
-  1.4.0 新增的 12 条（华为/Brocade 口径，级别只用 warning/critical，阈值类 3/3 恢复 1）：
-    ping_available                   equal 0                critical  3/3 恢复 0
-    ping_packet_loss_pct             bigger_than 20          warning
-    ping_rtt_avg_ms                  bigger_than 500         warning
-    snmp_available                   equal 0                warning
-    m_uptime                         smaller_than 600        warning
-    m_port_in/out_utilization        bigger_than 90          warning
-    m_port_in/out_errors_rate        bigger_than 2           warning
-    m_port_duplex_status             equal 2                warning    1/1 恢复 1
-    m_port_rx/tx_power               smaller_than -15        warning
-  取舍与同名别名避让（m_uptime 而非 snmp_netware_uptime 等）见 development/docs/monitor-kits/网络设备监控对齐Zabbix_2026-12-11.md。
-  同一批还落位了 通用交换机监控_告警规则模板（16 条，metricbeat 型套件首次带告警模板，metricName 用下划线别名）。
-  2026-12-16 起三个套件的告警都是「一条规则、多组条件策略」，每个套件一个多行模板，见下文 and_condition_strategy：
-    路由器监控_告警规则模板_1.4.6.xlsx（两行：常规阈值 17 条 + 端口状态）；
-    光纤交换机监控_告警规则模板_1.0.24.xlsx（三行：常规阈值 19 条 + FC 端口状态 + IF-MIB 接口状态）；
-    交换机监控_告警规则模板_0.1.6.xlsx（两行：常规阈值 17 条 + 端口状态；随 Python 实现的「交换机监控」交付，metricbeat 型通用交换机监控 1.2.5 起不再配套模板）。
-  这三个模板的条件自各自的上一版（1.4.5 / 1.0.23 / 0.1.4）没有变，只是文件版本号跟着套件走：2026-12-18 三个套件只新增了
-  接收、发送光功率状态两个文本指标（交换机 snmp_netware_device_ifrxpower_state / _iftxpower_state，路由器 m_port_rxpower_state /
-  m_port_txpower_state，光纤交换机 m_sfp_rxpower_state / m_sfp_txpower_state），没有配告警条件，光功率告警继续用数值条件
-  （交换机、路由器 < -15 dBm；光纤交换机接收光功率原值 < -100 提示、< -150 严重）。是否改成按状态告警等用户定。
-  沿革：路由器模板自 1.4.0 到 1.4.2、光纤交换机模板自 1.0.19 到 1.0.21、通用交换机模板自 1.2.1 到 1.2.2 条件没有变过，只是文件版本号跟着套件走。
-  1.4.3 / 1.0.22 / 1.2.3 是当天的中间版本（「或」「且」拆成两条规则、同一个指标上写两条「且」条件），已被上面的版本取代；通用交换机监控_告警规则模板_1.2.4 是同一天的另一个中间版本（条件正确，但挂错了套件），也已移除。
-  「端口实际状态」「接口实际状态」（2026-12-15，路由器 1.4.2 / 光纤交换机 1.0.21 / Python 版交换机监控 0.1.0）是文本指标，
-  从上面这些版本起参与告警：作为「且」条件组里的「状态不等于正常值」。
-  交换机模型（SWITCH@ONEMODEL）的告警规则由 Python 实现的「交换机监控」0.1.1 起交付（0.1.6 现行；2026-12-16 用户决定交换机改用它采集）：包内 alertRule/交换机监控.json
-  是一条规则两组条件策略（常规阈值 17 条 + 端口状态），配套模板「交换机监控_告警规则模板」。告警规则是模型级的，同一个模型只留这一份；
-  常规阈值对 metricbeat 型通用交换机监控采到的数据同样适用，端口状态那组用到 Python 版输出的 snmp_netware_device_ifoperstate（端口link实际状态），
-  metricbeat 版没有这个指标。16 条常规阈值的定义在 development/scripts/build_switch_monitor_kit.py（只在这一处）。snmp_available 有「等于 0」的告警条件（0.1.2 起，2026-12-17 用户要求「有问题要主动暴露问题」）：采不到数据的情况要落一个可告警的数据点——采集任务没有开启「上报采集状态」（状态指标 metric_status）时，agent 不上报任务状态，脚本输出的 COLLECT_ERROR、DEBUG 诊断平台都不显示。
-
-  占位值（温度 65535、link 非 up 端口的光功率/双工读数）在采集侧过滤，不靠告警条件：阈值类条件都是单指标单比较，没有「大于 75 且小于 1000」这样的区间判断。
-  端口状态的 diff（2026-12-14 用户定稿）在 2026-12-16 被「且」条件组取代，原因见 and_condition_strategy：
-    按状态判断（equal 2 / unequal 1）会让没连线的端口从启用告警起一直告警（现网 76 台交换机 5527 条）；diff 只在状态跳变时报，
-    但端口恢复 up 时也会报一条。现网教训与「只监控标记端口」为何不可行见 development/docs/monitor-kits/网络设备监控_端口状态告警改diff与现网告警分析_2026-12-14.md。
+relations:
+  columns: "关系字段（CMDB / 创建体，下划线复数）｜GetAlertRule 响应里的键（驼峰）｜策略模型｜DeleteStrategy 的 type｜前端中文名（i18n 行号）｜页面上"
+  list:
+    - { field: cmdb_instances_strategies, response_key: cmdbInstancesStrategies, model: CMDB_INSTANCES_STRATEGY, delete_type: cmdbInstancesStrategy, cn: "监控目标（i18n:832）", page: "规则表单「监控目标」处添加策略；在分组规则（5.0 全局）里同一表单叫「分组目标」（i18n:1427）" }
+    - { field: alert_condition_strategies, response_key: alertConditionStrategies, model: ALERT_CONDITION_STRATEGY, delete_type: alertConditionStrategy, cn: "告警条件策略（i18n:2564）", page: "规则表单「告警条件」处添加策略；一组策略 = 页面上的一个「告警条件策略」抽屉（threshold-strategy-drawer）" }
+    - { field: alert_group_strategies, response_key: alertGroupStrategies, model: ALERT_GROUP_STRATEGY, delete_type: alertGroupStrategy, cn: "告警分组策略（i18n:2487）；抽屉标题「分组压缩」（i18n:2699）", page: "「分组压缩」" }
+    - { field: alert_metric_fill_strategies, response_key: alertMetricFillStrategies, model: ALERT_METRIC_FILL_STRATEGY, delete_type: alertMetricFillStrategy, cn: "告警丰富策略（i18n:2736）", page: "「告警丰富」，一个策略是指标丰富（fillType=metric）或资源信息丰富（fillType=resourceInfo）二选一" }
+    - { field: alert_notify_strategies, response_key: alertNotifyStrategies, model: ALERT_NOTIFY_STRATEGY, delete_type: alertNotifyStrategy, cn: "告警通知策略（i18n:1223）；抽屉标题「通知策略」（i18n:619）", page: "「通知策略」" }
+    - { field: alert_notify_block_strategies, response_key: alertNotifyBlockStrategies, model: ALERT_NOTIFY_BLOCK_STRATEGY, delete_type: alertNotifyBlockStrategy, cn: "通知屏蔽策略（i18n:424）", page: "「通知屏蔽」" }
+    - { field: alert_notify_inhibit_strategies, response_key: alertNotifyInhibitStrategies, model: ALERT_NOTIFY_INHIBIT_STRATEGY, delete_type: alertNotifyInhibitStrategy, cn: "通知抑制策略（i18n:845）；抽屉标题「通知抑制」（i18n:2712）", page: "「通知抑制」" }
+  notes: |
+    · 一条规则挂多个监控目标：任一匹配即命中（AC/internal/event/action/common/common.go:11-27）；挂多组条件策略：每组各自 or / and，事件属于命中的那一组
+      （告警通道按事件的 alertRuleId 在规则的 AlertConditionStrategies 里找那一组，metricthreshold.go:111-149）。
+    · 反向关系（232 样例）：CMDB_INSTANCES_STRATEGY、ALERT_CONDITION_STRATEGY、ALERT_NOTIFY_STRATEGY 上有 alert_rules（引用它的规则），
+      CMDB_INSTANCES_STRATEGY 与 ALERT_NOTIFY_STRATEGY 上还有 alert_group_rules（引用它的 5.0 全局分组规则）。
+    · 通用删除只删策略实例本身、不检查是否仍被规则引用（引用它的规则上关系字段如何处理未验证）；删除规则也不删策略（见「七、副作用」）。
 
 # -----------------------------------------------------------------------------
-# 四、条件关系为「且」的条件策略（conditionsOperator=and）
+# 四、七类策略：字段树、默认值、服务端校验与报错原文、运行时语义
+# 「创建映射」= event_center.json#Create*Strategy 的 createInstance 步骤（创建时每个字段的缺省值）；
+# 「更新映射」= #Update*Strategy 的 UpdateInstance 步骤（直接取请求值的字段，不传就会被写空——更新要整体提交）。
 # -----------------------------------------------------------------------------
-and_condition_strategy:
-  why: |
-    用户 2026-12-16 要求：告警条件配置两个——常规阈值一个「或」条件（不含端口状态）；端口状态一个「且」条件——
-    状态码突增突降 且 状态不等于正常。效果是只在端口「变成非正常值」时报：一直 down 的端口不报，恢复 up 也不报。
-    用户原话里的「状态码」和「状态」是两个指标：状态码是数字（m_port_oper_status 等），状态是人类可读的状态文本
-    （m_port_oper_state 等，取值如 up / down）。
-  rule_and_strategy: |
-    一条规则可以有多组条件策略（规则 JSON 的 alertConditionStrategy 是数组）；一组策略只有一个条件关系，「或」「且」不能混在一组里。
-    所以每个套件是一条规则：第 1 组常规阈值（or），后面每组状态一个「且」策略。策略名在规则里不能重复。
-  one_metric_one_condition: |
-    🔴「且」条件组的同一等级里，每个指标只能出现一次、只保留一个条件（2026-12-16 用户在平台上实证：同一个指标写
-    「突增突降」+「不等于 1」两条，只有一条生效，规则退化成「不等于 1」）。
-    「状态码发生变化 且 状态不等于正常」必须写成两个指标各一个条件：状态码指标 diff，实际状态指标（文本）unequal 正常值。
-  structure: |
-    and 策略与 or 策略不是同一种结构（包内 JSON 与 xlsx 同形）：
-      "conditionsOperator": "and",
-      "multiConditions":  [ {metricName, metricDisplayName, metricUnit, alertDims: [], dims, mode: "static"}, {...} ]   # 主指标，只列指标不带比较器
-      "andConditions":    [ {level, metrics: [ {name, comparator, threshold, displayThreshold, displayUnit, unit, mode, tolerance} ]} ]  # 按等级分组，组内全部成立才报
-      "alertCount": 1, "detectWindow": 1, "recoverCount": 0,        # 策略级：所有指标统一按它判断
-      "granularity": null, "effectiveTime": {...}, "alertInterval": 60, "eventFilterQuery": {...}, "upgradeCondition": {"enable": false}
-    端口状态的 andConditions（每个等级一组，两个不同的指标）：
-      [{name: 状态码指标, comparator: diff, threshold: [null, null]},          # 突增突降，任意变化
-       {name: 实际状态指标, comparator: unequal, threshold: "<正常值>"}]         # 文本指标，阈值是字符串：up（IF-MIB 状态）、online（Brocade FC 端口）
-    xlsx：一行一组条件策略。第 5 / 10 / 11 列是策略级的命中个数 / 判断窗口 / 粒度，9 列条件关系写 and，13 列写 andConditions JSON，
-    17 列写主指标 multiConditions JSON，20 列写策略级的恢复个数；其余列（模板名称、资源模型、规则名称格式、优先级、目标策略、
-    通知策略）是规则级的，同一条规则的各行相同。
-  xlsx_multi_row: |
-    一条规则有几组策略，模板就有几行数据：第 3 行起，每行复制前一行的规则级各列，只改条件策略组的列（E~U）。
-    构造在 development/scripts/alert_status_and.py 的 write_rule_xlsx。
-  semantics: |
-    触发：所有指标连续 detectWindow 点命中 alertCount 点（导出文案 "触发判断: 所有指标连续N点命中M点"）。
-    自动解除：任一指标持续 recoverCount 点不满足（"自动解除: 任一指标持续N点不满足阈值"）；recoverCount=0 不自动恢复。
-    推断（未实测）：状态码变化只在变化的那一点命中 diff，所以 alertCount / detectWindow 取 1；写成 3 就要求连续 3 点都在变化，不会报。
+strategies:
+  common: |
+    · 每类策略都是独立 CMDB 实例，按「objectId + name」查重（通知组例外：只按 name），命中报 ERR_INVALID_ARGUMENT「名称不能重复」（通知屏蔽是 ERR_ALREADY_EXISTS，文案相同）；更新时排除自身。
+    · 策略名页面表单上限 36 个字符（FE/Components/TplAlertRuleNotifyStrategyFormV2.yaml:291、TplAlertRuleInstanceStrategyFormV2.yaml 的 ^.{0,36}$；FE/i18n.yaml:1758「策略名称不能超过36个字符」）；接口是否校验长度未验证。
+    · 写接口都校验权限点 monitor:configuration_manage（不过 → ERR_PERMISSION_DENIED「无权限」）；规则级策略的接口没有 ABAC 策略校验。
+    · 每次新建 / 修改都向事件中心发一条系统事件（level=message、source=system、type=event、isRecover=true，context 带 op / operator / old / new 的字段差异），
+      所以导入动作会在事件列表里留痕。各接口的事件文案见下。删除策略（DeleteStrategy）不发系统事件（流程里没有 PostEvent 步骤）。
+
+  # ---- 4.1 监控目标 ----
+  target:
+    model: CMDB_INSTANCES_STRATEGY
+    fields:
+      name:         { type: string, required: true, desc: "策略名；页面表单项「目标资源范围名称」" }
+      objectId:     { type: string, required: true, desc: "资源模型 ID；与 instances.objectId 取值相同（232 样例都是 HOST）" }
+      instances:    { type: object, required: true, desc: "{objectId, type, query}，见 enums.instances_type。创建映射原样写入；232 样例里还带页面写入的 extraType: constant（附加字段，接口不校验）" }
+      appSystemId:  { type: string, default: '""', desc: "可选" }
+      serviceSetId: { type: string, default: '""', desc: "可选" }
+      extendPath:   { type: object, default: "{}", desc: "可选。从系统 / 服务集页面进入建规则时，前端把「默认范围」的关系路径存进来（FE/Components/TplAlertRuleInstanceStrategyFormV2.yaml:179-190）；按模板创建时透传请求里的 extendPath。运行时使用方未找到" }
+    create: "POST /api/v1/cmdb_instances_strategy → {instanceId, name}。只校验必填三项与重名；instances.type 的取值在这一步不校验（求值时才报 filter type '<x>' is not support）。创建后不同步规则状态（策略此时还没挂到规则上）。"
+    update: "PUT /api/v1/cmdb_instances_strategy（body 带 instanceId，没有路径参数）。整体替换 name / objectId / instances / serviceSetId / appSystemId / extendPath；更新后找到引用它的规则 → 它们的条件策略 → AsyncUpsertAlertRuleStates。"
+    list:  "POST /api/v1/list_cmdb_instances_strategy，body {page, pageSize, fields, query, sort} → {page, pageSize, total, list}；读要权限点 monitor:configuration_access。"
+    runtime: |
+      事件是否落在监控范围内（AC/internal/event/types/matchrule.go:134-164）：
+        · instances.objectId 必须等于事件所属模型（精确相等，不做父子模型展开）；
+        · type=all → 全部；type=constant → 事件 instanceId 在 query.instanceId.$in 里；其它（search）→ 把 instanceId 追加进 query 去 CMDB 查，查得到才命中，query 为空 = 全部。
+      一条规则挂了多个监控目标时任一匹配即命中。按条件筛选（search）在每次求值时现查 CMDB——条件写错不会在保存时暴露。
+      取「当前覆盖哪些实例」（分组用）：AC/internal/event/action/common/monitor_instances.go:19-82（all 查全部且忽略 query；constant 取 $in；search 按 query 查全部）。
+      评估引擎侧的求值：MC/internal/alert/collections/strategy_chain.go:531-578（all 也按 query 查——两边对「all + 非空 query」理解不一致，见 objects.yaml#api_behavior.alert_policy_scope_by_cmdb_model）。
+    page_default: "新建时默认 {objectId, type: all, query: {}}（FE/Functions/getAlertRuleConfig.yaml instances 段；隐藏「全部」时默认 constant）。页面构件 cmdb-instances.cmdb-instances-filter-form 有四种 UI 形态：全部 all / 选择实例（提交为 constant）/ 条件筛选（提交为 search）/ 编辑器（提交为 editor，query 是 YAML 字符串，FE/Functions/formatInstancesQuery.yaml:27-30）；后端求值不认 editor（告警通道报 not support；评估引擎把它当 search）。"
+
+  # ---- 4.2 告警条件 ----
+  condition:
+    model: ALERT_CONDITION_STRATEGY
+    fields:
+      name:               { type: string, required: true, desc: "策略名；objectId + name 唯一" }
+      objectId:            { type: string, required: true, desc: "资源模型 ID" }
+      conditionType:       { type: string, required: true, enum: "[metricThreshold, eventFilter]", desc: "metricThreshold 指标阈值（本文件说的「告警条件」）；eventFilter 第三方事件过滤。更新流程按它分支" }
+      version:             { type: integer, default: "创建 1", desc: "更新时 +1（没有旧版本时置 2）。更新接口请求体里带的 version 不被采用" }
+      description:         { type: string, default: '""', desc: "" }
+      conditionsOperator:  { type: string, enum: "[or, and]", default: "创建取请求原值（页面默认 or）", desc: "条件关系，策略级：一组策略只能有一种。告警通道按它分流（metricthreshold.go:1003-1007）" }
+      alertInterval:       { type: "integer / null", default: "创建 null", desc: "告警收敛（分钟）：这段时间内相同告警不再发，0 不收敛（FE/i18n.yaml:2079）；输入范围 0–10000（FE/Components/TplCreateEditAlertRuleNew.yaml:67-85）；页面默认 60" }
+      alertTimeout:        { type: integer, default: 0, desc: "超时自动恢复（秒），0 不用。为正且服务配置开启时，告警产生时登记延迟恢复任务、恢复时撤销（metricthreshold.go:1019-1050）" }
+      multiConditions:     { type: "object[]", default: "[]", desc: "「或」条件的指标清单（每项一个指标）；「且」策略里只列主指标（每项只有 metricName / metricUnit / mode 与三个 0，232 样例）" }
+      alertCount:          { type: integer, default: 0, desc: "「且」策略的策略级命中个数（「或」策略的命中个数写在 multiConditions[].alertCount）" }
+      detectWindow:        { type: integer, default: 0, desc: "「且」策略的策略级判断窗口（取每个指标最近 N 个点）" }
+      recoverCount:        { type: integer, default: 0, desc: "「且」策略的策略级恢复个数：连续 N 个点不满足则自动解除，0 不自动解除" }
+      granularity:         { type: "integer / null", default: "创建 null", desc: "「且」策略的判断间隔（前端字段 alertTriggerInterval），页面默认 60" }
+      andConditions:       { type: "object[]", default: "[]", desc: "「且」条件，按等级分组：[{level, metrics: [{name, comparator, threshold, displayThreshold, displayUnit, unit, mode, tolerance, params[]}]}]。同一等级里 metrics 全部成立才报（AS/internal/alert_condition_util/alert_condition_util.go:107-163）" }
+      templates:           { type: object, default: "{}", desc: "{originContentTemplate 事件信息模板, originContentRecoverTemplate 告警解除信息模板}，策略级。「且」策略只用它；「或」策略有它时覆盖 multiConditions[0].templates。写法见 template-variables.yaml" }
+      suggestion:          { type: string, default: '""', desc: "告警处理建议，纯文本：显示在事件详情的「处理建议」里（空显示「未登记处理建议」，FE/i18n.yaml:2651），不参与模板渲染、不进通知内容。告警列表接口按 alertRuleId 回查 ALERT_CONDITION_STRATEGY 的 suggestion 回填（AS/monitor_event_custom/monitor_event_service.go:528-571）" }
+      effectiveTime:       { type: object, default: "{}", desc: "生效时间，结构见 enums.effective_time；页面默认全周全天（周一到周日 00:00:00–23:59:59，getAlertRuleConfig.yaml alertConditions 段）" }
+      upgradeCondition:    { type: object, default: "{}（页面默认 {enable: false}）", desc: "告警升级 {enable, level, duration, notifyMethod, receiverGroup}。旧版规则的校验：enable 为真时 level 必填「告警升级条件等级不能为空」、duration 必须 > 0「告警升级条件未恢复时长不能小于0」（AS/monitor_rule/metric_threshold_rule_service.go:802-812）；receiverGroup 是通知组实例 ID，校验正则 ^:[0-9a-z]{13}$（AS/monitor_rule/validators/request_validate_trees.go:187）。命中后在原有通知之外追加一档 {level: 事件等级, methods: [notifyMethod], receiverStrategyList: [receiverGroup]}（notify.go:401-420）" }
+      eventFilterType:     { type: string, default: '""（页面默认 all）', enum: "[all, query, group]", desc: "事件过滤类型；阈值告警的策略上通常是 all（232 样例）" }
+      eventFilterQuery:    { type: object, default: "{}", desc: "事件过滤条件（MatchRule 结构，见 enums.event_filter）；232 样例 {type: filter, filter: {conditionGroup: [{conditionList: []}]}}" }
+      source:              { type: string, default: '""', desc: "事件源（第三方事件用）。更新接口要求必带，但 metricThreshold 分支的更新映射里不写它" }
+      blockTime:           { type: object, default: "{}", desc: "条件策略上的屏蔽时间（结构同 enums.block_time）。管线第一步 drop：产生本事件的策略带 blockTime 且事件时间在期内 → 事件直接丢弃、不入库（AC/internal/event/action/drop/drop.go:45-69）" }
+    multi_condition_item:
+      title: "multiConditions[] 的一项（「或」条件的一个指标）"
+      item:
+        metricName:        { type: string, desc: "别名指标名（平台存储的指标名）" }
+        metricDisplayName: { type: string, default: '""', desc: "显示名；创建映射缺省空串；alert_service 读回时按 objectId + metricName 到采集服务补齐（event_center.json#ListAlertConditionStrategy）" }
+        metricUnit:        { type: string, default: '""', desc: "指标单位（如 percent(1)、bytes）；告警通道读回时补齐（rule.go:473-521）" }
+        type:              { type: string, desc: "该指标的比较器；创建时每个 comparator 的 type 被覆盖成它（comparators.map(cmp, cmp.merge({type: cond.type}))）" }
+        mode:              { type: string, default: '""（页面默认 static）', enum: "[static, dynamic]", desc: "static 静态阈值；dynamic 动态阈值（基带），比较器用 predict_*" }
+        comparators:       { type: "object[]", desc: "按等级的阈值 [{level, levelNumber, type, threshold, displayThreshold, displayUnit, tolerance, params[{key, value}]}]。只给等级不给 threshold = 这一档不设阈值、不按它告警（232 样例 info 档 threshold 0.01，其余三档没有 threshold 键）" }
+        detectWindow:      { type: integer, default: 0, desc: "判断窗口：取最近 N 个连续数据点。页面表单默认 3（FE/Components/TplAlertRuleConditionStrategyFormV2.yaml:12-31）" }
+        alertCount:        { type: integer, default: 0, desc: "命中个数。页面表单默认 3" }
+        recoverCount:      { type: integer, default: 0, desc: "连续 N 个点不满足则自动解除，0 不自动恢复。页面表单默认 5（同上 :14）；hub 积木的约定是阈值类 1、状态类 0（alert-policy-pieces.yaml fields.condition.rules）" }
+        alertDims:         { type: "object[]", default: "[]", desc: "限定维度 [{name, display_name, values[{value, display_value}], comparator, type}]；维度比较器 equal / unequal / include / exclude / regex（alert_condition_util.go:307-314）；默认不限定" }
+        templates:         { type: object, desc: "{originContentTemplate, originContentRecoverTemplate}。存不进平台：创建映射没有这个键；更新接口虽然原样提交，232 的 multiConditions 结构体没有 templates 子字段，更新后 CMDB 里也没有（2026-12-31 实测，easyops-event-center.yaml alert_condition_strategy.update）。模板只写在策略级" }
+        empty_placeholder: { type: string, default: '""', desc: "创建映射里出现的键；含义未找到" }
+    threshold_forms:
+      - { comparators: "bigger_than / smaller_than / equal / unequal / include / exclude", threshold: "标量：数值或字符串（文本指标用字符串）", evidence: "metricthreshold.go:174-187（convertThreshold 支持 float64 / int / string）" }
+      - { comparators: "diff / diff_day", threshold: "两元数组 [变化绝对值阈值, 变化率阈值(%)]；某个元素为 null 表示不判断这一项（[null, null] = 任意变化都告警）", evidence: "metricthreshold.go:329-339；AS/monitor_rule/metric_threshold_rule_service.go:140-146。params 里 offset（0–86400）、window（1–8）必填只在该旧版规则校验里看到（:134-139）" }
+      - { comparators: "predict_bigger_than / predict_smaller_than / predict_exclude", threshold: "[上界, 下界]，运行时取基线", evidence: "metricthreshold.go:385-438" }
+      - { comparators: "is_empty / not_empty", threshold: "无（空串）", evidence: "metricthreshold.go:357-384" }
+    unit_rule: |
+      页面表单里填的是 displayThreshold + displayUnit，提交时 threshold 被换算成指标自身单位 metricUnit 的值
+      （FE/Functions/formatThresholdStrategyFormValueV2.yaml:31-55）；直接调接口时 threshold 要写指标自身单位的值，displayThreshold / displayUnit 只用于回显。
+      例：指标单位 percent(1)、页面显示 1% → threshold 写 0.01（232 样例 system_memory_actual_used_pct：threshold 0.01、displayThreshold 1、displayUnit percent(100)、metricUnit percent(1)）。
+      tolerance 在 mode=dynamic 时等于 threshold，否则 0。
+    create: |
+      POST /api/v1/alert_condition_strategy → {instanceId, name}。契约必填 name / objectId / conditionType（流程里没有针对缺它们的报错步骤，框架是否按契约拦截未验证）；
+      重名按 name + objectId。创建后发系统事件「【系统事件】<用户>用户新建了阈值判断策略 <名称>」（标题「阈值判断策略新建」，resource=metric_threshold_rule）；
+      不同步规则状态（此时策略还没挂到规则上）。
+      创建映射逐键构造 multiConditions 项：mode, metricName, type, comparators, empty_placeholder, detectWindow, alertCount, recoverCount, metricDisplayName, metricUnit, alertDims——没有 templates。
+    update: |
+      PUT /api/v1/alert_condition_strategy（body 带 instanceId）。22 个字段全部必填：instanceId, name, objectId, conditionType, description, granularity, conditionsOperator,
+      alertInterval, multiConditions, templates, effectiveTime, upgradeCondition, eventFilterType, eventFilterQuery, source, alertCount, detectWindow, recoverCount, andConditions, alertTimeout, suggestion, blockTime。
+      multiConditions 原样写入，但每个指标自己的 templates 存不进平台（232 的结构体没有 templates 子字段，更新后 CMDB 里也没有，2026-12-31 实测）；version +1；先 AsyncUpsertAlertRuleStates(deleteInstanceIds=[本策略])、更新后再 upsert(instanceIds=[本策略])；
+      发系统事件「【系统事件】<用户>用户修改了阈值判断策略<名称>」（标题「阈值判断策略修改」）。
+    list: "POST /api/v1/list-alert-condition-strategy，body {page, pageSize, query, fields, sort}；返回时每个条件补 dataType / dims / displayName / unit（调采集服务 ListCollectorMetricNamesV2），读要权限点 monitor:configuration_access。"
+    runtime_or: |
+      「或」策略：参数在每个指标条件上；渲染事件信息时取 multiConditions[0].templates，策略级 templates 有值时以策略级为准
+      （metricthreshold.go:146-151、1117-1118）。上下文变量、默认内容见 template-variables.yaml#event_template。
+    runtime_and: |
+      「且」策略：判断窗口 / 命中个数 / 恢复个数在策略级，各条件只写 metric / comparator / thresholds；页面说明「每隔{{interval}}的判断间隔，每个指标取该指标最近的{{window}}个连续数据点进行告警判断，
+      若{{count}}个点都命中告警阈值，则触发告警」（FE/i18n.yaml:1849）。只用策略级 templates，上下文只有 metrics。默认模板见 template-variables.yaml#event_template.and_default。
+      「同一组里同一个指标只能出现一次」是平台实证（2026-12-16 用户在平台上验证），本地没有实现证据——见 objects.yaml#api_behavior.alert_policy_and_condition_limits。
+
+  # ---- 4.3 告警丰富 ----
+  fill:
+    model: ALERT_METRIC_FILL_STRATEGY
+    two_kinds:
+      - { fillType: metric, cn: 指标丰富, desc: "告警时带出告警实例自己（type=instance）或关联资源上（type=relation，要写 relatedResourceId）的其它指标：取告警发生前 5 分钟内这些指标的最后一个值（last），聚合方式与时间窗口固定、不可配（AC/internal/event/action/fillmetric/fillmetric.go:186-250）。结果挂在事件上，通知模板用 relatedMetricData|render_related_metric 取", level: 套件级 }
+      - { fillType: resourceInfo, cn: 资源信息丰富, desc: "把 CMDB 属性或关系取成告警维度：fields[].key 是从告警实例出发的点分路径（如 serviceSets.system.name），随告警实例 search 一起带回，值落到事件上下文 alertDims.<fields[].id>（AC/internal/event/action/fillinstance/fillinstance.go:82-119；event.go:967-983）。通知模板用 alertDims|mvalue:'<id>' 或 instance.<路径> 取", level: 模型级 }
+    fields:
+      name:              { type: string, required: true, desc: "策略名；objectId + name 唯一" }
+      objectId:           { type: string, required: true, desc: "资源模型 ID" }
+      fillType:           { type: string, required: true, enum: "[metric, resourceInfo]", desc: "缺 → ERR_INVALID_ARGUMENT「fillType不能为空」" }
+      eventFilterType:    { type: string, required: true, enum: "[all, query]", desc: "事件过滤类型；页面默认 all" }
+      eventFilterQuery:   { type: object, required: true, desc: "事件过滤条件（MatchRule 结构）" }
+      description:        { type: string, default: '""', desc: "更新时直接取请求值（不传会被写空）" }
+      match:              { type: object, required: true, default: "创建 []（232 样例是对象 {type: filter, filter: {instances: {objectId, type: all}, conditionGroup: [{conditionList: [{comparator: eq, keyPath: metricName, value: <告警指标名>}]}]}}）", desc: "哪个告警指标触发丰富（前端固定写法：conditionList 一项 comparator=eq、keyPath=metricName、value=指标名；FE/Pages/AlertConfig/NotifyAbundance/CreateTarget/route.yaml:62-66）。告警通道要求规则 objectId 等于事件模型且 match 命中（fillmetric.go:70-128）" }
+      type:               { type: string, enum: "[instance, relation]", desc: "fillType=metric 时必填：instance 告警实例自己的其它指标；relation 关联资源上的指标" }
+      relatedResourceId:  { type: string, desc: "type=relation 时必填：监控配置里「关联资源」的 ID（resource_monitor 的，不是 CMDB 关系 ID）。fillType=metric 且（type 缺失 或 type=relation 且本字段为空）→ 「relatedResourceId不能为空」" }
+      metrics:            { type: "object[]", desc: "[{metricName, metricAlias, metricUnit, displayName}]，要带出的指标。fillType=metric 且为空 → 「metrics不能为空」" }
+      metricDims:         { type: "string[]", default: "[]", desc: "按哪些维度列表（表头列）；默认不按维度" }
+      order:              { type: "object[]", default: "[]", desc: "排序 [{name, order}]，order 取 asc / desc；默认不排" }
+      limit:              { type: integer, default: "创建 0；resourceInfo 更新固定 -1", desc: "最多取多少行；≤ 0 时平台按 2000（fillmetric.go:221-224）" }
+      fields:             { type: "object[]", default: "[]", desc: "fillType=resourceInfo 用：[{id 丰富出来的告警维度 ID, key 点分路径, label 说明, type, customQuery, fillIfEmpty}]。type 取 alertResourceRelation（随告警实例取关系路径）或 customQuery（另起一次查询，只支持等值过滤；导入工具不支持 customQuery）；策略链下 fillIfEmpty 固定 false（AC/internal/repository/resource_monitor/config_repository.go:212-310）" }
+    create: |
+      POST /api/v1/alert-rule/alert-metric-fill-strategy → {instanceId, name}。校验顺序：fillType 非空 → fillType=metric 时 type / relatedResourceId → metrics 非空 → 重名（name + objectId）。
+      创建映射：description ""、match []、type ""、relatedResourceId ""、metrics []、metricDims []、order []、limit 0、fields []。
+      系统事件「【系统事件】<用户>用户新建了告警丰富 <名称>」（标题「告警丰富新建」，resource=metric_fill_rule）。
+    update: |
+      PUT /api/v1/alert-rule/alert-metric-fill-strategy/:instanceId，按 fillType 分两支，整体提交：
+        resourceInfo → 写 fields，把 match []、type ""、relatedResourceId ""、metrics []、metricDims []、order []、limit -1 清空；
+        metric → 写 match / type / relatedResourceId / metrics / metricDims / order / limit，fields []。
+      系统事件「【系统事件】<用户>用户修改了告警丰富 <名称>」（标题「告警丰富修改」；resourceInfo 分支的事件里 old / new 两键的值是对调的，流程原文如此）。
+    list: "POST /api/v1/alert-rule/alert-metric-fill-strategy/search（契约 SearchAlertMetricFillStrategy，v2 流程；请求体形态以目标环境实测为准，见 easyops-event-center.yaml）。另：POST …/alert-metric-fill-strategy/parse-relation-keys 把关系键换成 {key, label, path}，供页面选关系路径。"
+    runtime: "策略链下取规则上 fillType=resourceInfo 的丰富策略的 fields[].key 随告警实例带回（fillinstance.go:82-119）；指标丰富先过事件过滤（FilterEventMatchedStrategy），再转成 MetricFillRule 走同一套取数（fillmetric.go:95-126），优先级取规则的 priority。告警实例在 CMDB 里查不到（已删除）时 fill_instance 返回 IgnoreStoreError，整条事件不入库（fillinstance.go:388-398；handler.go:155-173）。"
+
+  # ---- 4.4 通知策略 ----
+  notify:
+    model: ALERT_NOTIFY_STRATEGY
+    fields:
+      name:             { type: string, required: true, desc: "策略名（前端限 ^.{0,36}$）；objectId + name 唯一" }
+      objectId:         { type: string, required: true, desc: "适用的告警资源模型；表单里 disabled 自动带出规则的 objectId" }
+      repeatInterval:   { type: integer, default: "页面 0", desc: "重复通知间隔（分钟），0 不重复；运行时乘 60 秒判断（notify.go:201）" }
+      eventFilterType:  { type: string, enum: "[all, query, group]", default: "页面 all（分组规则里 group）", desc: "适用于规则内的：all 全部事件 / query 事件过滤 / group 仅分组事件" }
+      eventFilterQuery: { type: object, desc: "事件过滤条件（MatchRule 结构，见 enums.event_filter）。更新时直接取请求值" }
+      description:      { type: string, default: "创建 \"\"；更新缺省 null", desc: "描述" }
+      effectiveTime:    { type: object, default: "{}（页面默认全周全天）", desc: "通知时间：static 周期模式 / calendar 日历模式（calendarId、dayOfCalendar working|off、period allDay|onWork|nonRest）；取日历失败 → 不生效（不发送）。其它 type 视为始终生效（notify.go:660-714；event.go:1798-1827）" }
+      notifyConfigs:    { type: "object[]", default: "[]", desc: "按等级配通知方式与通知人，每档一项 [{level, methods[], receivers[], receiverGroups[], receiverStrategyList[], receiverRelations[]}]。232 样例里另有 receiverOwners: null（契约里没有，含义未找到）" }
+      templates:        { type: object, default: "{}", desc: "{subjectTemplate, contentTemplate, recoverySubjectTemplate, recoveryContentTemplate}，写法与默认标题见 template-variables.yaml#notify_template" }
+    notify_config_item:
+      level:                 { type: string, enum: "[info, warning, critical, emergency]", desc: "等级；与事件等级相同且 methods 非空才处理（notify.go:414-453）。升级通知另算" }
+      methods:               { type: "string[]", desc: "通知方式（渠道）= msgsender 通知方式的名称（inform_type）。值域是目标环境里已启用的通知方式，不是固定枚举（GET /api/v1/message_sender/method，FE/contracts.yaml:11998-12019）；内置类型 email / wework / dingding / dingding_robot / custom（objects.yaml#msg_config）。为空 = 这一档不通知" }
+      receiverStrategyList:  { type: "string[]", desc: "通知组的实例 ID 列表（策略链表单的唯一通知人入口：每档「通知组」下拉）" }
+      receiverRelations:     { type: "string[]", desc: "「特殊通知用户」：告警实例上的点分关系路径 + 指向 USER 的关系，如 serviceSets.system.owner（notify.go:583-619；FE/Functions/getuserReceiverRelations.yaml）。取的是路径终点的 name，不检查对端是不是 USER——最后一段必须是指向用户的关系" }
+      receivers:             { type: "string[]", desc: "指定用户（登录名 USER.name）；后端支持，表单不写" }
+      receiverGroups:        { type: "string[]", desc: "用户组实例 ID（形如 :0123456789abc，带冒号前缀）；后端支持，表单不写" }
+    create: "POST /api/v1/alert_notify_strategy → {instanceId, objectId, name}。契约没有必填项；创建映射：description \"\"、eventFilterQuery {}、effectiveTime {}、notifyConfigs []、templates {}，repeatInterval / eventFilterType 取请求值。创建后调 resource_monitor 的 SyncResourceMonitorConfig（syncType [alert]、syncAction upsert）再发系统事件「【系统事件】<用户>用户新建了通知策略<名称>」（标题「通知策略新建」，resource=notify_rule）。"
+    update: |
+      PUT /api/v1/alert_notify_strategy（body 带 instanceId）。整体提交：instanceId, name, objectId, repeatInterval（缺省 0）, eventFilterType, description（缺省 null）, eventFilterQuery, effectiveTime, notifyConfigs, templates。
+      更新前先把旧实例写进 _EVENT_METRIC_THRESHOLD_HISTORY（keys ruleId + version，ruleId = 策略 instanceId）——每改一次通知策略就多一行历史。
+      发系统事件「【系统事件】<用户>用户修改了通知策略<实例 ID>」（第二个占位是 instanceId，不是名称；标题「通知策略修改」）。更新不再调 SyncResourceMonitorConfig。
+    list: "POST /api/v1/list_alert_notify_strategy，body {page, pageSize, query, fields, sort}；读要权限点 monitor:configuration_access。"
+    runtime: |
+      策略链事件（阈值告警 / 第三方事件）只取规则上挂的通知策略，经事件过滤后【全部命中的都生效】——不是高优先级覆盖（notify.go:303-372）；
+      【推断】同一个人会收到多条通知（每个策略一条通知记录）。策略转成运行时 NotifyRule 时 Enabled 恒 true、Priority = 规则的 priority（notify.go:374-399）。
+      通知人解析顺序：指定用户 → 用户组展开 → receiverRelations → 通知组；每个「人 × 方式」一条接收记录；再过重复通知判断、屏蔽、通知时间，最后只保留 CMDB 里查得到且 state=valid 的用户；
+      找不到任何人 → 状态 unsent、不发送。五种「按 CMDB 关系找人」的来源与写法见 objects.yaml#api_behavior.alert_policy_notify_receivers_by_relation。
+
+  # ---- 4.5 分组压缩 ----
+  group:
+    model: ALERT_GROUP_STRATEGY
+    supported_by_import_tool: false
+    fields:
+      name:                { type: string, required: true, desc: "策略名；objectId + name 唯一" }
+      objectId:             { type: string, required: true, desc: "资源模型 ID" }
+      groupType:            { type: string, required: true, enum: "[metric, instance, relation]", desc: "分组方式：metric 同名指标分组 / instance 按资源实例 / relation 按关联资源实例（groupBy 写关联资源 ID）" }
+      groupBy:              { type: "string[]", required: true, desc: "分组键；groupType=relation 时是关联资源 ID 列表" }
+      groupWait:            { type: integer, required: true, desc: "首次等待（秒）；页面默认 30" }
+      groupInterval:        { type: integer, required: true, desc: "之后的发送间隔（秒）；页面默认 300" }
+      originNotifyDenied:   { type: bool, required: true, desc: "是否不单独通知组内原始事件；页面默认 true。最终通知效果未追到底（状态会被后续步骤重置）——按「原意是不单独通知」理解，上线前实测" }
+      eventFilterType:      { type: string, required: true, enum: "[all, query, group]", desc: "页面默认 all" }
+      description:          { type: string, default: "创建 \"\"；更新取请求值", desc: "" }
+      eventFilterQuery:     { type: object, default: "创建 {}", desc: "事件过滤条件" }
+      upgradeCondition:     { type: object, default: "创建 {}（页面默认 {enable: false}）", desc: "告警升级，结构同告警条件策略的；receiverGroup 是通知组实例 ID" }
+    create: "POST /api/v1/alert_group_strategy → {instanceId, name}。系统事件「【系统事件】<用户>用户新建了告警规则关联的分组压缩 <名称>」（标题「告警规则关联的分组压缩新建」）。"
+    update: "PUT /api/v1/alert_group_strategy（body 带 instanceId），11 个字段整体提交（全部直接取请求值）。系统事件「…修改了告警规则关联的分组压缩 <名称>」。"
+    list:  "POST /api/v1/list_alert_group_strategy，body {page, pageSize, query, fields, sort}；流程里没有权限校验步骤。"
+    runtime: |
+      命中的事件成为分组成员、状态 group；新分组登记一个任务，到期时间 = now + groupWait；之后每隔 groupInterval 秒取组内未恢复的成员合成一条分组事件，
+      对它执行 [fill_group_event, notify, webhook, block, notify_sender]——一条通知里列出组内所有告警；级别取组内最高，全部成员恢复则该分组事件是恢复事件
+      （AC/internal/event/eventgroup/eventgroup.go:73-186；AC/internal/event/notify_event_generator/generator.go:54-207）。分组键带分组规则 ID 与告警规则 ID。
+
+  # ---- 4.6 通知屏蔽 ----
+  block:
+    model: ALERT_NOTIFY_BLOCK_STRATEGY
+    supported_by_import_tool: false
+    fields:
+      name:                { type: string, required: true, desc: "策略名；objectId + name 唯一。重名的错误码是 ERR_ALREADY_EXISTS（其它接口是 ERR_INVALID_ARGUMENT），文案同为「名称不能重复」" }
+      objectId:             { type: string, required: true, desc: "资源模型 ID" }
+      eventFilterType:      { type: string, required: true, enum: "[all, query, group]", desc: "页面默认 all" }
+      blockTime:            { type: object, required: true, desc: "屏蔽时间，结构见 enums.block_time；页面默认单次（disposable）现在到 1 小时后" }
+      description:          { type: string, default: "页面默认「快速屏蔽」（i18n:1388）", desc: "屏蔽原因" }
+      eventFilterQuery:     { type: object, desc: "事件过滤条件" }
+      match:                { type: object, default: "创建取请求值（页面 {}）；更新直接取请求值", desc: "屏蔽范围（MatchRule：type=filter 按资源 + 指标 + 维度；alertRule 按告警规则带 ruleId；notifyRule 按通知策略）" }
+      blockNotifyMethods:   { type: "string[]", default: "[] = 全部通知方式都屏蔽", desc: "只屏蔽这些通知方式；event.go:2028-2048" }
+      blockType:            { type: string, enum: "[alert, 空]", desc: "屏蔽范围：alert = 告警屏蔽（事件直接丢弃、不入库，block.go:182-183）；空 / 其它 = 通知屏蔽（事件照常入库、状态 block、不发通知）。契约里没有这个键；创建整体透传请求体能存上，更新映射里没有它（更新一次会把它写掉）" }
+    create: "POST /api/v1/alert_notify_block_strategy → {instanceId, name, objectId}。唯一一个把请求体整体写入的创建接口（instance = request.body）。系统事件「【系统事件】<用户>用户新建了通知屏蔽<名称>」（标题「通知屏蔽新建」）。"
+    update: "PUT /api/v1/alert_notify_block_strategy，整体提交 {instanceId, objectId, name, eventFilterType, description, blockTime, eventFilterQuery, match, blockNotifyMethods（缺省 []）}。系统事件「【系统事件】<用户>用户修改了通知屏蔽<实例 ID>」（标题「通知屏蔽修改」）。"
+    list:  "POST /api/v1/list_alert_notify_block_strategy，body {page, pageSize, query, fields, sort}；流程里没有权限校验步骤。"
+    runtime: |
+      依次判断：事件时间在屏蔽时间内 → match 命中 → BlockAlertReceiver(blockNotifyMethods) 把使用被屏蔽方式的接收人剔除，剔完没人了才算「需要屏蔽」
+      （还有别人就只剔人、事件照常通知）。然后按 blockType：alert → 返回 IgnoreStoreError，这条事件不入库（告警屏蔽）；否则事件照常入库、状态 block，
+      并把 notify_sender 加入屏蔽集合，后面的分组 / 抑制 / webhook / 通知发送全部跳过（AC/internal/event/action/block/block.go:71-183；event.go:1863-1888）。
+      恢复事件同样走这段逻辑——屏蔽时段内产生的恢复通知也被屏蔽。
+
+  # ---- 4.7 通知抑制 ----
+  inhibit:
+    model: ALERT_NOTIFY_INHIBIT_STRATEGY
+    supported_by_import_tool: false
+    fields:
+      name:            { type: string, required: true, desc: "策略名；objectId + name 唯一" }
+      objectId:        { type: string, required: true, desc: "资源模型 ID" }
+      inhibitWait:     { type: integer, required: true, desc: "抑制等待（秒）；页面默认 30" }
+      eventFilterType: { type: string, required: true, enum: "[all, query, group]", desc: "页面默认 all" }
+      description:     { type: string, default: "创建 \"\"；更新必填", desc: "" }
+      source:          { type: object, default: "创建取请求值（页面默认 {alertResourceType: related}）", desc: "{relatedResourceId, type, metricNames[], alertResourceType}。alertResourceType=self：抑制告警资源自身的其它指标告警；其它值：经 relatedResourceId 指向的关联资源上的告警（AC/internal/event/action/inhibit/inhibit.go:176-221）。列表接口回填缺省 type=some、alertResourceType=relate（与页面默认 related 拼写不同，以目标环境实际值为准）" }
+      eventFilterQuery: { type: object, default: "创建 {}", desc: "事件过滤条件" }
+    create: "POST /api/v1/alert_notify_inhibit_strategy → {instanceId, name}。系统事件「【系统事件】<用户>用户新建了告警抑制<名称>」（标题「告警抑制新建」，resource=inhibit_rule）。"
+    update: "PUT /api/v1/alert_notify_inhibit_strategy，8 个字段全部必填（instanceId, name, objectId, inhibitWait, eventFilterType, description, source, eventFilterQuery），整体提交。"
+    list:  "POST /api/v1/list_alert_notify_inhibit_strategy，body {page, pageSize, query, fields, sort}；流程里没有权限校验步骤。"
+    runtime: |
+      一条事件可以同时是某些规则的源（抑制方）又是另一些规则的目标（被抑制）。事件时间距今 ≥ 300 秒的积压事件不参与抑制。
+      命中目标 → 事件进等待队列（到期 = now + inhibitWait + 配置项 additionalWaitTime 默认 10 秒），这期间不入库；到期后再查抑制源：
+      取事件时间 ≤ 目标事件时间 + inhibitWait 的最新一条源事件，它不是恢复事件才算被抑制——状态 inhibition、上下文写 hitInhibitRuleId、不发通知、然后入库；
+      未被抑制则正常通知再入库。源恢复后，之后到来的目标事件不再被抑制；已以 inhibition 入库的目标事件不会被重新通知（代码里没有回补逻辑）
+      （AC/internal/event/action/inhibit/inhibit.go:285-403；AC/internal/event/eventinhibit/eventinhibit.go:206-232、282-297）。
+      不同告警规则产生的事件可以相互抑制（inhibit.go:312-322）；【推断】策略链下一个抑制策略只对应一个目标指标（目标指标取 source.metricNames[0]，:103-105）。
+
+# -----------------------------------------------------------------------------
+# 五、枚举（取值全集与证据）
+# -----------------------------------------------------------------------------
+enums:
+  comparators:
+    by_metric_data_type:
+      - { metric_type: "数值（默认）", options: "bigger_than 大于 / smaller_than 小于 / equal 等于 / unequal 不等于 / diff 突增突降 / diff_day 日同比", evidence: "FE/Functions/getComparatorsTypeOptions.yaml:7-28（defaultOptions）" }
+      - { metric_type: "文本（dataType == string）", options: "include 包含 / exclude 不包含 / equal 等于 / unequal 不等于 / is_empty 为空字符串 / not_empty 非空字符串", evidence: "同上 :30-61（stringOptions）；说明文案 FE/i18n.yaml:2369" }
+      - { metric_type: "动态阈值（mode == dynamic）", options: "predict_exclude 超出基带范围 / predict_bigger_than 高于基带上限 / predict_smaller_than 低于基带下限", evidence: "同上 :63-77（dynamicOptions）" }
+    backend_constants: "alert_channel 的常量里还有 dynamic（动态阈值）与 transition（状态变更：判断是否与阈值不等）两个比较器，前端选项里没有（可能是系统规则或旧数据在用）：AC/internal/event/constant/constant.go:32-47；语义注释 AS/internal/alert_condition_util/alert_condition_util.go:226-236（注释里日同比写成 day_diff，常量与前端用的是 diff_day）。"
+    and_condition: "「且」条件的 metrics[].comparator：为「且」条件生成调试数据时支持 bigger_than / smaller_than / equal / unequal / transition / diff，文本指标的阈值按字符串处理（alert_condition_util.go:226-305）。"
+    dim_comparators: "维度过滤 alertDims[].comparator：equal / unequal / include / exclude / regex（alert_condition_util.go:307-314）；旧规则校验里 comparator 为空时补 equal（metric_threshold_rule_service.go:193-197）。"
+  levels: "info / warning / critical / emergency（alert_service 常量 EventLevelInfo / Warning / Critical / Emergency，另有 message 是系统事件级）；旧版规则的校验只认 info / warning / critical（levelToNumber 0 / 1 / 2，metric_threshold_rule_service.go:42-52）。232 样例比较器里四档都出现。显示名两套见 template-variables.yaml#notify_template.level_display_names。"
+  conditions_operator: "or（任一条件命中即告警）/ and（全部条件同时命中）；策略级，一组策略只能有一种（FE/Functions/formatThresholdStrategyFormValueV2.yaml:85-88；metricthreshold.go:1003-1007）。"
+  instances_type:
+    - { value: all, meaning: "模型下全部实例；query 应为空对象", evidence: "AC/internal/event/constant/constant.go:206-210；MC/internal/alert/models/alert_rule.go:23-26" }
+    - { value: constant, meaning: "指定实例：query = {instanceId: {$in: [id…]}}", evidence: "monitor_instances.go:43-54；232 样例" }
+    - { value: search, meaning: "按 CMDB 检索条件动态筛选，query 是实例检索语法（类 mongo：$eq / $ne / $like / $in / $exists / $gte / $lte / $gt / $lt / $and / $or / $elemMatch；CMDB/internal/cmdb/constant/other.go:29-46 显式声明了一部分，$in 只见使用点），每次求值现查", evidence: "matchrule.go:134-164；strategy_chain.go:580-600（PostSearchV3）" }
+    - { value: editor, meaning: "前端「编辑器」方式：query 以 YAML 字符串提交；评估引擎当 search 处理，告警通道不认（报 filter type 'editor' is not support）", evidence: "MC/internal/alert/models/alert_rule.go:26；FE/Functions/formatInstancesQuery.yaml:27-30；monitor_instances.go:69-71" }
+  fill_type: "metric 指标丰富 / resourceInfo 资源信息丰富（event_center.json#CreateAlertMetricFillStrategy 校验「fillType不能为空」；AC/internal/event/action/fillinstance/fillinstance.go:97）。资源信息丰富的 fields[].type：alertResourceRelation / customQuery（AC/internal/event/constant/constant.go:248-252）。"
+  event_filter_type: "all 全部事件 / query 事件过滤 / group 仅分组事件（AC/internal/event/constant/constant.go:200-202；匹配 AC/internal/event/action/common/event_filter.go:18-52）。多指标事件且过滤条件里有 keyPath=metricName 的策略直接跳过（源码注释「临时处理，暂时只要求匹配单指标事件」）。"
+  event_filter: |
+    eventFilterQuery / match 的结构（alert_service.MatchRule，由使用处归纳）：
+      { type: filter | alertRule | groupRule | notifyRule, ruleId, filter: { instances: {objectId, type, query}, conditionGroup: [{label, conditionList: [{label, keyPath, comparator, value, displayName}]}] }, relatedResourceMatch: {allPath, relatedPaths[]} }
+    · type=alertRule / groupRule / notifyRule → 按事件处理记录里的 ruleId 命中（groupRule 只对分组事件）；
+    · type=filter → conditionGroup 与 instances 之间「与」；conditionGroup 之间「或」、空数组 = 真；组内条件之间的关系在外部库 blockbox 里，按用法应为「且」【推断】（AC/internal/event/types/matchrule.go:18-23、68-92、120-164）。
+    · 比较器两代写法：旧表单 contain / eq；策略链表单 in 等于 / nin 不等于 / containAny 包含 / notContainAll 不包含（FE/Components/TplAlertRuleNotifyStrategyFormV2.yaml:343-351）；全集在外部库 blockbox，本地未找到。
+    · keyPath 可取事件上下文的键：source / originContent 告警信息 / metricName / ingestionContent 第三方事件内容 / alertDims（维度写成 alertDims.<维度ID>）/ field.content 等。
+  group_type: "metric 按指标 / instance 按资源实例 / relation 按关联资源实例（AS/monitor_rule/constant.go:149-151；AC/internal/event/action/group/group.go:143-183）。"
+  block_time: |
+    两种类型（AC/internal/event/types/types.go:83-114；常量 AC/internal/event/constant/constant.go:218-219）：
+      disposable（页面叫「单次」）：{type: disposable, blockStartTime: "YYYY-MM-DD HH:mm:ss", blockEndTime: "…"}，或多个时间段 blockTimeRange[]{startTime, endTime}（没给时用起止时间凑一段）；
+      recycling（周期）：{type: recycling, blockStartTime, blockEndTime, effectiveTime: {type: static, static: {dayOfWeek: [0..6], dayStartTime, dayEndTime}}}——在起止日期范围内每周指定星期的时段内生效，跨午夜拆两段。
+    判断用的是事件时间，不是当前时间（AC/internal/event/action/block/block.go:80-84）；blockTime 为 nil 时 IsBlockTime 返回 true（所以它是必填）。屏蔽时间只支持「静态星期 + 时段」，工作日历只有通知策略的生效时间支持。
+  block_scope_type: "blockType：alert = 告警屏蔽（丢弃事件）；空 / 其它 = 通知屏蔽（AC/internal/event/constant/constant.go:221；block.go:182-183）。"
+  effective_time: |
+    {type: static, static: {dayOfWeek: int[0..6]（0=周日）, dayStartTime: "HH:mm:ss", dayEndTime: "HH:mm:ss", dayTimeRange[]}} |
+    {type: calendar, calendar: {calendarId 工作日历 ID, dayOfCalendar working | off, period allDay | onWork | nonRest}} |
+    {type: custom, custom: {deadline 毫秒, timeRanges[{startTime 毫秒, endTime 毫秒}]}}
+    （event_center.json#GetAlertRule 的响应契约；notify.go:660-714；event.go:1798-1827）。旧版规则的求值：为空 → 生效；static → 当前星期在 dayOfWeek 里且当前时间在起止内（起 > 止按跨夜）；其它 type 在那个函数里恒生效（metric_threshold_rule_service.go:570-598）。
+  instance_scope_ui: "页面「目标资源范围」的 UI 值与提交值：全部 → all；选择实例（UI 值 select）→ constant；条件筛选（UI 值 filter）→ search；编辑器（UI 值 editor）→ editor（FE/Components/TplCreateEditAlertRuleNew.yaml:291-310；FE/Functions/formatInstancesQuery.yaml）。"
+
+# -----------------------------------------------------------------------------
+# 六、接口
+# 契约名 = easyops.api.event_center.alert_rule.<接口名>（通知屏蔽的独立规则是 easyops.api.event_center.notify_block_rule.<接口名>，规则模板初始化是 easyops.api.resource_package_tools.resource_package.ImportAlertRuleTemplates）。
+# 版本号是流程包 1.47.1 里的契约版本，以目标环境为准。
+# -----------------------------------------------------------------------------
+apis:
+  event_center:
+    auth: |
+      每个流程的第一步是权限点校验（permission.BatchValidatePermission）：写接口要 monitor:configuration_manage，读接口要 monitor:configuration_access，不过 → ERR_PERMISSION_DENIED「无权限」。
+      规则的 GetAlertRule / UpdateAlertRule / DeleteAlertRule / EnableAlertRule 另有 ABAC 策略校验（PolicyValidate：动作 monitor:alert_rule、资源 ALERT_RULE、资源 id = 规则 instanceId）；
+      CreateAlertRule 没有 ABAC 策略校验（只有权限点）；CloneAlertRule 的 ABAC 校验用的是被克隆规则的 id；各类策略的 create / update / list 没有 ABAC 校验；
+      DeleteStrategy、ListAlertGroupStrategy、ListAlertNotifyBlockStrategy、ListAlertNotifyInhibitStrategy 的流程里没有权限校验步骤。
+      错误形态（流程定义）：参数类 ERR_INVALID_ARGUMENT、权限 ERR_PERMISSION_DENIED、重名 ERR_INVALID_ARGUMENT（通知屏蔽 ERR_ALREADY_EXISTS）；实际 HTTP 状态码与响应包装见 systems.yaml#event_center。
+    rule:
+      - { name: CreateAlertRule, method: POST, path: /api/v1/alert-rule/alert-rule, required: "name / objectId / priority", notes: "按 name 查重「名称不能重复」；enabled 缺省 false、priority 缺省 -1、template 缺省 []；7 个关系字段是实例 ID 数组；返回 {instanceId}；创建后 AsyncUpsertAlertRuleStates（条件策略 id）+ AsyncPredictAlertBaseline" }
+      - { name: UpdateAlertRule, method: "PUT", path: "/api/v1/alert-rule/alert-rule/:instanceId", required: "name / objectId / priority（契约）；实际要把 enabled / priority / description / disabledStrategies 与 7 个关系字段都带上", notes: "查重排除自身；整体覆盖（update 映射直接取请求值）；不含 template / alertRuleType；先读旧的条件策略，更新后 AsyncUpsertAlertRuleStates(deleteInstanceIds=旧, instanceIds=新)；返回 {instanceId}" }
+      - { name: GetAlertRule, method: GET, path: "/api/v1/alert-rule/alert-rule/:instanceId", required: "无", notes: "CMDB GetDetail，fields 带 7 个关系字段与 serviceSetId / appSystemId；响应里 7 组策略是完整对象、键名驼峰（alertConditionStrategies 等）；另算 isSystemRule" }
+      - { name: SearchAlertRule, method: POST, path: "/api/v1/alert-rule/alert-rule/search", required: "无（body page / pageSize / query / fields）", notes: "规则的 CMDB 检索透传；可检索字段 instanceId / name / objectId / enabled / priority（systems.yaml#collector_service.runtime.gateway_monitor_lifecycle.cmdb_search_fields）" }
+      - { name: DeleteAlertRule, method: DELETE, path: "/api/v1/alert-rule/alert-rule/:instanceId", required: "无", notes: "只删 ALERT_RULE 实例，不删它挂的策略；删后 AsyncUpsertAlertRuleStates(空, 空, ruleId=\"\")；返回 {instanceId}" }
+      - { name: EnableAlertRule, method: POST, path: /api/enable_alert_rule, required: "body {instanceId, enabled}", notes: "读出规则后只改 enabled（其余字段原样写回）；同步 UpsertAlertRuleStates（条件策略 id，同步调用）；规则不存在或无权 → ERR_PERMISSION_DENIED「该规则可能被删除或者您没有权限」；返回 {instanceId, enabled}" }
+      - { name: CloneAlertRule, method: POST, path: "/api/v1/alert-rule/clone", required: "body {instanceId, suffix}", notes: "7 类策略逐个克隆（名称 + suffix），再建新规则（名称 + suffix，enabled 照抄）；返回 {newInstanceId}" }
+    strategy:
+      - { kind: 监控目标, create: "POST /api/v1/cmdb_instances_strategy（CreateCmdbInstancesStrategy）", update: "PUT /api/v1/cmdb_instances_strategy（UpdateCmdbInstancesStrategy，body 带 instanceId）", list: "POST /api/v1/list_cmdb_instances_strategy（ListCmdbInstancesStrategy）", required: "创建 name / objectId / instances" }
+      - { kind: 告警条件, create: "POST /api/v1/alert_condition_strategy（CreateAlertConditionStrategy）", update: "PUT /api/v1/alert_condition_strategy（UpdateAlertConditionStrategy，22 字段全必填）", list: "POST /api/v1/list-alert-condition-strategy（ListAlertConditionStrategy）", required: "创建 name / objectId / conditionType" }
+      - { kind: 告警丰富, create: "POST /api/v1/alert-rule/alert-metric-fill-strategy（CreateAlertMetricFillStrategy）", update: "PUT /api/v1/alert-rule/alert-metric-fill-strategy/:instanceId（UpdateAlertMetricFillStrategy）", list: "POST /api/v1/alert-rule/alert-metric-fill-strategy/search（SearchAlertMetricFillStrategy，v2 流程，形态待实测）；parse-relation-keys（ParseRelationKeys）", required: "创建 name / objectId / fillType / eventFilterType / eventFilterQuery / match；fillType=metric 时 metrics 非空" }
+      - { kind: 通知策略, create: "POST /api/v1/alert_notify_strategy（CreateAlertNotifyStrategy）", update: "PUT /api/v1/alert_notify_strategy（UpdateAlertNotifyStrategy，body 带 instanceId）", list: "POST /api/v1/list_alert_notify_strategy（ListAlertNotifyStrategy）", required: "契约无必填；实际要给 name / objectId / repeatInterval / eventFilterType / eventFilterQuery / effectiveTime / notifyConfigs / templates" }
+      - { kind: 分组压缩, create: "POST /api/v1/alert_group_strategy（CreateAlertGroupStrategy）", update: "PUT /api/v1/alert_group_strategy（UpdateAlertGroupStrategy，body 带 instanceId）", list: "POST /api/v1/list_alert_group_strategy（ListAlertGroupStrategy）", required: "创建 objectId / name / groupType / originNotifyDenied / groupWait / groupInterval / eventFilterType / groupBy" }
+      - { kind: 通知屏蔽, create: "POST /api/v1/alert_notify_block_strategy（CreateAlertNotifyBlockStrategy）", update: "PUT /api/v1/alert_notify_block_strategy（UpdateAlertNotifyBlockStrategy）", list: "POST /api/v1/list_alert_notify_block_strategy（ListAlertNotifyBlockStrategy）", required: "创建 name / eventFilterType / blockTime / objectId" }
+      - { kind: 通知抑制, create: "POST /api/v1/alert_notify_inhibit_strategy（CreateAlertNotifyInhibitStrategy）", update: "PUT /api/v1/alert_notify_inhibit_strategy（UpdateAlertNotifyInhibitStrategy，8 字段全必填）", list: "POST /api/v1/list_alert_notify_inhibit_strategy（ListAlertNotifyInhibitStrategy）", required: "创建 name / objectId / inhibitWait / eventFilterType" }
+    general_delete:
+      - { name: DeleteStrategy, method: DELETE, path: "/api/v1/alert-rule/general-delete/:type/:instanceId", required: "type 取 relations.list 里的 delete_type 七个值之一", notes: "其它值 → ERR_INVALID_ARGUMENT「策略类型错误」；type=alertConditionStrategy 时同步 UpsertAlertRuleStates(deleteInstanceIds=[该策略])；不检查是否仍被规则引用、不发系统事件；返回 {id}" }
+    rule_template:
+      - { name: ListAlertTemplateResource, method: GET, path: "/api/v1/alert_rule_template/list_resources", required: "无", notes: "模板列表（页面「告警规则模板」）；未实测" }
+      - { name: GetAlertRuleTemplate, method: GET, path: "/api/v1/alert_rule_template/:instanceId", required: "无", notes: "CMDB GetDetail ALERT_RULE_TEMPLATE；未实测" }
+      - { name: CreateAlertRuleByTemplate, method: POST, path: "/api/v1/alert_rule_template/alert_rule", required: "name / monitorResourceName / objectId / instances{objectId, type, query}", notes: "按模板一键出整条规则，装配顺序见「八、旧体系」的 platform_templates；未实测" }
+      - { name: ImportAlertRuleTemplates, method: POST, path: "/api/v1/resource-package/alert_rule_templates/import", required: "无", notes: "页面「一键初始化 / 重新初始化模板」（资源包 hyper-insight-union-R）；契约在 easyops.api.resource_package_tools.resource_package（FE/contracts.yaml:9897）；未实测" }
+      - { name: ValidateDimsRegex, method: POST, path: /api/v1/validate_dims_regex, required: "body {Input: string[]}", notes: "校验维度正则，返回 {Output: map}；未实测" }
+    global_objects: |
+      5.0 全局对象（见「八、旧体系」）的接口（契约命名空间 easyops.api.event_center.alert_group_rule / notify_block_rule）：
+        /api/v1/alert-group-rule/alert-group-rule[/:instanceId[/enabled]]（分组规则）、/api/v1/alert-group-rule/…-group-strategy、search-alert-group-rule(s)；
+        /api/v1/notify-block-rule/notify-block-rule（CreateNotifyBlockRule / UpdateNotifyBlockRule / SearchNotifyBlockRules，流程包 1.47.1 里有）、…[/:instanceId/enabled]、…/search。
+      只登记，未实测。
+  alert_service:
+    auth: "告警服务 8131，直连带 org / user / Host 三个请求头（systems.yaml#alert_service.runtime）。通知组的写接口要 monitor:configuration_manage（不过 → 「No Monitor Manage Permission」），读要 monitor:configuration_access（AS/internal/permission/permission_client.go:14-15）。"
+    notify_group:
+      - { name: CreateNotifyGroupStrategy, method: POST, path: /api/v1/notify_group_strategy, notes: "必填 name；只按 name 查重（不带 objectId）→ 409「名称不能重复」；cmdbUtil.CreateInstance；返回 {instanceId}" }
+      - { name: UpdateNotifyGroupStrategy, method: "PUT", path: "/api/v1/notify_group_strategy/:instanceId", notes: "name 必填、receiverPathList[].dstObjectId 若给须是合法模型 ID；查重排除自身；整体更新（cmdbUtil.UpdateInstance）——前端编辑页提交全部字段" }
+      - { name: GetNotifyGroupStrategy, method: GET, path: "/api/v1/notify_group_strategy/:instanceId", notes: "读要 monitor:configuration_access" }
+      - { name: SearchNotifyGroupStrategy, method: POST, path: "/api/v1/notify_group_strategy/_search", notes: "body {page, page_size, query, fields[], sort[]}；服务端先按 objectId 聚合，再按「当前用户可管理的模型」把 query 里的 $or 改写成 [{objectId 不存在}, {objectId ∈ 可接受模型}]——请求自带的 $or 会被覆盖，只列当前用户可管理模型的通知组（+ 不限模型的）（AS/monitor_rule/notify_group_strategy_service.go:91-139）" }
+      - { name: DeleteNotifyGroupStrategy, method: "DELETE", path: "/api/v1/notify_group_strategy/:instanceId", notes: "不检查是否仍被通知策略引用；发系统事件（标题与内容由资源名「通知组」+ 操作人生成，AS/monitor_rule/notify_group_strategy_service.go:61-64、monitor_rule/constant.go:37）" }
+    debug:
+      - { name: DebugAlertNotifyStrategy, method: POST, path: /api/v1/debug_alert_notify_strategy, notes: "通知调试，不落库：请求 {objectId, alertRuleId, instanceId, level, selectMetric, alertConditionStrategy（条件策略全文）, alertNotifyStrategy（通知策略全文）, alertMetricFillStrategies[]}；按条件策略造一条告警事件与一条解除事件各跑一遍「渲染事件信息模板 → 资源信息丰富 → 指标丰富 → 通知（简化版）」；返回 time / startTime / recoverTime / target / source / alertMetrics[] / objectName / alertCount（固定 2）/ level / notifyContent / recoverContent。不返回接收人、不返回标题；简化版 notify 不判重复 / 屏蔽 / 生效时间、不过滤用户 state、不处理 receiverRelations（AS/monitor_rule/notify_strategy_service.go:28-116；AC/pkg/event/action/notify/notify.go:84-174）。当前不支持分组事件的调试（FE/i18n.yaml 的 NOTIFICATION_DEBUG_…;CURRENTLY_GROUP_EVENTS_NOT_SUPPORTED）" }
+  write_cmdb_only: |
+    「只写 CMDB 实例不同步评估引擎」：
+      事件中心的流程在创建 / 更新 / 启用 / 删除规则、更新监控目标、更新与删除条件策略后，都会调 metadata_center 的规则状态同步——
+      POST /api/v1/alert-rule/states/upsert（UpsertAlertRuleStates，body {instanceIds[], deleteInstanceIds[], ruleId}）或 POST /api/v1/stream/alert/states（MC/stream/route.go:12、33-34）；
+      评估引擎从 GET /api/v1/stream/alert/states 拉规则状态（MC/stream/stream_service.go:214-228）。upsert_by_rule_id / upsert_by_strategy_id 两个接口的实现是 not implemented（:511-517）。
+      只写 CMDB 实例（例如走通用实例导入 object_instance 的 _import）而不调这个接口，评估引擎可能拿不到新规则——【推断】未实测；平台自带的 CreateAbnormalAlertRule（采集异常告警）流程就是先 CMDB CreateInstance 建实例、
+      再并行调 metadata_center 的 ReplaceAlertStates / ReplaceJobStates / ReplaceMetricStates / ReplaceAggregateStates 刷流状态（EC-PF/state_flow/CreateAbnormalAlertRule.json 的 MdcParallel 步骤）。
+      所以导入要走事件中心的接口（有重名检查、id 回填、状态同步），CMDB 实例接口只用来读（如 GET /object/<模型>/instance/<id> 读整条规则与 7 组策略）。
+      创建条件策略不同步（此时策略还没挂到规则上），要等规则创建 / 更新或再调一次 EnableAlertRule。
+
+# -----------------------------------------------------------------------------
+# 七、副作用（一句话 + 指针；全文在 objects.yaml 对应对象的 side_effects）
+# -----------------------------------------------------------------------------
+side_effects:
+  - { fact: "重名报「名称不能重复」", where: "规则按 name 全局查重，策略按 objectId + name，通知组只按 name；更新排除自身。全文见 objects.yaml#alert_rule.side_effects、各策略对象" }
+  - { fact: "更新是整体提交", where: "规则更新 7 个关系字段整体替换（不传的写成空）；条件策略更新 22 字段全必填；通知 / 分组 / 屏蔽 / 抑制 / 丰富的更新映射直接取请求值。全文见 objects.yaml#alert_rule.side_effects 等各对象的 update 条目" }
+  - { fact: "新建规则默认不启用", where: "CreateAlertRule 的 enabled 缺省 false；克隆出来的规则照抄原规则的 enabled。见 objects.yaml#alert_rule.side_effects" }
+  - { fact: "写在单个指标上的模板存不进平台", where: "创建映射逐键构造 multiConditions 项、没有 templates 键；更新接口原样提交，但 232 的 multiConditions 结构体没有 templates 子字段，更新后 CMDB 里也没有（2026-12-31 实测）。模板只能写在策略级。见 objects.yaml#alert_condition_strategy.side_effects" }
+  - { fact: "每次增删改发系统事件", where: "新建 / 修改各发一条「【系统事件】…」消息级事件（删除策略不发）；通知策略更新还往 _EVENT_METRIC_THRESHOLD_HISTORY 写一行。见 objects.yaml 各对象 side_effects" }
+  - { fact: "告警通道读规则有缓存", where: "规则等走 LRU 缓存（AC/cmd/alert_channel_go/config.go:161-171 的 LRUConfig；过期时间是环境配置），策略改完到生效有延迟。见 objects.yaml#alert_rule.side_effects" }
+  - { fact: "权限点", where: "写 monitor:configuration_manage、读 monitor:configuration_access；规则的本体接口另有 ABAC（monitor:alert_rule / ALERT_RULE）；通用删除与三个 List 流程没有权限校验步骤。见 objects.yaml 各对象 constraints" }
+  - { fact: "删除规则不级联删除策略", where: "DeleteAlertRule 只删 ALERT_RULE 实例，策略成为孤立实例（2026-12-17 配置环境实测）。见 objects.yaml#alert_rule.side_effects" }
+  - { fact: "通知组删除不检查引用", where: "被引用的通知组删掉后，运行时找不到它只打 Warn 并跳过，引用它的那一档没人可通知。见 objects.yaml#notify_group_strategy.side_effects" }
+  - { fact: "模板错误不拦截", where: "模板语法错误 / 执行出错时不阻断，错误文本被当成内容发出（事件信息模板）或当成通知发出（通知模板）。全文见 template-variables.yaml#errors" }
+
+# -----------------------------------------------------------------------------
+# 八、旧体系、平台自带的规则模板、5.0 全局对象
+# -----------------------------------------------------------------------------
+legacy:
+  event_rules: |
+    旧体系（「告警设置」菜单 /next/events/alert-config/…，alert_service 8131，_EVENT_* 模型，接口 /api/v1/<rule>_rule）：
+      · 每类规则一组接口 POST / PUT / DELETE / GET /api/v1/<r>[/:instanceId] + POST /api/v1/<r>/_search（r = metric_threshold_rule / group_rule / inhibit_rule /
+        metric_fill_rule / notify_block_rule / notify_group_strategy / webhook_rule；自愈是 auto_recovery_rule，列表是 POST /api/v1/monitor_rule/auto_recovery_rule）（AS/monitor_rule/route.go:7-56）。
+      · 请求体就是规则对象本身；修改是整体提交；重名按 objectId + name（部分再带 type）→ 409「名称不能重复」（monitor_rule_service.go:266-290）。
+      · 旧版阈值规则 _EVENT_METRIC_THRESHOLD_RULE：必填 name / instances / enabled；level 只认 info / warning / critical；diff / day_diff 的 params 里 offset（0–86400）、window（1–8）必填；
+        改一次存一条历史（_EVENT_METRIC_THRESHOLD_HISTORY，唯一键 ruleId + version），并调 resource_monitor 的 SyncResourceMonitorConfig（metric_threshold_rule_service.go:54-149、200-247、474-541）。
+      · 独立通知策略 _EVENT_NOTIFY_RULE 没有全量更新接口（UpdateNotifyRule 只有定义没有实现没有路由），可用的是三个局部更新：info_config / match_condition / template；写操作没有权限校验。
+      · 两套当前谁在管指标告警：前端文案说旧的「即将下线」；告警通道对阈值告警只认策略链。目标环境分别检索 ALERT_RULE 与 _EVENT_METRIC_THRESHOLD_RULE 看哪边有数据即可判断（232 上 metric_threshold_rule_all 返回空列表）。
+  still_used_in_new_menu: |
+    新菜单（告警规则）里仍走 alert_service 的三样：
+      · 通知组 _EVENT_NOTIFY_GROUP_STRATEGY（页面 alert-rule/notify-users，接口 /api/v1/notify_group_strategy）：通知人的命名模板，被通知策略的 notifyConfigs[].receiverStrategyList 引用；
+        字段 {name, objectId（空 = 所有模型可用）, receiverFields[] 本模型上指向用户 / 用户组的关系, receiverPathList[] 关联资源负责人, extendReceivers[] 指定通知人, extendReceiverGroups[] 指定用户组, description}；
+        编辑时「适用告警资源」不可改（FE/Pages/AlertConfig/NotifyUsers/Edit/route.yaml:68）。
+      · webhook 推送 _EVENT_WEBHOOK_RULE（页面 alert-rule/webhook）：{name, enabled, webhookConfig{url}, match?, type=webhook}；match 为空 = 匹配全部事件；POST <url>，失败只记日志不重试（AS/monitor_rule/webhook_rule_service.go；AC/internal/event/action/webhook/webhook.go:76-167）。
+      · 故障自愈 _EVENT_AUTO_RECOVERY_RULE：{name, enabled, source, conditions[]{field, comparator, value[]}, flow{flowId, version, flowInputs}, latestStatus[]}；只处理未恢复的事件
+        （AC/internal/event/action/auto_recovery/auto_recovery.go:102-130）；修改接口加分布式锁（AS/monitor_rule/auto_recovery_rule_service.go:72-82）、只更新字段列表里的字段（:88-98，列表里没有 latestStatus），
+        而 latestStatus 是运行时写的（auto_recovery.go:238-247）——【推断】改自愈规则时不要覆盖 latestStatus。
+    环境配置 only_strategy_chain_enable（配置中心 feature-switch/ignore-third-party-events）打开后，非策略链的旧事件直接忽略、只保留手动恢复事件（AC/internal/event/handler.go:113-134；config.go:282）——这个开关决定独立策略是否还生效，目标环境取值未取证。
+  platform_templates: |
+    平台自带的「告警规则模板」（与 hub 积木是同一个思路：模板 + 目标模型 + 策略名 → 一键出整条规则）：
+      · 模板是 CMDB 模型 ALERT_RULE_TEMPLATE 的实例，来自资源包 hyper-insight-union-R；页面「告警规则 → 告警规则模板」/next/events/alert-rule/templates。
+      · 一键初始化：未初始化时按钮「一键初始化」，已初始化显示「重新初始化模板」（确认框「确认重新初始化模板？将覆盖现有的内置模板，但不影响已创建的告警规则。」，FE/i18n.yaml:1973、2664）；
+        是否已初始化 = GetResourcePackage("hyper-insight-union-R").initStatus === "succeeded"（FE/Pages/AlertRule/Templates/route.yaml:354-366）；调 ImportAlertRuleTemplates（route.yaml:336）。
+      · 「基于模板新建」= CreateAlertRuleByTemplate（EC-PF/state_flow/CreateAlertRuleByTemplate.json，契约 1.0.10）。请求必填 name / monitorResourceName / objectId / instances{objectId, type, query}，
+        另有 enabled、templateId、domainId（替换模板通知里的 YOUR-EASYOPS-HOST）、notifyConfigs[]{level, methods[], receivers[], receiverGroups[], receiverStrategyList[], receiverRelations[]}、
+        appSystemId、serviceSetId、alertInstanceStrategyName、alertNotifyStrategyName、alertConditionStrategyNames[]、needNotifyStrategy、priority、extendPath、alertGroupStrategyName、alertMetricFillStrategyNames[]。
+      · 装配顺序（19 步）：GetAlertRuleTemplate（CMDB GetDetail，同时用 BatchSearch 按模型 + name 查五类策略的同名实例：$or [{name: {$like: "名(%"}}, {name: {$eq: 名}}]、sort name:-2）
+        → CheckAllMetricInexist（collector_service ListCollectorMetricNamesV2：模板用到的指标在目标模型上一个都没有 → 4220「告警规则创建失败，原因：平台未初始化监控指标，建议前往采控平台进行指标初始化和采集」）
+        → BatchCheckNames（重名则名字变成「名(最大序号+1)」，规则名与各类策略名各自处理）→ CreateCmdbInstanceStrategy → 逐组 CreateAlertConditionStrategy（{name, objectId, conditionType: "metricThreshold"} 合并模板里的策略并去掉 nameRegex）
+        → needNotifyStrategy 时 CreateAlertNotifyStrategy → 按需 CreateAlertGroupStrategy → 按需 CreateAlertMetricFillStrategy（丰富策略）→ CreateAlertRule（priority 缺省 50、alertRuleType、template=templateId）→ {instanceId, name}。
+      · 导入工具照抄的就是这条流水线：先建子策略拿 id，再建主规则挂接；平台的两条检查（指标必须已在该模型上初始化、重名）要保留——积木导入用「按模型 + 名称找已有」代替加序号。
+  global_objects: |
+    5.0 全局对象（只在策略链分支里生效，写接口不在 alert_service 的 monitor_rule 路由里）：
+      · 分组规则 ALERT_GROUP_RULE（「分组抑制」页 alert-rule/group-rule，需特性开关 enabled-group-rule）：{instanceId, name, enabled, priority, cmdbInstancesStrategies[], alertGroupStrategies[], alertNotifyStrategies[]}
+        （AC/internal/remotes/rule/rule.go:163-218，注释「5.0 全局分组规则」）；每个分组策略的 match.filter.instances 取自 cmdbInstancesStrategies[0].instances；没有监控目标的规则直接跳过并报错（group.go:243-247）；
+        产生的分组事件 strategyType=alertGroupRuleGroupStrategy，通知策略取自它自己的 alertNotifyStrategies。另有 ALERT_GROUP_RULE_GROUP_STRATEGY 只用于取升级条件（rule.go:256-284）。
+        接口 /api/v1/alert-group-rule/alert-group-rule[/:instanceId[/enabled]]、…-group-strategy、search-alert-group-rule(s)。
+      · 告警屏蔽规则 ALERT_NOTIFY_BLOCK_RULE（「告警屏蔽」独立页 alert-rule/notify-block）：{instanceId, name, objectId, description, blockTime, enabled, cmdbInstances[], notifyBlock[]{match, eventFilterQuery, eventFilterType}, blockNotifyMethods, blockType, status, blockNotifyConfig}
+        （rule.go:760-823）；多条 cmdbInstances 的查询条件合并成 $or，有一个 type=all 就整体按 all（AC/internal/event/action/block/util.go:9-43）；每个 notifyBlock[] 展开成一条策略，名字是 <规则名>-<序号>。
+        接口 /api/v1/notify-block-rule/notify-block-rule（CreateNotifyBlockRule / UpdateNotifyBlockRule / SearchNotifyBlockRules，:instanceId/enabled）。事件中心增删改后会回调 alert_service 的 POST /api/v1/notify_block_rule/callback 重算「屏蔽开始 / 结束提醒」——这是平台内部回调，导入工具不要调。
+
+# -----------------------------------------------------------------------------
+# 九、套件包内 alertRule 的格式与现状
+# -----------------------------------------------------------------------------
+kit_package_rule:
+  format: |
+    套件包（zip）里的 alertRule/<套件名>.json，一个 JSON 对象，键名是单数驼峰（与事件中心接口的下划线复数不同）：
+      name（规则名）、objectId（资源模型）、priority、cmdbInstanceStrategy[]（每项 {name, objectId, instances{objectId, type, …}}）、
+      alertConditionStrategy[]（结构与平台的条件策略相同：conditionsOperator、multiConditions、andConditions、alertInterval、effectiveTime、…）、
+      alertGroupStrategy、alertMetricFillStrategy、alertNotifyStrategy；构建脚本自己另加 _rule_name_format、_source_template 两个键。
+    证据：hub 成品包实物（如 hub/monitor-kits/监控套件_交换机监控_0.1.7.zip 的 交换机监控/alertRule/交换机监控.json：name「交换机监控默认告警模板」、objectId SWITCH@ONEMODEL、priority 50、
+    cmdbInstanceStrategy 一项 type=all、alertConditionStrategy 两组——「交换机通用告警规则」or 17 个指标、「交换机端口状态告警策略」and）。2026-12-31 盘点：hub/monitor-kits 下 19 个带版本号的套件包里 12 个带 alertRule/。
+  how_it_lands: |
+    这份 JSON 由套件导入器（collector_plugin_service，源码不在本地）在套件激活时落成平台上的 ALERT_RULE + 各策略实例并挂好关系，不经过事件中心接口：
+      · 激活后 ALERT_RULE 里生成一条规则（名称 = JSON 的 name），默认 enabled=false，要在事件中心启用后才生效；同一个模型上已有的旧规则不会自动停用；
+        激活响应 data.resources 里「告警规则」count=1（2026-12-16 配置环境实测，192.168.110.24 / org 1888，三个套件；systems.yaml#collector_service.runtime.gateway_monitor_lifecycle.activation_readback）。
+      · 平台原样存储：把套件重新导出，alertRule 与上传包逐项一致——一条规则多组条件策略、每组「且」条件两个不同的指标各一个条件都被接受；会不会按预期触发是另一回事（见 unverified）。
+      · 平台会给每条条件补 alertDims、displayUnit、levelNumber、params，去掉条件顶层的 threshold（2026-12-17 实测，rule_update_recipe）。
+      · 模型上已有同名规则时，激活不会再生成、也不会更新它（「告警规则」count=0，平台上的还是旧内容）——套件升级带新规则时要另外核对。
+    导入器的校验（原记录位置 collector_plugin_service export_import_custom/importfolio_service.go 的 checkAlertRules，源码现已不在本地）：
+    一条规则的 alertConditionStrategy 是数组；每组 conditionsOperator=and 时 andConditions 与 multiConditions 都不能为空，alertInterval、effectiveTime 必填；同一批导入里规则名与各级策略名不能重复。
+  status: |
+    2026-12-31 的现状（用户决定）：
+      · 存量成品包（hub 里 2026-12-31 之前的 zip）仍然带 alertRule/，激活仍会自动生成一条不启用的规则——用积木方式时不要再启用那条自动生成的规则；这些套件下次升版时按新流程去掉包内 alertRule。
+      · 新流程开发的监控套件不再往包里放 alertRule/，也不再配套告警规则模板 xlsx；告警内容以积木交付（hub/alert-policy/，见 alert-policy-pieces.yaml 的 workflow 段）。
+      · 回读套件生成的规则：重新导出套件包看 alertRule，或 CMDB GET /object/ALERT_RULE/instance/<规则ID>?ignoreAttrPermission=true 读 alert_condition_strategies（下划线键名）。
+
+# -----------------------------------------------------------------------------
+# 十、证据、已验证、未验证
+# -----------------------------------------------------------------------------
+evidence:
+  - "平台流程包：EC-PF/flow/event_center.json（62 个流程；规则 / 七类策略 / 通用删除的请求字段、实例映射、缺省值、校验报错、系统事件文案、状态同步）；EC-PF/state_flow/{CreateAlertRuleByTemplate,GetAlertRuleTemplate}.json"
+  - "告警通道：AC/internal/remotes/rule/rule.go:523-556（取规则）、AC/internal/event/types/matchrule.go:134-164（监控范围匹配）、AC/internal/event/action/common/monitor_instances.go:19-82、AC/internal/event/action/metricthreshold/metricthreshold.go:111-149、923-951、1003-1007、1222-1258、AC/internal/event/action/notify/notify.go:125-150、184-194、236-254、303-399、AC/internal/event/action/drop/drop.go:45-69、AC/internal/event/action/block/block.go:71-183、AC/internal/event/action/inhibit/inhibit.go:176-221、AC/internal/event/action/fillinstance/fillinstance.go:82-119、AC/cmd/alert_channel_go/main.go:500-563、AC/internal/event/constant/constant.go:32-47、200-221、248-252"
+  - "告警服务：AS/monitor_rule/route.go:7-56、notify_group_strategy_service.go:20-70、notify_strategy_service.go:28-116、metric_threshold_rule_service.go:42-149、474-541、internal/alert_condition_util/alert_condition_util.go:107-163、226-314、monitor_event_custom/monitor_event_service.go:528-571"
+  - "评估引擎侧：MC/internal/alert/collections/strategy_chain.go:531-600、MC/internal/alert/models/alert_rule.go:23-26、MC/stream/route.go:12-34、MC/stream/stream_service.go:214-228、511-517"
+  - "CMDB：CMDB/objects/HOST.json:35-56、CMDB/initialization/initialization_service.go:226、CMDB/internal/cmdb/constant/other.go:29-46、CMDB/object_path/logic.go:443-457"
+  - "前端：FE/i18n.yaml（:43、:204、:382、:494、:720、:728、:779、:865-872、:1102、:1281、:1507、:1758、:1792、:1849、:2009-2015、:2020、:2079、:2369、:2756）、FE/Functions/{getAlertRuleConfig,getComparatorsTypeOptions,formatThresholdStrategyFormValueV2,formatInstancesQuery,getuserReceiverRelations,getSelfUserOptions}.yaml、FE/Components/{TplAlertRuleAddStrategyModalV2,TplAlertRuleConditionStrategyFormV2,TplAlertRuleNotifyStrategyFormV2,TplAlertRuleInstanceStrategyFormV2}.yaml、FE/Pages/AlertRule/Templates/route.yaml:336、354-366、FE/Menus/*.yaml"
+  - "真实样例：232 的 ALERT_RULE「主机告警」及其 CMDB_INSTANCES_STRATEGY、ALERT_CONDITION_STRATEGY ×2（or / and 各一）、ALERT_METRIC_FILL_STRATEGY ×2、ALERT_NOTIFY_STRATEGY；hub 成品包内的 alertRule JSON"
+  - "实测：2026-12-16 / 17 配置环境套件激活与规则回读（systems.yaml#collector_service.runtime.gateway_monitor_lifecycle）；2026-12-31 导入工具在 232 的端到端（见 verified）"
+verified:
+  when: "2026-12-31，172.30.0.232（org 18832008，用户 easyops）"
   evidence:
-    - "前端 events/Functions/formatThresholdStrategyFormValueV2.yaml：条件关系为且时提交 multiMetrics（→multiConditions）、granularity、alertCount、detectWindow、recoverCount、andConditions"
-    - "collector_plugin_service export_import_custom/imexport_service.go checkAlertRules：一条规则的 alertConditionStrategy 是数组，每组策略 conditionsOperator=and 时 andConditions 与 multiConditions 都不能为空，alertInterval、effectiveTime 必填；同一批导入里规则名与各级策略名不能重复"
-    - "collector_service internal/excel_helper/metric_export.go：and 策略的触发/解除文案；diff 的 threshold 是 [变化值, 变化率]"
-    - "alert_service internal/alert_condition_util：为 and 条件生成调试数据时支持 bigger_than / smaller_than / equal / unequal / transition / diff；文本指标（dataType=string）的阈值按字符串处理"
-  verified:
-    when: "2026-12-16，配置环境 192.168.110.24 / org 1888；路由器 1.4.4、光纤交换机 1.0.23、交换机监控 0.1.1 三个套件导入并激活"
-    evidence:
-      - "套件包内规则随套件导入并激活后，平台原样存储：把套件从环境重新导出，alertRule 里的规则与上传包逐项一致——路由器两组、光纤交换机三组、
-         交换机监控两组策略；每个「且」条件组里两个不同的指标各一个条件（状态码 diff [null, null]、实际状态 unequal up / online），策略级命中 1 / 窗口 1 / 恢复 0。
-         平台接受「一条规则多组策略 + 两个指标的且条件」这种写法；会不会按预期触发是另一回事，见 unverified。"
-      - "激活（kit.activate，notRequireJob=true、needUpdateJob=false）返回 code=0/totalStatus=success，resources 是一个列表，
-         每项 name/result/count（指标集、dashboard、告警策略、采集策略、资源实例、告警规则 各一项）。"
-      - "文本指标的别名定义随激活注册到 CMDB（_COLLECTOR_ALIAS_METRIC，dataType=string）。"
-      - "平台为套件生成的 ALERT_RULE 默认 enabled=false，要在事件中心启用后才生效；同一个模型上已有的旧规则不会自动停用。"
-      - "回读规则内容的办法：重新导出套件包看 alertRule。CMDB 实例检索不能按 alertConditionStrategy 取字段（报 Can not find … relation of ALERT_RULE），
-         按 instanceId 过滤也不支持。"
-      - "这三个网络设备模型上没有采集任务，激活前后采集任务数不变（notRequireJob=true 不建任务），没有对设备发 SNMP。"
-  unverified:
-    - "「状态码 diff 且 实际状态 unequal」的实际触发与恢复行为没有实测（引擎源码不在本地，配置环境里也没有采集任务和可触发的数据）。
-       先启用规则并给一台测试设备的采集任务用新套件，把一个端口 shut down：变成 down 报一条、保持 down 不重复报、恢复 up 不报、一直 down 的端口不报。"
-    - "多行 xlsx 的导入结果没有实测（导入器源码不在本地）：应导入成一条规则多组条件策略，也可能各成一条规则，或只读第一行。
-       本地 39 份告警模板在这次改动前全是单行 or 规则，没有多行、and 的样例。套件包内的规则走套件导入，不经过 xlsx。"
-    - "文本指标的时序存储与比较没有看过：指标定义已注册，但还没有采集数据。"
-  normal_values: |
-    实际状态的正常值：路由器与交换机的端口 / 接口状态是 up；光纤交换机 FC 端口状态按 Brocade 取 online——Cisco MDS 分支的正常值是 up、
-    华为与 FCMGMT 分支是 ready，这几个分支上「不等于 online」恒成立，端口状态这组条件退化成「变化即报」。
-  different_metrics: "不同指标不能用「且」连在一起（要求它们同时变化）：光纤交换机的 FC 端口状态与 IF-MIB 接口状态各一组策略。"
-  builder: "development/scripts/alert_status_and.py：三个套件的构建脚本共用，生成 and 策略、并入规则 JSON、写出多行模板；校验器 validate_alert 对 and 策略做结构检查（同组指标不重复、策略名不重复）。"
-  doc: "development/docs/monitor-kits/告警规则拆分_常规阈值与端口状态_2026-12-16.md"
+    - "导入工具端到端 8 步通过（development/tests/tools/e2e_alert_policy.py，全部走工具真实入口、真调事件中心与告警服务接口）：① 导出已有策略 7 个积木（只读）→ ② 预览 6 个 E2E_ 前缀积木全部「新建」→ ③ 导入 6 个全部新建并回读 → ④ 再预览全部「不变」（幂等）→ ⑤ 改阈值再导入只有告警条件「更新」，回读阈值已变；overwrite=否 时「保持现状」→ ⑥ 从平台导出 13 个积木，原样导回全部「不变」→ ⑥b 分段导入：规则积木引用平台上已有的策略，预览「不变」；引用不存在的策略名时报错、不写 → ⑦ 错误文本退出码 2、不写入任何数据；清理后平台上没有 E2E_ 开头的对象，原有策略实例一个不少。"
+    - "接口层面由此实证：监控目标 / 告警条件 / 指标丰富 / 通知策略 / 规则的创建与更新、通知组的创建与更新、规则引用已有策略的挂接、「模型 + 名称」幂等、模板结尾换行被平台去掉（比较时两边都不看结尾换行）。"
+    - "232 真实实例证实：一条规则挂 1 个监控目标（constant）、2 组条件策略（or 与 and 各一）、2 个指标丰富、1 个通知策略；通知策略 notifyConfigs 用 receiverRelations: [serviceSets.system.owner]；条件策略与通知策略实例上带有契约之外的键（extraType、receiverOwners、collectorPlugin）。"
+    - "2026-12-16 / 17 配置环境实证：套件包内 alertRule 随激活生成一条 enabled=false 的 ALERT_RULE；平台接受「一条规则多组策略 + 两个指标的且条件」；DeleteAlertRule 不级联删除条件策略；模型上已有同名规则时激活不再生成。"
+    - "源码抽查（2026-12-31）：本文件引用的 20 余处 路径:行号 逐条回平台源码核对一致（rule.go / matchrule.go / monitor_instances.go / metricthreshold.go / notify.go / filters_builtin.go / template.go / config.go / handler.go / drop.go / block.go / inhibit.go / fillinstance.go / main.go / constant.go / strategy_chain.go / alert_rule.go / stream*.go / route.go / notify_group_strategy_service.go / notify_strategy_service.go / HOST.json / initialization_service.go / logic.go / i18n.yaml / getAlertRuleConfig.yaml / getComparatorsTypeOptions.yaml / formatThresholdStrategyFormValueV2.yaml）；流程事实另直接回 event_center.json 原文核了 18 项（端口、契约命名空间、创建条件策略的实例映射没有 templates、22 个必填、version +1、通知策略更新写历史、通知屏蔽整体透传与 ERR_ALREADY_EXISTS、更新映射没有 blockType、克隆照抄 enabled、规则创建的报错原文与缺省值、丰富的三条报错原文、六类策略创建都发系统事件）。"
+unverified:
+  - "「且」条件（状态码 diff 且 实际状态 unequal）的实际触发与恢复行为没有实测（评估引擎源码不在本地，配置环境里没有可触发的数据）。先启用规则，给一台测试设备的采集任务用新套件，把一个端口 shut down：变成 down 报一条、保持 down 不重复报、恢复 up 不报、一直 down 的端口不报。"
+  - "告警规则的「Excel 导入」入口：本地前端 10 个 app 里没有任何页面把 Excel 上传给告警规则（contracts 里 import/xlsx/excel 的 uri 逐一看过）；旧知识里「事件中心 → 告警规则 → Excel 导入」的说法在当前源码里找不到对应入口。xlsx 模板已退役，不再追。"
+  - "接口对名称长度是否校验（页面表单限 36）、通知方式 methods 是否校验取值、契约「必填」在框架层是否拦截（CreateAlertConditionStrategy 等流程里没有针对缺必填项的报错步骤）——都没有用非法值试过。"
+  - "导入后的告警实际触发、解除与通知发送（端到端只验证到平台上的数据与绑定关系）。"
+  - "alert_channel 的 LRU 过期时间、only_strategy_chain_enable、notify_block.enabled 等配置在目标环境的取值。"
+  - "originNotifyDenied=true 时原始事件最终是否一定不单独发通知（状态会被后续步骤重置，链路未追到底）。"
+  - "事件过滤 conditionGroup 组内条件之间「且 / 或」、比较器全集（外部库 blockbox 不在本地）。"
+  - "monitorResourceName、whiteList、disabledStrategies、empty_placeholder、extendPath、receiverOwners 的使用方（搜过 alert_service / alert_channel 没有读到）。"
+  - "SearchAlertMetricFillStrategy（v2 流程）与规则模板三接口（ListAlertTemplateResource / GetAlertRuleTemplate / CreateAlertRuleByTemplate）的请求体形态与响应。"

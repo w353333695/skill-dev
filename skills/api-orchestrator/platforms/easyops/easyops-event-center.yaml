@@ -1,0 +1,1511 @@
+# =============================================================================
+# EasyOps 事件中心（event_center-PF:12006）—— api-cli 清单
+# -----------------------------------------------------------------------------
+# 现行「告警规则」（策略链）的全部配置接口：规则（ALERT_RULE）与挂在它上面的七类策略——
+# 监控目标（CMDB_INSTANCES_STRATEGY）、告警条件（ALERT_CONDITION_STRATEGY）、告警丰富
+# （ALERT_METRIC_FILL_STRATEGY）、通知策略（ALERT_NOTIFY_STRATEGY）、分组压缩（ALERT_GROUP_STRATEGY）、
+# 通知屏蔽（ALERT_NOTIFY_BLOCK_STRATEGY）、通知抑制（ALERT_NOTIFY_INHIBIT_STRATEGY），以及平台自带的
+# 告警规则模板。通知组与「通知调试」不在本服务，在告警服务 8131（easyops-alert-service.yaml 的
+# notify_group_strategy / notify_rule_debug）。
+#
+# 数据来源（证据）：
+#   • 端点面 / 请求字段 / 请求体 → 实例字段的映射 / 服务端校验 / 副作用：
+#       流程定义 03-business/02-hyperinsight/_flows/event_center-PF/1.47.1/configs/flow/event_center.json
+#       （flows：CreateAlertRule v1.0.29、UpdateAlertRule v1.0.24、GetAlertRule v1.0.22、SearchAlertRule v1.0.7、
+#       DeleteAlertRule v1.0.19、EnableAlertRule v1.0.15、CloneAlertRule v1.0.19、Create/Update/ListCmdbInstancesStrategy、
+#       Create/Update/ListAlertConditionStrategy、Create/Update/ListAlertNotifyStrategy、Create/UpdateAlertMetricFillStrategy、
+#       Create/Update/ListAlertGroupStrategy、Create/Update/ListAlertNotifyBlockStrategy、Create/Update/ListAlertNotifyInhibitStrategy、
+#       DeleteStrategy v1.0.8）与 configs/state_flow/{SearchMetricFillStrategyV2, GetAlertRuleTemplate,
+#       ListAlertTemplateResource, CreateAlertRuleByTemplate}.json（v2 状态流，不在 event_center.json 里）。
+#       本地源码副本里没有事件中心的 go 服务，端点就是这些流程定义。
+#   • 端口：流程包 project.port = 12006；ENS 名 logic.event_center-PF（ens-routing.json）。
+#   • 契约名写法：systems.yaml#collector_service.runtime.gateway_monitor_lifecycle.rule_update_recipe
+#       （2026-12-17 配置环境实测：点号连接、不带版本）。
+#   • 真调：2026-12-31，172.30.0.232（org 18832008，用户 easyops），经本清单 run.sh，
+#       脚本 development/tests/tools/e2e_event_center_api.py（89 项通过）——各 operation 的「实测」即来自它。
+#       实测过的：全部读接口；监控目标 / 告警条件 / 通知策略 / 告警丰富（资源信息丰富）的 create / update；
+#       规则的 create / update / delete / enable / clone；通用删除。没实测的：分组压缩 / 通知屏蔽 / 通知抑制的
+#       create / update，规则模板的 get 与 create_rule_by_template。
+#
+# 接入面：
+#   • backend —— 直连 event_center-PF :12006（HTTP）。org / user / Host 三件 header，免 cookie。
+#   • giraffe-contract-name 逐接口不同（每个流程一个契约），不能设在 endpoint 上——每个 operation 都有
+#     --giraffe-contract-name 参数，`<resource> <verb> --help` 里写着该传的契约名；api-cli 不校验它必填。
+#     实测漏传 → HTTP 400「get giraffe-contract-name none」；带了版本（如 GetAlertRule@1.0.3）→ HTTP 404「contract … not found」。
+#
+# ⚠️ 写操作闸门：api-cli 只对动词名恰为 create / update / delete 的操作要求 --yes。enable / clone 也是写操作，
+#   不受闸门保护，脚本里调用时要自己确认。删除策略走 alert_rule_strategy delete（通用删除接口）。
+# ⚠️ 服务端校验只有流程里那些（必填参数检查、重名、权限点、告警丰富策略的 fillType 检查），没有别的：
+#   指标是否存在、模板语法、关系路径、通知方式取值、枚举取值都不在这一层校验——写之前自己核对
+#   （formats/alert-kit/alert-policy-pieces.yaml 的 checks_before_import）。实测的报错形态见
+#   systems.yaml#event_center.runtime.error_shape。
+# ⚠️ 字段语义（阈值单位、比较器、监控范围 type、模板变量）不在本清单里，见
+#   objects.yaml#alert_rule / #cmdb_instances_strategy / #alert_condition_strategy / #alert_metric_fill_strategy /
+#   #alert_notify_strategy / #alert_event_strategy 与 formats/alert-kit/alert-rule-template.yaml；这里只写接口行为。
+# =============================================================================
+spec: api-cli/v1
+service:
+  name: easyops-event-center
+  description: |-
+    EasyOps 事件中心（event_center-PF:12006）——现行告警规则（策略链）的配置接口：告警规则与七类策略
+    （监控目标 / 告警条件 / 告警丰富 / 通知策略 / 分组压缩 / 通知屏蔽 / 通知抑制）的查、建、改、删、启用、克隆，
+    以及平台自带的告警规则模板。通知组与通知调试在告警服务（easyops-alert-service.yaml）。
+    接入、端口来源、权限点、响应包装与实测行为见 systems.yaml#event_center.runtime。
+  version: "1.0"
+  default_endpoint: backend
+  endpoints:
+    backend:
+      base_url: ${EASYOPS_EVENT_CENTER_BACKEND_URL}  # 值在部署根 env.d/<环境>.env（http://<ip>:12006）；端口事实见 systems.yaml#event_center.runtime.ports
+      host: admin.easyops.local                      # IP 直连，Host 由 endpoint.Host 注入
+      path_prefix: ""                                # 每个操作写完整路径（启用接口没有 /api/v1 前缀，不能统一加前缀）
+      auth: none                                     # 内部 API 不依赖 cookie；org/user 由 endpoint.headers 注入
+      headers:
+        org: ${EASYOPS_ORG}                          # EasyOps 租户 org；值在部署根 env.d/<环境>.env
+        user: ${EASYOPS_USER}                        # 执行者用户名（权限点按它校验、系统事件按它署名）；值在部署根 env.d/<环境>.env
+      # giraffe-contract-name 逐接口不同，不在这里设：见每个 operation 的 --giraffe-contract-name 参数
+
+resources:
+  # ---------------------------------------------------------------------------
+  # 资源：alert_rule —— 告警规则（CMDB 模型 ALERT_RULE）。
+  # 规则是壳，用七个关系字段挂策略实例的 ID；字段与优先级语义见 objects.yaml#alert_rule。
+  # ---------------------------------------------------------------------------
+  alert_rule:
+    description: 告警规则（策略链的壳）。search / get 读规则与它挂的七类策略；create / update / delete / enable / clone 是写操作；新建的规则默认不启用，规则名全局唯一（不分模型）。
+    path: ""
+
+    operations:
+      # ---------- 检索（POST /api/v1/alert-rule/alert-rule/search）----------
+      search:
+        description: |-
+          规则列表（分页；page / pageSize 必须在 body 里）。query 是 CMDB 检索条件（如 {"objectId":"HOST"}、
+          {"name":"主机告警"}、{"enabled":true}），fields 缺省取 "*" 加七个关系字段。
+          返回项是 CMDB 实例原样（关系字段是下划线复数键名，值是 [{instanceId, …策略全文}]，比 get 的返回更重），
+          只要轻量列表时 fields 给 [instanceId, name, objectId, enabled, priority, description]。没有权限点校验
+          （流程里只有一步 CMDB 检索）。stdout 每行一条规则，总数在 stderr 的 _meta.total。
+          body 必须带 page:1；--all 翻页时 pageSize 取任意正值都能拉全（清单 size=1，空页才停）。
+          实测 2026-12-31：232 上 1 条，_meta.total=1；按 query.name 精确查能命中新建的规则。
+        method: POST
+        path: /api/v1/alert-rule/alert-rule/search
+        params:
+          giraffe-contract-name: { in: header, type: string, required: true, description: "契约名：easyops.api.event_center.alert_rule.SearchAlertRule（点号连接、不带版本；漏传 → 400 get giraffe-contract-name none，带版本 → 404 contract not found）" }
+        body:
+          type: object
+          required: [page, pageSize]
+          description: "检索请求（CMDB PostSearchV3 的参数，模型固定 ALERT_RULE）"
+          properties:
+            page:     { type: integer, description: "页码，从 1 起（必填；--all 翻页时写 1）" }
+            pageSize: { type: integer, description: "每页条数（必填；CMDB 上限 3000）" }
+            query:    { type: object, additional_properties: true, description: "CMDB 检索条件，缺省 {} = 全部；可按 name / objectId / enabled / priority 等字段过滤" }
+            fields:   { type: array, items: { type: string }, description: "返回字段；缺省 = [\"*\", 七个关系字段]。只要轻量列表时给 [instanceId, name, objectId, enabled, priority]" }
+            sort:     { type: array, items: { type: object, additional_properties: true }, description: "排序，如 [{key: name, order: 1}]；缺省 []" }
+        response:
+          type: object
+          description: "{ code, codeExplain, error, data: { page, pageSize, total, list: [规则实例] } }"
+          properties:
+            code: { type: integer, description: "0=成功" }
+            data:
+              type: object
+              properties:
+                total:    { type: integer, description: "符合条件的规则总数" }
+                page:     { type: integer, description: "页码" }
+                pageSize: { type: integer, description: "每页条数（驼峰，回显请求的 pageSize）" }
+                list:
+                  type: array
+                  items: { type: object, additional_properties: true }
+        pagination:
+          type: offset
+          page_in: body
+          items_path: data.list
+          page_param: page
+          size_param: pageSize
+          size: 1
+
+      # ---------- 详情（GET /api/v1/alert-rule/alert-rule/:instanceId）----------
+      get:
+        description: |-
+          规则详情：规则本体加它挂的七类策略全文（CMDB GetDetail，字段 "*" 加七个关系字段）。
+          返回 data 的键是驼峰：instanceId / name / objectId / enabled / priority / description / appSystemId / serviceSetId /
+          monitorResourceName / disabledStrategies / whiteList / isSystemRule / alertConditionStrategies / cmdbInstancesStrategies /
+          alertGroupStrategies / alertMetricFillStrategies / alertNotifyStrategies / alertNotifyBlockStrategies /
+          alertNotifyInhibitStrategies（每项是 [{instanceId, name, objectId, …策略全文}]；没有挂的策略是 []）。
+          isSystemRule 由 _RES_MONITOR_CONFIG 的 relatedObjects 与规则自己的 appSystemId 推出，不是规则实例上的字段。
+          权限：monitor:configuration_access + ABAC 策略校验（动作 monitor:alert_rule、资源 ALERT_RULE、资源 id = 这条规则）。
+          实测 2026-12-31：不存在的 ID → HTTP 500 {code:500, ERR_UNKNOWN_ERROR, 「…Can not find instance <id> of ALERT_RULE object
+          error:没有权限查看或实例不存在」}（不是 404），api-cli exit 3。
+        method: GET
+        path: /api/v1/alert-rule/alert-rule/{instanceId}
+        params:
+          instanceId: { in: path, type: string, required: true, description: "规则实例 ID（13 位 [0-9a-z]）" }
+          giraffe-contract-name: { in: header, type: string, required: true, description: "契约名：easyops.api.event_center.alert_rule.GetAlertRule（点号连接、不带版本；漏传 → 400，带版本 → 404）" }
+        response:
+          type: object
+          description: "{ code, codeExplain, error, data: 规则 + 七类策略（驼峰键名，见 description） }"
+          properties:
+            code: { type: integer, description: "0=成功" }
+            data: { type: object, additional_properties: true }
+
+      # ---------- 新建（POST /api/v1/alert-rule/alert-rule）----------
+      create:
+        description: |-
+          [写操作] 新建规则。必填 name / objectId / priority（流程 argumentCheck，缺一个就停，不写任何数据）。实测 2026-12-31 缺字段的报错
+          （都是 HTTP 400 {code:100000, ERR_INVALID_ARGUMENT}）：缺 name →「规则名称不为空」、缺 objectId →「规则资源类型不能为空」、
+          缺 priority →「优先级不能为空」。重名：按 name 在 ALERT_RULE 里全局查重（不分模型）→ 400「名称不能重复」。
+          不查 objectId 是否存在、不查关系里的策略 ID 是否存在——策略 ID 要先各自 create 拿到。
+          默认值：enabled 缺省 false（🔴新建的规则不启用，要生效再调 enable）；priority 缺省 -1（但缺省会被必填检查拦下，
+          实际必须传）；description / monitorResourceName / appSystemId / serviceSetId 缺省 ""；disabledStrategies /
+          whiteList 缺省 []；七个关系字段缺省 []，给了就是策略实例 ID 的字符串数组（服务端包成 [{instanceId}]）。
+          monitorResourceName 是资源对象显示名（_RES_MONITOR_CONFIG 的 objectName，如 主机（OS））；232 上现有规则存的是 "HOST"，接口不校验。
+          可选 template（来源模板 id）与 alertRuleType（缺省时 objectId=_COLLECTOR_JOB 且条件里有 metric_status 指标则自动置
+          metricStatusAbnormal）。整体提交：只写请求里给的字段，是一次 CreateInstance。
+          副作用：① 异步同步规则状态到评估引擎（AsyncUpsertAlertRuleStates，带了 alert_condition_strategies 时）；
+          ② 异步预测基线（AsyncPredictAlertBaseline）；③ 不发系统事件（流程里没有 PostEvent）。
+          权限点 monitor:configuration_manage（没有 ABAC 策略校验）。返回 data = {instanceId}。实测：create → get 回读，
+          enabled=false、四个关系字段各挂一个策略。
+        method: POST
+        path: /api/v1/alert-rule/alert-rule
+        params:
+          giraffe-contract-name: { in: header, type: string, required: true, description: "契约名：easyops.api.event_center.alert_rule.CreateAlertRule（点号连接、不带版本；漏传 → 400，带版本 → 404）" }
+        body:
+          type: object
+          required: [name, objectId, priority]
+          description: "新建规则请求（字段语义见 objects.yaml#alert_rule.fields）"
+          properties:
+            name:                            { type: string, description: "规则名；必填；全局唯一（重名报「名称不能重复」）" }
+            objectId:                        { type: string, description: "资源模型 ID（监控对象），如 HOST；必填" }
+            priority:                        { type: integer, description: "优先级；必填。同一个实例同一个指标有多条策略时高优先级覆盖低优先级，相同则都发" }
+            enabled:                         { type: boolean, description: "是否启用；缺省 false（新建的规则不启用）" }
+            description:                     { type: string, description: "描述；缺省 \"\"" }
+            monitorResourceName:             { type: string, description: "资源对象显示名（_RES_MONITOR_CONFIG 的 objectName，如 主机（OS））；缺省 \"\"，接口不校验" }
+            appSystemId:                     { type: string, description: "所属系统；缺省 \"\"" }
+            serviceSetId:                    { type: string, description: "所属服务集；缺省 \"\"" }
+            disabledStrategies:              { type: array, items: { type: string }, description: "停用的策略 ID；缺省 []" }
+            whiteList:                       { type: array, items: { type: string }, description: "缺省 []；用途未查到实现" }
+            cmdb_instances_strategies:       { type: array, items: { type: string }, description: "监控目标策略 ID 列表（cmdb_instances_strategy create 的返回）" }
+            alert_condition_strategies:      { type: array, items: { type: string }, description: "告警条件策略 ID 列表" }
+            alert_metric_fill_strategies:    { type: array, items: { type: string }, description: "告警丰富策略 ID 列表" }
+            alert_notify_strategies:         { type: array, items: { type: string }, description: "通知策略 ID 列表" }
+            alert_group_strategies:          { type: array, items: { type: string }, description: "分组压缩策略 ID 列表" }
+            alert_notify_block_strategies:   { type: array, items: { type: string }, description: "通知屏蔽策略 ID 列表" }
+            alert_notify_inhibit_strategies: { type: array, items: { type: string }, description: "通知抑制策略 ID 列表" }
+            template:                        { type: string, description: "来源模板 ID；缺省 []；只有创建接口写它" }
+            alertRuleType:                   { type: string, description: "规则类型；给了就原样写入（如 metricStatusAbnormal）" }
+        response:
+          type: object
+          description: "{ code, codeExplain, error, data: { instanceId } }"
+          properties:
+            code: { type: integer, description: "0=成功" }
+            data:
+              type: object
+              properties:
+                instanceId: { type: string, description: "新规则的实例 ID（13 位）" }
+
+      # ---------- 更新（PUT /api/v1/alert-rule/alert-rule/:instanceId）----------
+      update:
+        description: |-
+          [写操作] 更新规则——🔴整体提交：name / objectId / enabled / priority / description / disabledStrategies 与七个关系字段
+          都是取请求原值写入，要改一个字段也得把整条规则的全部字段带上。实测 2026-12-31：省略关系数组 → HTTP 500
+          {code:100010, ERR_UNKNOWN, 「exec expr err … undefined field 'request.body.alert_condition_strategies'」}，什么都没改
+          （不是静默清空）；七个关系数组都给 [] → 关系全部解绑（get 回读条数全 0）；只改 description 并带全字段 → 正常。
+          只改启用状态用 enable，不要用 update。
+          必填 name / objectId / priority（同 create 的三条报错）。重名：按 name 全局查重、排除自己。
+          不动的字段：template / alertRuleType（更新接口没有这两个字段）；whiteList / serviceSetId / appSystemId 缺省 "" 与 []
+          （漏了会被写成空）。
+          副作用：① 异步同步规则状态（AsyncUpsertAlertRuleStates：deleteInstanceIds = 旧的条件策略、instanceIds = 新的条件策略、
+          ruleId = 本规则）；② 异步预测基线；③ 不发系统事件。
+          权限：monitor:configuration_manage + ABAC 策略校验（monitor:alert_rule / ALERT_RULE / 本规则）。返回 data = {instanceId}。
+          做法：先 get 取现状，改字段后再整体提交（get 返回的关系是对象数组，提交时要换成 ID 字符串数组）。
+        method: PUT
+        path: /api/v1/alert-rule/alert-rule/{instanceId}
+        params:
+          instanceId: { in: path, type: string, required: true, description: "规则实例 ID（13 位）" }
+          giraffe-contract-name: { in: header, type: string, required: true, description: "契约名：easyops.api.event_center.alert_rule.UpdateAlertRule（点号连接、不带版本；漏传 → 400，带版本 → 404）" }
+        body:
+          type: object
+          required: [name, objectId, priority]
+          description: "更新规则请求——把 get 取回的规则整体带上再改（七个关系字段给策略 ID 字符串数组；省略会报错，给 [] 是解绑）"
+          properties:
+            name:                            { type: string, description: "规则名；必填；全局唯一" }
+            objectId:                        { type: string, description: "资源模型 ID；必填" }
+            priority:                        { type: integer, description: "优先级；必填" }
+            enabled:                         { type: boolean, description: "是否启用；取请求原值，不带会被写成空" }
+            description:                     { type: string, description: "描述；取请求原值" }
+            monitorResourceName:             { type: string, description: "缺省 \"\"" }
+            disabledStrategies:              { type: array, items: { type: string }, description: "取请求原值" }
+            cmdb_instances_strategies:       { type: array, items: { type: string }, description: "监控目标策略 ID 列表；整体替换" }
+            alert_condition_strategies:      { type: array, items: { type: string }, description: "告警条件策略 ID 列表；整体替换" }
+            alert_metric_fill_strategies:    { type: array, items: { type: string }, description: "告警丰富策略 ID 列表；整体替换" }
+            alert_notify_strategies:         { type: array, items: { type: string }, description: "通知策略 ID 列表；整体替换" }
+            alert_group_strategies:          { type: array, items: { type: string }, description: "分组压缩策略 ID 列表；整体替换" }
+            alert_notify_block_strategies:   { type: array, items: { type: string }, description: "通知屏蔽策略 ID 列表；整体替换" }
+            alert_notify_inhibit_strategies: { type: array, items: { type: string }, description: "通知抑制策略 ID 列表；整体替换" }
+            whiteList:                       { type: array, items: { type: string }, description: "缺省 []" }
+            appSystemId:                     { type: string, description: "缺省 \"\"" }
+            serviceSetId:                    { type: string, description: "缺省 \"\"" }
+        response:
+          type: object
+          description: "{ code, codeExplain, error, data: { instanceId } }"
+          properties:
+            code: { type: integer, description: "0=成功" }
+            data:
+              type: object
+              properties:
+                instanceId: { type: string, description: "规则实例 ID（回显路径参数）" }
+
+      # ---------- 删除（DELETE /api/v1/alert-rule/alert-rule/:instanceId）----------
+      delete:
+        description: |-
+          [写操作] 删除规则（CMDB DeleteInstance，只删 ALERT_RULE 这一个实例）。🔴不级联：规则上挂的七类策略实例都还在
+          （它们的 alert_rules 关联变空），是孤立数据，要删得逐个走 alert_rule_strategy delete（实测 2026-12-31：删规则后
+          四个策略实例仍在列表里）。副作用：删除后同步规则状态（AsyncUpsertAlertRuleStates，deleteInstanceIds / instanceIds
+          都为空、ruleId 为空）；不发系统事件。权限：monitor:configuration_manage + ABAC 策略校验（本规则）。
+          返回 data = {instanceId}；删后 get → HTTP 500「Can not find instance <id> of ALERT_RULE object」。
+          2026-12-17 配置环境也实测过一次（systems.yaml#collector_service.runtime.gateway_monitor_lifecycle.rule_update_recipe）。
+        method: DELETE
+        path: /api/v1/alert-rule/alert-rule/{instanceId}
+        params:
+          instanceId: { in: path, type: string, required: true, description: "规则实例 ID（13 位）" }
+          giraffe-contract-name: { in: header, type: string, required: true, description: "契约名：easyops.api.event_center.alert_rule.DeleteAlertRule（点号连接、不带版本；漏传 → 400，带版本 → 404）" }
+        response:
+          type: object
+          description: "{ code, codeExplain, error, data: { instanceId } }"
+          properties:
+            code: { type: integer, description: "0=成功" }
+            data:
+              type: object
+              properties:
+                instanceId: { type: string, description: "被删规则的实例 ID（回显路径参数）" }
+
+      # ---------- 启用 / 停用（POST /api/enable_alert_rule，没有 /api/v1 前缀）----------
+      enable:
+        description: |-
+          [写操作·不受 api-cli 写闸门保护（动词不是 create/update/delete），脚本里要自己确认] 启用或停用规则。
+          必填 instanceId、enabled（流程直接取这两个值）。服务端先读规则现状，再只改 enabled 这一个字段
+          （name / objectId / priority / description / disabledStrategies / appSystemId / serviceSetId 原样写回，
+          七个关系字段不动）——所以切换启用状态用本接口，不要用 update。实测 2026-12-31：true / false 切换后 get 回读一致，
+          关系条数不变；返回 data = {instanceId, enabled}。
+          副作用：同步（不是异步）规则状态到评估引擎（UpsertAlertRuleStates，规则挂了条件策略时）——启用后评估引擎很快就会按它评估，
+          所以测试用的规则要把条件设成不可能触发、通知方式留空。规则不存在时实测是 HTTP 500「Can not find instance <id> of ALERT_RULE
+          object」（读实例那一步先失败）；流程里另有一条「该规则可能被删除或者您没有权限」只在本规则存在、ABAC 策略校验报错时出现，未实测。
+          权限：monitor:configuration_manage + ABAC 策略校验（本规则）。
+        method: POST
+        path: /api/enable_alert_rule
+        params:
+          giraffe-contract-name: { in: header, type: string, required: true, description: "契约名：easyops.api.event_center.alert_rule.EnableAlertRule（点号连接、不带版本；漏传 → 400，带版本 → 404）" }
+        body:
+          type: object
+          required: [instanceId, enabled]
+          description: "启用 / 停用请求"
+          properties:
+            instanceId: { type: string, description: "规则实例 ID（13 位）；必填" }
+            enabled:    { type: boolean, description: "true 启用 / false 停用；必填" }
+            objectId:   { type: string, description: "契约里有、流程不使用" }
+        response:
+          type: object
+          description: "{ code, codeExplain, error, data: { instanceId, enabled } }"
+          properties:
+            code: { type: integer, description: "0=成功" }
+            data:
+              type: object
+              properties:
+                instanceId: { type: string, description: "规则实例 ID" }
+                enabled:    { type: boolean, description: "切换后的启用状态" }
+
+      # ---------- 克隆（POST /api/v1/alert-rule/clone）----------
+      clone:
+        description: |-
+          [写操作·不受 api-cli 写闸门保护] 克隆规则：把源规则挂的七类策略逐个复制（新策略名 = 原名 + suffix），
+          再建一条新规则（名 = 原规则名 + suffix）挂上这些新策略；enabled / priority / description / whiteList /
+          appSystemId / serviceSetId / monitorResourceName 照抄源规则。必填 instanceId（源规则）、suffix。
+          🔴一次产生 1 条规则 + N 个策略实例（源规则挂了几类就有几类），都是新对象；流程里没有查重名这一步。
+          实测 2026-12-31：克隆一条挂了监控目标 / 条件 / 通知 / 丰富四类策略的规则 → 新规则与四个新策略的名字都带后缀、
+          enabled 照抄（false）；用同一个 suffix 再克隆一次 → HTTP 500 {code:500, ERR_UNKNOWN_ERROR, 「code:133126 … Duplicated index
+          value, object_id:<策略模型>, index_name: u&name&objectId … 已存在重复的实例」}，这次没有留下半截对象（各类策略都有
+          (name, objectId) 唯一索引），但流程没有回滚步骤——克隆失败后按名称前缀把各类策略查一遍再清理。
+          克隆出的策略与规则要删，分别走 alert_rule_strategy delete 与 alert_rule delete。
+          副作用：同步规则状态（UpsertAlertRuleStates，新条件策略）+ 异步预测基线；不发系统事件。
+          权限：monitor:configuration_manage + ABAC 策略校验（源规则）。返回 data = {newInstanceId}。
+        method: POST
+        path: /api/v1/alert-rule/clone
+        params:
+          giraffe-contract-name: { in: header, type: string, required: true, description: "契约名：easyops.api.event_center.alert_rule.CloneAlertRule（点号连接、不带版本；漏传 → 400，带版本 → 404）" }
+        body:
+          type: object
+          required: [instanceId, suffix]
+          description: "克隆请求"
+          properties:
+            instanceId: { type: string, description: "源规则实例 ID；必填" }
+            suffix:     { type: string, description: "加在规则名与各策略名后面的后缀；必填；重名不会被接口拦，靠 CMDB 唯一索引报错" }
+        response:
+          type: object
+          description: "{ code, codeExplain, error, data: { newInstanceId } }"
+          properties:
+            code: { type: integer, description: "0=成功" }
+            data:
+              type: object
+              properties:
+                newInstanceId: { type: string, description: "新规则的实例 ID（13 位）" }
+
+  # ---------------------------------------------------------------------------
+  # 资源：cmdb_instances_strategy —— 监控目标策略（CMDB_INSTANCES_STRATEGY）。
+  # instances{objectId, type: all|constant|search, query} 的写法与求值见 objects.yaml#cmdb_instances_strategy。
+  # ---------------------------------------------------------------------------
+  cmdb_instances_strategy:
+    description: 监控目标策略（规则上叫「监控目标」，页面「适用实例范围」）。按 objectId + name 唯一；模型 ID 必须与事件的模型完全相同（不做父子模型展开）。list 只读；create / update 写操作，更新后会把引用它的规则的条件策略状态同步给评估引擎。
+    path: ""
+
+    operations:
+      # ---------- 列表（POST /api/v1/list_cmdb_instances_strategy）----------
+      list:
+        description: |-
+          监控目标策略列表（分页；page / pageSize 在 body 里且必填——流程直接把它们传给 CMDB 检索）。query 是 CMDB 检索条件
+          （如 {"objectId":"HOST"}、{"name":"all-host"}），fields 缺省 []（= 全部字段），sort 缺省 []。
+          返回项是 CMDB 实例原样（含 instances / appSystemId / serviceSetId / extendPath / alert_rules 反向关系）。
+          权限点 monitor:configuration_access。body 必须带 page:1；--all 时 pageSize 取任意正值都能拉全。
+          实测 2026-12-31：232 上 1 条；按 query.name 回读新建的策略 1 条。
+        method: POST
+        path: /api/v1/list_cmdb_instances_strategy
+        params:
+          giraffe-contract-name: { in: header, type: string, required: true, description: "契约名：easyops.api.event_center.alert_rule.ListCmdbInstancesStrategy（点号连接、不带版本；漏传 → 400，带版本 → 404）" }
+        body:
+          type: object
+          required: [page, pageSize]
+          description: "列表请求（CMDB PostSearchV3 的参数，模型固定 CMDB_INSTANCES_STRATEGY）"
+          properties:
+            page:     { type: integer, description: "页码，从 1 起（必填）" }
+            pageSize: { type: integer, description: "每页条数（必填；CMDB 上限 3000）" }
+            query:    { type: object, additional_properties: true, description: "CMDB 检索条件，缺省 {} = 全部" }
+            fields:   { type: array, items: { type: string }, description: "返回字段；缺省 [] = 全部字段" }
+            sort:     { type: array, items: { type: object, additional_properties: true }, description: "排序；缺省 []" }
+        response:
+          type: object
+          description: "{ code, codeExplain, error, data: { page, pageSize, total, list: [策略实例] } }"
+          properties:
+            code: { type: integer, description: "0=成功" }
+            data:
+              type: object
+              properties:
+                total:    { type: integer, description: "总数" }
+                page:     { type: integer, description: "页码" }
+                pageSize: { type: integer, description: "每页条数（驼峰）" }
+                list:
+                  type: array
+                  items: { type: object, additional_properties: true }
+        pagination:
+          type: offset
+          page_in: body
+          items_path: data.list
+          page_param: page
+          size_param: pageSize
+          size: 1
+
+      # ---------- 新建（POST /api/v1/cmdb_instances_strategy）----------
+      create:
+        description: |-
+          [写操作] 新建监控目标策略。契约必填 name / objectId / instances；流程里没有必填参数检查这一步，漏传不会在这里被拦
+          （会带着空值去 CMDB 建实例，结果不可预期），三个都要给。instances 的结构 {objectId, type, query} 见
+          objects.yaml#cmdb_instances_strategy.fields。重名：按 objectId + name 查重 → 实测 HTTP 400 {code:100000,
+          ERR_INVALID_ARGUMENT, 「名称不能重复」}。可选 appSystemId / serviceSetId / extendPath（缺省 "" 与 {}）。
+          不发系统事件；不同步评估引擎（策略还没挂到规则上）。权限点 monitor:configuration_manage。
+          返回 data = {instanceId, name}。实测 2026-12-31：type=all、query={} 建出来后 list 回读 instances 原样。
+        method: POST
+        path: /api/v1/cmdb_instances_strategy
+        params:
+          giraffe-contract-name: { in: header, type: string, required: true, description: "契约名：easyops.api.event_center.alert_rule.CreateCmdbInstancesStrategy（点号连接、不带版本；漏传 → 400，带版本 → 404）" }
+        body:
+          type: object
+          required: [name, objectId, instances]
+          description: "新建监控目标策略请求"
+          properties:
+            name:         { type: string, description: "策略名；同一模型内唯一（重名报「名称不能重复」）；页面上限 36 个字符" }
+            objectId:     { type: string, description: "资源模型 ID（与 instances.objectId 相同），如 HOST" }
+            instances:
+              type: object
+              required: [objectId, type]
+              description: "监控范围：{objectId, type, query}"
+              properties:
+                objectId: { type: string, description: "资源模型 ID，必须等于事件所属模型" }
+                type:     { type: string, enum: [all, constant, search], description: "all = 模型下全部实例；constant = 指定实例（query 写 {instanceId: {$in: [ID…]}}）；search = 按 CMDB 检索条件动态筛选（每次求值现查）" }
+                query:    { type: object, additional_properties: true, description: "type 是 constant / search 时的检索条件；all 时给 {}" }
+            appSystemId:  { type: string, description: "所属系统；可选，缺省 \"\"" }
+            serviceSetId: { type: string, description: "所属服务集；可选，缺省 \"\"" }
+            extendPath:   { type: object, additional_properties: true, description: "可选，缺省 {}；按模板创建时透传，用途未查到实现" }
+        response:
+          type: object
+          description: "{ code, codeExplain, error, data: { instanceId, name } }"
+          properties:
+            code: { type: integer, description: "0=成功" }
+            data:
+              type: object
+              properties:
+                instanceId: { type: string, description: "新策略的实例 ID（13 位）" }
+                name:       { type: string, description: "回显请求的 name" }
+
+      # ---------- 更新（PUT /api/v1/cmdb_instances_strategy，instanceId 在 body 里）----------
+      update:
+        description: |-
+          [写操作] 更新监控目标策略——🔴整体提交：name / objectId / instances / appSystemId / serviceSetId / extendPath 取请求原值
+          （appSystemId / serviceSetId / extendPath 缺省 "" 与 {}），不是局部更新；instanceId 在 body 里（不在路径里）。
+          流程里没有必填参数检查，instanceId / name / objectId / instances 都要给。重名：objectId + name 查重、排除自己
+          （→「名称不能重复」）。副作用：更新后找出引用它的规则（alert_rules），取这些规则的条件策略，异步同步规则状态给评估引擎。
+          不发系统事件。权限点 monitor:configuration_manage。返回 data = {instanceId, name}。
+          实测 2026-12-31：把 instances 从 {type: all, query: {}} 改成 {type: constant, query: {instanceId: {$in: [<主机ID>]}}}，
+          回读一致。
+        method: PUT
+        path: /api/v1/cmdb_instances_strategy
+        params:
+          giraffe-contract-name: { in: header, type: string, required: true, description: "契约名：easyops.api.event_center.alert_rule.UpdateCmdbInstancesStrategy（点号连接、不带版本；漏传 → 400，带版本 → 404）" }
+        body:
+          type: object
+          required: [instanceId, name, objectId, instances]
+          description: "更新监控目标策略请求（整体提交）"
+          properties:
+            instanceId:   { type: string, description: "要更新的策略实例 ID（13 位）" }
+            name:         { type: string, description: "策略名；同一模型内唯一" }
+            objectId:     { type: string, description: "资源模型 ID" }
+            instances:
+              type: object
+              description: "监控范围，结构同 create"
+              additional_properties: true
+            appSystemId:  { type: string, description: "缺省 \"\"" }
+            serviceSetId: { type: string, description: "缺省 \"\"" }
+            extendPath:   { type: object, additional_properties: true, description: "缺省 {}" }
+        response:
+          type: object
+          description: "{ code, codeExplain, error, data: { instanceId, name } }"
+          properties:
+            code: { type: integer, description: "0=成功" }
+            data:
+              type: object
+              properties:
+                instanceId: { type: string, description: "策略实例 ID" }
+                name:       { type: string, description: "策略名" }
+
+  # ---------------------------------------------------------------------------
+  # 资源：alert_condition_strategy —— 告警条件策略（ALERT_CONDITION_STRATEGY）。
+  # 「或」条件的指标清单在 multiConditions[]，「且」条件在 andConditions[]；字段、比较器、阈值单位见
+  # objects.yaml#alert_condition_strategy 与 formats/alert-kit/alert-rule-template.yaml#strategies。
+  # ---------------------------------------------------------------------------
+  alert_condition_strategy:
+    description: 告警条件策略（页面「告警条件策略」）。按 objectId + name 唯一。list 的返回会补指标显示名 / 单位；create / update 是写操作，会发一条系统事件；update 还会把策略版本 +1 并同步规则状态给评估引擎；写在单个指标上的模板存不进平台（只能用策略级 templates）。
+    path: ""
+
+    operations:
+      # ---------- 列表（POST /api/v1/list-alert-condition-strategy）----------
+      list:
+        description: |-
+          告警条件策略列表（分页；page / pageSize 在 body 里且必填）。query 是 CMDB 检索条件（如 {"objectId":"HOST"}、
+          {"name":"主机-常规阈值"}）。返回项经过流程重新映射：固定带 instanceId / name / objectId / conditionType / version /
+          description / granularity / conditionsOperator / alertInterval / multiConditions / templates / effectiveTime /
+          upgradeCondition / source / eventFilterType / eventFilterQuery / alertCount / detectWindow / recoverCount /
+          andConditions / alertTimeout / suggestion / blockTime，每个指标的 metricDisplayName / dataType / dims / metricUnit
+          由采集服务按 metricName 补齐（实测：metricDisplayName='实际内存使用百分比'、metricUnit='percent(1)'、dataType='double'；
+          补不到时 metricDisplayName = metricName、metricUnit 取策略里存的值）。
+          🔴返回项不带 alert_rules（哪些规则在用它）——要看得用 CMDB 的实例检索（easyops-cmdb.yaml object_instance search
+          ALERT_CONDITION_STRATEGY，fields 加 alert_rules）。
+          🔴fields 给了非空列表时，没列出的字段在返回项里是占位值（实测 fields=[instanceId,name]：alertInterval=-1、
+          conditionsOperator=""），不是真实值——要真实值就不要给 fields。
+          指标补齐用的是本页第一条的 objectId，跨模型混排的一页里另一个模型的指标显示名可能补错。
+          权限点 monitor:configuration_access。body 必须带 page:1；实测 --all 配 pageSize=1 拉全 2 条。
+        method: POST
+        path: /api/v1/list-alert-condition-strategy
+        params:
+          giraffe-contract-name: { in: header, type: string, required: true, description: "契约名：easyops.api.event_center.alert_rule.ListAlertConditionStrategy（点号连接、不带版本；漏传 → 400，带版本 → 404）" }
+        body:
+          type: object
+          required: [page, pageSize]
+          description: "列表请求"
+          properties:
+            page:     { type: integer, description: "页码，从 1 起（必填）" }
+            pageSize: { type: integer, description: "每页条数（必填；CMDB 上限 3000）" }
+            query:    { type: object, additional_properties: true, description: "CMDB 检索条件，缺省 {} = 全部" }
+            fields:   { type: array, items: { type: string }, description: "返回字段；缺省 [] = 全部。给了非空列表时服务端追加 conditionType / objectId / multiConditions / andConditions / suggestion，其余字段在返回项里是占位值" }
+            sort:     { type: array, items: { type: object, additional_properties: true }, description: "排序；缺省 []" }
+        response:
+          type: object
+          description: "{ code, codeExplain, error, data: { page, pageSize, total, list: [策略（补了指标显示名）] } }"
+          properties:
+            code: { type: integer, description: "0=成功" }
+            data:
+              type: object
+              properties:
+                total:    { type: integer, description: "总数" }
+                page:     { type: integer, description: "页码" }
+                pageSize: { type: integer, description: "每页条数（驼峰）" }
+                list:
+                  type: array
+                  items: { type: object, additional_properties: true }
+        pagination:
+          type: offset
+          page_in: body
+          items_path: data.list
+          page_param: page
+          size_param: pageSize
+          size: 1
+
+      # ---------- 新建（POST /api/v1/alert_condition_strategy）----------
+      create:
+        description: |-
+          [写操作] 新建告警条件策略。契约必填 name / objectId / conditionType；流程里没有必填参数检查这一步，conditionsOperator
+          也是直接取请求值——name / objectId / conditionType / conditionsOperator 四个都要给（漏传会带着空值去建实例）。
+          conditionType 取 metricThreshold（指标阈值）/ eventFilter（第三方事件过滤）。重名：objectId + name 查重 → 实测
+          HTTP 400 {code:100000, ERR_INVALID_ARGUMENT, 「名称不能重复」}（模型上有 (name, objectId) 唯一索引）。
+          缺省：version 固定 1（实测回读 version=1）；description / source / eventFilterType 缺省 ""；alertInterval / granularity
+          缺省 null；alertTimeout / alertCount / detectWindow / recoverCount 缺省 0；templates / effectiveTime / upgradeCondition /
+          eventFilterQuery / blockTime 缺省 {}；andConditions 缺省 []。
+          🔴写在单个指标上的 templates 存不进平台（实测 2026-12-31）：创建会把 multiConditions 逐项重新构造，只保留 mode /
+          metricName / type / comparators / empty_placeholder / detectWindow / alertCount / recoverCount / metricDisplayName /
+          metricUnit / alertDims；而且 232 上 ALERT_CONDITION_STRATEGY 模型的 multiConditions 结构体本身只有 metricName / alertDims /
+          metricUnit / type / comparators / detectWindow / alertCount / recoverCount / mode 九个子字段，update 原样提交后 CMDB 里也没有
+          ——「或」策略的事件信息 / 解除模板只能写在策略级 templates。每个 comparator 的 type 被覆盖成所在指标的 type；
+          comparators[].levelNumber 不会被补（实测回读没有这个键）。
+          不校验指标在该模型上是否存在。副作用：① 系统事件「【系统事件】<user>用户新建了阈值判断策略 <name>」（source=system、
+          level=message、resource=metric_threshold_rule）；② 导入预测指标（ImportPredictMetric）。不同步评估引擎（策略还没挂到规则上）。
+          权限点 monitor:configuration_manage。返回 data = {instanceId, name}。
+        method: POST
+        path: /api/v1/alert_condition_strategy
+        params:
+          giraffe-contract-name: { in: header, type: string, required: true, description: "契约名：easyops.api.event_center.alert_rule.CreateAlertConditionStrategy（点号连接、不带版本；漏传 → 400，带版本 → 404）" }
+        body:
+          type: object
+          required: [name, objectId, conditionType, conditionsOperator]
+          description: "新建告警条件策略请求（字段语义见 objects.yaml#alert_condition_strategy.fields）"
+          properties:
+            name:               { type: string, description: "策略名；同一模型内唯一（重名报「名称不能重复」）；页面上限 36 个字符" }
+            objectId:           { type: string, description: "资源模型 ID，如 HOST；指标必须已在这个模型上存在（接口不校验）" }
+            conditionType:      { type: string, enum: [metricThreshold, eventFilter], description: "metricThreshold = 指标阈值判断；eventFilter = 第三方事件过滤" }
+            conditionsOperator: { type: string, enum: [or, and], description: "or = 任一条件命中即告警（指标清单在 multiConditions）；and = 全部同时命中（指标清单在 andConditions）" }
+            description:        { type: string, description: "描述；缺省 \"\"" }
+            alertInterval:      { type: integer, description: "告警收敛（分钟）：这段时间内相同告警不再发，0 不收敛；缺省 null" }
+            alertTimeout:       { type: integer, description: "超时自动恢复（秒），0 不用；缺省 0" }
+            granularity:        { type: integer, description: "and 专用：判断间隔（秒）；缺省 null" }
+            multiConditions:
+              type: array
+              description: "「或」条件的指标清单，每项 {mode, metricName, type, comparators[{level, type, threshold, displayThreshold, displayUnit, tolerance, params[]}], detectWindow, alertCount, recoverCount, metricUnit, metricDisplayName, alertDims[]}。创建时逐项重新构造（指标级 templates 存不下）；threshold 写指标自身单位的值"
+              items: { type: object, additional_properties: true }
+            andConditions:
+              type: array
+              description: "「且」条件，按等级分组：[{level, metrics[{name, comparator, threshold, displayThreshold, displayUnit, unit, mode, tolerance, params[]}]}]"
+              items: { type: object, additional_properties: true }
+            alertCount:         { type: integer, description: "and 专用（策略级）：连续命中个数；缺省 0" }
+            detectWindow:       { type: integer, description: "and 专用（策略级）：判断窗口；缺省 0" }
+            recoverCount:       { type: integer, description: "and 专用（策略级）：连续 N 个点不命中则自动解除，0 不自动解除；缺省 0" }
+            templates:
+              type: object
+              description: "策略级模板：{originContentTemplate 事件信息模板, originContentRecoverTemplate 解除信息模板}；变量见 formats/alert-kit/template-variables.yaml"
+              additional_properties: true
+            suggestion:         { type: string, description: "告警处理建议，纯文本；缺省 \"\"" }
+            effectiveTime:      { type: object, additional_properties: true, description: "生效时间 {type: static|calendar|custom, …}；缺省 {}" }
+            upgradeCondition:   { type: object, additional_properties: true, description: "告警升级 {enable, level, duration, notifyMethod, receiverGroup}；缺省 {}" }
+            eventFilterType:    { type: string, description: "事件过滤类型：\"\" / all / query / group；缺省 \"\"" }
+            eventFilterQuery:   { type: object, additional_properties: true, description: "事件过滤条件 {type, ruleId?, filter{instances?, conditionGroup[], relatedResourceMatch?}}；缺省 {}" }
+            source:             { type: string, description: "事件源（第三方事件用）；缺省 \"\"" }
+            blockTime:          { type: object, additional_properties: true, description: "条件策略上的屏蔽时间；缺省 {}" }
+        response:
+          type: object
+          description: "{ code, codeExplain, error, data: { instanceId, name } }"
+          properties:
+            code: { type: integer, description: "0=成功" }
+            data:
+              type: object
+              properties:
+                instanceId: { type: string, description: "新策略的实例 ID（13 位）" }
+                name:       { type: string, description: "回显请求的 name" }
+
+      # ---------- 更新（PUT /api/v1/alert_condition_strategy，instanceId 在 body 里）----------
+      update:
+        description: |-
+          [写操作] 更新告警条件策略——🔴整体提交：契约把 21 个字段都标成必填（instanceId / name / objectId / conditionType /
+          description / granularity / conditionsOperator / alertInterval / multiConditions / templates / effectiveTime /
+          upgradeCondition / eventFilterType / eventFilterQuery / source / alertCount / detectWindow / recoverCount / andConditions /
+          alertTimeout / suggestion / blockTime），流程里大部分取请求原值，漏的字段会被写成空——先 list 读回现状（不要给 fields，
+          否则拿到的多是占位值），改完再整体提交，multiConditions 里 list 补出来的 dims / dataType 两个键提交前去掉。
+          version 自动 +1（实测 1 → 2）。重名：objectId + name 查重、排除自己（→「名称不能重复」）。
+          与 create 的差别：multiConditions 原样写入（但指标级 templates 模型里没有子字段，存不下，见 create）。
+          按 conditionType 分两条支路：metricThreshold（阈值判断）先删旧的规则状态再写、再写新状态；eventFilter（第三方事件过滤）
+          只写实例。副作用：① 系统事件「【系统事件】<user>用户修改了阈值判断策略<name>」（两种 conditionType 的标题都是这句），
+          context 带修改前后的差异；② 异步同步规则状态给评估引擎（metricThreshold）；③ 导入预测指标，有 dynamic 模式的指标时
+          预测基线。权限点 monitor:configuration_manage。返回 data = {instanceId, name}。
+          实测 2026-12-31：把 list 回读的条目补上 instanceId、改 alertInterval 60 → 30 后提交，回读 alertInterval=30、version=2。
+        method: PUT
+        path: /api/v1/alert_condition_strategy
+        params:
+          giraffe-contract-name: { in: header, type: string, required: true, description: "契约名：easyops.api.event_center.alert_rule.UpdateAlertConditionStrategy（点号连接、不带版本；漏传 → 400，带版本 → 404）" }
+        body:
+          type: object
+          required: [instanceId, name, objectId, conditionType, conditionsOperator]
+          description: "更新告警条件策略请求（整体提交，21 个字段都带上；结构同 create，另加 instanceId）"
+          properties:
+            instanceId:         { type: string, description: "要更新的策略实例 ID（13 位）" }
+            name:               { type: string, description: "策略名；同一模型内唯一" }
+            objectId:           { type: string, description: "资源模型 ID" }
+            conditionType:      { type: string, enum: [metricThreshold, eventFilter], description: "同 create" }
+            conditionsOperator: { type: string, enum: [or, and], description: "同 create" }
+            description:        { type: string, description: "描述" }
+            alertInterval:      { type: integer, description: "告警收敛（分钟）" }
+            alertTimeout:       { type: integer, description: "超时自动恢复（秒）" }
+            granularity:        { type: integer, description: "and 专用：判断间隔" }
+            multiConditions:    { type: array, items: { type: object, additional_properties: true }, description: "「或」条件指标清单（原样写入；去掉 list 补出来的 dims / dataType）" }
+            andConditions:      { type: array, items: { type: object, additional_properties: true }, description: "「且」条件，按等级分组" }
+            alertCount:         { type: integer, description: "and 专用：连续命中个数" }
+            detectWindow:       { type: integer, description: "and 专用：判断窗口" }
+            recoverCount:       { type: integer, description: "and 专用：恢复个数" }
+            templates:          { type: object, additional_properties: true, description: "策略级模板" }
+            suggestion:         { type: string, description: "告警处理建议" }
+            effectiveTime:      { type: object, additional_properties: true, description: "生效时间" }
+            upgradeCondition:   { type: object, additional_properties: true, description: "告警升级" }
+            eventFilterType:    { type: string, description: "事件过滤类型" }
+            eventFilterQuery:   { type: object, additional_properties: true, description: "事件过滤条件" }
+            source:             { type: string, description: "事件源" }
+            blockTime:          { type: object, additional_properties: true, description: "屏蔽时间" }
+        response:
+          type: object
+          description: "{ code, codeExplain, error, data: { instanceId, name } }"
+          properties:
+            code: { type: integer, description: "0=成功" }
+            data:
+              type: object
+              properties:
+                instanceId: { type: string, description: "策略实例 ID" }
+                name:       { type: string, description: "策略名" }
+
+  # ---------------------------------------------------------------------------
+  # 资源：alert_metric_fill_strategy —— 告警丰富策略（ALERT_METRIC_FILL_STRATEGY）。
+  # fillType = metric（指标丰富：带出告警实例自己的或关联资源上的其它指标）/ resourceInfo（资源信息丰富：取 CMDB 属性或关系）。
+  # 字段见 objects.yaml#alert_metric_fill_strategy。
+  # ---------------------------------------------------------------------------
+  alert_metric_fill_strategy:
+    description: 告警丰富策略（页面「告警丰富」，分「指标丰富」fillType=metric 与「资源信息丰富」fillType=resourceInfo）。按 objectId + name 唯一。search 是 v2 状态流（没有权限点校验）；create / update 是写操作，会发系统事件；这一类的流程里没有权限点校验。🔴fillType 必须给合法值：给空串能建出来，但会让 search 整个接口 500。
+    path: ""
+
+    operations:
+      # ---------- 检索（POST /api/v1/alert-rule/alert-metric-fill-strategy/search，v2 状态流）----------
+      search:
+        description: |-
+          告警丰富策略列表（v2 状态流 SearchMetricFillStrategyV2；分页；page / pageSize 在 body 里且必填——流程做
+          int(request.body.page) 转换）。query 是 CMDB 检索条件（如 {"objectId":"HOST"}），fields 非空时服务端追加
+          fillType / objectId / match / name / fields，缺省 [] = 全部；sort 缺省不加。返回项经流程映射成驼峰键：
+          instanceId / name / objectId / description / eventFilterType / eventFilterQuery / fillType / fields / order /
+          relatedResourceId / limit / metricDims / type，指标丰富策略另带 metrics[]（displayName 由采集服务补，补不到 =
+          metricName）与 match（conditionList 里的 value 是指标名时 displayName 同样补齐）。没有权限点校验。
+          🔴只要平台上有一条 fillType 为空的告警丰富策略，这个接口就对所有人返回 HTTP 500 {code:100010, ERR_UNKNOWN,
+          「cel exec err: undefined field 'data.fillType'」}（实测 2026-12-31，删掉那条策略后恢复）——排查时先用 CMDB 实例检索看
+          ALERT_METRIC_FILL_STRATEGY 里有没有没有 fillType 的实例。
+          实测：232 上 2 条；按 query.name 回读新建的策略 1 条。
+        method: POST
+        path: /api/v1/alert-rule/alert-metric-fill-strategy/search
+        params:
+          giraffe-contract-name: { in: header, type: string, required: true, description: "契约名：easyops.api.event_center.alert_rule.SearchAlertMetricFillStrategy（点号连接、不带版本；漏传 → 400，带版本 → 404）" }
+        body:
+          type: object
+          required: [page, pageSize]
+          description: "检索请求"
+          properties:
+            page:     { type: integer, description: "页码，从 1 起（必填）" }
+            pageSize: { type: integer, description: "每页条数（必填；CMDB 上限 3000）" }
+            query:    { type: object, additional_properties: true, description: "CMDB 检索条件，缺省不传 = 全部" }
+            fields:   { type: array, items: { type: string }, description: "返回字段；缺省 = 全部" }
+            sort:     { type: array, items: { type: object, additional_properties: true }, description: "排序；缺省不传" }
+        response:
+          type: object
+          description: "{ code, codeExplain, error, data: { page, pageSize, total, list: [策略（驼峰键）] } }"
+          properties:
+            code: { type: integer, description: "0=成功" }
+            data:
+              type: object
+              properties:
+                total:    { type: integer, description: "总数" }
+                page:     { type: integer, description: "页码" }
+                pageSize: { type: integer, description: "每页条数（驼峰）" }
+                list:
+                  type: array
+                  items: { type: object, additional_properties: true }
+        pagination:
+          type: offset
+          page_in: body
+          items_path: data.list
+          page_param: page
+          size_param: pageSize
+          size: 1
+
+      # ---------- 新建（POST /api/v1/alert-rule/alert-metric-fill-strategy）----------
+      create:
+        description: |-
+          [写操作] 新建告警丰富策略。契约必填 name / objectId / eventFilterType / eventFilterQuery / fillType / match；
+          流程的必填检查只有三条，实测 2026-12-31 的表现（都不是走页面上那条「fillType不能为空」）：
+          · fillType 这个键不存在 → HTTP 500 {code:100010, ERR_UNKNOWN, 「exec expr err … undefined field 'request.body.fillType'」}
+            （流程在同一条表达式里直接比较 request.body.fillType，键不存在就报表达式错误）；什么都没写。
+          · fillType=metric 且没有 metrics 键、或 metrics=[] → HTTP 400 {code:100000, ERR_INVALID_ARGUMENT, 「metrics不能为空」}。
+          · fillType=metric 且没有 type 键、或 type=relation 而 relatedResourceId 为 "" → HTTP 400「relatedResourceId不能为空」
+            （type 缺失与 relatedResourceId 为空是同一条报错）。
+          · 🔴fillType 给空串 "" → exit 0、能建出来（接口不校验取值），但会让 search 整个接口 500（见 search）——绝对不要这样写。
+          其余字段缺省：description ""、match []、type ""、relatedResourceId ""、metrics / metricDims / order / fields []、
+          limit 0（按模板创建写 -1）。重名：objectId + name 查重 →「名称不能重复」(400)。
+          不校验 metrics 里的指标是否存在、不校验 type 取值。整体提交（一次 CreateInstance）。
+          副作用：系统事件「【系统事件】<user>用户新建了告警丰富 <name>」（resource=metric_fill_rule）。不同步评估引擎。
+          🔴流程里没有权限点校验（别的策略 create 都有 monitor:configuration_manage）。返回 data = {instanceId, name}。
+          实测：fillType=resourceInfo、fields=[{id, type: alertResourceRelation, key: name, label}] 建出来后 search 回读一致
+          （fields 项多出 customQuery: null）。
+        method: POST
+        path: /api/v1/alert-rule/alert-metric-fill-strategy
+        params:
+          giraffe-contract-name: { in: header, type: string, required: true, description: "契约名：easyops.api.event_center.alert_rule.CreateAlertMetricFillStrategy（点号连接、不带版本；漏传 → 400，带版本 → 404）" }
+        body:
+          type: object
+          required: [name, objectId, fillType]
+          description: "新建告警丰富策略请求（字段语义见 objects.yaml#alert_metric_fill_strategy.fields；fillType 必须是 metric 或 resourceInfo，不能是空串）"
+          properties:
+            name:              { type: string, description: "策略名；同一模型内唯一（重名报「名称不能重复」）" }
+            objectId:          { type: string, description: "资源模型 ID" }
+            description:       { type: string, description: "描述；缺省 \"\"" }
+            fillType:          { type: string, enum: [metric, resourceInfo], description: "metric = 指标丰富；resourceInfo = 资源信息丰富。键不存在 → 500 表达式错误；空串能建出来但会让列表接口 500" }
+            type:              { type: string, description: "指标丰富专用：instance = 告警实例自己的其它指标 / relation = 关联资源上的指标（此时 relatedResourceId 必填）。fillType=metric 时这个键必须出现（缺 →「relatedResourceId不能为空」）" }
+            relatedResourceId: { type: string, description: "指标丰富且 type=relation 时必填：监控配置里「关联资源」的 ID" }
+            metrics:
+              type: array
+              description: "指标丰富专用：要带出的指标 [{metricName, metricUnit?, metricAlias?, displayName?}]，fillType=metric 时不能为空（缺或 [] →「metrics不能为空」）"
+              items: { type: object, additional_properties: true }
+            metricDims:        { type: array, items: { type: string }, description: "按哪些维度列表；缺省 []" }
+            order:             { type: array, items: { type: object, additional_properties: true }, description: "排序 [{name, order}]；缺省 []" }
+            limit:             { type: integer, description: "最多取多少行；缺省 0（平台按 2000 行）" }
+            fields:
+              type: array
+              description: "资源信息丰富专用：[{id, type, key, label, name?, customQuery?}]——id 是丰富出来的告警维度 ID，key 是从告警实例出发的关系路径（如 serviceSets.system.name）"
+              items: { type: object, additional_properties: true }
+            eventFilterType:   { type: string, description: "事件过滤类型：\"\" / all / query；契约必填" }
+            eventFilterQuery:  { type: object, additional_properties: true, description: "事件过滤条件（结构同告警条件策略）；契约必填，没有就给 {}" }
+            match:
+              type: object
+              description: "哪个告警指标触发丰富：{type: filter, filter: {instances: {objectId, type: all}, conditionGroup: [{conditionList: [{keyPath: metricName, comparator: eq, value: <告警指标名>}]}]}}；契约必填，不给 = 全部告警都带"
+              additional_properties: true
+        response:
+          type: object
+          description: "{ code, codeExplain, error, data: { instanceId, name } }"
+          properties:
+            code: { type: integer, description: "0=成功" }
+            data:
+              type: object
+              properties:
+                instanceId: { type: string, description: "新策略的实例 ID（13 位）" }
+                name:       { type: string, description: "回显请求的 name" }
+
+      # ---------- 更新（PUT /api/v1/alert-rule/alert-metric-fill-strategy/:instanceId，instanceId 在路径里）----------
+      update:
+        description: |-
+          [写操作] 更新告警丰富策略——🔴整体提交，且按 fillType 分两条支路、互斥写入：fillType=resourceInfo 时只写 fields，
+          match / type / relatedResourceId / metrics / metricDims / order / limit 被写成 [] / "" / -1；fillType=metric 时写
+          match / type / relatedResourceId / metrics / metricDims / order / limit，fields 写成 []。所以只给当前形态的字段即可，
+          混着给会被清掉。必填检查同 create（fillType / relatedResourceId / metrics 三条）；重名：objectId + name 查重、
+          排除自己（instanceId 在路径里，不在 body）。description 取请求原值。version 不变（流程没有写 version）。
+          副作用：系统事件「【系统事件】<user>用户修改了告警丰富 <name>」。不发权限校验（流程里没有）。
+          返回 data = {instanceId, name}。实测 2026-12-31：resourceInfo 形态改 fields[0].label 后 search 回读一致。
+        method: PUT
+        path: /api/v1/alert-rule/alert-metric-fill-strategy/{instanceId}
+        params:
+          instanceId: { in: path, type: string, required: true, description: "要更新的策略实例 ID（13 位）" }
+          giraffe-contract-name: { in: header, type: string, required: true, description: "契约名：easyops.api.event_center.alert_rule.UpdateAlertMetricFillStrategy（点号连接、不带版本；漏传 → 400，带版本 → 404）" }
+        body:
+          type: object
+          required: [name, objectId, fillType]
+          description: "更新告警丰富策略请求（整体提交；字段同 create，按 fillType 只给当前形态的字段）"
+          properties:
+            name:              { type: string, description: "策略名；同一模型内唯一" }
+            objectId:          { type: string, description: "资源模型 ID" }
+            description:       { type: string, description: "描述；取请求原值" }
+            fillType:          { type: string, enum: [metric, resourceInfo], description: "同 create（不能是空串）" }
+            type:              { type: string, description: "指标丰富专用，同 create" }
+            relatedResourceId: { type: string, description: "指标丰富专用，同 create" }
+            metrics:           { type: array, items: { type: object, additional_properties: true }, description: "指标丰富专用，同 create" }
+            metricDims:        { type: array, items: { type: string }, description: "指标丰富专用" }
+            order:             { type: array, items: { type: object, additional_properties: true }, description: "指标丰富专用" }
+            limit:             { type: integer, description: "指标丰富专用；resourceInfo 形态下平台写 -1" }
+            fields:            { type: array, items: { type: object, additional_properties: true }, description: "资源信息丰富专用，同 create" }
+            eventFilterType:   { type: string, description: "事件过滤类型" }
+            eventFilterQuery:  { type: object, additional_properties: true, description: "事件过滤条件" }
+            match:             { type: object, additional_properties: true, description: "指标丰富专用，同 create" }
+        response:
+          type: object
+          description: "{ code, codeExplain, error, data: { instanceId, name } }"
+          properties:
+            code: { type: integer, description: "0=成功" }
+            data:
+              type: object
+              properties:
+                instanceId: { type: string, description: "策略实例 ID" }
+                name:       { type: string, description: "策略名" }
+
+  # ---------------------------------------------------------------------------
+  # 资源：alert_notify_strategy —— 通知策略（ALERT_NOTIFY_STRATEGY，挂在告警规则上的那种）。
+  # 通知人五种来源、notifyConfigs 结构、模板变量见 objects.yaml#alert_notify_strategy 与
+  # formats/alert-kit/template-variables.yaml。旧的全局通知策略（_EVENT_NOTIFY_RULE）不在本清单。
+  # ---------------------------------------------------------------------------
+  alert_notify_strategy:
+    description: 通知策略（挂在告警规则上的「通知策略」）。按 objectId + name 唯一。notifyConfigs 按告警等级配通知方式与通知人；templates 是标题与内容的 pongo2 模板。create / update 是写操作，会发系统事件并同步资源监控配置；update 每次还会往历史模型 _EVENT_METRIC_THRESHOLD_HISTORY 存一份旧版本；给空数组的键不会存下来。
+    path: ""
+
+    operations:
+      # ---------- 列表（POST /api/v1/list_alert_notify_strategy）----------
+      list:
+        description: |-
+          通知策略列表（分页；page / pageSize 在 body 里且必填）。query 是 CMDB 检索条件（如 {"objectId":"HOST"}），
+          fields 缺省 [] = 全部，sort 缺省 []。返回项是 CMDB 实例原样（含 notifyConfigs / templates / effectiveTime /
+          repeatInterval / eventFilterType / eventFilterQuery 与反向关系 alert_rules / alert_group_rules）。
+          权限点 monitor:configuration_access。body 必须带 page:1。实测 2026-12-31：232 上 1 条；按 query.name 回读新建的策略 1 条。
+        method: POST
+        path: /api/v1/list_alert_notify_strategy
+        params:
+          giraffe-contract-name: { in: header, type: string, required: true, description: "契约名：easyops.api.event_center.alert_rule.ListAlertNotifyStrategy（点号连接、不带版本；漏传 → 400，带版本 → 404）" }
+        body:
+          type: object
+          required: [page, pageSize]
+          description: "列表请求"
+          properties:
+            page:     { type: integer, description: "页码，从 1 起（必填）" }
+            pageSize: { type: integer, description: "每页条数（必填；CMDB 上限 3000）" }
+            query:    { type: object, additional_properties: true, description: "CMDB 检索条件，缺省 {} = 全部" }
+            fields:   { type: array, items: { type: string }, description: "返回字段；缺省 [] = 全部" }
+            sort:     { type: array, items: { type: object, additional_properties: true }, description: "排序；缺省 []" }
+        response:
+          type: object
+          description: "{ code, codeExplain, error, data: { page, pageSize, total, list: [策略实例] } }"
+          properties:
+            code: { type: integer, description: "0=成功" }
+            data:
+              type: object
+              properties:
+                total:    { type: integer, description: "总数" }
+                page:     { type: integer, description: "页码" }
+                pageSize: { type: integer, description: "每页条数（驼峰）" }
+                list:
+                  type: array
+                  items: { type: object, additional_properties: true }
+        pagination:
+          type: offset
+          page_in: body
+          items_path: data.list
+          page_param: page
+          size_param: pageSize
+          size: 1
+
+      # ---------- 新建（POST /api/v1/alert_notify_strategy）----------
+      create:
+        description: |-
+          [写操作] 新建通知策略。契约没有标必填，但流程直接取 name / objectId / repeatInterval / eventFilterType 的值——
+          四个都要给（流程里没有必填检查，漏传会带着空值去建实例）。重名：objectId + name 查重 → ERR_INVALID_ARGUMENT
+          「名称不能重复」。缺省：description ""、eventFilterQuery / effectiveTime / notifyConfigs / templates 为 {} 与 []。
+          notifyConfigs 每项 {level, methods[], receiverStrategyList[]（通知组 ID）, receiverRelations[]（关系路径，如
+          serviceSets.system.owner）, receivers[]（登录名）, receiverGroups[]（用户组 ID，形如 :0123456789abc）}；
+          通知方式取值以目标环境启用的为准（msgsender 的 notify_method list），接口不校验。不校验通知组 ID、关系路径是否存在。
+          🔴实测 2026-12-31：notifyConfigs 里给空数组的键（methods / receivers / receiverGroups / receiverStrategyList /
+          receiverRelations 都是 []）不会存下来，回读只剩 {"level": "warning", "receiverOwners": null}——判断「这一档不通知」
+          要看 methods 键不存在或为空，不能只看是否为 []。
+          副作用：① 同步资源监控配置（resource_monitor 的 SyncResourceMonitorConfig，syncAction=upsert、syncType=[alert]，失败只记日志）；
+          ② 系统事件「【系统事件】<user>用户新建了通知策略<name>」（resource=notify_rule）。权限点 monitor:configuration_manage。
+          返回 data = {instanceId, objectId, name}。
+        method: POST
+        path: /api/v1/alert_notify_strategy
+        params:
+          giraffe-contract-name: { in: header, type: string, required: true, description: "契约名：easyops.api.event_center.alert_rule.CreateAlertNotifyStrategy（点号连接、不带版本；漏传 → 400，带版本 → 404）" }
+        body:
+          type: object
+          required: [name, objectId, repeatInterval, eventFilterType]
+          description: "新建通知策略请求（字段语义见 objects.yaml#alert_notify_strategy.fields）"
+          properties:
+            name:             { type: string, description: "策略名；同一模型内唯一（重名报「名称不能重复」）；页面上限 36 个字符" }
+            objectId:         { type: string, description: "适用的告警资源模型 ID" }
+            repeatInterval:   { type: integer, description: "重复通知间隔（分钟），0 不重复；没有缺省兜底，要给" }
+            eventFilterType:  { type: string, description: "适用于规则内的：all 全部事件 / group 分组事件 / query 事件过滤；没有缺省兜底，要给" }
+            description:      { type: string, description: "描述；缺省 \"\"" }
+            eventFilterQuery: { type: object, additional_properties: true, description: "事件过滤条件（eventFilterType=query 时写）；缺省 {}" }
+            effectiveTime:    { type: object, additional_properties: true, description: "通知时间 {type: static|calendar, …}；缺省 {}" }
+            notifyConfigs:
+              type: array
+              description: "按告警等级配通知：[{level: info|warning|critical|emergency, methods[], receiverStrategyList[], receiverRelations[], receivers[], receiverGroups[]}]；某一档 methods 为空 = 这档不通知；空数组不会存下来"
+              items: { type: object, additional_properties: true }
+            templates:
+              type: object
+              additional_properties: true
+              description: "通知模板：{subjectTemplate, contentTemplate, recoverySubjectTemplate, recoveryContentTemplate}；变量见 formats/alert-kit/template-variables.yaml；语法错误平台不拦截"
+        response:
+          type: object
+          description: "{ code, codeExplain, error, data: { instanceId, objectId, name } }"
+          properties:
+            code: { type: integer, description: "0=成功" }
+            data:
+              type: object
+              properties:
+                instanceId: { type: string, description: "新策略的实例 ID（13 位）" }
+                objectId:   { type: string, description: "回显请求的 objectId" }
+                name:       { type: string, description: "回显请求的 name" }
+
+      # ---------- 更新（PUT /api/v1/alert_notify_strategy，instanceId 在 body 里）----------
+      update:
+        description: |-
+          [写操作] 更新通知策略——🔴整体提交：name / objectId / repeatInterval / eventFilterType / eventFilterQuery /
+          effectiveTime / notifyConfigs / templates 取请求原值（repeatInterval 缺省 0、description 缺省 null），
+          instanceId 在 body 里（不在路径里）；流程里没有必填检查，先 list 读回现状再整体提交（去掉反向关系 alert_rules /
+          alert_group_rules 两个键）。重名：objectId + name 查重、排除自己 →「名称不能重复」。
+          副作用：① 🔴每次更新先把旧版本写进历史模型 _EVENT_METRIC_THRESHOLD_HISTORY（唯一键 ruleId + version，
+          importMetadata=false）——这些历史记录不随策略删除而删除，删策略时它们留在平台上；② 同步资源监控配置；
+          ③ 系统事件「【系统事件】<user>用户修改了通知策略<instanceId>」（注意带的是实例 ID 不是名字），context 带修改前后差异。
+          权限点 monitor:configuration_manage。返回 data = {instanceId, name, objectId}。
+          实测 2026-12-31：把 list 回读的条目补上 instanceId、改 contentTemplate 后提交，回读一致。
+        method: PUT
+        path: /api/v1/alert_notify_strategy
+        params:
+          giraffe-contract-name: { in: header, type: string, required: true, description: "契约名：easyops.api.event_center.alert_rule.UpdateAlertNotifyStrategy（点号连接、不带版本；漏传 → 400，带版本 → 404）" }
+        body:
+          type: object
+          required: [instanceId, name, objectId, repeatInterval, eventFilterType]
+          description: "更新通知策略请求（整体提交；字段同 create，另加 instanceId）"
+          properties:
+            instanceId:       { type: string, description: "要更新的策略实例 ID（13 位）" }
+            name:             { type: string, description: "策略名；同一模型内唯一" }
+            objectId:         { type: string, description: "适用的告警资源模型 ID" }
+            repeatInterval:   { type: integer, description: "重复通知间隔（分钟）" }
+            eventFilterType:  { type: string, description: "all / group / query" }
+            description:      { type: string, description: "描述" }
+            eventFilterQuery: { type: object, additional_properties: true, description: "事件过滤条件" }
+            effectiveTime:    { type: object, additional_properties: true, description: "通知时间" }
+            notifyConfigs:    { type: array, items: { type: object, additional_properties: true }, description: "同 create" }
+            templates:        { type: object, additional_properties: true, description: "同 create" }
+        response:
+          type: object
+          description: "{ code, codeExplain, error, data: { instanceId, name, objectId } }"
+          properties:
+            code: { type: integer, description: "0=成功" }
+            data:
+              type: object
+              properties:
+                instanceId: { type: string, description: "策略实例 ID" }
+                name:       { type: string, description: "策略名" }
+                objectId:   { type: string, description: "资源模型 ID" }
+
+  # ---------------------------------------------------------------------------
+  # 资源：alert_group_strategy —— 分组压缩策略（ALERT_GROUP_STRATEGY，挂在告警规则上的）。
+  # 导入工具暂不支持这一类（在页面上配）；字段见 objects.yaml#alert_event_strategy。
+  # 另有 5.0 的全局分组规则（/api/v1/alert-group-rule/*，ALERT_GROUP_RULE）不在本清单。
+  # ---------------------------------------------------------------------------
+  alert_group_strategy:
+    description: 分组压缩策略（挂在告警规则上的那种）。按 objectId + name 唯一。list 没有权限点校验；create / update 是写操作，会发系统事件。导入工具暂不支持这一类，字段见 objects.yaml#alert_event_strategy。create / update 未实测。
+    path: ""
+
+    operations:
+      # ---------- 列表（POST /api/v1/list_alert_group_strategy）----------
+      list:
+        description: |-
+          分组压缩策略列表（分页；page / pageSize 在 body 里且必填）。query 是 CMDB 检索条件（如 {"objectId":"HOST"}），
+          fields 缺省 [] = 全部，sort 缺省 []。返回项是 CMDB 实例原样。🔴流程里没有权限点校验。body 必须带 page:1。
+          实测 2026-12-31：232 上 0 条（exit 0、stdout 空、stderr 无 total）。
+        method: POST
+        path: /api/v1/list_alert_group_strategy
+        params:
+          giraffe-contract-name: { in: header, type: string, required: true, description: "契约名：easyops.api.event_center.alert_rule.ListAlertGroupStrategy（点号连接、不带版本；漏传 → 400，带版本 → 404）" }
+        body:
+          type: object
+          required: [page, pageSize]
+          description: "列表请求"
+          properties:
+            page:     { type: integer, description: "页码，从 1 起（必填）" }
+            pageSize: { type: integer, description: "每页条数（必填；CMDB 上限 3000）" }
+            query:    { type: object, additional_properties: true, description: "CMDB 检索条件，缺省 {} = 全部" }
+            fields:   { type: array, items: { type: string }, description: "返回字段；缺省 [] = 全部" }
+            sort:     { type: array, items: { type: object, additional_properties: true }, description: "排序；缺省 []" }
+        response:
+          type: object
+          description: "{ code, codeExplain, error, data: { page, pageSize, total, list: [策略实例] } }"
+          properties:
+            code: { type: integer, description: "0=成功" }
+            data:
+              type: object
+              properties:
+                total:    { type: integer, description: "总数" }
+                page:     { type: integer, description: "页码" }
+                pageSize: { type: integer, description: "每页条数（驼峰）" }
+                list:
+                  type: array
+                  items: { type: object, additional_properties: true }
+        pagination:
+          type: offset
+          page_in: body
+          items_path: data.list
+          page_param: page
+          size_param: pageSize
+          size: 1
+
+      # ---------- 新建（POST /api/v1/alert_group_strategy）----------
+      create:
+        description: |-
+          [写操作·未实测] 新建分组压缩策略。契约必填 objectId / name / groupType / originNotifyDenied / groupWait / groupInterval /
+          eventFilterType / groupBy；流程里没有必填检查，八个都要给（取请求原值）。重名：objectId + name 查重 →
+          ERR_INVALID_ARGUMENT「名称不能重复」。缺省：description ""、eventFilterQuery {}、upgradeCondition {}。
+          副作用：系统事件「【系统事件】<user>用户新建了告警规则关联的分组压缩 <name>」（resource=group_rule）。
+          权限点 monitor:configuration_manage。返回 data = {instanceId, name}。
+        method: POST
+        path: /api/v1/alert_group_strategy
+        params:
+          giraffe-contract-name: { in: header, type: string, required: true, description: "契约名：easyops.api.event_center.alert_rule.CreateAlertGroupStrategy（点号连接、不带版本；漏传 → 400，带版本 → 404）" }
+        body:
+          type: object
+          required: [objectId, name, groupType, originNotifyDenied, groupWait, groupInterval, eventFilterType, groupBy]
+          description: "新建分组压缩策略请求（字段语义与取值见 objects.yaml#alert_event_strategy）"
+          properties:
+            objectId:            { type: string, description: "资源模型 ID" }
+            name:                { type: string, description: "策略名；同一模型内唯一（重名报「名称不能重复」）" }
+            groupType:           { type: string, description: "分组方式；取值见 formats/alert-kit/alert-rule-template.yaml#enums" }
+            originNotifyDenied:  { type: boolean, description: "是否不再发分组内原始事件的通知（原始告警通知被抑制）" }
+            groupWait:           { type: integer, description: "分组等待时间" }
+            groupInterval:       { type: integer, description: "分组间隔" }
+            eventFilterType:     { type: string, description: "事件过滤类型：all / query / group" }
+            groupBy:             { type: array, items: { type: string }, description: "按哪些字段分组（事件 context 的键，如 alertDims.<维度ID>）" }
+            description:         { type: string, description: "描述；缺省 \"\"" }
+            eventFilterQuery:    { type: object, additional_properties: true, description: "事件过滤条件；缺省 {}" }
+            upgradeCondition:    { type: object, additional_properties: true, description: "告警升级 {enable, level, duration, notifyMethod, receiverGroup}；缺省 {}" }
+        response:
+          type: object
+          description: "{ code, codeExplain, error, data: { instanceId, name } }"
+          properties:
+            code: { type: integer, description: "0=成功" }
+            data:
+              type: object
+              properties:
+                instanceId: { type: string, description: "新策略的实例 ID（13 位）" }
+                name:       { type: string, description: "回显请求的 name" }
+
+      # ---------- 更新（PUT /api/v1/alert_group_strategy，instanceId 在 body 里）----------
+      update:
+        description: |-
+          [写操作·未实测] 更新分组压缩策略——🔴整体提交：instanceId 在 body 里；name / objectId / groupType / originNotifyDenied /
+          groupWait / groupInterval / eventFilterType / groupBy / description / eventFilterQuery / upgradeCondition 全部取请求原值
+          （流程里没有缺省兜底），先 list 读回现状再整体提交。重名：objectId + name 查重、排除自己 →「名称不能重复」。
+          副作用：系统事件「【系统事件】<user>用户修改了告警规则关联的分组压缩 <name>」，context 带修改前后差异。
+          权限点 monitor:configuration_manage。返回 data = {instanceId, name}。
+        method: PUT
+        path: /api/v1/alert_group_strategy
+        params:
+          giraffe-contract-name: { in: header, type: string, required: true, description: "契约名：easyops.api.event_center.alert_rule.UpdateAlertGroupStrategy（点号连接、不带版本；漏传 → 400，带版本 → 404）" }
+        body:
+          type: object
+          required: [instanceId, objectId, name, groupType, originNotifyDenied, groupWait, groupInterval, eventFilterType, groupBy]
+          description: "更新分组压缩策略请求（整体提交；字段同 create，另加 instanceId）"
+          properties:
+            instanceId:          { type: string, description: "要更新的策略实例 ID（13 位）" }
+            objectId:            { type: string, description: "资源模型 ID" }
+            name:                { type: string, description: "策略名；同一模型内唯一" }
+            groupType:           { type: string, description: "分组方式" }
+            originNotifyDenied:  { type: boolean, description: "是否不再发分组内原始事件的通知" }
+            groupWait:           { type: integer, description: "分组等待时间" }
+            groupInterval:       { type: integer, description: "分组间隔" }
+            eventFilterType:     { type: string, description: "事件过滤类型" }
+            groupBy:             { type: array, items: { type: string }, description: "按哪些字段分组" }
+            description:         { type: string, description: "描述" }
+            eventFilterQuery:    { type: object, additional_properties: true, description: "事件过滤条件" }
+            upgradeCondition:    { type: object, additional_properties: true, description: "告警升级" }
+        response:
+          type: object
+          description: "{ code, codeExplain, error, data: { instanceId, name } }"
+          properties:
+            code: { type: integer, description: "0=成功" }
+            data:
+              type: object
+              properties:
+                instanceId: { type: string, description: "策略实例 ID" }
+                name:       { type: string, description: "策略名" }
+
+  # ---------------------------------------------------------------------------
+  # 资源：alert_notify_block_strategy —— 通知屏蔽策略（ALERT_NOTIFY_BLOCK_STRATEGY，挂在告警规则上的）。
+  # 独立的「告警屏蔽」对象（5.0 的 ALERT_NOTIFY_BLOCK_RULE，/api/v1/notify-block-rule/*）不在本清单。
+  # 字段（blockTime 的两种形态、blockNotifyMethods）见 objects.yaml#alert_event_strategy。
+  # ---------------------------------------------------------------------------
+  alert_notify_block_strategy:
+    description: 通知屏蔽策略（挂在告警规则上的那种）。按 objectId + name 唯一；重名的错误码是 ERR_ALREADY_EXISTS（别类是 ERR_INVALID_ARGUMENT），文案相同「名称不能重复」。list 没有权限点校验；create / update 是写操作，会发系统事件。create / update 未实测。
+    path: ""
+
+    operations:
+      # ---------- 列表（POST /api/v1/list_alert_notify_block_strategy）----------
+      list:
+        description: |-
+          通知屏蔽策略列表（分页；page / pageSize 在 body 里且必填）。query 是 CMDB 检索条件，fields 缺省 [] = 全部，
+          sort 缺省 []。返回项是 CMDB 实例原样。🔴流程里没有权限点校验。body 必须带 page:1。
+          实测 2026-12-31：232 上 0 条。
+        method: POST
+        path: /api/v1/list_alert_notify_block_strategy
+        params:
+          giraffe-contract-name: { in: header, type: string, required: true, description: "契约名：easyops.api.event_center.alert_rule.ListAlertNotifyBlockStrategy（点号连接、不带版本；漏传 → 400，带版本 → 404）" }
+        body:
+          type: object
+          required: [page, pageSize]
+          description: "列表请求"
+          properties:
+            page:     { type: integer, description: "页码，从 1 起（必填）" }
+            pageSize: { type: integer, description: "每页条数（必填；CMDB 上限 3000）" }
+            query:    { type: object, additional_properties: true, description: "CMDB 检索条件，缺省 {} = 全部" }
+            fields:   { type: array, items: { type: string }, description: "返回字段；缺省 [] = 全部" }
+            sort:     { type: array, items: { type: object, additional_properties: true }, description: "排序；缺省 []" }
+        response:
+          type: object
+          description: "{ code, codeExplain, error, data: { page, pageSize, total, list: [策略实例] } }"
+          properties:
+            code: { type: integer, description: "0=成功" }
+            data:
+              type: object
+              properties:
+                total:    { type: integer, description: "总数" }
+                page:     { type: integer, description: "页码" }
+                pageSize: { type: integer, description: "每页条数（驼峰）" }
+                list:
+                  type: array
+                  items: { type: object, additional_properties: true }
+        pagination:
+          type: offset
+          page_in: body
+          items_path: data.list
+          page_param: page
+          size_param: pageSize
+          size: 1
+
+      # ---------- 新建（POST /api/v1/alert_notify_block_strategy）----------
+      create:
+        description: |-
+          [写操作·未实测] 新建通知屏蔽策略。契约必填 name / eventFilterType / blockTime / objectId。🔴服务端把请求体原样存成实例
+          （instance = request.body）——body 里多出来的键也会落库，只给模型里有的字段。重名：objectId + name 查重 →
+          ERR_ALREADY_EXISTS「名称不能重复」（流程 checkDuplicateName 的错误码，别类是 ERR_INVALID_ARGUMENT）。
+          不校验 blockTime 的时间格式（流程里没有）。副作用：系统事件「【系统事件】<user>用户新建了通知屏蔽<name>」
+          （resource=notify_block_rule）。权限点 monitor:configuration_manage。返回 data = {instanceId, name, objectId}。
+        method: POST
+        path: /api/v1/alert_notify_block_strategy
+        params:
+          giraffe-contract-name: { in: header, type: string, required: true, description: "契约名：easyops.api.event_center.alert_rule.CreateAlertNotifyBlockStrategy（点号连接、不带版本；漏传 → 400，带版本 → 404）" }
+        body:
+          type: object
+          required: [name, eventFilterType, blockTime, objectId]
+          description: "新建通知屏蔽策略请求（字段语义见 objects.yaml#alert_event_strategy）——只给模型里有的字段，整个请求体会原样落库"
+          properties:
+            name:                { type: string, description: "策略名；同一模型内唯一（重名报 ERR_ALREADY_EXISTS「名称不能重复」）" }
+            objectId:            { type: string, description: "资源模型 ID" }
+            eventFilterType:     { type: string, description: "事件过滤类型：all / query" }
+            description:         { type: string, description: "描述；可选" }
+            blockTime:
+              type: object
+              additional_properties: true
+              description: "屏蔽时间：{type: disposable（一次性，blockStartTime / blockEndTime）| recycling（周期，effectiveTime + blockTimeRange[]）， …}；取值见 formats/alert-kit/alert-rule-template.yaml#strategies"
+            eventFilterQuery:    { type: object, additional_properties: true, description: "事件过滤条件；可选" }
+            match:               { type: object, additional_properties: true, description: "匹配条件 {type, ruleId?, filter{…}}；可选" }
+            blockNotifyMethods:  { type: array, items: { type: string }, description: "被屏蔽的通知方式；可选" }
+        response:
+          type: object
+          description: "{ code, codeExplain, error, data: { instanceId, name, objectId } }"
+          properties:
+            code: { type: integer, description: "0=成功" }
+            data:
+              type: object
+              properties:
+                instanceId: { type: string, description: "新策略的实例 ID（13 位）" }
+                name:       { type: string, description: "回显请求的 name" }
+                objectId:   { type: string, description: "回显请求的 objectId" }
+
+      # ---------- 更新（PUT /api/v1/alert_notify_block_strategy，instanceId 在 body 里）----------
+      update:
+        description: |-
+          [写操作·未实测] 更新通知屏蔽策略——🔴整体提交：instanceId 在 body 里；objectId / name / eventFilterType / description /
+          blockTime / eventFilterQuery / match 取请求原值，blockNotifyMethods 缺省 []，先 list 读回现状再整体提交。
+          重名：objectId + name 查重、排除自己 →「名称不能重复」。副作用：系统事件「【系统事件】<user>用户修改了通知屏蔽<instanceId>」
+          （带的是实例 ID）。权限点 monitor:configuration_manage。返回 data = {objectId, name, instanceId}。
+        method: PUT
+        path: /api/v1/alert_notify_block_strategy
+        params:
+          giraffe-contract-name: { in: header, type: string, required: true, description: "契约名：easyops.api.event_center.alert_rule.UpdateAlertNotifyBlockStrategy（点号连接、不带版本；漏传 → 400，带版本 → 404）" }
+        body:
+          type: object
+          required: [instanceId, objectId, name, eventFilterType]
+          description: "更新通知屏蔽策略请求（整体提交；字段同 create，另加 instanceId）"
+          properties:
+            instanceId:          { type: string, description: "要更新的策略实例 ID（13 位）" }
+            objectId:            { type: string, description: "资源模型 ID" }
+            name:                { type: string, description: "策略名；同一模型内唯一" }
+            eventFilterType:     { type: string, description: "事件过滤类型" }
+            description:         { type: string, description: "描述" }
+            blockTime:           { type: object, additional_properties: true, description: "屏蔽时间" }
+            eventFilterQuery:    { type: object, additional_properties: true, description: "事件过滤条件" }
+            match:               { type: object, additional_properties: true, description: "匹配条件" }
+            blockNotifyMethods:  { type: array, items: { type: string }, description: "被屏蔽的通知方式；缺省 []" }
+        response:
+          type: object
+          description: "{ code, codeExplain, error, data: { objectId, name, instanceId } }"
+          properties:
+            code: { type: integer, description: "0=成功" }
+            data:
+              type: object
+              properties:
+                instanceId: { type: string, description: "策略实例 ID" }
+                name:       { type: string, description: "策略名" }
+                objectId:   { type: string, description: "资源模型 ID" }
+
+  # ---------------------------------------------------------------------------
+  # 资源：alert_notify_inhibit_strategy —— 通知抑制策略（ALERT_NOTIFY_INHIBIT_STRATEGY，挂在告警规则上的）。
+  # source 的 type 服务端固定写 some、alertResourceType 缺省 relate。字段见 objects.yaml#alert_event_strategy。
+  # ---------------------------------------------------------------------------
+  alert_notify_inhibit_strategy:
+    description: 通知抑制策略（挂在告警规则上的那种）。按 objectId + name 唯一。list 没有权限点校验；create / update 是写操作，会发系统事件。create / update 未实测。
+    path: ""
+
+    operations:
+      # ---------- 列表（POST /api/v1/list_alert_notify_inhibit_strategy）----------
+      list:
+        description: |-
+          通知抑制策略列表（分页；page / pageSize 在 body 里且必填）。query 是 CMDB 检索条件，fields 缺省 [] = 全部，
+          sort 缺省 []。返回项经流程映射并补缺省：description ""、eventFilterType all、inhibitWait 0、eventFilterQuery 的缺省
+          结构 {type: filter, filter: {conditionGroup: [{conditionList: []}]}}、source.type 固定 some、source.alertResourceType 缺省 relate。
+          🔴流程里没有权限点校验。body 必须带 page:1。实测 2026-12-31：232 上 0 条。
+        method: POST
+        path: /api/v1/list_alert_notify_inhibit_strategy
+        params:
+          giraffe-contract-name: { in: header, type: string, required: true, description: "契约名：easyops.api.event_center.alert_rule.ListAlertNotifyInhibitStrategy（点号连接、不带版本；漏传 → 400，带版本 → 404）" }
+        body:
+          type: object
+          required: [page, pageSize]
+          description: "列表请求"
+          properties:
+            page:     { type: integer, description: "页码，从 1 起（必填）" }
+            pageSize: { type: integer, description: "每页条数（必填；CMDB 上限 3000）" }
+            query:    { type: object, additional_properties: true, description: "CMDB 检索条件，缺省 {} = 全部" }
+            fields:   { type: array, items: { type: string }, description: "返回字段；缺省 [] = 全部" }
+            sort:     { type: array, items: { type: object, additional_properties: true }, description: "排序；缺省 []" }
+        response:
+          type: object
+          description: "{ code, codeExplain, error, data: { page, pageSize, total, list: [策略（补了缺省值）] } }"
+          properties:
+            code: { type: integer, description: "0=成功" }
+            data:
+              type: object
+              properties:
+                total:    { type: integer, description: "总数" }
+                page:     { type: integer, description: "页码" }
+                pageSize: { type: integer, description: "每页条数（驼峰）" }
+                list:
+                  type: array
+                  items: { type: object, additional_properties: true }
+        pagination:
+          type: offset
+          page_in: body
+          items_path: data.list
+          page_param: page
+          size_param: pageSize
+          size: 1
+
+      # ---------- 新建（POST /api/v1/alert_notify_inhibit_strategy）----------
+      create:
+        description: |-
+          [写操作·未实测] 新建通知抑制策略。契约必填 name / objectId / inhibitWait / eventFilterType；流程里没有必填检查，
+          source 也是直接取请求值——五个都要给。重名：objectId + name 查重 → ERR_INVALID_ARGUMENT「名称不能重复」。
+          缺省：description ""、eventFilterQuery {}。source 的 type 服务端不强制（update 时才固定写 some）。
+          副作用：系统事件「【系统事件】<user>用户新建了告警抑制<name>」（resource=inhibit_rule）。权限点 monitor:configuration_manage。
+          返回 data = {instanceId, name}。
+        method: POST
+        path: /api/v1/alert_notify_inhibit_strategy
+        params:
+          giraffe-contract-name: { in: header, type: string, required: true, description: "契约名：easyops.api.event_center.alert_rule.CreateAlertNotifyInhibitStrategy（点号连接、不带版本；漏传 → 400，带版本 → 404）" }
+        body:
+          type: object
+          required: [name, objectId, inhibitWait, eventFilterType, source]
+          description: "新建通知抑制策略请求（字段语义见 objects.yaml#alert_event_strategy）"
+          properties:
+            name:             { type: string, description: "策略名；同一模型内唯一（重名报「名称不能重复」）" }
+            objectId:         { type: string, description: "资源模型 ID" }
+            inhibitWait:      { type: integer, description: "抑制等待时间" }
+            eventFilterType:  { type: string, description: "事件过滤类型：all / query" }
+            description:      { type: string, description: "描述；缺省 \"\"" }
+            source:
+              type: object
+              additional_properties: true
+              description: "抑制来源：{type, relatedResourceId?, metricNames[], alertResourceType}——哪些资源 / 指标的告警作为抑制源；取值见 formats/alert-kit/alert-rule-template.yaml#strategies"
+            eventFilterQuery: { type: object, additional_properties: true, description: "事件过滤条件（被抑制的那一侧）；缺省 {}" }
+        response:
+          type: object
+          description: "{ code, codeExplain, error, data: { instanceId, name } }"
+          properties:
+            code: { type: integer, description: "0=成功" }
+            data:
+              type: object
+              properties:
+                instanceId: { type: string, description: "新策略的实例 ID（13 位）" }
+                name:       { type: string, description: "回显请求的 name" }
+
+      # ---------- 更新（PUT /api/v1/alert_notify_inhibit_strategy，instanceId 在 body 里）----------
+      update:
+        description: |-
+          [写操作·未实测] 更新通知抑制策略——🔴整体提交：契约把 instanceId / name / objectId / inhibitWait / eventFilterType / description /
+          source / eventFilterQuery 都标成必填，流程取请求原值（source 里没给的键写 "" 与 []，type 强制 some、alertResourceType 缺省 relate）；
+          instanceId 在 body 里。重名：objectId + name 查重、排除自己 →「名称不能重复」。
+          副作用：系统事件「【系统事件】<user>用户修改了告警抑制<name>」。🔴流程里没有权限点校验（checkPerm 步骤不存在）。
+          返回 data = {instanceId, name}。
+        method: PUT
+        path: /api/v1/alert_notify_inhibit_strategy
+        params:
+          giraffe-contract-name: { in: header, type: string, required: true, description: "契约名：easyops.api.event_center.alert_rule.UpdateAlertNotifyInhibitStrategy（点号连接、不带版本；漏传 → 400，带版本 → 404）" }
+        body:
+          type: object
+          required: [instanceId, name, objectId, inhibitWait, eventFilterType, source]
+          description: "更新通知抑制策略请求（整体提交；字段同 create，另加 instanceId）"
+          properties:
+            instanceId:       { type: string, description: "要更新的策略实例 ID（13 位）" }
+            name:             { type: string, description: "策略名；同一模型内唯一" }
+            objectId:         { type: string, description: "资源模型 ID" }
+            inhibitWait:      { type: integer, description: "抑制等待时间" }
+            eventFilterType:  { type: string, description: "事件过滤类型" }
+            description:      { type: string, description: "描述" }
+            source:           { type: object, additional_properties: true, description: "抑制来源" }
+            eventFilterQuery: { type: object, additional_properties: true, description: "事件过滤条件" }
+        response:
+          type: object
+          description: "{ code, codeExplain, error, data: { instanceId, name } }"
+          properties:
+            code: { type: integer, description: "0=成功" }
+            data:
+              type: object
+              properties:
+                instanceId: { type: string, description: "策略实例 ID" }
+                name:       { type: string, description: "策略名" }
+
+  # ---------------------------------------------------------------------------
+  # 资源：alert_rule_strategy —— 七类策略的通用删除入口（一个接口，路径里的 type 选策略类型）。
+  # 规则本体用 alert_rule delete。删除不检查策略是否仍被规则引用。
+  # ---------------------------------------------------------------------------
+  alert_rule_strategy:
+    description: 七类策略的通用删除接口。路径参数 type 选策略类型（七个取值见 delete 的说明），instanceId 是策略实例 ID。只删这一个实例；不检查它是否还挂在某条规则上，规则的关系字段里会留下一个失效的 ID——删之前先确认没有规则在用它。
+    path: ""
+
+    operations:
+      # ---------- 删除（DELETE /api/v1/alert-rule/general-delete/:type/:instanceId）----------
+      delete:
+        description: |-
+          [写操作] 删除一个策略实例。type 只能是七个值之一，否则 HTTP 400 {code:100000, ERR_INVALID_ARGUMENT, 「策略类型错误」}
+          （实测 2026-12-31）：alertConditionStrategy（告警条件）/ alertGroupStrategy（分组压缩）/ alertMetricFillStrategy（告警丰富）/
+          alertNotifyBlockStrategy（通知屏蔽）/ alertNotifyInhibitStrategy（通知抑制）/ alertNotifyStrategy（通知策略）/
+          cmdbInstancesStrategy（监控目标）。位置参数的顺序 = 路径里占位符的顺序：先 type、后 instanceId。
+          不检查策略是否仍被规则引用；不发系统事件；🔴流程里没有权限点校验（validate → checkStrategy → delete）。
+          副作用：只有 alertConditionStrategy 会同步规则状态（UpsertAlertRuleStates，deleteInstanceIds = 这个策略），
+          其它六类只删实例。返回 data = {id}（回显路径里的 instanceId）。实测：四类策略各删一个后列表里已无此 ID。
+        method: DELETE
+        path: /api/v1/alert-rule/general-delete/{type}/{instanceId}
+        params:
+          type:       { in: path, type: string, required: true, enum: [alertConditionStrategy, alertGroupStrategy, alertMetricFillStrategy, alertNotifyBlockStrategy, alertNotifyInhibitStrategy, alertNotifyStrategy, cmdbInstancesStrategy], description: "策略类型（第一个位置参数）：alertConditionStrategy 告警条件 / alertGroupStrategy 分组压缩 / alertMetricFillStrategy 告警丰富 / alertNotifyBlockStrategy 通知屏蔽 / alertNotifyInhibitStrategy 通知抑制 / alertNotifyStrategy 通知策略 / cmdbInstancesStrategy 监控目标" }
+          instanceId: { in: path, type: string, required: true, description: "策略实例 ID（13 位，第二个位置参数）" }
+          giraffe-contract-name: { in: header, type: string, required: true, description: "契约名：easyops.api.event_center.alert_rule.DeleteStrategy（点号连接、不带版本；漏传 → 400，带版本 → 404）" }
+        response:
+          type: object
+          description: "{ code, codeExplain, error, data: { id } }"
+          properties:
+            code: { type: integer, description: "0=成功" }
+            data:
+              type: object
+              properties:
+                id: { type: string, description: "被删策略的实例 ID" }
+
+  # ---------------------------------------------------------------------------
+  # 资源：alert_rule_template —— 平台自带的告警规则模板（ALERT_RULE_TEMPLATE）。
+  # 模板在页面「告警规则 → 告警规则模板」一键初始化后才有数据；create_rule_by_template 是「按模板新建」的后端，
+  # 一次建出整条规则。list_resources 实测过（232 上模板没初始化，返回空列表）；get 与 create_rule_by_template 未实测。
+  # ---------------------------------------------------------------------------
+  alert_rule_template:
+    description: 平台自带的告警规则模板（页面「告警规则 → 告警规则模板」，模型 ALERT_RULE_TEMPLATE）。list_resources 列出有模板的资源对象，get 取一个模板的内容，create_rule_by_template 按模板一次建出整条规则。list_resources 实测过；get 与 create_rule_by_template 未实测。
+    path: ""
+
+    operations:
+      # ---------- 有模板的资源对象（GET /api/v1/alert_rule_template/list_resources）----------
+      list_resources:
+        description: |-
+          列出有告警规则模板的资源对象（页面「按模板新建」的资源对象下拉）。query 可选 objectName（模糊）、enabled。
+          返回 data = {list: [{objectId, objectName, enabled, metricCount, templateName, templateId, category, icon}]}，
+          不分页（内部 _RES_MONITOR_CONFIG 每页 3000）。没有权限点校验。
+          实测 2026-12-31：232 上 ALERT_RULE_TEMPLATE 没有实例（模板没初始化），返回 {code:0, codeExplain:"", data:{list:[]}, error:""}。
+        method: GET
+        path: /api/v1/alert_rule_template/list_resources
+        params:
+          objectName: { in: query, type: string, description: "按资源对象名过滤" }
+          enabled:    { in: query, type: string, description: "按启用状态过滤（true / false）" }
+          giraffe-contract-name: { in: header, type: string, required: true, description: "契约名：easyops.api.event_center.alert_rule.ListAlertTemplateResource（点号连接、不带版本；漏传 → 400，带版本 → 404）" }
+        response:
+          type: object
+          description: "{ code, codeExplain, error, data: { list: [{objectId, objectName, enabled, metricCount, templateName, templateId, category, icon}] } }"
+          properties:
+            code: { type: integer, description: "0=成功" }
+            data:
+              type: object
+              properties:
+                list:
+                  type: array
+                  items: { type: object, additional_properties: true }
+
+      # ---------- 模板详情（GET /api/v1/alert_rule_template/:instanceId）----------
+      get:
+        description: |-
+          【未实测】告警规则模板详情：name / objectId / priority / ruleNameRegex / cmdbInstancesStrategy{…} /
+          alertConditionStrategies[]（指标显示名由采集服务补）/ alertNotifyStrategy / alertGroupStrategy /
+          alertMetricFillStrategies[] / relatedObjects[]（appSystemPath / appPath / serviceSetPath）/ objectName。
+          没有权限点校验。实例 ID 从 list_resources 的 templateId 取（232 上没有模板，没法实测）。
+        method: GET
+        path: /api/v1/alert_rule_template/{instanceId}
+        params:
+          instanceId: { in: path, type: string, required: true, description: "模板实例 ID（list_resources 返回的 templateId）" }
+          giraffe-contract-name: { in: header, type: string, required: true, description: "契约名：easyops.api.event_center.alert_rule.GetAlertRuleTemplate（点号连接、不带版本；漏传 → 400，带版本 → 404）" }
+        response:
+          type: object
+          description: "{ code, codeExplain, error, data: 模板内容（驼峰键） }"
+          properties:
+            code: { type: integer, description: "0=成功" }
+            data: { type: object, additional_properties: true }
+
+      # ---------- 按模板新建（POST /api/v1/alert_rule_template/alert_rule）----------
+      create_rule_by_template:
+        description: |-
+          【写操作·未实测】按模板一次建出整条规则：先取模板 → 校验模板用到的指标在目标模型上至少存在一个（一个都没有 →
+          4220「告警规则创建失败，原因：平台未初始化监控指标，建议前往采控平台进行指标初始化和采集」）→ 查五类对象的重名
+          （重名的名字自动加「(N)」后缀）→ 建监控目标策略 → 逐组建条件策略 → 按需建通知 / 分组 / 丰富策略 → 建规则并挂接。
+          必填 name / monitorResourceName / objectId / instances{objectId, type, query}；templateId 是模板 ID；needNotifyStrategy
+          为 true 时才建通知策略（notifyConfigs 给通知方式与通知人）；alertInstanceStrategyName / alertNotifyStrategyName /
+          alertConditionStrategyNames / alertGroupStrategyName / alertMetricFillStrategyNames 是各类策略的名字。
+          enabled 缺省 false、priority 缺省 50。一次产生多条实例、中途失败不回滚（流程没有回滚步骤）。
+          返回 data = {instanceId, name}（规则）。
+        method: POST
+        path: /api/v1/alert_rule_template/alert_rule
+        params:
+          giraffe-contract-name: { in: header, type: string, required: true, description: "契约名：easyops.api.event_center.alert_rule.CreateAlertRuleByTemplate（点号连接、不带版本；漏传 → 400，带版本 → 404）" }
+        body:
+          type: object
+          required: [name, monitorResourceName, objectId, instances, templateId]
+          description: "按模板新建规则的请求（装配顺序见 formats/alert-kit/alert-rule-template.yaml#legacy）"
+          properties:
+            name:                           { type: string, description: "规则名；重名时自动加 (N) 后缀" }
+            monitorResourceName:            { type: string, description: "资源对象显示名（list_resources 的 objectName）" }
+            objectId:                       { type: string, description: "资源模型 ID" }
+            templateId:                     { type: string, description: "模板实例 ID" }
+            instances:
+              type: object
+              additional_properties: true
+              description: "监控范围 {objectId, type: all|constant|search, query}"
+            enabled:                        { type: boolean, description: "缺省 false（新规则不启用）" }
+            priority:                       { type: integer, description: "缺省 50" }
+            domainId:                       { type: string, description: "领域 ID；可选" }
+            needNotifyStrategy:             { type: boolean, description: "true 时建通知策略（用 notifyConfigs）" }
+            notifyConfigs:
+              type: array
+              items: { type: object, additional_properties: true }
+              description: "通知配置 [{level, methods[], receivers[], receiverGroups[], receiverStrategyList[], receiverRelations[]}]"
+            appSystemId:                    { type: string, description: "所属系统；可选" }
+            serviceSetId:                   { type: string, description: "所属服务集；可选" }
+            alertInstanceStrategyName:      { type: string, description: "监控目标策略名" }
+            alertNotifyStrategyName:        { type: string, description: "通知策略名" }
+            alertConditionStrategyNames:    { type: array, items: { type: string }, description: "各组条件策略的名字" }
+            alertGroupStrategyName:         { type: string, description: "分组压缩策略名" }
+            alertMetricFillStrategyNames:   { type: array, items: { type: string }, description: "各丰富策略的名字" }
+            extendPath:                     { type: object, additional_properties: true, description: "透传给监控目标策略；可选" }
+        response:
+          type: object
+          description: "{ code, codeExplain, error, data: { instanceId, name } }"
+          properties:
+            code: { type: integer, description: "0=成功" }
+            data:
+              type: object
+              properties:
+                instanceId: { type: string, description: "新规则的实例 ID（13 位）" }
+                name:       { type: string, description: "规则名（重名时带 (N) 后缀）" }

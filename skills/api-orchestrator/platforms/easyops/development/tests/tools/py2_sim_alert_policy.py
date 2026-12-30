@@ -14,6 +14,7 @@ import os
 import sys
 
 TOOL_PATH, E2E_PATH = sys.argv[1], sys.argv[2]
+sys.dont_write_bytecode = True      # 工具源码在 hub 里；Python 2 的 import 会在源码旁写同名 .pyc
 ENV = sys.argv[3] if len(sys.argv) > 3 else '172.30.0.232'
 os.environ['EASYOPS_ORG'], os.environ['EASYOPS_USER'] = '18832008', 'easyops'
 if sys.version_info[0] == 2:
@@ -90,7 +91,8 @@ def main():
     check(u'overwrite=否：1 个保持现状，报告列出差异', code == 0 and u'保持现状 1' in summary and u'0.6 → 0.5' in report, summary)
     code, summary, _report, exported = run(u'导出（HOST）', action=u'导出', object_id=u'HOST')
     check(u'导出：含 E2E 的 6 个积木', code == 0 and exported.count(u'name: E2E_') == 6, exported[:300])
-    io.open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 't04_exported_py%d.txt' % sys.version_info[0]), 'w', encoding='utf-8').write(exported)
+    if os.environ.get('ALERT_POLICY_SIM_EXPORT'):      # 要留档导出的文本时，用这个环境变量给出文件路径；默认不写任何文件
+        io.open(os.environ['ALERT_POLICY_SIM_EXPORT'], 'w', encoding='utf-8').write(exported)
     blocks = [u'#==== ' + block for block in exported.split(u'#==== ')[1:] if u'name: E2E_' in block]
     code, summary, _report, _ = run(u'预览（导出的积木原样导回）', action=u'预览', policies=u''.join(blocks))
     check(u'导出的积木原样导回：全部不变', code == 0 and u'不变 6' in summary and u'更新 0' in summary, summary)

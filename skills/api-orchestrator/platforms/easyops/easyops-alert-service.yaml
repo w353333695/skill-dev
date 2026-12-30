@@ -1,7 +1,8 @@
 # =============================================================================
 # EasyOps 告警服务（alert_service，logic.alert_service:8131）—— api-cli 清单
 # -----------------------------------------------------------------------------
-# 当前覆盖两个端点：查询当前（未恢复）告警 + 手动关闭（恢复）告警。
+# 当前覆盖四组端点：查询当前（未恢复）告警 + 手动关闭（恢复）告警；通知组 _EVENT_NOTIFY_GROUP_STRATEGY 的
+# 查 / 建 / 改 / 删；通知调试（不落库）。
 #
 # 数据来源（证据，2026-12-14/15；源码 resources/源代码/alert_service + 192.168.110.24 直连实测）：
 #   • 端点面（路由注册，giraffe-go 生成，端点全集）：
@@ -14,10 +15,18 @@
 #       monitor_event/monitor_event_service.go:652-737（关闭）、
 #       internal/monitoreventop/monitor_event.go:283-319、710-743、787-843
 #       —— 全文见 objects.yaml#monitor_event_active / #monitor_event_recovery
+#   • 通知组与通知调试（2026-12-31 接入；源码 03-business/02-hyperinsight/alert_service）：
+#       路由     monitor_rule/route.go:13,20,23,32,42,51（notify_group_strategy 五个 + debug_alert_notify_strategy）
+#       校验     monitor_rule/validators/request_validate_trees.go:39,51,115,159,195
+#                （创建 / 更新 name 必填、检索 page / page_size 必填 ≥1、instanceId 13 位、objectId 模型 ID 正则）
+#       行为     monitor_rule/notify_group_strategy_service.go:20-168（权限点、重名、整体更新、删除不查引用）
+#                monitor_rule/notify_strategy_service.go:28-116（通知调试）
+#       实测     2026-12-31 172.30.0.232，development/tests/tools/e2e_event_center_api.py
+#       —— 字段语义与副作用全文见 objects.yaml#notify_group_strategy
 #
 # 接入面：
 #   • backend —— 直连 alert_service :8131（HTTP）。org/user/Host 三件 header，免 cookie
-#     （实测缺 org → HTTP 500「OrgUser not found」）。
+#     （实测缺 org → HTTP 500「OrgUser not found」）。本服务的路由是普通 gin 路由，不需要 giraffe-contract-name。
 #   • 用户原始抓包走的是前端网关 /next/api/gateway/…（带 PHPSESSID 会话）。平台公约禁止
 #     工具与脚本请求该网关，故本清单只登记内部 API；网关路径存档在
 #     systems.yaml#alert_service.runtime.gateway_paths。
@@ -26,15 +35,18 @@
 #   因此单独成资源 monitor_event_recovery（verb=update），受写闸门保护；不要把它并进查询
 #   资源或起名 recover 之类（会绕过闸门，脚本误调用时没有确认）。
 # ⚠️ 关闭不可撤销且异步生效（写 Kafka）：调用后必须回查，见 flows/close-alerts-batch.yaml。
+# ⚠️ 通知组删除不检查是否仍被通知策略引用（引用它的通知会不再发送），删前先查引用。
 # =============================================================================
 spec: api-cli/v1
 service:
   name: easyops-alert-service
-  description: |
-    EasyOps 告警服务（:8131）。当前（未恢复）告警查询 + 手动关闭（恢复）告警。
-    告警存储表的直读直写（物理删除、统计聚合）不在这里，在 data_exchange 的 tsdb_column / column_history。
+  description: |-
+    EasyOps 告警服务（:8131）。当前（未恢复）告警查询 + 手动关闭（恢复）告警；通知组的查 / 建 / 改 / 删；
+    通知调试（按给定的条件策略、通知策略、丰富策略模拟一条告警与解除事件，返回渲染后的通知内容，不落库）。
+    告警存储表的直读直写（物理删除、统计聚合）不在这里，在 data_exchange 的 tsdb_column / column_history；
+    现行告警规则（策略链）的接口在事件中心 easyops-event-center.yaml。
     接入/端口/时间参数/报错形态见 systems.yaml#alert_service.runtime。
-  version: "1.0"
+  version: "1.1"
   default_endpoint: backend
   endpoints:
     backend:
@@ -150,3 +162,230 @@ resources:
         response:
           type: object
           description: "成功：HTTP 200 + 空对象（无业务数据）。失败：HTTP 500 + { code:500, codeExplain:ERR_UNKNOWN_ERROR, error:<原因> }（实测「invalid id …」）；不存在的 ID 的报错原文「can not find event: <id>」来自源码，未实测"
+
+  # ---------------------------------------------------------------------------
+  # 资源：notify_group_strategy —— 通知组（CMDB 模型 _EVENT_NOTIFY_GROUP_STRATEGY，模型级，仍被新菜单使用）。
+  # 通知策略的 notifyConfigs[].receiverStrategyList 填它的 instanceId。按 name 全局查重（不分模型）；
+  # 不写 objectId 的通知组对所有模型可用。字段（receiverFields / receiverPathList / extendReceivers /
+  # extendReceiverGroups）与通知人怎么解析见 objects.yaml#notify_group_strategy。
+  # 写操作要 monitor:configuration_manage，读要 monitor:configuration_access。
+  # ---------------------------------------------------------------------------
+  notify_group_strategy:
+    description: 通知组（新菜单「告警规则 → 通知组」用的就是它）。通知人的命名模板：资源负责人、关联资源负责人、指定的人 / 用户组；通知策略按 instanceId 引用它。按 name 全局查重（不分模型）。写操作要「监控配置管理」权限，读要「监控配置访问」权限；update 是整体提交；delete 不检查是否仍被通知策略引用；search 的 body 必须带 query。
+    path: ""
+
+    operations:
+      # ---------- 检索（POST /api/v1/notify_group_strategy/_search）----------
+      search:
+        description: |-
+          通知组列表（分页；page / page_size / query 三个都要给）。query 是 CMDB 检索条件，没有条件就给 {}；sort 为
+          [{key, order}]（页面用 [{order: -1, key: ctime}]），fields 缺省取 *。服务端先按 objectId 聚合，再取「当前用户可管理的
+          模型」，往查询里写入 $or（objectId 不存在 或 objectId ∈ 可接受的模型）——🔴请求里自带的 $or 会被覆盖；管理员能看到全部。
+          返回 data = {page, page_size, total, list[]}。权限点 monitor:configuration_access。
+          🔴实测 2026-12-31：body 不带 query → HTTP 500 且响应体为空（服务端对空指针取值）；带 query:{} 正常。
+          body 必须带 page:1；--all 时 page_size 取任意正值都能拉全（清单 size=1，空页才停）。
+        method: POST
+        path: /api/v1/notify_group_strategy/_search
+        body:
+          type: object
+          required: [page, page_size, query]
+          description: "检索请求（query 没有条件也要给 {}，不带会 500）"
+          properties:
+            page:      { type: integer, description: "页码，≥1（必填；--all 时写 1）" }
+            page_size: { type: integer, description: "每页条数，≥1（必填）" }
+            query:     { type: object, additional_properties: true, description: "CMDB 检索条件（必填，没有就给 {}；不带 → HTTP 500 空响应体）；自带的 $or 会被服务端覆盖" }
+            fields:    { type: array, items: { type: string }, description: "返回字段；缺省 *" }
+            sort:      { type: array, items: { type: object, additional_properties: true }, description: "排序 [{key, order}]，如 [{key: name, order: 1}]" }
+        response:
+          type: object
+          description: "{ code, codeExplain, error, data: { page, page_size, total, list: [通知组实例] } }"
+          properties:
+            code: { type: integer, description: "0=成功" }
+            data:
+              type: object
+              properties:
+                total:     { type: integer, description: "总数" }
+                page:      { type: integer, description: "页码" }
+                page_size: { type: integer, description: "每页条数（下划线）" }
+                list:
+                  type: array
+                  items: { type: object, additional_properties: true }
+        pagination:
+          type: offset
+          page_in: body
+          items_path: data.list
+          page_param: page
+          size_param: page_size
+          size: 1
+
+      # ---------- 详情（GET /api/v1/notify_group_strategy/:instanceId）----------
+      get:
+        description: |-
+          通知组详情：instanceId / name / objectId / description / receiverFields[]（告警模型上指向用户或用户组的关系边 ID，
+          如 owner）/ receiverPathList[]（关联资源负责人的路径：dstObjectId、reverseQueryKey、receiverFields[]、label、id、path）/
+          extendReceivers[]（登录名）/ extendReceiverGroups[]（用户组 ID）。权限点 monitor:configuration_access。
+          实测 2026-12-31：不存在的 ID → HTTP 500 {code:500, ERR_UNKNOWN_ERROR, 「[133116]get instances by id failed … Can not find
+          instance <id> of _EVENT_NOTIFY_GROUP_STRATEGY object: 没有权限查看或实例不存在」}，api-cli exit 3。
+        method: GET
+        path: /api/v1/notify_group_strategy/{instanceId}
+        params:
+          instanceId: { in: path, type: string, required: true, description: "通知组实例 ID（13 位 [0-9a-z]）" }
+        response:
+          type: object
+          description: "{ code, codeExplain, error, data: 通知组 }"
+          properties:
+            code: { type: integer, description: "0=成功" }
+            data: { type: object, additional_properties: true }
+
+      # ---------- 新建（POST /api/v1/notify_group_strategy）----------
+      create:
+        description: |-
+          [写操作] 新建通知组。必填 name（实测缺 → HTTP 400 {code:100000, ERR_INVALID_ARGUMENT, 「必填key name 不存在」}）；
+          objectId 可选（不写 = 对所有模型可用），给了须是合法模型 ID；receiverPathList[].dstObjectId 若给也须是合法模型 ID。
+          重名：按 name 在 _EVENT_NOTIFY_GROUP_STRATEGY 里全局查重（不分模型；实测同名不同模型也拒绝）→ HTTP 409
+          {code:100007, ERR_ALREADY_EXISTS, 「名称不能重复」}。其余字段缺省为空。实测 body 里带模型里没有的字段（extra_field）
+          被接受、exit 0，get 回读没有这个键（不落库）。副作用：发一条系统事件（标题「新建通知组」、resource=notify_group_strategy）。
+          权限点 monitor:configuration_manage（没有 → 403「No Monitor Manage Permission」，源码）。返回 data = {instanceId}。
+          实测：name / objectId=HOST / description / receiverFields=[owner] / extendReceivers=[easyops] 建出来后 search 与 get 回读一致。
+        method: POST
+        path: /api/v1/notify_group_strategy
+        body:
+          type: object
+          required: [name]
+          description: "新建通知组请求（字段语义见 objects.yaml#notify_group_strategy.fields）"
+          properties:
+            name:                   { type: string, description: "通知组名；全局唯一（重名报 409「名称不能重复」）" }
+            objectId:               { type: string, description: "适用告警资源（模型 ID）；可选，不写 = 所有模型可用" }
+            description:            { type: string, description: "描述；可选" }
+            receiverFields:
+              type: array
+              items: { type: string }
+              description: "「通知资源负责人」：告警模型上指向 USER / USER_GROUP 的关系在本模型这一侧的边 ID（如 HOST 的 owner）；取值以目标环境的模型详情为准"
+            receiverPathList:
+              type: array
+              description: "「通知关联资源负责人」：沿关系链路找关联资源的负责人。每项 {dstObjectId 终点模型, reverseQueryKey 从终点反向回到告警模型的键（CMDB object_relation.related_key 取，如 serviceSets.hosts）, receiverFields[] 终点模型上指向用户的边 ID（如 owner）, label 显示名, id 路径 id（sha1，展示用）, path[] 正向路径节点（展示用）}"
+              items: { type: object, additional_properties: true }
+            extendReceivers:
+              type: array
+              items: { type: string }
+              description: "「指定通知人」：登录用户名列表"
+            extendReceiverGroups:
+              type: array
+              items: { type: string }
+              description: "「指定通知人」：用户组实例 ID 列表（形如 :0123456789abc，带冒号前缀）"
+        response:
+          type: object
+          description: "{ code, codeExplain, error, data: { instanceId } }"
+          properties:
+            code: { type: integer, description: "0=成功" }
+            data:
+              type: object
+              properties:
+                instanceId: { type: string, description: "新通知组的实例 ID（13 位）" }
+
+      # ---------- 更新（PUT /api/v1/notify_group_strategy/:instanceId）----------
+      update:
+        description: |-
+          [写操作] 更新通知组——🔴整体提交（实测 2026-12-31：只给 name 时 exit 0，之后 get 回读 receiverFields=[]、
+          extendReceivers=[]、objectId=''、description=''——没带的字段被清空），要改的字段连同其余字段一起给。
+          路径 instanceId；body 必填 name。重名：按 name 全局查重、排除自己 → 409「名称不能重复」。
+          副作用：系统事件「修改通知组」（context 带修改前后）。权限点 monitor:configuration_manage。返回 data = {instanceId}。
+        method: PUT
+        path: /api/v1/notify_group_strategy/{instanceId}
+        params:
+          instanceId: { in: path, type: string, required: true, description: "通知组实例 ID（13 位）" }
+        body:
+          type: object
+          required: [name]
+          description: "更新通知组请求（整体提交；字段同 create）"
+          properties:
+            name:                   { type: string, description: "通知组名；全局唯一" }
+            objectId:               { type: string, description: "适用告警资源（模型 ID）" }
+            description:            { type: string, description: "描述" }
+            receiverFields:         { type: array, items: { type: string }, description: "同 create" }
+            receiverPathList:       { type: array, items: { type: object, additional_properties: true }, description: "同 create" }
+            extendReceivers:        { type: array, items: { type: string }, description: "同 create" }
+            extendReceiverGroups:   { type: array, items: { type: string }, description: "同 create" }
+        response:
+          type: object
+          description: "{ code, codeExplain, error, data: { instanceId } }"
+          properties:
+            code: { type: integer, description: "0=成功" }
+            data:
+              type: object
+              properties:
+                instanceId: { type: string, description: "通知组实例 ID（回显路径参数）" }
+
+      # ---------- 删除（DELETE /api/v1/notify_group_strategy/:instanceId）----------
+      delete:
+        description: |-
+          [写操作] 删除通知组。🔴不检查是否仍被通知策略引用：被引用的通知组删掉后，引用它的那一档通知不再发送
+          （告警通道找不到通知组时只打 Warn 并跳过）；页面上的提示是「删除后，引用当前通知组的告警通知将不再发送相关通知」。
+          删之前用 easyops-event-center.yaml alert_notify_strategy list 查有没有 notifyConfigs[].receiverStrategyList 含这个 ID。
+          副作用：系统事件「删除通知组」。权限点 monitor:configuration_manage。返回 data = {instanceId}；
+          删后 get → HTTP 500「Can not find instance <id> of _EVENT_NOTIFY_GROUP_STRATEGY object」（实测 2026-12-31）。
+        method: DELETE
+        path: /api/v1/notify_group_strategy/{instanceId}
+        params:
+          instanceId: { in: path, type: string, required: true, description: "通知组实例 ID（13 位）" }
+        response:
+          type: object
+          description: "{ code, codeExplain, error, data: { instanceId } }"
+          properties:
+            code: { type: integer, description: "0=成功" }
+            data:
+              type: object
+              properties:
+                instanceId: { type: string, description: "被删通知组的实例 ID（回显路径参数）" }
+
+  # ---------------------------------------------------------------------------
+  # 资源：notify_rule_debug —— 通知调试（按给定的策略模拟一条告警事件和一条解除事件，返回渲染后的通知内容）。
+  # 不落库、不发通知；只返回内容，不返回接收人和标题。页面「通知调试」抽屉调的就是它。
+  # ---------------------------------------------------------------------------
+  notify_rule_debug:
+    description: 通知调试：按请求里给的条件策略、通知策略、丰富策略造一条告警事件和一条解除事件，返回渲染后的 notifyContent / recoverContent。不落库、不发送；只返回内容，不返回接收人和标题。导入通知策略后用它核对模板渲染结果。
+    path: ""
+
+    operations:
+      # ---------- 预览（POST /api/v1/debug_alert_notify_strategy）----------
+      preview:
+        description: |-
+          模拟一次告警与解除，返回渲染后的通知内容（不落库、无副作用）。请求直接携带策略对象（不是 ID）：
+          alertConditionStrategy 条件策略全文、alertNotifyStrategy 通知策略全文、alertMetricFillStrategies[] 丰富策略；
+          objectId 告警模型；instanceId 模拟的资源实例（给告警丰富取实例字段用）；alertRuleId 规则 ID（可空，进模板变量 ruleId）；
+          level 模拟等级（info / warning / critical / emergency）；selectMetric「或」条件时指定命中哪个指标（必给，否则按「且」造数据）。
+          「或」策略按 selectMetric + level 造一条命中数据，「且」策略按 level 对每个指标造数据（数值取阈值与下一等级阈值之间，
+          文本取阈值本身）。返回 data = {time, startTime, recoverTime, target, source, alertMetrics[{metricName, metricDisplayName,
+          metricValue}], objectName, alertCount（固定 2）, level, notifyContent, recoverContent}。无必填校验（校验树里全是可选），
+          但 objectId 取不到模型详情、或策略结构不对时会报错。没有权限点校验。
+          实测 2026-12-31：用一条「或」策略（bigger_than 阈值 100）、通知策略（contentTemplate / recoveryContentTemplate）与一台主机，
+          level=warning、selectMetric=该指标 → code 0，alertCount=2，target='<主机显示名>(<IP>)'，alertMetrics=[{metricDisplayName,
+          metricName, metricValue: 随机值}]，notifyContent / recoverContent 是模板渲染结果（带上了模板里的文字）；调试后规则没变。
+        method: POST
+        path: /api/v1/debug_alert_notify_strategy
+        body:
+          type: object
+          description: "通知调试请求（携带策略对象本身）"
+          properties:
+            objectId:                { type: string, description: "告警资源模型 ID（要先能取到模型详情）" }
+            alertRuleId:             { type: string, description: "规则 ID；可空" }
+            instanceId:              { type: string, description: "模拟的资源实例 ID（13 位）" }
+            level:                   { type: string, enum: [info, warning, critical, emergency], description: "模拟的告警等级" }
+            selectMetric:            { type: string, description: "「或」条件时指定命中的指标名；不给则按「且」条件造数据" }
+            alertConditionStrategy:  { type: object, additional_properties: true, description: "条件策略全文（alert_condition_strategy list / get 的返回项），conditionsOperator 决定造数据的方式" }
+            alertNotifyStrategy:     { type: object, additional_properties: true, description: "通知策略全文（alert_notify_strategy list 的返回项），含 notifyConfigs 与 templates" }
+            alertMetricFillStrategies: { type: array, items: { type: object, additional_properties: true }, description: "丰富策略全文列表；没有给 []" }
+        response:
+          type: object
+          description: "{ code, codeExplain, error, data: { time, startTime, recoverTime, target, source, alertMetrics[], objectName, alertCount, level, notifyContent, recoverContent } }"
+          properties:
+            code: { type: integer, description: "0=成功" }
+            data:
+              type: object
+              properties:
+                notifyContent:  { type: string, description: "渲染后的告警通知内容" }
+                recoverContent: { type: string, description: "渲染后的解除通知内容" }
+                target:         { type: string, description: "模拟的告警对象显示名" }
+                level:          { type: string, description: "模拟的告警等级" }
+                alertMetrics:   { type: array, items: { type: object, additional_properties: true }, description: "模拟的指标值 [{metricName, metricDisplayName, metricValue}]" }
+                alertCount:     { type: integer, description: "固定 2（一条告警 + 一条解除）" }
