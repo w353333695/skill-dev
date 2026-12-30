@@ -1,0 +1,312 @@
+# =============================================================================
+# formats/alert-kit/alert-policy-pieces.yaml
+# 告警策略积木：是什么、放在哪、怎么写、怎么导入、怎么组合。
+#
+# 相关文件（本格式包内）：
+#   alert-rule-template.yaml —— 告警规则（策略链）的结构：规则与七类策略的字段、取值、接口与副作用
+#   template-variables.yaml  —— 事件信息 / 解除信息 / 通知内容模板的变量、过滤器与写法
+# 相关工具：
+#   hub/scripts/EasyOps开发脚本合集/tools/alert_policy_tool.py —— 导入 / 预览 / 导出（--help 有全部说明）
+#   development/scripts/alert_pieces.py —— 构建脚本与迁移脚本用它生成积木文件（show / check / list）
+# 落位：hub/alert-policy/（类目 alert-policy，登记在 hub/INDEX.yaml）
+# 变更记录：2026-12-31 初版。取代监控套件配套的告警规则模板 xlsx（已退役，见 development/docs/monitor-kits/README.md）。
+# =============================================================================
+
+# -----------------------------------------------------------------------------
+# 一、积木是什么
+# -----------------------------------------------------------------------------
+what:
+  rule: |
+    积木是平台上一个可以独立存在、可以被告警规则反复绑定的策略实例。平台上的告警规则（ALERT_RULE）本身就是
+    「一条规则 + 若干个策略实例」：规则用关系字段挂策略的实例 ID，页面「告警规则 → 编辑 → 添加策略」有两种方式——
+    「创建并绑定策略」和「绑定已有策略」（按名称搜索同一模型下的策略）。导入工具只负责把积木变成平台上的策略实例，
+    组合这一步由人在页面上完成（或用一段「规则」积木声明组合，工具代建）。
+  evidence:
+    - "前端 apps/events/src/Components/TplAlertRuleAddStrategyModalV2.yaml：添加策略弹窗的单选是「创建并绑定策略 / 绑定已有策略」，绑定已有策略时按 objectId、名称模糊搜索，排除本规则已绑定的"
+    - "前端 apps/events/src/Functions/getAlertRuleConfig.yaml：七类策略各自的列表接口、默认值、中文名（监控目标 / 告警条件策略 / 通知策略 / 告警丰富策略 / 分组压缩策略 / 通知屏蔽策略 / 通知抑制策略）"
+    - "alert_channel/internal/remotes/rule/rule.go:523-556：告警通道读规则时带七个关系字段"
+  kinds:
+    # type 是积木文本里的写法（中英都认）；「级别」说明这个积木通常跟着谁走
+    - {type: target,        内部类型: 监控目标,     平台模型: CMDB_INSTANCES_STRATEGY,        级别: 模型级, 跟着谁走: 资源模型（同一个模型的套件共用）}
+    - {type: condition,     内部类型: 告警条件,     平台模型: ALERT_CONDITION_STRATEGY,        级别: 套件级, 跟着谁走: 监控套件（用到该套件输出的指标）}
+    - {type: enrich,        内部类型: 指标丰富,     平台模型: ALERT_METRIC_FILL_STRATEGY,      级别: 套件级, 跟着谁走: 监控套件（带出该套件采集的其它指标）, 备注: fillType=metric}
+    - {type: resource,      内部类型: 资源信息丰富, 平台模型: ALERT_METRIC_FILL_STRATEGY,      级别: 模型级, 跟着谁走: 资源模型（取 CMDB 属性或关系）, 备注: fillType=resourceInfo}
+    - {type: notify_group,  内部类型: 通知组,       平台模型: _EVENT_NOTIFY_GROUP_STRATEGY,    级别: 模型级, 跟着谁走: 资源模型（不写模型 = 所有模型可用）, 备注: 接口在告警服务 8131}
+    - {type: notify,        内部类型: 通知策略,     平台模型: ALERT_NOTIFY_STRATEGY,           级别: 模型级, 跟着谁走: 资源模型}
+    - {type: rule,          内部类型: 告警规则,     平台模型: ALERT_RULE,                      级别: 组合,   跟着谁走: 把上面几类按名称组合成一条规则}
+  not_supported:
+    - "分组压缩、通知屏蔽、通知抑制三类策略（ALERT_GROUP_STRATEGY / ALERT_NOTIFY_BLOCK_STRATEGY / ALERT_NOTIFY_INHIBIT_STRATEGY）导入工具暂不支持：字段见 alert-rule-template.yaml，在页面上配置。"
+    - "指标丰富的自定义查询形态（fields[].type=customQuery）。"
+
+# -----------------------------------------------------------------------------
+# 二、放在 hub 的哪里、叫什么名字
+# -----------------------------------------------------------------------------
+layout:
+  tree: |
+    hub/alert-policy/
+      README.md                         导入说明
+      targets/监控目标_<模型ID>.txt       一个模型一个文件，可以有几段监控目标积木
+      notify/通知策略_<模型ID>.txt         一个模型一个文件：通知组与通知策略积木放在一起
+      conditions/告警条件_<套件名>.txt     一个套件一个文件：该套件的全部告警条件积木
+      enrich/指标丰富_<套件名>.txt         一个套件一个文件（有才建）
+  owner: |
+    「模型 ID」是资源模型的 objectId（如 HOST、STORAGE@ONEMODEL）；「套件名」是套件 plugin.yaml 的 name（如 路由器监控）。
+    为什么要分开：监控目标、通知策略对一个模型是通用的，跟哪个套件采集无关；告警条件、指标丰富引用的是某个套件
+    输出的指标——同一个模型可能有多个套件（SWITCH@ONEMODEL 上有 metricbeat 型的「通用交换机监控」和 Python 实现的
+    「交换机监控」），不按套件分开就分不清一条告警条件到底能不能用。
+  naming:
+    rule: "积木的名称（name）在同一个模型内不能重复（平台按「模型 + 名称」查重），并且在「绑定已有策略」的下拉框里直接显示。"
+    pattern:
+      套件级: "<套件名>-<这组条件的名字>，如 路由器监控-常规阈值、路由器监控-端口状态"
+      模型级: "<模型中文名>-<范围或对象>，如 主机-agent状态正常、主机-通知系统运维负责人、主机负责人（通知组）"
+    limit: "名称不超过 36 个字符（页面表单的上限；接口是否校验未核实）。"
+  index: |
+    hub/INDEX.yaml 里一个模型一条登记（id: alert-policy-<模型 ID 小写、@ 换成 ->，category: alert-policy），
+    files 列出该模型的监控目标、通知策略文件，以及这个模型下各个套件的告警条件、指标丰富文件；
+    scenario 写「哪个模型的告警策略积木：有哪些套件」；history 记每次哪个文件的哪块内容变了。
+    开发一个新套件：在该模型那条登记的 files 里加上新的 conditions/告警条件_<套件名>.txt，history 追加一行。
+  source_of_truth: |
+    有构建脚本的套件，告警条件只在构建脚本里定义一次，由脚本生成 conditions/ 下的文件——不要手改生成的文件，
+    改构建脚本后重新构建（development/scripts/alert_pieces.py 的 write_pieces，内容相同不写盘）。
+    没有构建脚本的存量套件，积木文件由 development/scripts/migrate_alert_xlsx_to_pieces.py 从旧模板迁出，之后直接维护积木文件。
+
+# -----------------------------------------------------------------------------
+# 三、积木文本怎么写
+# -----------------------------------------------------------------------------
+syntax:
+  form: |
+    UTF-8 纯文本，是受限的 YAML 写法（本工具自己解析，不依赖 yaml 库；用标准 YAML 解析器读「等级=[..]」这种写法会报错）：
+      · 一行一个「键: 值」，冒号后面留一个空格；值里可以再有冒号（只按第一个冒号切）。
+      · 缩进两个空格表示从属；「- 」开头是列表项，项里的键从「- 」后一格的位置对齐。
+      · 「|」后面缩进的是多行文本（模板、处理建议），原样保留；「|-」不保留结尾换行。
+      · 行内列表 [a, b]；空列表 []、空映射 {}。
+      · # 是注释。行尾「 # 说明」也是注释（引号里的不算）。
+      · 值写 null / true / false / 数字时按字面解释；要当字符串就加引号（如 critical="up" 不用加，"60" 要加）。
+      · 值里有「 #」或首尾有空格、同时含单引号和双引号的多行内容：写成「|」块。
+    一段积木以「#==== 类型：名称」开头（块头，只是给人读的标题），段与段之间用单独一行的 --- 分隔。
+    直接粘贴多段即可，不需要上传文件。
+  example: |
+    #==== 监控目标：只监控 agent 状态正常的主机 ====
+    type: target
+    name: 主机-agent状态正常
+    object_id: HOST
+    scope: search
+    query:
+      _agentStatus: 正常
+
+    ---
+    #==== 告警条件：路由器监控套件的常规阈值 ====
+    type: condition
+    name: 路由器监控-常规阈值
+    object_id: ROUTER@ONEMODEL
+    kit: 路由器监控
+    kit_version: 1.4.7
+    operator: or
+    interval: 60
+    event_template: |
+      {{metricName}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}
+    suggestion: |
+      1. 登录设备，查看 CPU 占用最高的进程
+    conditions:
+      - metric: snmp_netware_cpu_utilization
+        comparator: bigger_than
+        thresholds: [info=60, warning=70, critical=90]
+      - metric: snmp_netware_fan_status
+        comparator: diff
+        thresholds: [warning=[null, null], critical=[null, null]]
+        count: 1
+        recover: 0
+
+    ---
+    #==== 通知策略：主机告警通知给所属系统的运维负责人 ====
+    type: notify
+    name: 主机-通知系统运维负责人
+    object_id: HOST
+    configs:
+      - level: warning
+        methods: [email]
+        relations: [serviceSets.system.owner]
+      - level: critical
+        methods: [email]
+        relations: [serviceSets.system.owner]
+    content_template: |
+      {{time|ts2str:'%H:%M'}}发生{{levelName}}告警
+      告警资源：{{target}}
+      告警信息：{{originContent}}
+
+    ---
+    #==== 告警规则：把积木组合起来 ====
+    type: rule
+    name: 主机告警
+    object_id: HOST
+    priority: 100
+    enabled: false
+    targets: [主机-agent状态正常]
+    conditions: [路由器监控-常规阈值]
+    notifies: [主机-通知系统运维负责人]
+
+# -----------------------------------------------------------------------------
+# 四、各类型能写的键（不认识的键直接报错；标「可选」的键不写时不比较也不覆盖平台上已有的值）
+# -----------------------------------------------------------------------------
+fields:
+  common:
+    type: "必填。target / condition / enrich / resource / notify_group / notify / rule（中文名也认：监控目标 / 告警条件 / 指标丰富 / 资源信息丰富 / 通知组 / 通知策略 / 告警规则）"
+    name: "必填。积木名称，见「二、放在 hub 的哪里」里的命名规则"
+    object_id: "必填（通知组可不写 = 所有模型可用）。资源模型 ID，如 HOST、ROUTER@ONEMODEL"
+    kit: "可选。套件名，只作标记，不写进平台（套件级积木要写）"
+    kit_version: "可选。积木对应的套件版本，只作标记"
+    source: "可选。这段积木由哪个脚本生成，只作标记"
+    description: "可选。说明，写进平台的描述字段"
+  target:
+    scope: "必填。all = 模型下全部实例；search = 按条件动态筛选；constant = 指定实例"
+    query: "scope 是 search / constant 时必填，写 CMDB 实例检索条件。constant 的写法：query 换行缩进写 instanceId: 再缩进写 $in: [实例ID]。"
+    scope_rules:
+      - "要按条件缩小范围就写 search，不要写 all 再带 query：告警通道对 all 不看 query，评估引擎按 query 过滤，两边理解不一致。"
+      - "监控目标匹配时要求模型 ID 完全相同，不做父子模型展开：在父模型上建的监控目标不会自动覆盖子模型的实例。"
+      - "按条件筛选（search）在每次求值时现查 CMDB；条件写错不会在导入时暴露，导入前先用 CMDB 检索数一下命中多少实例。"
+    app_system_id: "可选。所属系统"
+    service_set_id: "可选。所属服务集"
+  condition:
+    operator: "or = 任一条件命中即告警（默认）；and = 全部条件同时命中才告警。一组策略只能有一种关系；既要「或」又要「且」就拆成两段积木。"
+    interval: "告警收敛（分钟）：这段时间内相同告警不再发，0 不收敛。默认 60"
+    timeout: "超时自动恢复（秒），0 不用。默认 0"
+    window: "and 专用，策略级：判断窗口，取每个指标最近 N 个点。默认 1"
+    count: "and 专用，策略级：连续命中个数。默认 1"
+    recover: "and 专用，策略级：连续 N 个点不命中则自动解除；0 不自动解除。默认 0"
+    granularity: "and 专用，策略级：判断间隔。默认 60"
+    event_filter: "all（默认）/ query / group。query 时要写 event_filter_conditions（列表，每项 key / comparator / value）"
+    effective_time: "可选。不写 = 新建用全周全天、更新时保持平台现状。写 all 或一个块：type: static 配 days / start / end，type: calendar 配 calendar_id / day_of_calendar / period"
+    event_template: "事件信息模板（告警产生时的内容）。不写 = 平台默认「指标显示名: 值 方向 阈值」。变量见 template-variables.yaml"
+    recover_template: "告警解除信息模板。不写 = 平台默认"
+    suggestion: "告警处理建议，纯文本，显示在事件详情的「处理建议」里；不参与模板渲染，也不进通知内容"
+    conditions: "必填，列表。每一项："
+    condition_item:
+      metric: "必填。别名指标名（平台存储的指标名），必须由 object_id 这个模型上的某个套件输出"
+      comparator: "必填。数值指标：bigger_than / smaller_than / equal / unequal / diff（突增突降）/ diff_day（日同比）；文本指标：include / exclude / equal / unequal / is_empty / not_empty"
+      thresholds: "必填。一行写几档：[info=60, warning=70, critical=90]；只写等级不带值（如 [warning, critical]）= 这一档不设阈值、不按它告警"
+      window: "or 专用：判断窗口。默认 3"
+      count: "or 专用：命中个数。默认 3"
+      recover: "or 专用：连续 N 个点不命中则自动解除，0 不自动解除。默认 1"
+      dims: "限定维度，列表，每项 name / values，可选 comparator（equal 默认 / unequal / include / exclude / regex）。默认不限定"
+      mode: "static（默认）"
+      params: "diff / diff_day 的两个参数：offset（0–86400）与 window（1–8）。不写 = 不带；带了值才写进平台"
+      unit: "可选。指标单位，只用于回显"
+    rules:
+      - "阈值写指标自身单位的值（与采集指标定义里的单位一致），不是页面上的显示值：指标单位是 percent(1)、页面显示 1% 时写 0.01。"
+      - "diff / diff_day 的阈值是两元 [变化值, 变化率]，两个 null = 任意变化都告警：thresholds: [warning=[null, null]]。"
+      - "and 的每个条件只写 metric / comparator / thresholds，判断窗口与命中个数写在策略层；各条件的告警等级要一致。"
+      - "and 的同一组里同一个指标只能出现一次（页面上同一个指标只保留一个条件，2026-12-16 用户在平台上实证）。状态类的「变化且不等于正常」要用两个指标：状态码 diff、实际状态 unequal。"
+      - "不同指标不能用 and 连起来要求它们「同时变化」；一种状态写一段积木。"
+      - "状态类（or 里的 diff、and 的端口状态）：连续 1 点命中 1 点触发、不自动解除（recover: 0），须人工确认关闭；阈值类默认 3 / 3 / 1。"
+      - "一段积木只写策略级的 event_template / recover_template：创建接口会丢掉写在单个指标上的模板。"
+  enrich:
+    event_filter: "all（默认）/ query"
+    source: "instance（默认）= 告警实例自己的其它指标；relation = 关联资源上的指标（要写 related_resource）"
+    related_resource: "source 是 relation 时必填，监控配置里「关联资源」的 ID"
+    filter: "哪个告警指标触发丰富：列表，每项 key / comparator / value。通常一项：key: metricName、comparator: eq、value: <告警指标名>。不写 = 该资源的全部告警都带"
+    metrics: "必填。要带出的指标名列表"
+    dims: "按哪些维度列表。默认不按维度"
+    order: "排序。默认不排"
+    limit: "最多取多少行，默认 -1（平台按 2000 行）"
+    notes: "取的是告警发生前 5 分钟内这些指标的最后一个值，聚合方式固定、时间窗口不可配。"
+  resource:
+    event_filter: "all（默认）/ query"
+    fields: "必填，列表。每项 id（丰富出来的告警维度 ID，通知里用 alertDims|mvalue:'<id>' 取）、path（从告警实例出发的关系路径，如 serviceSets.system.name）、label（说明）"
+  notify:
+    interval: "重复通知间隔（分钟），0 不重复。默认 0"
+    event_filter: "all（默认）/ query / group"
+    effective_time: "可选，写法同告警条件"
+    subject_template: "可选。告警标题模板，不写用平台默认标题"
+    content_template: "可选。告警内容模板。变量见 template-variables.yaml"
+    recover_subject_template: "可选。解除标题模板"
+    recover_content_template: "可选。解除内容模板"
+    configs: "必填，列表，每个告警等级一项："
+    config_item:
+      level: "info / warning / critical / emergency"
+      methods: "通知方式，取值以平台「通知方式」里启用的为准（如 email）。为空 = 这一档不通知"
+      groups: "通知组的名称列表（同一段文本里的通知组积木，或平台上已有的通知组）"
+      relations: "沿 CMDB 关系找人：从告警实例出发的关系路径，最后一段是指向用户的关系，如 serviceSets.system.owner（主机.服务集.系统.运维负责人）、owner（主机自身的运维负责人）"
+      users: "指定通知人（登录名）"
+      user_groups: "指定用户组"
+  notify_group:
+    self_fields: "告警模型上指向用户 / 用户组的关系，如 owner"
+    paths: "列表，每项 dst（路径终点模型 ID）、key（从终点模型反向回到告警模型的查询键，用 CMDB 接口 object_relation_related_key 取，如 serviceSets.hosts）、fields（终点模型上指向用户的关系，如 owner）、label"
+    users: "指定通知人（登录名）"
+    groups: "指定用户组"
+  rule:
+    priority: "可选。同一个实例同一个指标有多条告警策略时，高优先级覆盖低优先级，相同则都发。不写：新建 -1、更新保持平台现状"
+    enabled: "可选。true / false。不写：新建的规则不启用、更新保持平台现状"
+    description: "可选"
+    targets: "监控目标积木的名称列表"
+    conditions: "告警条件积木的名称列表"
+    enrich: "告警丰富积木（指标丰富、资源信息丰富）的名称列表"
+    notifies: "通知策略积木的名称列表"
+    notes: "规则按名称全局唯一。更新规则时，以上四类按积木整体替换；规则上绑定的分组 / 屏蔽 / 抑制策略保持平台现状。"
+
+# -----------------------------------------------------------------------------
+# 五、怎么导入
+# -----------------------------------------------------------------------------
+import:
+  tool: "hub/tools/工具_告警策略积木导入_<版本>.tool.tar.gz（源码：hub/scripts/EasyOps开发脚本合集/tools/alert_policy_tool.py）"
+  on_platform:
+    steps:
+      - "AutoOps 工具管理 → 导入工具包；执行表单里填三项：操作类型（预览 / 导入 / 导出）、积木文本（直接粘贴，可粘多段）、内容不同时是否更新（是 / 否）。"
+      - "先选「预览」：不写任何数据，列出每个积木会「新建 / 不变 / 更新 / 保持现状」和具体差异；文本有错时退出码 2 并给出位置与改法。"
+      - "确认后选「导入」。输出：summary（第一行是结论和计数）、report（逐个积木的结果、差异、错误原文与改法、提醒）。"
+  on_dev_machine:
+    command: |
+      python3 hub/scripts/EasyOps开发脚本合集/tools/alert_policy_tool.py --action 预览 --text-file hub/alert-policy/conditions/告警条件_路由器监控.txt \
+          --base-url http://<平台IP>        # 需要环境变量 EASYOPS_ORG、EASYOPS_USER（有 agent 配置文件时不用给 --base-url）
+      去掉 --text-file、加 --stdin 可以直接粘贴；--object-id HOST 配合「导出」只导一个模型。
+  via_api_cli: "脚本编排或需要先查后写时，用 api-cli 清单 easyops-event-center.yaml（事件中心接口，逐个策略地建 / 改 / 查 / 删），见 systems.yaml#event_center。"
+  behavior:
+    - "任何一处文本有错都不会写入（先全部校验，再写入）。"
+    - "按「模型 + 名称」找平台上已有的策略：没有 = 新建；有且内容相同 = 不变；有而内容不同 = 更新（或按入参保持现状）。重复导入不会产生重复策略。"
+    - "写入顺序：通知组 → 监控目标 → 告警条件 → 指标丰富 / 资源信息丰富 → 通知策略 → 规则；都走事件中心和告警服务自己的接口（重名检查、同步评估引擎的规则状态）。"
+    - "更新已有策略时只改积木写了的内容：告警升级、屏蔽时间、规则上绑定的分组 / 屏蔽 / 抑制等保持平台现状。"
+    - "新建的规则不启用。导入不删除任何策略；要删除在「告警规则」页面上操作。"
+    - "导入会在事件列表里留下「新建 / 修改了…策略」的系统事件。"
+    - "告警通道读规则有缓存，策略改完到生效有一段延迟（时长是环境配置）。"
+  checks_before_import:
+    - "积木引用的指标必须已经在这个模型上存在（套件已导入并激活）；指标不存在时条件不会触发。"
+    - "通知方式、通知组名称、关系路径里的关系 ID 以目标环境为准。"
+    - "模板语法错误平台不会拦截，会把错误文本当成内容发出去：导入前看报告里的「提醒」，导入后在页面上点「通知调试」看渲染结果。"
+  exit_codes: "0 成功（预览没有错误 / 导入没有失败项 / 导出完成）；1 导入有失败项，其余已写入；2 没有写入任何数据就结束（文本有错、环境不通、预览有错、没有积木）"
+
+# -----------------------------------------------------------------------------
+# 六、怎么组合
+# -----------------------------------------------------------------------------
+compose:
+  on_page:
+    steps:
+      - "事件中心 → 告警规则 → 新建：填规则名称，选资源对象（模型）。"
+      - "「监控目标」处添加策略 → 绑定已有策略 → 选该模型的监控目标积木（如 主机-agent状态正常）。"
+      - "「告警条件」处逐个绑定：这个模型下各套件的告警条件积木（如 交换机监控-常规阈值、交换机监控-端口状态）。"
+      - "按需绑定告警丰富（指标丰富 / 资源信息丰富）、通知策略；分组压缩、通知屏蔽、通知抑制在页面上配。"
+      - "保存后在列表里启用规则。"
+    principle: |
+      一个模型通常只留一条启用的规则，把该模型各套件的告警条件都绑在这条规则上：同一个实例同一个指标有多个告警策略时，
+      高优先级覆盖低优先级，多条规则各带一套监控目标和通知策略会重复告警、重复通知。
+      不同采集方法互斥的套件（如 metricbeat 型与 Python 型的交换机监控）只绑定实际在用的那个套件的条件。
+  by_text: "用一段 type: rule 的积木声明组合（名称引用其它积木），随积木一起导入，工具按顺序建好并绑定；规则默认不启用，核对后再启用。"
+
+# -----------------------------------------------------------------------------
+# 七、监控套件开发流程里的位置
+# -----------------------------------------------------------------------------
+workflow:
+  - "新开发的监控套件：包里只放采集与指标定义（plugin.yaml、脚本、origin/alias/metric_set、资源发现），不再放 alertRule/ 目录，也不再配套告警规则模板。"
+  - "告警内容写成积木：有构建脚本的套件在脚本里定义条件，构建时生成 hub/alert-policy/conditions/告警条件_<套件名>.txt（development/scripts/alert_pieces.py）；需要带出其它指标时再生成 enrich/。"
+  - "打包前跑 python3 development/scripts/alert_pieces.py check（整个 hub/alert-policy 都能解析、同一模型下没有重名）。"
+  - "交付物：套件包 + 积木文件。导入说明里写明积木文件路径、每个积木的名称、绑定到哪个模型的规则、未验证项。"
+  - "存量套件（hub 里 2026-12-31 之前的成品包）包里仍带 alertRule，激活时会自动生成一条规则：用积木方式时不要再启用那条自动生成的规则；这些套件下次升版时按新流程去掉包内 alertRule。"
+
+verified:
+  when: "2026-12-31，172.30.0.232（org 18832008）"
+  evidence:
+    - "导入工具端到端 7 步通过（development/tests/tools/e2e_alert_policy.py）：导出已有策略 → 预览 6 个新建 → 导入并回读 → 再预览全部不变 → 改阈值只更新一条 → 平台导出的积木原样导回全部不变 → 错误文本不写入并清理，原有策略一个不少。"
+    - "hub 里 11 个套件包内的 16 组告警条件、232 上 7 个真实策略实例：转成积木再读回，逐字段相同。"
+    - "解析结果与标准 YAML 解析器一致（Python 3 + PyYAML）；Python 2.7（PyPy 2.7.18）下解析、渲染、往返都通过。"
+unverified:
+  - "平台工具包导入平台与沙箱真跑：进行中，结果见 hub/INDEX.yaml 的登记。"
+  - "导入后的告警实际触发、解除与通知发送（端到端只验证到平台上的数据与绑定关系）。"
+  - "接口对名称长度、通知方式取值是否校验（没有试过非法值）。"

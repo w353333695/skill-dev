@@ -1842,8 +1842,11 @@ def _http(service, method, path, body=None, contract=None):
     else:
         conn = connection(host, port, timeout=HTTP_TIMEOUT)
     try:
-        if IS_PY2 and isinstance(path, unicode):   # noqa: F821
-            conn.request(method, path.encode('utf-8'), payload, dict([(key.encode('utf-8'), value.encode('utf-8')) for key, value in headers.items()]))
+        if IS_PY2:
+            # Python 2 的 httplib 把请求行、请求头、请求体拼在同一个字节串里：只要有一项是 unicode，
+            # 遇到含中文的 UTF-8 请求体就报「'ascii' codec can't decode byte …」。所以全部先转成 UTF-8 字节。
+            conn.request(_text(method).encode('utf-8'), _text(path).encode('utf-8'), payload,
+                         dict([(_text(key).encode('utf-8'), _text(value).encode('utf-8')) for key, value in headers.items()]))
         else:
             conn.request(method, path, payload, dict(headers))
         response = conn.getresponse()
@@ -2255,28 +2258,39 @@ def main():
     return run(action, text, object_id, overwrite == YES_NO[0])
 
 
-if __name__ == u'__main__':
+def run_entry():
+    u"""入口：命令行与平台执行都走这里（平台执行时入参由平台注入，没有命令行参数）。返回退出码。"""
     _init_logger()
-    _code = 2                      # 没有写入任何数据就结束
+    if _argv_value(u'h', u'help') is not None:
+        _print_help()
+        return 0
+    if _argv_value(u'version') is not None:
+        sys.stdout.write(TOOL_VERSION + u'\n')
+        return 0
+    outputs, code = None, None
     try:
-        _outputs, _code = main()
-    except GuardError as _error:
-        LOGGER.error(u'未执行：%s', _exception_text(_error))
-        _outputs = OrderedDict([('summary', u'未执行：%s' % _exception_text(_error)),
-                                ('report', u'未执行：%s' % _exception_text(_error))])
-    except ApiError as _error:
-        LOGGER.error(u'接口调用失败：%s\n%s', _exception_text(_error), _text(traceback.format_exc()))
-        _outputs = OrderedDict([('summary', u'中止：接口调用失败：%s' % _exception_text(_error)),
+        outputs, code = main()
+    except GuardError as error:
+        LOGGER.error(u'未执行：%s', _exception_text(error))
+        outputs = OrderedDict([('summary', u'未执行：%s' % _exception_text(error)),
+                                ('report', u'未执行：%s' % _exception_text(error))])
+    except ApiError as error:
+        LOGGER.error(u'接口调用失败：%s\n%s', _exception_text(error), _text(traceback.format_exc()))
+        outputs = OrderedDict([('summary', u'中止：接口调用失败：%s' % _exception_text(error)),
                                 ('report', u'中止：接口调用失败：%s\n建议：核对该服务地址与端口、组织号与用户；设 EASYOPS_LOG_LEVEL=DEBUG 重跑可看到每次请求。'
-                                            % _exception_text(_error))])
-    except Exception as _error:
-        LOGGER.error(u'脚本异常：%s\n%s', _exception_text(_error), _text(traceback.format_exc()))
-        _outputs = OrderedDict([('summary', u'中止：脚本异常：%s' % _exception_text(_error)),
-                                ('report', u'中止：脚本异常：%s\n%s' % (_exception_text(_error), _text(traceback.format_exc())))])
-    # 中途异常时：已经写过平台的，按「有失败项」算（退出码 1）；一个都没写的才是 2
-    _code = (1 if WRITTEN[0] else 2) if _code is None else _code
-    if _code:
-        LOGGER.error(u'%s', _outputs['summary'])
-    _emit(_outputs)
-    sys.exit(_code)
+                                            % _exception_text(error))])
+    except Exception as error:
+        LOGGER.error(u'脚本异常：%s\n%s', _exception_text(error), _text(traceback.format_exc()))
+        outputs = OrderedDict([('summary', u'中止：脚本异常：%s' % _exception_text(error)),
+                                ('report', u'中止：脚本异常：%s\n%s' % (_exception_text(error), _text(traceback.format_exc())))])
+    if code is None:                            # 中途异常：已经写过平台的按「有失败项」算（1），一个都没写的才是 2
+        code = 1 if WRITTEN[0] else 2
+    if code:
+        LOGGER.error(u'%s', outputs['summary'])
+    _emit(outputs)
+    return code
+
+
+if __name__ == u'__main__':
+    sys.exit(run_entry())
 
