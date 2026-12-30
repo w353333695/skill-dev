@@ -1936,55 +1936,67 @@ def _resolve_group(piece, config, by_name, errors):
 
 
 def make_plan(pieces, platform, overwrite):
-    u"""逐个积木决定：create 新建 / update 更新 / same 不变 / skip 保持平台现状；error 是文本外的引用错误。"""
-    by_name, steps = {}, []
+    u"""逐个积木决定：create 新建 / update 更新 / same 不变 / skip 保持平台现状；error 是引用错误（引用的积木或通知组找不到）。"""
+    by_name, steps = OrderedDict(), []
+    for kind in platform:                       # 平台上已有的策略也能被引用：按「类型 + 名称」找，同名的取模型相同的那个
+        for row in platform[kind]:
+            by_name.setdefault((_text(row.get('name')), kind), []).append(row)
     for piece in pieces:
-        piece[u'_existing'] = _find_same(platform, piece)
-        piece[u'_id'] = _text(piece[u'_existing'].get(u'instanceId')) if piece[u'_existing'] else None
-        by_name[(piece[u'kind'], piece[u'name'])] = piece
+        piece['_existing'] = _find_same(platform, piece)
+        piece['_id'] = _text(piece['_existing'].get('instanceId')) if piece['_existing'] else None
+        by_name[(piece['name'], piece['kind'])] = [piece]
+
+    def target_of(piece, kind, name, title, same_object):
+        rows = by_name.get((name, kind)) or []
+        if same_object and len(rows) > 1:
+            rows = [row for row in rows if _text(row.get('object_id') or row.get('objectId')) == piece['object_id']] or rows
+        if len(rows) != 1:
+            errors.append(u'%s 引用的%s「%s」%s' % (piece_title(piece), title, name,
+                                                         u'不存在' if not rows else u'有多个同名的，先改成不同的名称'))
+            return None
+        return rows[0]
+
     names = _names(platform)
-    for row in platform[u'notify_group']:              # 平台上已有的通知组也能被引用
-        names[(u'notify_group', _text(row.get(u'instanceId')))] = _text(row.get(u'name'))
-        if (u'notify_group', _text(row.get(u'name'))) not in by_name:
-            by_name[(u'notify_group', _text(row.get(u'name')))] = row
     for piece in pieces:
-        step = OrderedDict([(u'piece', piece), (u'action', u'create'), (u'diffs', []), (u'error', None),
-                            (u'instance_id', piece[u'_id']), (u'group_ids', [])])
+        step = OrderedDict([('piece', piece), ('action', 'create'), ('diffs', []), ('error', None),
+                            ('instance_id', piece['_id']), ('group_targets', [])])
         errors = []
-        if piece[u'kind'] == u'notify':
-            for config in piece[u'configs']:
-                step[u'group_ids'].extend(_resolve_group(piece, config, by_name, errors))
-        if piece[u'kind'] == u'rule':
+        if piece['kind'] == 'notify':
+            for config in piece['configs']:
+                for name in config['groups']:
+                    target = target_of(piece, 'notify_group', name, KINDS['notify_group']['title'], False)
+                    if target is not None:
+                        step['group_targets'].append(target)
+        if piece['kind'] == 'rule':
             refs = []
             for relation, key, ref_kind in RULE_RELATIONS:
                 if key is None:
                     continue
                 for name in piece[key]:
-                    target = by_name.get((ref_kind, name))
-                    if target is None:
-                        errors.append(u'%s 引用的%s「%s」不存在' % (piece_title(piece), KINDS[ref_kind][u'title'], name))
-                        continue
-                    if target.get(u'_failed'):
-                        errors.append(u'%s 引用的%s「%s」导入失败' % (piece_title(piece), KINDS[ref_kind][u'title'], name))
-                    refs.append((relation, target))
-            piece[u'_refs'] = refs
+                    target = target_of(piece, ref_kind, name, KINDS[ref_kind]['title'], True)
+                    if target is not None:
+                        refs.append((relation, target))
+            piece['_refs'] = refs
         if errors:
-            step[u'action'], step[u'error'] = u'error', u'；'.join(errors)
+            step['action'], step['error'] = 'error', u'；'.join(errors)
             steps.append(step)
             continue
-        if piece[u'_existing'] is None:
+        if piece['_existing'] is None:
             steps.append(step)
             continue
-        old = extract_piece(piece[u'kind'], piece[u'_existing'], names)
-        step[u'diffs'] = piece_diffs(piece, old)
-        if not step[u'diffs']:
-            step[u'action'] = u'same'
+        old = extract_piece(piece['kind'], piece['_existing'], names)
+        step['diffs'] = piece_diffs(piece, old)
+        if not step['diffs']:
+            step['action'] = 'same'
         elif not overwrite:
-            step[u'action'] = u'skip'
+            step['action'] = 'skip'
         else:
-            step[u'action'] = u'update'
+            step['action'] = 'update'
         steps.append(step)
     return steps
+
+
+WRITTEN = [0]          # 本次执行已经写入平台的个数：脚本中途异常时据此给退出码
 
 
 def _id_of(target):
@@ -1995,37 +2007,41 @@ def _id_of(target):
 
 
 def apply_steps(steps):
-    u"""按写入顺序执行。返回 (写入次数, 失败数)。"""
+    u"""按写入顺序执行：通知组 → 监控目标 → 告警条件 → 告警丰富 → 通知策略 → 规则。返回 (写入个数, 失败个数)。"""
     written, failed = 0, 0
     for kind in WRITE_ORDER:
         for step in steps:
-            piece = step[u'piece']
-            if piece[u'kind'] != kind or step[u'action'] in (u'same', u'skip', u'error'):
+            piece = step['piece']
+            if piece['kind'] != kind or step['action'] in ('same', 'skip', 'error'):
                 continue
             spec = KINDS[kind]
-            existing = piece[u'_existing']
-            group_ids = {}
-            for target in step[u'group_ids']:
-                group_ids[target[u'name']] = _id_of(target)
-            refs = [(relation, _id_of(target)) for relation, target in (piece.get(u'_refs') or [])]
-            piece[u'_refs_ids'] = refs
-            body = build_body(piece, existing, group_ids)
+            targets = step['group_targets'] + [target for _field, target in (piece.get('_refs') or [])]
+            broken = [_text(target.get('name')) for target in targets if not _id_of(target)]
+            if broken:
+                step['action'], step['error'] = 'failed', u'它引用的积木没有导入成功：%s' % u'、'.join(broken)
+                piece['_failed'] = True
+                failed += 1
+                continue
+            group_ids = OrderedDict([(_text(target['name']), _id_of(target)) for target in step['group_targets']])
+            piece['_refs_ids'] = [(relation, _id_of(target)) for relation, target in (piece.get('_refs') or [])]
+            body = build_body(piece, piece['_existing'], group_ids)
             try:
-                if step[u'action'] == u'create':
-                    path, contract = spec[u'create_path'], spec.get(u'create')
+                if step['action'] == 'create':
+                    path, contract = spec['create_path'], spec.get('create')
                 else:
-                    path, contract = spec[u'update_path'], spec.get(u'update')
-                    if path.endswith(u'/'):
-                        path = path + piece[u'_id']
+                    path, contract = spec['update_path'], spec.get('update')
+                    if path.endswith('/'):
+                        path = path + piece['_id']
                     else:
-                        body[u'instanceId'] = piece[u'_id']
-                data = _http(spec[u'service'], u'POST' if step[u'action'] == u'create' else u'PUT', path, body, contract)[u'data']
-                step[u'instance_id'] = _text((data or {}).get(u'instanceId')) or piece[u'_id']
-                piece[u'_id'] = step[u'instance_id']
+                        body['instanceId'] = piece['_id']
+                data = _http(spec['service'], 'POST' if step['action'] == 'create' else 'PUT', path, body, contract)['data']
+                step['instance_id'] = _text((data or {}).get('instanceId')) or piece['_id']
+                piece['_id'] = step['instance_id']
                 written += 1
+                WRITTEN[0] += 1
             except ApiError as error:
-                step[u'action'], step[u'error'] = u'failed', _exception_text(error)
-                piece[u'_failed'] = True
+                step['action'], step['error'] = 'failed', _exception_text(error)
+                piece['_failed'] = True
                 failed += 1
                 LOGGER.error(u'%s 写入失败：%s', piece_title(piece), _exception_text(error))
     return written, failed
@@ -2067,7 +2083,6 @@ def build_report(env_host, action, steps, errors, notes, elapsed):
             for note in piece.get(u'_notes', []):
                 lines.append(u'       提醒：%s' % note)
         lines.append(u'')
-        lines.append(u'（「结果」为「新建 / 更新 / 不变 / 保持现状」的，名称左边是它在文本里的序号。）')
     for error in errors:
         lines.append(u'！%s：%s' % (error[u'where'], error[u'message']))
         if error[u'hint']:
@@ -2142,61 +2157,58 @@ def _emit(outputs):
 
 def run(action, text, object_id, overwrite):
     begun = time.time()
-    errors, notes, steps = [], [], []
-    pieces = []
+    errors, notes, steps, pieces = [], [], [], []
     if action != ACTION_EXPORT:
         if not _text(text).strip():
             raise GuardError(u'「积木文本」是空的。把要导入的积木文本粘贴到「积木文本」里（一段或多段，用 --- 分隔）。')
         for index, title, line0, doc in parse_text(text):
             try:
                 piece, warns = normalize_piece(index, title, line0, doc)
-                piece[u'index'], piece[u'_notes'] = index, warns
+                piece['index'], piece['_notes'] = index, warns
                 pieces.append(piece)
             except PieceError as error:
-                errors.append(OrderedDict([(u'where', u'%s（第 %d 行起）：%s' % (error.where, line0, title or u'')),
-                                           (u'message', error.message), (u'hint', error.hint)]))
+                errors.append(OrderedDict([('where', u'%s（第 %d 行起）：%s' % (error.where, line0, title or u'')),
+                                           ('message', error.message), ('hint', error.hint)]))
         if not pieces and not errors:
             raise GuardError(u'「积木文本」里没有积木。每段要以「type: …」「name: …」开头。')
         for piece in pieces:
-            names = [(other[u'kind'], other[u'name']) for other in pieces[:pieces.index(piece)]]
-            if (piece[u'kind'], piece[u'name']) in names:
-                where = u'第 %d 个积木「%s」' % (piece[u'index'], piece[u'name'])
-                errors.append(OrderedDict([(u'where', where), (u'message', u'同一段文本里出现了两个同名的%s积木' % KINDS[piece[u'kind']][u'title']),
-                                           (u'hint', u'同一模型内名称不能重复：改成不同的名称')]))
+            if (piece['kind'], piece['name']) in [(other['kind'], other['name']) for other in pieces[:pieces.index(piece)]]:
+                errors.append(OrderedDict([
+                    ('where', u'第 %d 个积木「%s」' % (piece['index'], piece['name'])),
+                    ('message', u'同一段文本里出现了两个同名的%s积木' % KINDS[piece['kind']]['title']),
+                    ('hint', u'同一模型内名称不能重复：改成不同的名称')]))
     if errors:
         return _finish(action, steps, errors, notes, begun, 2)
-    _http(u'cmdb', u'POST', u'/v3/object/HOST/instance/_search', OrderedDict([(u'page', 1), (u'page_size', 1), (u'query', {}), (u'fields', [u'instanceId'])]))
-    object_ids = sorted(set([piece[u'object_id'] for piece in pieces if piece[u'object_id']])) if action != ACTION_EXPORT \
-        else ([object_id] if _text(object_id).strip() else [])
+    _http('cmdb', 'POST', '/v3/object/HOST/instance/_search', OrderedDict([('page', 1), ('page_size', 1), ('query', {}), ('fields', ['instanceId'])]))
+    want = _text(object_id).strip()
     if action == ACTION_EXPORT:
-        if object_ids and not OBJECT_ID_PATTERN.match(object_ids[0]):
-            raise GuardError(u'「资源模型 ID」不是合法的模型 ID：%s' % object_ids[0])
-        platform = load_platform(object_ids)
+        if want and not OBJECT_ID_PATTERN.match(want):
+            raise GuardError(u'「资源模型 ID」不是合法的模型 ID：%s' % want)
+        platform = load_platform([want] if want else [])
         names = _names(platform)
         exported = []
-        for kind in (u'notify_group', u'target', u'condition', u'fill', u'notify', u'rule'):
+        for kind in ('notify_group', 'target', 'condition', 'fill', 'notify', 'rule'):
             for row in platform[kind]:
-                if object_ids and kind not in (u'rule', u'notify_group') and _text(row.get(u'objectId')) not in object_ids:
-                    continue
-                if object_ids and kind == u'notify_group' and _text(row.get(u'objectId')) and _text(row.get(u'objectId')) not in object_ids:
-                    continue
-                if object_ids and kind == u'rule' and _text(row.get(u'objectId')) not in object_ids:
+                if want and _text(row.get('objectId')) not in (want, u''):
                     continue
                 exported.append(extract_piece(kind, row, names))
-        text_out = render_pieces(exported)
-        summary = u'导出完成：%s（环境 %s，共 %d 个积木）' % (
-            u'、'.join([u'%s %d' % (KINDS[kind][u'title'], len([p for p in exported if p[u'kind'] == kind and (p[u'type'] != u'resource' or kind != u'fill' or True)]))
-                        for kind in (u'notify_group', u'target', u'condition', u'fill', u'notify', u'rule')
-                        if len([p for p in exported if p[u'kind'] == kind])]), _host(_base_url(u'cmdb')), len(exported))
-        return (OrderedDict([(u'summary', summary), (u'report', summary), (u'exported', text_out)]), 0)
-    platform = load_platform(object_ids)
+        host = _host(_base_url('cmdb'))
+        if not exported:
+            summary = u'导出完成：平台上没有%s告警策略（环境 %s）' % ((u'模型 %s 的' % want) if want else u'', host)
+        else:
+            summary = u'导出完成：%s（环境 %s，共 %d 个积木）' % (
+                u'、'.join([u'%s %d' % (KINDS[kind]['title'], len([p for p in exported if p['kind'] == kind]))
+                           for kind in ('notify_group', 'target', 'condition', 'fill', 'notify', 'rule')
+                           if len([p for p in exported if p['kind'] == kind])]), host, len(exported))
+        return OrderedDict([('summary', summary), ('report', summary), ('exported', render_pieces(exported))]), 0
+    platform = load_platform(sorted(set([piece['object_id'] for piece in pieces if piece['object_id']])))
     steps = make_plan(pieces, platform, overwrite)
-    notes = [u'第 %d 个积木「%s」：%s' % (step[u'piece'][u'index'], step[u'piece'][u'name'], note)
-             for step in steps for note in step[u'piece'].get(u'_notes', [])]
+    notes = [u'第 %d 个积木「%s」：%s' % (step['piece']['index'], step['piece']['name'], note)
+             for step in steps for note in step['piece'].get('_notes', [])]
     if action == ACTION_PREVIEW:
-        return _finish(action, steps, [], notes, begun, 2 if _count(steps, u'error') else 0)
+        return _finish(action, steps, [], notes, begun, 2 if _count(steps, 'error') else 0)
     apply_steps(steps)
-    return _finish(action, steps, [], notes, begun, 1 if _count(steps, u'failed') else 0)
+    return _finish(action, steps, [], notes, begun, 1 if _count(steps, 'failed') else 0)
 
 
 def _finish(action, steps, errors, notes, begun, code):
@@ -2244,25 +2256,27 @@ def main():
 
 
 if __name__ == u'__main__':
-    _arguments = [_text(argument) for argument in sys.argv[1:]]
     _init_logger()
+    _code = 2                      # 没有写入任何数据就结束
     try:
         _outputs, _code = main()
     except GuardError as _error:
         LOGGER.error(u'未执行：%s', _exception_text(_error))
-        _outputs, _code = OrderedDict([(u'summary', u'未执行：%s' % _exception_text(_error)),
-                                       (u'report', u'未执行：%s' % _exception_text(_error))]), 2
+        _outputs = OrderedDict([('summary', u'未执行：%s' % _exception_text(_error)),
+                                ('report', u'未执行：%s' % _exception_text(_error))])
     except ApiError as _error:
         LOGGER.error(u'接口调用失败：%s\n%s', _exception_text(_error), _text(traceback.format_exc()))
-        _outputs, _code = OrderedDict([(u'summary', u'中止：接口调用失败：%s' % _exception_text(_error)),
-                                       (u'report', u'中止：接口调用失败：%s\n建议：核对该服务地址与端口、组织号与用户；'
-                                                   u'设 EASYOPS_LOG_LEVEL=DEBUG 重跑可看到每次请求。' % _exception_text(_error))]), 2
+        _outputs = OrderedDict([('summary', u'中止：接口调用失败：%s' % _exception_text(_error)),
+                                ('report', u'中止：接口调用失败：%s\n建议：核对该服务地址与端口、组织号与用户；设 EASYOPS_LOG_LEVEL=DEBUG 重跑可看到每次请求。'
+                                            % _exception_text(_error))])
     except Exception as _error:
         LOGGER.error(u'脚本异常：%s\n%s', _exception_text(_error), _text(traceback.format_exc()))
-        _outputs, _code = OrderedDict([(u'summary', u'中止：脚本异常：%s' % _exception_text(_error)),
-                                       (u'report', u'中止：脚本异常：%s\n%s' % (_exception_text(_error), _text(traceback.format_exc())))]), 2
-    if _outputs is not None:
-        if _code:
-            LOGGER.error(u'%s', _outputs[u'summary'])
-        _emit(_outputs)
+        _outputs = OrderedDict([('summary', u'中止：脚本异常：%s' % _exception_text(_error)),
+                                ('report', u'中止：脚本异常：%s\n%s' % (_exception_text(_error), _text(traceback.format_exc())))])
+    # 中途异常时：已经写过平台的，按「有失败项」算（退出码 1）；一个都没写的才是 2
+    _code = (1 if WRITTEN[0] else 2) if _code is None else _code
+    if _code:
+        LOGGER.error(u'%s', _outputs['summary'])
+    _emit(_outputs)
     sys.exit(_code)
+

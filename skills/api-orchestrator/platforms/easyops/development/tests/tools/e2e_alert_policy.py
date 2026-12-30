@@ -266,6 +266,21 @@ def main():
         code, summary, report, _ = e2e.run('预览', mine)
         assert code == 0 and u'不变 6' in summary and u'更新 0' in summary, summary + u'\n' + report
 
+    def s6b():
+        u"""积木分几个文件导入：先导策略，再单独导一段规则——规则引用的是平台上已有的策略，不在这一段文本里。"""
+        code, _summary, _report, exported = e2e.run('导出', '', '--object-id', 'HOST')
+        assert code == 0
+        mine = [u'#==== ' + block for block in exported.split(u'#==== ')[1:] if u'name: ' + PREFIX in block]
+        rules = [block for block in mine if u'type: rule' in block]
+        assert len(rules) == 1, len(rules)
+        io.open(os.path.join(WORK, 'rule-only.txt'), 'w', encoding='utf-8').write(rules[0])
+        code, summary, report, _ = e2e.run('预览', rules[0])
+        assert code == 0 and u'不变 1' in summary and u'错误 0' in summary, summary + u'\n' + report
+        # 引用一个不存在的积木：预览就报错，不写入
+        code, summary, report, _ = e2e.run('预览', rules[0].replace(u'conditions: [', u'conditions: [不存在的条件, '))
+        assert code == 2 and u'错误 1' in summary and u'不存在' in report, summary + u'\n' + report
+        CHECKS.append(u'规则引用平台上已有的策略可以分段导入；引用不存在的积木时预览报错')
+
     def s7():
         code, summary, report, _ = e2e.run('预览', u'type: condition\nname: x\nobject_id: HOST\nconditions:\n  - metric: a\n    comparator: bigger\n    thresholds: [info=60]\n')
         assert code == 2 and u'没有写入' in summary and u'取值不对' in report, summary + u'\n' + report
@@ -284,8 +299,9 @@ def main():
     step('4. 再预览：全部不变', s4)
     step('5. 改阈值再导入：只更新告警条件', s5)
     step('6. 从平台导出的积木原样导回去：全部不变', s6)
+    step('6b. 分段导入：规则引用平台上已有的策略', s6b)
     step('7. 错误的文本不写入；清理并核对原有对象', s7)
-    print(u'\n端到端%s：%d 个步骤，失败 %d 个' % (u'通过' if not failed else u'未通过', 7, len(failed)))
+    print(u'\n端到端%s：%d 个步骤，失败 %d 个' % (u'通过' if not failed else u'未通过', 8, len(failed)))
     for line in failed:
         print(u'  ✗ ' + line)
     return 1 if failed else 0
