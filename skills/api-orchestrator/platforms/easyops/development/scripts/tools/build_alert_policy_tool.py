@@ -2,11 +2,11 @@
 u"""构建「告警策略积木导入」工具的离线导入包（.tool.tar.gz）。
 
 用法:
-  python3 build_alert_policy_tool.py [--version 1.0.0] [--version-id <32位hex>] [--stamp 时间戳] [--output <包路径>]
+  python3 build_alert_policy_tool.py [--version 1.0.1] [--version-id <32位hex>] [--stamp 时间戳] [--output <包路径>]
   python3 build_alert_policy_tool.py --check-only [--output <包路径>]     # 只自检已有包，不构建
 
 选项:
-  --version       版本名（写入 config.vName），默认 1.0.0；须与脚本里的 TOOL_VERSION 一致
+  --version       版本名（写入 config.vName），默认 1.0.1；须与脚本里的 TOOL_VERSION 一致
   --version-id    32 位小写 hex 的版本 ID；不传则按 md5(用途-版本-时间戳) 生成
   --stamp         构建时间戳（dat.version.name 与 tar 成员时间）；不传取当前时间。同一组 --version-id / --stamp 重建逐字节相同
   --output        输出包路径，默认 hub/tools/工具_告警策略积木导入_<版本>.tool.tar.gz
@@ -53,7 +53,7 @@ TOOL_NAME = u'告警策略积木导入'
 TOOL_ID = hashlib.md5(b'alert-policy-pieces-import-tool').hexdigest()   # 工具的 toolId（= packageId），首次导入后不可变
 TOOL_CATEGORY = 'CMDB.监控'               # 工具分类，与「批量关闭告警」「消息订阅通知」同组；分类不存在时平台会新建
 MEMBERS = ['._easyPackageConfig.dat', 'config', 'script']
-DEFAULT_VERSION = '1.0.0'
+DEFAULT_VERSION = '1.0.1'
 INPUT_NAMES = ['action', 'policies', 'object_id', 'overwrite']
 
 # 包元信息骨架（字段与平台导出的工具包一致）。memo / version.name / version.versionId 在构建时填。
@@ -82,7 +82,8 @@ PACKAGE_MEMO = (
     u'并可按名称把它们组合成告警规则。先选「预览」看每个积木会新建 / 不变 / 更新，再选「导入」；'
     u'按「模型 + 名称」去重，重复导入不会产生重复策略；不删除任何策略。沙箱运行。')
 DEFAULT_VDESC = (
-    u'初版。积木文本直接粘贴（可粘多段，用 --- 分隔），不需要上传文件。预览不写数据；导入走事件中心与告警服务自己的接口，'
+    u'1.0.1：文本有错时「报告」指向出错的那一段（原来没有块头的一段会沿用上一段的标题）；去掉 Python 2 下的一条 UnicodeWarning。'
+    u'1.0.0：积木文本直接粘贴（可粘多段，用 --- 分隔），不需要上传文件。预览不写数据；导入走事件中心与告警服务自己的接口，'
     u'新建的规则不启用；更新已有策略时只改积木写了的内容。阈值写指标自身单位的值。')
 
 
@@ -100,7 +101,8 @@ def inputs():
     return [
         enum_input('action', u'操作类型',
                    u'预览 = 只校验文本、查平台现状，列出每个积木会新建 / 不变 / 更新，不写任何数据；'
-                   u'导入 = 按预览的结果写入；导出 = 把平台上已有的策略导出成积木文本（粘到「积木文本」里可以改完再导入）',
+                   u'导入 = 按预览的结果写入；导出 = 把平台上已有的策略导出成积木文本（粘到「积木文本」里可以改完再导入）。'
+                   u'文本有错或环境不通时不写入任何数据，执行结果显示为失败（退出码 2）——这是预期的，看「报告」里的位置与改法',
                    [u'预览', u'导入', u'导出'], u'预览'),
         {'name': 'policies', 'type': 'strings', 'label': u'积木文本',
          'memo': u'预览、导入时必填：把 hub/alert-policy 下积木文件的内容整段粘贴进来，可以粘多段（每段以 #==== 开头，用 --- 分隔）。'

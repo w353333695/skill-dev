@@ -194,7 +194,7 @@ else:
         pass
 
 TOOL_NAME = u'告警策略积木导入'
-TOOL_VERSION = '1.0.0'
+TOOL_VERSION = '1.0.1'
 HOST_HEADER = 'admin.easyops.local'
 PORTS = {'cmdb': 8079, 'event': 12006, 'alert': 8131}
 CONTRACT_PREFIX = 'easyops.api.event_center.alert_rule.'
@@ -704,6 +704,7 @@ def _documents(text):
         if stripped == '---' or header is not None:
             flush()
             lines = []
+            title = u''                              # 新的一段：没有块头就不要沿用上一段的标题
             if header is not None:
                 title = header.group(1)
             continue
@@ -2123,16 +2124,16 @@ def _argv_pairs():
 
 def _input(name, default=None):
     value = globals().get(name)
-    if value not in (None, u''):
+    if value is not None and value != '':        # 平台注入的入参在 Python 2 下是 UTF-8 字节串，不和 unicode 的空串比较（会打 UnicodeWarning）
         return value
     value = os.environ.get(u'EASYOPS_TOOL_' + name.upper())
-    if value not in (None, u''):
+    if value is not None and value != '':        # 平台注入的入参在 Python 2 下是 UTF-8 字节串，不和 unicode 的空串比较（会打 UnicodeWarning）
         return value
     try:
         data = _loads(os.environ.get(u'EASYOPS_TOOL_INPUT') or u'{}')
     except Exception:
         data = {}
-    if isinstance(data, dict) and data.get(name) not in (None, u''):
+    if isinstance(data, dict) and data.get(name) is not None and data.get(name) != '':
         return data.get(name)
     for key, value in _argv_pairs():
         if key in (name, name.replace(u'_', u'-')):
