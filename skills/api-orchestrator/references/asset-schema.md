@@ -40,7 +40,7 @@
 ## systems.yaml
 
 ```yaml
-deployment: <deployment-name>          # 如 demo / prod
+deployment: <deployment-name>          # 资料目录名（platforms/<deployment>/），一类系统一个，如 easyops
 systems:
   <system>:                             # 系统名
     description: ...
@@ -48,14 +48,14 @@ systems:
     default_endpoint: <endpoint-name>
     endpoints:
       <endpoint-name>:
-        base_url: ${ENV_VAR}            # 支持 ${ENV}
+        base_url: ${ENV_VAR}            # 支持 ${ENV}；值来自部署根 env.d/<环境>.env
         host: <optional-host-header>
         path_prefix: <prefix>
-        auth: <auth-name>               # ~/.api-cli/auth.d/<auth-name>.yaml
+        auth: <auth-name>               # 凭证文件 = 部署根 auth.d/<环境>/<用户>/<auth-name>.yaml（run.sh 设 API_CLI_AUTH_D 指过去）
         headers:                        # endpoint 级固定 header（每个请求自动带）
           <header>: ${ENV_VAR}
     auth: <auth-name>
-    env: [VAR1, VAR2]                   # 部署所需环境变量
+    env: [VAR1, VAR2]                   # 部署所需环境变量（只列名字；值在各环境的 env.d/<环境>.env）
     capabilities:                       # resource.verb → 用途（编排挡判可达性）
       <resource>:
         <verb>: "..."

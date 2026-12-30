@@ -1674,8 +1674,8 @@ systems:
   - `spec`（必填）：api-cli 清单文件名。
   - `default_endpoint`（必填）：默认 endpoint 名（通常 `backend`）。
   - `endpoints`（必填）：接入面清单。每 endpoint 含 `base_url`（支持 `${ENV_VAR}`）、`host`、`auth`、`headers`。三种形态：`backend`（直连后端，auth=none）/ `frontend`（前端网关 HTTPS，需 cookie）/ `openapi`（AK/SK 签名，`path_prefix: /cmdbservice`）。
-  - `auth`（system 级）：指向部署根 `auth.d/<auth-name>.yaml`。demo 值：`easyops-cookie` / `collector-cookie` / `easyops-openapi` / `none`。
-  - `env`（契约字段，仅声明变量名 + 用途，值在部署根 `env.d/<dep>.env`，**勿从此处取**）。
+  - `auth`（system 级）：指向当前环境 / 用户的凭证文件——部署根 `auth.d/<环境>/<用户>/<auth-name>.yaml`（`scripts/run.sh` 把 `API_CLI_AUTH_D` 指向该目录）。取值：`easyops-cookie` / `collector-cookie` / `easyops-openapi` / `none`。
+  - `env`（契约字段，仅声明变量名 + 用途，值在部署根 `env.d/<环境>.env`，**勿从此处取**）。
   - `capabilities`（必填）：能力清单 `resource.verb → 用途描述`。编排挡据此判断意图可达性。
   - `common_models`（仅 cmdb）：常用模型速查表 + `count_recipe`（计数配方）。
   - `runtime`（必填，接入知识，真相来源，自由扩展键）：`admin_user`/`env_required`/`ports`/`host_header`/`auth`/`cookie_optional_direct` + 各系统特有键。
@@ -1812,7 +1812,7 @@ acceptance: "..."                         # 验收方式（URL 或命令）
 7. **交付 + 自检**：跑 `scripts/lint-platforms.py <deployment>`——校验 asset-schema + 引用闭合 + source 证据门禁。**0 ERR 才算产物合格**。坑即时回流 platforms（**不进记忆**——platforms 是唯一真相来源）。
 
 #### 5.8.3 初始化部署根与首写门禁
-- 初始化：`mkdir -p $PWD/.api-orchestrator/{platforms,auth.d,env.d}`。tmp 不在部署根（编排中间产物落项目根 `tmp/`）。`env.d/<dep>.env` 只放业务变量（不放路径变量）。`auth.d` 放密钥。
+- 初始化：`mkdir -p $PWD/.api-orchestrator/{platforms,auth.d,env.d}`。tmp 不在部署根（编排中间产物落项目根 `tmp/`）。`env.d/<环境>.env` 只放业务变量（不放路径变量和密钥）；`auth.d/<环境>/<用户>/` 放密钥。环境 / 用户用 `API_CLI_ENV` / `API_CLI_USER` 选，`scripts/run.sh env` 核对当前是哪个（多环境 / 多用户的做法见 skill 的 `references/onboarding.md`「多环境 / 多用户」）。
 - **首写门禁**：onboarding 写 platforms 前必须先验证部署根解析后的绝对路径已存在；部署根**不存在** → **停下，打印解析后的绝对路径问用户确认**，禁止隐式 mkdir 到意外 cwd。
 
 ### 5.9 常见盲点（实战归纳）

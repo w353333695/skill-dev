@@ -46,16 +46,39 @@ os.environ.setdefault('API_CLI_PLATFORMS_DIR', PLATFORMS)
 TOOL_MEMBERS = ('._easyPackageConfig.dat', 'config', 'script')
 
 
+def env_files():
+    """当前环境 / 用户的配置文件，用户覆盖文件在前（没有就不列）。解析规则只有一份，在 scripts/run.sh
+    （API_CLI_ENV / API_CLI_USER / env.d/current）；run.sh 取不到时退回旧算法。"""
+    try:
+        out = subprocess.check_output(['bash', RUN_SH, 'env', '--exports'], stderr=subprocess.STDOUT)
+    except subprocess.CalledProcessError as e:      # run.sh 自己报错了（如默认环境指针内容不对）：照它的说法退出，不退回别的环境
+        sys.exit(u'[取环境配置] scripts/run.sh env --exports 失败：\n%s' % (e.output or b'').decode('utf-8', 'replace').strip())
+    except OSError:                                 # 找不到 bash / run.sh：才退回旧算法
+        root = os.environ.get('API_CLI_DEPLOYMENT_ROOT') or os.path.join(os.getcwd(), '.api-orchestrator')
+        return [os.environ.get('API_CLI_ENV_FILE')
+                or os.path.join(root, 'env.d', '%s.env' % os.environ.get('API_CLI_DEPLOYMENT', 'demo'))]
+    env_file, user_file = '', ''
+    for line in out.decode('utf-8').splitlines():
+        if line.startswith('API_CLI_ENV_FILE='):
+            env_file = line.split('=', 1)[1].strip()
+        elif line.startswith('API_CLI_USER_ENV_FILE='):
+            user_file = line.split('=', 1)[1].strip()
+    return ([user_file] if user_file else []) + [env_file]
+
+
 def env_value(key):
-    """从部署根的环境文件里取一个非密配置项（地址、org、user）。"""
-    root = os.environ.get('API_CLI_DEPLOYMENT_ROOT') or os.path.join(os.getcwd(), '.api-orchestrator')
-    path = os.path.join(root, 'env.d', '%s.env' % os.environ.get('API_CLI_DEPLOYMENT', 'demo'))
+    """从当前环境 / 用户的配置文件里取一个非密配置项（地址、org、user）。用户覆盖文件优先于环境文件。"""
+    files = env_files()
+    path = files[-1]
     if not os.path.isfile(path):
-        sys.exit('[工具包] 找不到环境文件 %s（先设置 API_CLI_DEPLOYMENT_ROOT）' % path)
-    for line in open(path, encoding='utf-8'):
-        match = re.match(r'\s*(?:export\s+)?%s=(.*)$' % re.escape(key), line.strip())
-        if match:
-            return match.group(1).strip().strip('"').strip("'")
+        sys.exit('[工具包] 找不到环境文件 %s（用 scripts/run.sh env 核对环境；部署根用 API_CLI_DEPLOYMENT_ROOT 指定）' % path)
+    for path in files:
+        if not os.path.isfile(path):
+            continue
+        for line in open(path, encoding='utf-8'):
+            match = re.match(r'\s*(?:export\s+)?%s=(.*)$' % re.escape(key), line.strip())
+            if match:
+                return match.group(1).strip().strip('"').strip("'")
     return ''
 
 

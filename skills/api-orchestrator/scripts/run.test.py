@@ -272,16 +272,20 @@ def main():
         check("报告列出环境说明", "demo 环境" in out, out)
         check("报告列出全部可用环境并标出默认", re.search(r"可用环境:.*demo（默认）", out) is not None and " a " in out + " ", out)
         rc, out, err = run(["env"], env={"API_CLI_ENV": "b"}, cwd=work)
-        check("有环境文件但没放凭证 → 未就绪 exit 1", rc == 1 and "没有 *.yaml" in out, (rc, out))
+        check("有环境文件但没放凭证 → 仍算就绪 exit 0，并标出没有凭证、哪类接入面不可用",
+              rc == 0 and "⚠ 没有 *.yaml" in out and "auth: none" in out and "就绪  ✓" in out, (rc, out))
         check("多行说明按行显示", "b 的说明第一行" in out and "b 的说明第二行" in out, out)
         rc, g, _ = exports(env={"API_CLI_ENV": "a", "API_CLI_USER": "alice"}, cwd=work)
-        check("--exports 输出六个键", rc == 0 and set(g) == {
+        check("--exports 输出七个键", rc == 0 and set(g) == {
             "API_CLI_ENV", "API_CLI_USER", "API_CLI_ENV_FILE", "API_CLI_AUTH_D",
-            "API_CLI_PLATFORMS_DIR", "API_CLI_DEPLOYMENT_ROOT"}, g)
+            "API_CLI_USER_ENV_FILE", "API_CLI_PLATFORMS_DIR", "API_CLI_DEPLOYMENT_ROOT"}, g)
         check("--exports 的值与执行时一致",
               g.get("API_CLI_ENV") == "a" and g.get("API_CLI_USER") == "alice"
               and g.get("API_CLI_ENV_FILE") == d("env.d", "a.env")
               and g.get("API_CLI_AUTH_D") == d("auth.d", "a", "alice"), g)
+        check("--exports：用户有覆盖文件时给出它的路径", g.get("API_CLI_USER_ENV_FILE") == d("env.d", "a.users", "alice.env"), g)
+        rc, g, _ = exports(env={"API_CLI_ENV": "a"}, cwd=work)
+        check("--exports：用户没有覆盖文件时该项为空", g.get("API_CLI_USER") == "default" and g.get("API_CLI_USER_ENV_FILE") == "", g)
         rc, out, err = run(["env", "--spec", "s.yaml"], env={"API_CLI_ENV": "a", "API_CLI_USER": "alice"}, cwd=work)
         check("--spec 列出清单引用但没配置的变量", rc == 0 and "EASYOPS_MISSING" in out, out)
         check("--spec 不把已配置的变量算进去", "EASYOPS_URL" not in out.split("清单引用")[1].splitlines()[0], out)

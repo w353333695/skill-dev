@@ -6,7 +6,7 @@
 # 例:   API_CLI_ENV=172.30.0.232 scripts/run.sh --spec $PLATFORMS_ROOT/easyops/easyops-cmdb.yaml \
 #           object_model list --q 主机 --endpoint openapi
 #        （PLATFORMS_ROOT 见 orchestration.md「步骤 0」；run.sh 自动 export API_CLI_PLATFORMS_DIR）
-#   scripts/run.sh env                 查看 + 核对当前环境（就绪 exit 0，未就绪 exit 1，可当门禁用）
+#   scripts/run.sh env                 查看 + 核对当前环境（环境文件在 = 就绪 exit 0，否则 exit 1）
 #   scripts/run.sh env --list          只输出环境名（每行一个）
 #   scripts/run.sh env --exports       输出解析结果 KEY=VALUE（给脚本读，见 env -h）
 #   scripts/run.sh env --use <环境>    把 <环境> 设为默认环境（写 env.d/current）
@@ -79,7 +79,7 @@ _apiorch_resolve() {
         # 指针做成符号链接也认：env.d/current → env.d/<环境>.env
         _ENV_DEFAULT="$(basename "$(readlink -f "$_cur")" .env)"
     elif [ -s "$_cur" ]; then
-        _ENV_DEFAULT="$(head -n 1 "$_cur" 2>/dev/null | tr -d '[:space:]' || true)"
+        _ENV_DEFAULT="$(head -n 1 "$_cur" 2>/dev/null | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' || true)"
     fi
     [ -n "$_ENV_DEFAULT" ] || _ENV_DEFAULT=demo
     case "$_ENV_DEFAULT" in
@@ -121,10 +121,15 @@ run.sh env —— 查看 / 核对当前环境，管理默认环境
                                                         API_CLI_USER       用户名
                                                         API_CLI_ENV_FILE   环境文件绝对路径
                                                         API_CLI_AUTH_D     凭证目录绝对路径
+                                                        API_CLI_USER_ENV_FILE  用户覆盖文件（没有则为空；有则存在，
+                                                                           加载在环境文件之后、覆盖同名变量）
                                                         API_CLI_PLATFORMS_DIR / API_CLI_DEPLOYMENT_ROOT
   scripts/run.sh env --use <环境>                     把 <环境> 设为默认环境（写 <部署根>/env.d/current）
   scripts/run.sh env --spec <清单路径>                额外列出：清单引用了、但当前环境没配置的变量
   scripts/run.sh env -h                               本说明
+
+不走 run.sh 的脚本（直接调后端、起浏览器等）要取环境配置时，读 --exports 的这几个值，不要自己拼
+env.d 路径——解析规则只实现在本脚本一处。
 
 选择规则（优先级从高到低）:
   环境: API_CLI_ENV > API_CLI_DEPLOYMENT（旧变量，同义） > env.d/current > demo
@@ -133,8 +138,9 @@ run.sh env —— 查看 / 核对当前环境，管理默认环境
   环境文件里的值总是覆盖 shell 里已有的同名变量；要换个别变量，用 API_CLI_ENV_FILE 指一份临时文件，
   或给用户建 env.d/<环境>.users/<用户>.env 后用 API_CLI_USER 选它。
 
-就绪 = 环境文件存在，且凭证目录里有 *.yaml。
-退出码: 0 = 就绪 / 命令成功；1 = 当前环境未就绪，或 --use 的环境不存在；2 = 参数错误。
+就绪 = 环境文件存在（exit 0）。凭证按凭证目录里实际有的用：清单里 auth: <名> 的接入面需要
+<凭证目录>/<名>.yaml，没有就不可用（auth: none 的接入面不需要凭证），报告里用 ✓ / ⚠ 标出。
+退出码: 0 = 就绪 / 命令成功；1 = 环境文件不存在，或 --use 的环境不存在；2 = 参数错误。
 EOF
 )"
 
@@ -180,6 +186,10 @@ _apiorch_env_cmd() {
         exports)
             printf 'API_CLI_ENV=%s\nAPI_CLI_USER=%s\nAPI_CLI_ENV_FILE=%s\nAPI_CLI_AUTH_D=%s\n' \
                 "$_ENV" "$_USER" "$_ENV_FILE" "$_AUTH"
+            # 用户覆盖文件：有才给路径，没有给空（读它的脚本按「存在才加载」处理）
+            _ec_n=""
+            [ -f "$_USER_FILE" ] && _ec_n="$_USER_FILE"
+            printf 'API_CLI_USER_ENV_FILE=%s\n' "$_ec_n"
             printf 'API_CLI_PLATFORMS_DIR=%s\nAPI_CLI_DEPLOYMENT_ROOT=%s\n' "$API_CLI_PLATFORMS_DIR" "$_APIORCH_ROOT"
             return 0 ;;
     esac
@@ -209,7 +219,7 @@ _apiorch_env_cmd() {
     if [ -n "$_ec_creds" ]; then
         echo "凭证目录: $_AUTH  ✓$_ec_creds"
     else
-        echo "凭证目录: $_AUTH  ✗ 没有 *.yaml（只能调 auth=none 的接入面；凭证放 auth.d/<环境>/<用户>/<auth 名>.yaml）"
+        echo "凭证目录: $_AUTH  ⚠ 没有 *.yaml：清单里 auth: <名> 的接入面都不可用（auth: none 的直连接入面不受影响）"
     fi
     _ec_list=""
     if [ -d "$API_CLI_PLATFORMS_DIR" ]; then
@@ -260,11 +270,11 @@ _apiorch_env_cmd() {
     if [ -z "$_ec_list" ]; then
         echo "初始化: mkdir -p $_APIORCH_ROOT/{platforms,auth.d,env.d}（见 references/onboarding.md「初始化部署根」）"
     fi
-    if [ -f "$_ENV_FILE" ] && [ -n "$_ec_creds" ]; then
+    if [ -f "$_ENV_FILE" ]; then
         echo "就绪  ✓（指定环境: API_CLI_ENV=<环境>；设为默认: scripts/run.sh env --use <环境>）"
         return 0
     fi
-    echo "未就绪  ✗（先补上面标 ✗ 的项；初始化见 references/onboarding.md「初始化部署根」）"
+    echo "未就绪  ✗（环境「$_ENV」没有环境文件；新增环境的做法见 references/onboarding.md「多环境 / 多用户」）"
     return 1
 }
 

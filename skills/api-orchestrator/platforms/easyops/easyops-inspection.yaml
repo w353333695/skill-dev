@@ -42,7 +42,7 @@ service:
   default_endpoint: backend
   endpoints:
     backend:
-      base_url: ${EASYOPS_INSPECTION_BACKEND_URL}   # 值在部署根 env.d/demo.env（含 IP+端口 8103）
+      base_url: ${EASYOPS_INSPECTION_BACKEND_URL}   # 值在部署根 env.d/<环境>.env（含 IP+端口 8103）
       host: admin.easyops.local                      # IP 直连，Host 由 endpoint.Host 注入
       path_prefix: ""
       auth: none                                      # 直连 auth=none，org/user 由 headers 注入（实测 8103 直 200）

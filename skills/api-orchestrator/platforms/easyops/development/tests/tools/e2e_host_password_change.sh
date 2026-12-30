@@ -28,7 +28,8 @@
 #
 # 判断 agent 能否下发以步骤 0 的实测为准：agent_admin 状态接口的 alive 字段并不可靠。
 #
-# 依赖: 部署根（$PWD/.api-orchestrator 或 $API_CLI_DEPLOYMENT_ROOT）已配置 env.d/<dep>.env；
+# 依赖: 部署根（$PWD/.api-orchestrator 或 $API_CLI_DEPLOYMENT_ROOT）已配置当前环境的环境文件（环境 / 用户按
+#       scripts/run.sh 的规则选：API_CLI_ENV / API_CLI_USER / env.d/current，scripts/run.sh env 可核对）；
 #       api-cli 二进制支持清单 endpoint.tls（2026-12-07 及之后版本，密钥管理走 mTLS）。
 # 退出码: 0=全部通过；1=校验失败；2=环境或参数不满足（含 agent 无法下发）；3=平台调用失败
 set -euo pipefail
@@ -57,9 +58,12 @@ VERIFY_SH="$SCRIPT_DIR/host_side_verify.sh"
 for f in "$RUN_SH" "$VERIFY_SH"; do [ -f "$f" ] || { echo "找不到文件: $f" >&2; exit 2; }; done
 export API_CLI_DEPLOYMENT_ROOT="${API_CLI_DEPLOYMENT_ROOT:-${PWD}/.api-orchestrator}"
 export API_CLI_PLATFORMS_DIR="${API_CLI_PLATFORMS_DIR:-$SKILL_ROOT/platforms}"
-ENV_FILE="$API_CLI_DEPLOYMENT_ROOT/env.d/${API_CLI_DEPLOYMENT:-demo}.env"
-[ -f "$ENV_FILE" ] || { echo "部署根缺少环境文件: $ENV_FILE" >&2; exit 2; }
-set -a; . "$ENV_FILE"; set +a                                   # 与 run.sh 同源加载非密环境变量
+# 环境文件、用户覆盖文件：与 run.sh 同一套解析（API_CLI_ENV / API_CLI_USER / env.d/current），不在这里拼路径
+_ENV_EXPORTS="$(bash "$RUN_SH" env --exports)" || { echo "解析环境失败: $_ENV_EXPORTS" >&2; exit 2; }
+ENV_FILE="$(printf '%s\n' "$_ENV_EXPORTS" | sed -n 's/^API_CLI_ENV_FILE=//p')"
+USER_ENV_FILE="$(printf '%s\n' "$_ENV_EXPORTS" | sed -n 's/^API_CLI_USER_ENV_FILE=//p')"
+[ -f "$ENV_FILE" ] || { echo "部署根缺少环境文件: $ENV_FILE（用 scripts/run.sh env 核对）" >&2; exit 2; }
+set -a; . "$ENV_FILE"; [ -z "$USER_ENV_FILE" ] || . "$USER_ENV_FILE"; set +a   # 与 run.sh 同源加载非密环境变量（含用户覆盖）
 SPEC_AUTO="$API_CLI_PLATFORMS_DIR/easyops/easyops-autoops.yaml"
 SPEC_CMDB="$API_CLI_PLATFORMS_DIR/easyops/easyops-cmdb.yaml"
 SPEC_SECRET="$API_CLI_PLATFORMS_DIR/easyops/easyops-secret-service.yaml"

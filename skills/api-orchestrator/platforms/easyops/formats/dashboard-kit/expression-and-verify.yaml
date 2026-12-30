@@ -89,7 +89,7 @@ real_page_check:
   tool: "development/scripts/tools/eo_page_probe.js"
   prerequisites: |
     · 无头 Chrome：/opt/chrome/chrome，或设 CHROME_BIN。
-    · 部署根里有仍然有效的会话（auth.d/easyops-cookie.yaml）。先确认没过期，有数据即有效：
+    · 当前环境 / 用户的凭证目录里有仍然有效的会话（easyops-cookie.yaml；多环境时先用 scripts/run.sh env 看当前是哪个环境）。先确认没过期，有数据即有效：
         scripts/run.sh --spec $PLATFORMS_ROOT/easyops/easyops-cmdb.yaml object_instance search USER \
           --endpoint frontend --body '{"fields":["instanceId"],"page":1,"page_size":1}'
       会话过期就请用户在浏览器里重新登录后更新 auth.d，不要试图程序化登录（见 systems.yaml#platform_conventions.auth）。

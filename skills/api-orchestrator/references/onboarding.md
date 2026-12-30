@@ -216,24 +216,86 @@ mkdir -p $PWD/.api-orchestrator/{platforms,auth.d,env.d}
 
 （tmp 不在部署根——编排中间产物落项目根 `tmp/`，见 SKILL.md「tmp 落点纪律」。）
 
-env.d/<dep>.env 只放业务变量（**不放路径变量**——`API_CLI_DEPLOYMENT_ROOT` 由 run.sh 从 $PWD 推导，自举会死循环）：
+然后配第一个环境：一份**环境文件**（非密）+ 一个**凭证目录**（密钥），再设为默认：
 
 ```bash
-cat > $PWD/.api-orchestrator/env.d/demo.env <<'EOF'
-export EASYOPS_ORG=18832008
-export EASYOPS_USER=easyops
-export EASYOPS_CMDB_BACKEND_URL=http://172.30.0.232:8079
-# ... 其它 EASYOPS_* 业务变量
+ROOT=$PWD/.api-orchestrator
+mkdir -p $ROOT/auth.d/<环境>/default          # <环境> 用 IP 或别名（如 172.30.0.232）；default 是默认用户
+cat > $ROOT/env.d/<环境>.env <<'EOF'
+# 变量名 = 各系统清单里引用的 ${VAR}（契约见 platforms/<系统>/systems.yaml 的 env 段），按系统加前缀
+export <系统>_ORG=<租户>
+export <系统>_USER=<用户名>
+export <系统>_XXX_URL=http://<地址>:<端口>
 EOF
+# 凭证：清单里 auth: <名> 的接入面读 <凭证目录>/<名>.yaml（格式是 api-cli 的约定，不改；chmod 600）
+#   → $ROOT/auth.d/<环境>/default/<名>.yaml
+scripts/run.sh env --use <环境>               # 设为默认环境（写 env.d/current）
+API_CLI_ENV=<环境> scripts/run.sh env         # 核对：exit 0 = 就绪；最后真调一个只读接口确认
 ```
 
-auth.d 放密钥（cookie 等），格式同原 `~/.api-cli/auth.d/`（api-cli 私有约定，不改格式）。
+- 环境文件只放业务变量：**不放路径变量**（`API_CLI_DEPLOYMENT_ROOT` 由 run.sh 从 $PWD 推导，自举会死循环），也**不放密钥**。
+- 不要凭印象填地址 / 租户 / 用户：拿不准的项先不写，向用户要（清单要的变量没配时 `scripts/run.sh env --spec <清单>` 会列出来）。
+- 旧单环境布局（`env.d/demo.env` + 凭证平铺在 `auth.d/` 顶层）继续可用：没有 `env.d/current` 时默认环境就是 `demo`。
+
+## 多环境 / 多用户（部署根里可以并存多套，配置互不覆盖）
+
+三个维度各自的落点（选法见 SKILL.md「多系统 / 多环境 / 多用户」；解析只实现在 `scripts/run.sh` 一处）：
+
+| 维度 | 落点 | 说明 |
+|---|---|---|
+| 系统 | `platforms/<系统>/` | 接入资料；变量名按系统加前缀，各系统的变量写在同一份环境文件里 |
+| 环境 | `env.d/<环境>.env` | 非密：地址、租户、默认用户名等；这个环境里有哪几个系统，就写哪几个系统的变量 |
+| 用户 | `auth.d/<环境>/<用户>/<auth 名>.yaml` | 凭证；名为 `default` 的目录是默认用户 |
+| | `env.d/<环境>.users/<用户>.env`（可选） | 该用户的非密覆盖，加载在环境文件之后 |
+
+**新增环境**（以现有环境为模板）：
+
+```bash
+ROOT=$PWD/.api-orchestrator
+cp $ROOT/env.d/<现有环境>.env $ROOT/env.d/<新环境>.env     # 改地址 / 租户 / 用户名，删掉新环境里没有的系统变量
+mkdir -p $ROOT/auth.d/<新环境>/default                     # 凭证放这里：<auth 名>.yaml，chmod 600
+API_CLI_ENV=<新环境> scripts/run.sh env --spec $ROOT/platforms/<系统>/<system>.yaml   # 看还缺哪些变量
+API_CLI_ENV=<新环境> scripts/run.sh --spec <清单> <resource> <verb> …                # 真调一个只读接口确认
+```
+
+- 只写验证过的项；拿不准的向用户要。地址、org、用户都是部署时才知道的事实，不能从别的环境类推。
+- 环境特有的限制写进环境文件的 `APIORCH_ENV_NOTES="…"`（普通变量，不用 export），`scripts/run.sh env` 会显示成「说明」，
+  编排时据此调整调用——例如「只配了网关面，调用要带 `--endpoint openapi`」「某账号没有 X 模型的读权限」。
+- 证书类的路径写 `$API_CLI_AUTH_D/…`（run.sh 先导出凭证目录再加载环境文件），这样换环境 / 用户时自动跟着走。
+
+**新增用户**（同一环境换账号 / 换身份）：
+
+```bash
+mkdir -p $ROOT/auth.d/<环境>/<用户名>                      # 该用户的凭证：<auth 名>.yaml
+cat > $ROOT/env.d/<环境>.users/<用户名>.env <<'EOF'         # 可选：身份类变量，覆盖环境文件里的同名值
+export <系统>_USER=<用户名>
+EOF
+API_CLI_ENV=<环境> API_CLI_USER=<用户名> scripts/run.sh env
+```
+
+不点名用户时用 `default`；要让某个用户成为默认，把它的目录改名为 `default`。点名的用户目录不存在时，
+凭证目录就指向那个不存在的目录（用到凭证时 api-cli 报「读取鉴权配置失败」），不会回退到别的用户的凭证。
+
+**设默认环境**：`scripts/run.sh env --use <环境>`——共用这个部署根的会话都会跟着切，先跟用户确认。
+
+**把旧布局的 `demo` 迁成具名环境**（别的会话 / 旧版 run.sh 还在读 `demo.env` 和顶层凭证时先别删它们）：
+复制 `env.d/demo.env` 为 `env.d/<环境名>.env`，新建 `auth.d/<环境名>/default/`，把顶层**属于这个环境**的凭证文件和目录移进去
+（别用 `mv auth.d/*`，顶层可能已有别的环境的目录），环境文件里写死的 `$API_CLI_DEPLOYMENT_ROOT/auth.d/…` 改成 `$API_CLI_AUTH_D/…`，
+最后 `scripts/run.sh env --use <环境名>` 并用 `scripts/run.sh env` 核对。
+
+**新增系统**（接第二类系统时）：onboarding 产物落 `platforms/<新系统>/`（独立的 README / systems / objects / entities）；
+它的变量（带系统前缀）加进每个有这套系统的 `env.d/<环境>.env`，凭证放各 `auth.d/<环境>/<用户>/`。`scripts/run.sh` 不用改。
+只有「同一条流程里要同时调同一系统的两个实例」时，才在一份环境文件里用不同变量名区分（`${X_ORG_A}` / `${X_ORG_B}`）。
+
+**不经过 run.sh 的脚本**（直接调后端、起浏览器等）要取环境配置时，读 `scripts/run.sh env --exports` 给出的环境文件、
+用户覆盖文件、凭证目录，不要自己拼 `env.d/…` 路径——否则用户选了环境 / 用户它不跟着走。run.sh 自己报错时照它的说法退出，
+不要退回别的环境。EasyOps 开发工具的回归测试：`bash platforms/easyops/development/tests/tools/test_env_resolution.sh`。
 
 ## 首写门禁（onboarding 写 platforms 前置，强制）
 
 onboarding 是唯一能写 platforms 的模式。**写 platforms 前**必须先验证部署根解析后的**绝对路径**已存在：
 
-- 部署根存在 → 正常写 `$PLATFORMS_ROOT/<dep>/`
+- 部署根存在 → 正常写 `$PLATFORMS_ROOT/<系统>/`
 - 部署根**不存在** → **停下，打印解析后的绝对路径问用户确认**，禁止隐式 mkdir 到意外 cwd：
 
 ```bash
@@ -251,10 +313,10 @@ fi
 
 ## 3. 产物核对表（onboarding 完成应具备）
 
-部署根 `$API_CLI_DEPLOYMENT_ROOT`（默认 `$PWD/.api-orchestrator`）下分 4 类（隔离，禁交叉写入）：
+部署根 `$API_CLI_DEPLOYMENT_ROOT`（默认 `$PWD/.api-orchestrator`）下的内容（隔离，禁交叉写入）：
 ```
 $API_CLI_DEPLOYMENT_ROOT/
-├── platforms/<deployment>/   ← 领域知识（onboarding 产物，本目录树聚焦此）
+├── platforms/<系统>/          ← 领域知识（onboarding 产物，本目录树聚焦此；早期文档里叫 deployment）
 │   ├── README.md         索引（资料地图），无知识主体
 │   ├── systems.yaml      接入：endpoints/auth/runtime(端口/租户/用户/env)/capabilities/acceptance
 │   ├── objects.yaml      对象：fields/relations/constraints/side_effects/api_behavior
@@ -262,9 +324,15 @@ $API_CLI_DEPLOYMENT_ROOT/
 │   ├── flows/*.yaml      流程：build/change 步骤序列
 │   ├── <system>.yaml     api-cli 清单：resource/verb/body schema
 │   └── formats/<fmt>/    （有跨部署格式才需要）
-├── auth.d/                  ← 密钥（api-cli 读，env API_CLI_AUTH_D 指此；不入 git）
-└── env.d/<dep>.env          ← 非密配置（run.sh 读；只放业务变量 EASYOPS_*，不放路径变量）
+├── env.d/
+│   ├── <环境>.env             ← 非密配置（run.sh 读；只放业务变量，不放路径变量和密钥）
+│   ├── <环境>.users/<用户>.env ← 可选：某用户的非密覆盖
+│   └── current                ← 默认环境指针（scripts/run.sh env --use 写）；没有它 = demo
+└── auth.d/
+    └── <环境>/<用户>/          ← 密钥（api-cli 按 auth 名读 <auth 名>.yaml，API_CLI_AUTH_D 指此；不入 git）
+        └── default/           ← 默认用户
 ```
+（旧单环境布局：`env.d/demo.env` + 凭证平铺在 `auth.d/` 顶层，仍然可用。多环境 / 多用户见上「多环境 / 多用户」。）
 （编排中间产物不放部署根——落项目根 `tmp/<task>/`，见 SKILL.md「tmp 落点纪律」。）
 自检：换个 LLM 只读这些文件，能否无坑接上系统、复现场景？能 → onboarding 合格。
 

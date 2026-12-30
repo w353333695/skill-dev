@@ -50,11 +50,11 @@ platforms/<deployment>/
 - [ ] **探索汇报三档表** → agent 返回 `findings`（每结论标 `verdict: 实锤|推测|未查` + `evidence`）+ `uncovered` 清单；推测/未查禁止写进 platforms（回炉 or 标 gap）
 - [ ] **探索完成度标尺** → 四知识维度（端点面/字段结构/值域/行为副作用）逐项落「已覆盖 / gap / 漏查」，无静默未提；漏查不许进产出；证据来源随输入形态选，不假设一定有 Go 源码
 
-### 部署根/deployment
-- [ ] **步0 门禁**：部署根 + env.d/<dep>.env + auth.d/<name>.yaml 三件，缺即停问用户
-- [ ] **deployment 隔离 vs 合并**：同一套系统（不同实例，迁移场景）→ 合并；独立系统 → 新 deployment。org 环境变量是 deployment 级单一文件
-- [ ] **env 变量名隔离**：合并时不同实例的 org 用独立变量名（`${X_ORG}`），或迁移场景共用（老系统暂调不通待迁）
-- [ ] **auth.d 平铺共享**：靠 `endpoint.auth: <name>` 选 cookie 文件，多实例按文件名区分
+### 部署根 / 环境 / 用户
+- [ ] **步0 门禁**：先跑 `scripts/run.sh env`（点名环境 / 用户就加 `API_CLI_ENV` / `API_CLI_USER`）——环境文件在才算就绪；凭证按目录里实际有的用，要用的不在即停问用户
+- [ ] **同一套系统的多个实例 = 多个环境**：每个实例一份 `env.d/<环境>.env` + 一个 `auth.d/<环境>/<用户>/`，靠 `API_CLI_ENV` 切换；不再靠变量名后缀或 auth 文件名区分实例
+- [ ] **独立系统 → 新 deployment**（`platforms/<new>/`）；它的变量带系统前缀，写进各个环境的 env 文件
+- [ ] **例外**：同一条流程里要同时调同一系统的两个实例，才在一份环境文件里用独立变量名（`${X_ORG_A}` / `${X_ORG_B}`）
 - [ ] **部署根不入 git**（含密钥）；platforms/ 入 git（接入资料可分发）
 
 ### api-cli 清单
@@ -138,11 +138,13 @@ curl -F "attachment=@<file>" -H "org: ..." -H "user: ..." http://<host>:<port>/<
 ```
 新模块接入
 ├─ 同一套系统（不同实例/迁移场景）？
-│   ├─ 是 → 合并到现有 deployment
-│   │       env：org 用独立变量名 OR 迁移场景共用（老系统暂调不通）
-│   │       auth：cookie 文件按实例命名，endpoint.auth 指向
+│   ├─ 是 → 同一个 deployment，按「环境」区分实例
+│   │       env.d/<环境>.env 各一份（地址 / org 随环境走），API_CLI_ENV 选
+│   │       auth.d/<环境>/<用户>/ 各一份（cookie 等凭证随环境、用户走）
 │   └─ 否 → 新 deployment（platforms/<new>/）
-│           env.d/<new>.env + 独立 README/systems/objects/entities
+│           独立 README/systems/objects/entities；变量带新系统前缀，写进各个环境的 env 文件
+├─ 同一条流程里要同时调同一系统的两个实例？
+│   └─ 才在一份环境文件里用独立变量名（${X_ORG_A} / ${X_ORG_B}）
 └─ 跨部署复用的格式知识（如套件包格式）？
     └─ 放 formats/<fmt>/（任一 deployment 下，跨部署复用）
 ```

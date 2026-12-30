@@ -17,7 +17,8 @@
       压缩文件是超长单行，grep 整行没法看；这里按命中位置截上下文。
       只确认某个属性存不存在，用 ctx 查 key:"<属性名>" 最快。
 
-会话凭证：fetch 时从部署根 auth.d/easyops-cookie.yaml 读取，只放进请求头，不打印、不落盘。
+会话凭证：fetch 时从当前环境 / 用户的凭证目录读取 easyops-cookie.yaml（scripts/run.sh 按 API_CLI_ENV / API_CLI_USER
+          解析出凭证目录；已设 API_CLI_AUTH_D 时直接用它），只放进请求头，不打印、不落盘。
           平台证书是自签的，这里不校验证书（与浏览器里点「继续访问」等价）。
 """
 from __future__ import print_function
@@ -30,8 +31,29 @@ import ssl
 import sys
 import urllib.request
 
-DEFAULT_COOKIE = os.path.join(os.environ.get("API_CLI_DEPLOYMENT_ROOT") or os.path.join(os.getcwd(), ".api-orchestrator"),
-                              "auth.d", "easyops-cookie.yaml")
+def default_cookie():
+    """默认的会话凭证文件：当前环境 / 用户的凭证目录（scripts/run.sh 按 API_CLI_ENV / API_CLI_USER 解析）下的
+    easyops-cookie.yaml。已设 API_CLI_AUTH_D 时直接用它；找不到 bash / run.sh 才退回旧位置（部署根 auth.d/）。"""
+    auth_d = os.environ.get("API_CLI_AUTH_D")
+    if not auth_d:
+        # tools → scripts → development → easyops → platforms → skill 根
+        run_sh = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                               "..", "..", "..", "..", "..", "scripts", "run.sh"))
+        import subprocess
+        out = ""
+        try:
+            out = subprocess.check_output(["bash", run_sh, "env", "--exports"], stderr=subprocess.STDOUT).decode("utf-8")
+        except subprocess.CalledProcessError as e:      # run.sh 自己报错了（如默认环境指针内容不对）：不退回别的环境
+            raise SystemExit(u"取环境配置失败：\n" + (e.output or b"").decode("utf-8", "replace").strip())
+        except OSError:                                 # 找不到 bash / run.sh：退回旧位置
+            pass
+        for line in out.splitlines():
+            if line.startswith("API_CLI_AUTH_D="):
+                auth_d = line.split("=", 1)[1].strip()
+        if not auth_d:
+            root = os.environ.get("API_CLI_DEPLOYMENT_ROOT") or os.path.join(os.getcwd(), ".api-orchestrator")
+            auth_d = os.path.join(root, "auth.d")
+    return os.path.join(auth_d, "easyops-cookie.yaml")
 
 
 def cookie_header(path):
@@ -49,7 +71,7 @@ def cmd_fetch(resources, out_dir, match):
     rx = re.compile(match) if match else None
     if not os.path.isdir(out_dir):
         os.makedirs(out_dir)
-    ck = cookie_header(DEFAULT_COOKIE)
+    ck = cookie_header(default_cookie())
     ctx = ssl._create_unverified_context()
     n = 0
     for u in urls:

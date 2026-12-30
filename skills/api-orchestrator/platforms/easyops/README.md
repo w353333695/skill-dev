@@ -81,7 +81,9 @@
 ## 快速调用
 
 ```bash
-# 鉴权已统一：cookie@部署根 auth.d/（密钥，API_CLI_AUTH_D 指向）+ 非密 env@部署根 env.d/demo.env（run.sh 自动 source）。部署根默认 $PWD/.api-orchestrator；原 home 目录位置已废弃。
+# 鉴权与环境配置：凭证在部署根 auth.d/<环境>/<用户>/（密钥，API_CLI_AUTH_D 指向；旧单环境布局平铺在 auth.d/ 顶层），
+#   非密配置在 env.d/<环境>.env；都由 run.sh 按 API_CLI_ENV / API_CLI_USER 自动加载（scripts/run.sh env 核对当前是哪个）。
+#   部署根默认 $PWD/.api-orchestrator；原 home 目录位置已废弃。
 # 调用方零传输——无需手 export EASYOPS_*。
 scripts/run.sh --spec platforms/demo/easyops-cmdb.yaml <resource> <verb> [args] --insecure   # 统一入口（自动检测环境）
 ```
@@ -104,7 +106,7 @@ scripts/run.sh --spec platforms/demo/easyops-cmdb.yaml object_instance search PH
 
 - 非空结果：stderr `_meta.total` = 总数。
 - 空结果（0 条）：stderr 无 total、stdout 空 → **exit 0 即代表 0 条**（新版错误可读到 stderr 且 exit≠0）。
-- 鉴权（cookie + org/user/endpoint）由 `auth.d/` + `env.d/demo.env` 自动加载，无需 export。
+- 鉴权（cookie + org/user/endpoint）由 run.sh 从当前环境 / 用户的 `auth.d/<环境>/<用户>/` + `env.d/<环境>.env` 自动加载，无需 export；多环境 / 多用户的配法见 SKILL.md「多系统 / 多环境 / 多用户」。
 
 ## 三层体系（19 verb + 变更历史）
 

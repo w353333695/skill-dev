@@ -24,9 +24,12 @@
  *   --text <file>                把页面文本写入文件
  *   --resources <file>           把页面加载的脚本/样式地址列表写成 JSON 数组
  *   --profile <dir>              Chrome 配置目录（默认 ./tmp/eo-page-probe/profile）
- *   --cookie-file <file>         会话凭证文件（默认 <部署根>/auth.d/easyops-cookie.yaml）
+ *   --cookie-file <file>         会话凭证文件（默认：当前环境 / 用户凭证目录下的 easyops-cookie.yaml，见下「环境变量」）
  *
  * 环境变量: CHROME_BIN（Chrome 可执行文件，默认依次找 /opt/chrome/chrome、google-chrome、chromium）
+ *           API_CLI_ENV / API_CLI_USER（环境 / 用户，规则同 scripts/run.sh：不设 = 默认环境 / default 用户；
+ *             凭证目录随之解析，用 scripts/run.sh env 可看是哪个）
+ *           API_CLI_AUTH_D（直接指定凭证目录，设了就不看上面两个）
  *           API_CLI_DEPLOYMENT_ROOT（部署根，默认 ./.api-orchestrator）
  *
  * 约定与注意:
@@ -71,7 +74,30 @@ const EVAL_JS = opt('eval', null);
 const EVAL_FILE = opt('eval-file', null);
 const EVAL_OUT = opt('eval-out', null);
 const ROOT = process.env.API_CLI_DEPLOYMENT_ROOT || path.join(process.cwd(), '.api-orchestrator');
-const COOKIE_FILE = opt('cookie-file', path.join(ROOT, 'auth.d', 'easyops-cookie.yaml'));
+// 默认的会话凭证文件：当前环境 / 用户的凭证目录（scripts/run.sh 按 API_CLI_ENV / API_CLI_USER 解析）下的
+// easyops-cookie.yaml。已设 API_CLI_AUTH_D 时直接用它；找不到 bash / run.sh 才退回旧位置（部署根 auth.d/）。
+function defaultCookieFile() {
+  let authD = process.env.API_CLI_AUTH_D || '';
+  if (!authD) {
+    const runSh = path.join(__dirname, '..', '..', '..', '..', '..', 'scripts', 'run.sh');   // tools → … → skill 根
+    const cp = require('child_process');
+    let out = '';
+    try {
+      out = cp.execFileSync('bash', [runSh, 'env', '--exports'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+    } catch (e) {
+      if (e.code !== 'ENOENT' && e.status !== 127) {          // run.sh 自己报错了（如默认环境指针内容不对）：不退回别的环境
+        console.error('取环境配置失败：\n' + String(e.stdout || '') + String(e.stderr || ''));
+        process.exit(1);
+      }
+    }
+    for (const line of out.split('\n')) {
+      if (line.startsWith('API_CLI_AUTH_D=')) authD = line.slice('API_CLI_AUTH_D='.length).trim();
+    }
+    if (!authD) authD = path.join(ROOT, 'auth.d');
+  }
+  return path.join(authD, 'easyops-cookie.yaml');
+}
+const COOKIE_FILE = opt('cookie-file', defaultCookieFile());
 const WORK = path.join(process.cwd(), 'tmp', 'eo-page-probe');
 const PROFILE = opt('profile', path.join(WORK, 'profile'));
 const TMPDIR = path.join(WORK, 'tmp');

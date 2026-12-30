@@ -96,11 +96,12 @@
 
 ## 接入前必答
 1. 真调环境：host 172.30.0.90 / org 8888 / user easyops / cookie PHPSESSID=...
-2. deployment：与现有 demo 同一套 EasyOps 系统（迁移场景），合并到 demo
+2. 系统（deployment）：与现有 easyops 同一套 EasyOps 系统，并入现有 deployment
 3. 真调范围：全程真调，所有都做
 4. 运行时约束：采集脚本用 Python2.7（agent 默认），print语句/requests/subprocess不用timeout，
    不能用 __future__ print_function（运行时注入破坏顶部）
-5. 跨实例：.90 和 .232 同一套系统不同实例
+5. 跨实例：.90 和 .232 是同一套系统的两个实例 → 配成两个环境（各自的 env.d/<环境>.env +
+   auth.d/<环境>/<用户>/），用 API_CLI_ENV 切换；见 onboarding.md「多环境 / 多用户」
 6. 业务前置门禁：开发套件应先在 CMDB 确认是否有模型并向客户确认；没有才设计模型，
    模型属性、关系向客户确认
 ...

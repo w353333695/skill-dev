@@ -128,11 +128,11 @@ systems:
         base_url: ${EASYOPS_CMDB_FRONTEND_URL}
         host: admin.easyops.local
       openapi:                           # openapi 网关（外网/非内网；AK/SK 签名）—— base_url=内网IP + path_prefix=/cmdbservice + auth=easyops-openapi。详见 easyops-cmdb.yaml endpoints.openapi + runtime.openapi_gateway_config
-        base_url: ${EASYOPS_OPENAPI_GATEWAY_URL}   # 内网网关 IP（连接地址）；值在部署根 env.d/demo.env
+        base_url: ${EASYOPS_OPENAPI_GATEWAY_URL}   # 内网网关 IP（连接地址）；值在部署根 env.d/<环境>.env
         path_prefix: /cmdbservice
         auth: easyops-openapi
 
-    auth: easyops-cookie                 # 部署根 auth.d/easyops-cookie.yaml（API_CLI_AUTH_D 指向；原 home 目录位置已废弃）：provider=cookie，持 PHPSESSID
+    auth: easyops-cookie                 # 部署根凭证目录 auth.d/<环境>/<用户>/easyops-cookie.yaml（API_CLI_AUTH_D 指向；原 home 目录位置已废弃）：provider=cookie，持 PHPSESSID
 
     env:                                 # 环境变量契约（仅声明需要哪些变量 + 用途；【值在部署根 env.d/<dep>.env，勿从此处取】）
       EASYOPS_CMDB_BACKEND_URL: ""       # cmdb_service 后端完整 URL（含 IP+端口）；端口事实见 runtime.ports.cmdb_backend
@@ -394,7 +394,7 @@ systems:
         base_url: ${EASYOPS_AUTOOPS_FRONTEND_URL}
         host: admin.easyops.local
 
-    auth: easyops-cookie                    # 与 cmdb 同一 cookie（部署根 auth.d/easyops-cookie.yaml，API_CLI_AUTH_D；原 home 目录位置已废弃）
+    auth: easyops-cookie                    # 与 cmdb 同一 cookie（部署根凭证目录 auth.d/<环境>/<用户>/easyops-cookie.yaml，API_CLI_AUTH_D；原 home 目录位置已废弃）
 
     env:                                    # 环境变量契约（值在部署根 env.d/<dep>.env，勿从此处取）
       EASYOPS_AUTOOPS_BACKEND_URL: ""   # tool_service 后端完整 URL；端口见 runtime.ports.autoops_backend
@@ -544,7 +544,7 @@ systems:
         base_url: ${EASYOPS_ITSM_BACKEND_URL}
         host: admin.easyops.local            # IP 直连，网关按 Host 路由
 
-    auth: easyops-cookie                     # 与 cmdb/autoops 同一 cookie（部署根 auth.d/easyops-cookie.yaml，API_CLI_AUTH_D；原 home 目录位置已废弃）
+    auth: easyops-cookie                     # 与 cmdb/autoops 同一 cookie（部署根凭证目录 auth.d/<环境>/<用户>/easyops-cookie.yaml，API_CLI_AUTH_D；原 home 目录位置已废弃）
 
     env:                                     # 环境变量契约（值在部署根 env.d/<dep>.env，勿从此处取）
       EASYOPS_ITSM_BACKEND_URL: ""          # flowable_service 后端完整 URL；端口见 runtime.ports.itsm_backend
@@ -837,7 +837,7 @@ systems:
 
     env:                                      # 环境变量契约（值在部署根 env.d/<dep>.env，勿从此处取）
       EASYOPS_SECRET_SERVICE_URL: ""          # https://<ip>:8154
-      EASYOPS_SECRET_MTLS_CERT: ""            # 客户端证书路径（部署根 auth.d/secret-service-mtls/client.cer）
+      EASYOPS_SECRET_MTLS_CERT: ""            # 客户端证书路径（部署根凭证目录 auth.d/<环境>/<用户>/secret-service-mtls/client.cer）
       EASYOPS_SECRET_MTLS_KEY: ""             # 客户端私钥路径（同目录 client.key）
       EASYOPS_SECRET_MTLS_CA: ""              # CA 路径（同目录 ca.cer；--insecure 时不参与）
       EASYOPS_ORG: ""                         # 租户 org（int）
@@ -874,7 +874,7 @@ systems:
       tls: |
         8154 是 HTTPS 且强制客户端证书（main.go:128-130 ClientAuth=RequireAndVerifyClientCert）：不带证书握手即被重置
         （curl exit 56 / 旧版 api-cli 报 net: EOF）。必须用 2026-12-07 及之后的 api-cli 二进制（支持清单 endpoint.tls
-        与 --cert/--key/--cacert），证书路径经 ${ENV} 指向部署根 auth.d/secret-service-mtls/。
+        与 --cert/--key/--cacert），证书路径经 ${ENV} 指向部署根凭证目录 auth.d/<环境>/<用户>/secret-service-mtls/。
         现网服务端证书与源码包内置 conf/ssl/server.cer 指纹一致（无 IP/SAN）→ IP 直连须加 --insecure 跳过服务端
         主机名校验（不加报 x509: cannot validate certificate … doesn't contain any IP SANs，exit 5）；服务端身份由双向认证兜底。
         证书环境变量缺失 → api-cli 报 tls_config（exit 1）；路径不存在/非 PEM → tls_cert（exit 1）。
@@ -1625,9 +1625,13 @@ systems:
         所以在这个环境里用普通账号做不了「建、改、删」的端到端验证，只能验证查看与列表；写条件的判定看 policy debug。
         现网 9 个用户：管理员 6 个（api-test、barry、barryhu、easyops、inspection、wwh），普通用户 3 个（probe、test1023、wwh1）。
       acting_as_user: |
-        以别的用户身份发内部请求（普通账号没有登录态，也没有接口开关可借）：run.sh 用环境变量 API_CLI_ENV_FILE 指向一个
-        临时 env 文件，内容两行——`. /workspace/.api-orchestrator/env.d/demo.env` 与 `export EASYOPS_USER=<用户名>`——
-        其余 header 不变。env 文件放项目内 tmp，用完删除。2026-12-23 实测：wwh1 身份列 USER 模型得 9 条（与管理员一致，策略未生效）。
+        以别的用户身份发内部请求（普通账号没有登录态，也没有接口开关可借）。两种做法，除 user 外的 header 都不变：
+        ① 用户目录（2026-12-30 起）：部署根建 env.d/<环境>.users/<用户名>.env（内容 `export EASYOPS_USER=<用户名>`），
+           调用时加 API_CLI_USER=<用户名>；文件留着可复用，机制见 SKILL.md「多系统 / 多环境 / 多用户」。
+           2026-12-30 用 --print-curl 核对：请求头 user 随之变为 <用户名>（只核对了请求构造，没有以该身份真调）。
+        ② 临时 env 文件（2026-12-23 实测的做法）：run.sh 用环境变量 API_CLI_ENV_FILE 指向一个
+           临时 env 文件，内容两行——`. /workspace/.api-orchestrator/env.d/<环境>.env` 与 `export EASYOPS_USER=<用户名>`——
+           env 文件放项目内 tmp，用完删除。实测：wwh1 身份列 USER 模型得 9 条（与管理员一致，策略未生效）。
         建测试实例要指定创建者时，由管理员调 object_instance import 并带 importMetadata=true（见 objects.yaml#permission_policy.side_effects）。
       excel_export_pitfalls: "openpyxl 要用正常模式读导出文件（read_only 模式对这类文件计数失真）；instance_excel validate / import 的 multipart 字段名固定是 attachment（直接给本地路径，不加 @）"
       not_in_spec: "policy_resource_enable 的旧接口（/api/v1/policy_resource_enable 增删查，其模型在源码里已标 deprecated，internal/dao/consts.go:15-16）与 org 初始化接口（/api/v1/org/*，部署期的系统初始化）未收录：前者已被 V2 查询取代，后者不该在编排里调用"

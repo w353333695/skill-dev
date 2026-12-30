@@ -22,7 +22,7 @@ description: 通用 API 编排 skill——自然语言需求 → 跨系统调用
 - **公共开发知识优先读取**：涉及 EasyOps 套件、插件、脚本的开发、调试、打包、导入、升级或交付时，先读取 `platforms/<deployment>/development/docs/common/README.md` 及相关公共文档，再读取 `cmdb-kits/` 或 `monitor-kits/` 类型专属知识；不得只凭历史对话或临时文件复用经验。
 - **公共知识维护规则**：一条经验若适用于两个及以上套件类型，归档到 `development/docs/common/`；仅适用于 CMDB 或监控的知识分别归档到对应目录；稳定 schema 放 `formats/`；成品包只放 `hub/`，Hub 禁止半成品、tests、缓存、构建材料和临时文件，但允许归档已经验证、可运行、可复用的完整脚本源码。仍在开发中的源码留在 `development/`；开发脚本完成验收后可复制/迁移到 `hub/scripts/`，可同时提供源码目录和 tar.gz/zip 包，并更新 `hub/INDEX.yaml`；后续修复必须先验证，再更新 Hub 成品版本。完成交付或修复后必须更新对应索引，避免公共规则只存在于某个套件目录。
 - **知识一致性门禁**：更新平台知识前，先用关键词检索 skill、`platforms/<deployment>/`、格式规范、套件文档、测试和 Hub 索引，列出仍会被检索到的过期或相悖结论；除用户已明确确认的本次决策外，必须先向用户展示冲突并获得允许。用户确认清理后，同一提交内更新所有当前权威位置并运行回归；不得只追加新说法、不得留下多个当前口径，也不得把关键规则依赖 agent memory。版本历史只保留事实摘要，不得作为当前规则覆盖最新契约。
-- **部署根（platforms/auth/env 归一）**：三者默认归一到 `$PWD/.api-orchestrator`——**随调用时 cwd 走**；想固定则在 shell rc 里 `export API_CLI_DEPLOYMENT_ROOT=/abs/path`。**部署根不存在则停下引导用户初始化，禁止读 skill 自带 platforms/demo（开发样例，非运行时数据）。** 详见 orchestration.md「步骤 0」。
+- **部署根（platforms/auth/env 归一）**：三者默认归一到 `$PWD/.api-orchestrator`——**随调用时 cwd 走**；想固定则在 shell rc 里 `export API_CLI_DEPLOYMENT_ROOT=/abs/path`。**部署根不存在则停下引导用户初始化，禁止读 skill 自带 platforms/demo（开发样例，非运行时数据）。** 部署根里按「系统 / 环境 / 用户」三个维度放配置（见下文专节），选哪个由 `scripts/run.sh` 统一解析；读取规则详见 orchestration.md「步骤 0」。
 
 ## 调度决策树（拿到需求先走这个）
 
@@ -30,15 +30,14 @@ description: 通用 API 编排 skill——自然语言需求 → 跨系统调用
 需求进来
 │
 ├─[0] 环境就绪检查（强制硬门禁，无 fallback）
-│      三项必须全有，缺一即停，禁止用 skill 自带 platforms/demo 兜底：
-│        · 部署根 $PWD/.api-orchestrator/ 存在
-│        · $PWD/.api-orchestrator/env.d/<dep>.env 存在（EASYOPS_ORG/USER/*_URL）
-│        · $PWD/.api-orchestrator/auth.d/ 下有 *.yaml（cookie/密钥）
-│      ├─ 三项俱全 → 继续 [1]
-│      └─ 缺任一 → 停下，打印「需初始化部署根」+ 下面命令，问用户：
+│      先跑 scripts/run.sh env（用户点名了环境 / 用户就加前缀 API_CLI_ENV=<环境> / API_CLI_USER=<用户>）：
+│        · 当前环境与用户、环境文件、凭证目录里有哪些凭证、可用环境
+│        · exit 0 = 就绪（环境文件在）；exit 1 = 未就绪（点名了没配置的环境，或部署根没初始化）
+│      ├─ 就绪 → 继续 [1]（用户没点名环境就用默认环境；回答里注明所用环境，写操作的确认里写明目标环境）
+│      └─ 未就绪 → 停下，打印「需初始化部署根」+ 下面命令，问用户：
 │            mkdir -p $PWD/.api-orchestrator/{platforms,auth.d,env.d}
-│            # 放 cookie 到 auth.d/easyops-cookie.yaml
-│            # 写 env.d/<dep>.env（见 onboarding.md「初始化部署根」）
+│            # 新增环境 / 用户、各文件怎么写：references/onboarding.md「多环境 / 多用户」
+│      禁止用 skill 自带 platforms/demo 兜底；禁止替用户换一个「差不多」的环境
 │
 ├─[1] 是"接入新系统/加能力域"吗？
 │      是 → onboarding 模式（见 references/onboarding.md）—— 从输入生成 platforms 资料
@@ -65,16 +64,33 @@ description: 通用 API 编排 skill——自然语言需求 → 跨系统调用
 - ❌ 读 `systems.yaml` 的 `env:` 段当运行时值用——env: 段是变量契约（值已置空），端口事实在 `runtime.ports`。
 - ❌ 用原 home 目录位置（`$HOME` 下的 `.api-cli/`）旧位置——已废弃，密钥/env 统一走部署根。
 - ❌ 自行 `export EASYOPS_*=默认值` 凑数——IP/org/user 是部署时才知道的环境配置，不能猜。
-- ✅ 唯一正确动作：停下，打印缺失项 + 指向 `references/onboarding.md`「初始化部署根」，问用户。
+- ❌ 点名的环境没配置，就换一个地址相近 / org 相同的环境顶上——问用户。
+- ✅ 唯一正确动作：停下，打印缺失项 + 指向 `references/onboarding.md`「初始化部署根」「多环境 / 多用户」，问用户。
 
-三项语义（全部硬性，任缺即停）：
-- **部署根存在**：`$PWD/.api-orchestrator/` 必须存在。不存在 = 缺失，不许 fallback skill 自带 platforms/demo（那是开发样例，非运行时数据）。
-- **env.d 存在**：`$PWD/.api-orchestrator/env.d/<dep>.env` 必须存在（业务变量 EASYOPS_ORG/USER/*_URL）。
-- **auth.d 有密钥**：`$PWD/.api-orchestrator/auth.d/` 下有 `*.yaml`（cookie/密钥）。
+就绪语义（`scripts/run.sh env` 逐项给出，规则实现也在 run.sh）：
+- **部署根在**：`$PWD/.api-orchestrator/` 必须存在。不存在 = 缺失，不许 fallback skill 自带 platforms/demo（那是开发样例，非运行时数据）。
+- **环境文件在**：`env.d/<环境>.env`。这是硬门禁——run.sh 缺它直接停，不会带空地址、空租户去调接口。
+- **凭证按实际有的用**：`auth.d/<环境>/<用户>/` 下有哪些 `*.yaml` 就有哪些凭证；清单里 `auth: <名>` 的接入面需要 `<名>.yaml`，
+  没有就不可用（`auth: none` 的直连接入面不需要凭证）。要用的凭证不在 → 放凭证或问用户，不借别的环境 / 用户的。
+
+## 多系统 / 多环境 / 多用户（配置都在部署根，不进 skill、不进 git）
+
+| 维度 | 是什么 | 放哪 | 怎么选 |
+|---|---|---|---|
+| **系统** | 一类外部系统及其接入资料 | `platforms/<系统>/`（下文「资料」；早期文档里叫 deployment） | 调用时 `--spec $PLATFORMS_ROOT/<系统>/…`；变量名按系统加前缀 |
+| **环境** | 各系统的一套目标实例（地址、租户） | `env.d/<环境>.env`（非密） | `API_CLI_ENV=<环境>`；不设 = 默认环境 |
+| **用户** | 环境里的一个账号：凭证 + 可选的身份变量 | `auth.d/<环境>/<用户>/`；可选 `env.d/<环境>.users/<用户>.env` | `API_CLI_USER=<用户>`；不设 = `default` |
+
+- **环境**：`API_CLI_ENV` > `API_CLI_DEPLOYMENT`（旧变量，同义） > `env.d/current`（默认环境指针） > `demo`。
+  改默认环境：`scripts/run.sh env --use <环境>`（共用这个部署根的会话都会跟着切，切换前先跟用户确认）。
+- **用户**：默认用户是名为 `default` 的目录。换身份（如换 `user` 头）= 建用户目录 + 覆盖文件，用 `API_CLI_USER` 选（比临时 env 文件省事，两种做法见 onboarding.md）。
+- **不串环境**：选了非 demo 环境或点名了用户，凭证目录固定为 `auth.d/<环境>/<用户>`，不沿用别的目录。
+- **兼容旧单环境布局**：环境名 `demo` 且 `auth.d/demo/<用户>/` 不存在时，凭证取 `auth.d/` 顶层。
+- **目前只有 easyops 一个系统**；新增环境 / 用户 / 系统的做法见 `references/onboarding.md`「多环境 / 多用户」。
 
 ## 资料（platforms/，可替换）
 
-查 `$PLATFORMS_ROOT/<deployment>/`（PLATFORMS_ROOT 解析见 orchestration.md「步骤 0」；默认 `demo`）：
+查 `$PLATFORMS_ROOT/<系统>/…`（有哪些系统看 `scripts/run.sh env` 输出的「平台资料」行，按实际列出的目录名用，不要猜；PLATFORMS_ROOT 解析见 orchestration.md「步骤 0」）：
 - `systems.yaml` — 接入的系统 + 各自 api-cli spec 路径 + 流程格式声明
 - `entities.yaml` — 跨系统实体映射（字段锚 + 转换）
 - `objects.yaml` — 对象关系 + 副作用规则
@@ -88,14 +104,18 @@ description: 通用 API 编排 skill——自然语言需求 → 跨系统调用
 统一执行入口 `scripts/run.sh`（读 manifest.sh 自动定位 binary，skill 不感知环境）：
 ```bash
 scripts/run.sh --spec <spec-path> <resource> <verb> [args] [--print-curl|--dry-run]
-# 例：scripts/run.sh --spec $PLATFORMS_ROOT/<deployment>/<system>.yaml <resource> <verb> --print-curl
+# 例：scripts/run.sh --spec $PLATFORMS_ROOT/<系统>/<system>.yaml <resource> <verb> --print-curl
 #     （PLATFORMS_ROOT 见 orchestration.md「步骤 0」；run.sh 已 export API_CLI_PLATFORMS_DIR）
+# 选环境 / 用户：命令前加 API_CLI_ENV=<环境> / API_CLI_USER=<用户>（规则见上「多系统 / 多环境 / 多用户」）
+#     例：API_CLI_ENV=172.30.0.232 scripts/run.sh --spec $PLATFORMS_ROOT/easyops/easyops-cmdb.yaml \
+#           object_model list --q 主机 --endpoint openapi
+# 子命令：scripts/run.sh env（核对环境）、env -h（全部用法）
 ```
 `scripts/run.sh` 读 `manifest.sh` 获取 binary name，按序查找：① `bin/<name>`（预编译，零环境依赖）→ ② PATH → ③ go build（开发态）。通用模板，Go/Python skill 共用。
 
 分发打包：`scripts/pack-go.sh --skill <name> --target <os/arch> [--dist]` 读 manifest 编译到 `bin/` + 可选打 tar.gz。**无 setup**——Go 预编译二进制随 skill 打包，不需要安装 runtime、不配 PATH、不要 go。
 
-**安全调用**：读操作直接调；写操作先展示影响面（要建/改/删什么），用户确认后执行。`--print-curl`/`--dry-run` 是排查工具（首次用某 verb / 请求报错时用），非常规步骤——真正的安全来自确认，不是预览 curl。
+**安全调用**：读操作直接调；写操作先展示影响面（要建/改/删什么、在哪个环境），用户确认后执行。`--print-curl`/`--dry-run` 是排查工具（首次用某 verb / 请求报错时用），非常规步骤——真正的安全来自确认，不是预览 curl。
 
 **调用姿势（防污染）**：`scripts/run.sh` 用**绝对路径**调，cwd 保持用户工作目录——勿 `cd` 进 skill 再用相对路径，否则临时产物会写进 skill 目录（见「关键纪律」状态持久化）。body 优先用 `--body '<json>'`（inline，api-cli UX 改造后支持，零落盘），其次进程替换 `--body-file <(printf '%s' '<json>')`，避免任何临时文件。
 
@@ -128,7 +148,7 @@ skill 两种模式，决定能否写 `platforms/`：
 - **不硬编码任何系统/格式**：所有"调什么/字段怎么接/怎么校验"查 platforms 资料。
 - **写操作/复杂操作必确认**：展示 plan 或影响面，用户确认后执行。
 - **状态持久化（tmp 落点纪律）**：复杂编排的中间产物跨 bash 步传递时——① **优先不落盘**：body 用进程替换喂 `--body-file <(printf '%s' '<json>')`，能用内联/stdin 就不写文件；② **必须落盘时**写到**项目根 `tmp/<task>/`**（即 `$PWD/tmp/`，对齐 AGENTS.md「skill 产物默认放 tmp/」；不存在则 mkdir，gitignore 已覆盖不入库）或 `mktemp -d`，**严禁写 skill 目录**——勿 `cd` 进 skill 再用相对 `tmp/`，那会把运行时垃圾写进分发物，且顶层 `.gitignore` 的 `tmp/` 会让 git 静默、污染隐形。**勿写部署根 `.api-orchestrator/`**——那里只放知识/密钥/配置，不放临时产物（2026-08-17 起 tmp 与部署根解耦）。
-- **部署根内目录隔离**：`$PWD/.api-orchestrator/` 下只允许 3 类内容——`platforms/`（领域知识）、`auth.d/`（密钥）、`env.d/`（非密配置）。禁止交叉写入（如把密钥写进 platforms、或把 tmp 产物写进 auth.d）；编排中间产物一律走项目根 `tmp/`，不进部署根。
+- **部署根内目录隔离**：`$PWD/.api-orchestrator/` 下只允许 3 类内容——`platforms/`（领域知识）、`auth.d/`（密钥）、`env.d/`（非密配置）。`auth.d/` 与 `env.d/` 内部按「环境 / 用户」分目录（见上「多系统 / 多环境 / 多用户」）。禁止交叉写入（如把密钥写进 platforms 或 env.d、把 tmp 产物写进 auth.d）；编排中间产物一律走项目根 `tmp/`，不进部署根。
 - **失败回滚**：记录已执行步骤，失败时反向调 remove/delete。
 - **platforms 只读（orchestration 模式）**：非 onboarding 不得 Write/Edit platforms 文件（防资料污染）；onboarding 改完必 lint。
 - **onboarding 输入门禁**：契约 / API 文档 / 后端源码至少一个才开工；缺则停下问用户（详见 `references/onboarding.md` 步 1）。
