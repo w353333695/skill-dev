@@ -1,0 +1,251 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+u"""监控套件的告警内容 → 告警策略积木文本（hub/alert-policy/ 下）。构建脚本与存量迁移脚本共用，测试也用它读回核对。
+
+积木是什么、字段怎么写、导入后怎么组合，见 platforms/easyops/formats/alert-kit/alert-policy-pieces.yaml。
+本模块只做三件事：把「套件导入器格式」的策略对象（套件包 alertRule/*.json 里的那一段）转成积木、写出文件、读回核对。
+解析、校验、渲染都在导入工具里（hub/scripts/EasyOps开发脚本合集/tools/alert_policy_tool.py），这里不重复实现。
+
+被构建脚本 import：
+    import alert_pieces
+    path = alert_pieces.write_pieces(u'condition', u'路由器监控', [
+        alert_pieces.condition_piece(strategy, kit=u'路由器监控', kit_version=u'1.4.7', name=u'路由器监控-常规阈值'),
+        ...])
+    # 同一个套件每次构建都整体重写这一个文件：文件里有几组条件策略，这里就传几个积木。
+
+命令行：
+    python3 alert_pieces.py show <积木文件>            解析并打印文件里的积木清单（类型、名称、模型、条件数）
+    python3 alert_pieces.py check [目录或文件 ...]      校验：每个文件都能被导入工具解析；同一模型下名称不重复
+                                                        （不给路径 = 整个 hub/alert-policy）
+    python3 alert_pieces.py list [目录]                 列出目录下全部积木（制表符分隔：文件、类型、名称、模型），
+                                                        用来核对 Hub 索引里登记的文件与实际一致
+    -h, --help                                         显示本说明
+
+退出码（check）：0 全部通过；1 有文件解析失败或名称重复；2 参数错误。
+本模块不连接任何环境；只写调用方指定的文件。
+"""
+import argparse
+import importlib.util
+import json
+import os
+import sys
+from collections import OrderedDict
+
+HERE = os.path.dirname(os.path.abspath(__file__))                       # development/scripts
+PLATFORMS_DIR = os.path.abspath(os.path.join(HERE, '..', '..'))          # platforms/easyops
+TOOL_PATH = os.path.join(PLATFORMS_DIR, 'hub', 'scripts', u'EasyOps开发脚本合集', 'tools', 'alert_policy_tool.py')
+PIECES_ROOT = os.path.join(PLATFORMS_DIR, 'hub', 'alert-policy')
+# 积木类型 → 子目录 / 文件名前缀。告警条件、指标丰富按套件一个文件；监控目标、通知策略（含通知组）按模型一个文件。
+SUBDIR = OrderedDict([(u'condition', u'conditions'), (u'enrich', u'enrich'), (u'target', u'targets'), (u'notify', u'notify')])
+PREFIX = {u'condition': u'告警条件_', u'enrich': u'指标丰富_', u'target': u'监控目标_',
+          u'notify': u'通知策略_', u'notify_group': u'通知策略_'}
+META_ORDER = ('kind', 'type', 'name', 'object_id', 'kit', 'kit_version', 'source', 'description')
+_TOOL = [None]
+
+
+class PieceFileError(Exception):
+    u"""积木文件有问题：解析不了，或同一模型下名称重复。"""
+
+
+def load_tool():
+    if _TOOL[0] is None:
+        spec = importlib.util.spec_from_file_location('alert_policy_tool', TOOL_PATH)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        _TOOL[0] = module
+    return _TOOL[0]
+
+
+def _text(value):
+    return load_tool()._text(value)
+
+
+def piece_path(kind, owner):
+    u"""积木文件路径：kind 是 condition / enrich（owner = 套件名）、target / notify（owner = 模型 ID；通知组与通知策略放同一个文件）。"""
+    owner = _text(owner).strip()
+    if not owner:
+        raise ValueError(u'积木文件的归属（套件名或模型 ID）不能为空')
+    if kind not in SUBDIR:
+        raise ValueError(u'不认识的积木类型：%s（只能是 condition / enrich / target / notify）' % _text(kind))
+    return os.path.join(PIECES_ROOT, SUBDIR[kind], PREFIX[kind] + owner + u'.txt')
+
+
+def order_piece(piece):
+    u"""把键排成导入工具输出的顺序（kind / type / name / object_id / 套件标记 / 可选键 / 各类型字段）。"""
+    tool = load_tool()
+    kind = piece['kind']
+    ordered = OrderedDict()
+    for key in META_ORDER:
+        if key in piece:
+            ordered[key] = piece[key]
+    for key in tool.OPTIONAL_KEYS[kind]:
+        if key in piece and key not in ordered:
+            ordered[key] = piece[key]
+    fields = tool.RESOURCE_FIELDS if (kind == u'fill' and piece.get('type') == u'resource') else tool.FIELD_ORDER[kind]
+    for key in list(fields) + [k for k in piece.keys() if k not in ordered and k not in tool.OFFLINE_KEYS]:
+        if key in piece and key not in ordered:
+            ordered[key] = piece[key]
+    return ordered
+
+
+def condition_piece(strategy, kit, kit_version, name=None, source=None, object_id=None):
+    u"""套件包里的一组告警条件策略（套件导入器格式，与平台上存储的 ALERT_CONDITION_STRATEGY 同形）→ 告警条件积木。
+    name 不给时沿用原策略名（不带套件名，不推荐：同一个模型有多个套件时在「绑定已有策略」里分不清）。
+    object_id：老套件的规则把资源模型只写在规则上、策略里没有，这时把规则的 objectId 传进来。"""
+    tool = load_tool()
+    piece = tool.extract_piece(u'condition', strategy, {})
+    piece[u'name'] = _text(name if name is not None else strategy.get(u'name')).strip()
+    if not _text(piece[u'object_id']).strip() and object_id:
+        piece[u'object_id'] = _text(object_id).strip()
+    piece[u'kit'], piece[u'kit_version'] = _text(kit).strip(), _text(kit_version).strip()
+    if source:
+        piece[u'source'] = _text(source).strip()
+    return order_piece(piece)
+
+
+def enrich_piece(strategy, kit, kit_version, name=None, source=None):
+    u"""套件的一组告警丰富策略（ALERT_METRIC_FILL_STRATEGY 同形）→ 指标丰富 / 资源信息丰富积木。"""
+    tool = load_tool()
+    piece = tool.extract_piece(u'fill', strategy, {})
+    piece[u'name'] = _text(name if name is not None else strategy.get(u'name')).strip()
+    piece[u'kit'], piece[u'kit_version'] = _text(kit).strip(), _text(kit_version).strip()
+    if source:
+        piece[u'source'] = _text(source).strip()
+    return order_piece(piece)
+
+
+def render_file(pieces, notes):
+    u"""积木文件全文：开头是说明注释（notes 的每一行），后面是积木，积木之间用 --- 分隔。"""
+    tool = load_tool()
+    if not pieces:
+        raise ValueError(u'没有积木可写')
+    header = u'\n'.join([u'# ' + _text(line) if _text(line) else u'#' for line in notes]).rstrip(u'#').rstrip()
+    body = u'\n\n---\n\n'.join([tool.render_piece(tool.fields_for_render(piece)).rstrip(u'\n') for piece in pieces])
+    return header + u'\n\n' + body + u'\n'
+
+
+def write_pieces(kind, owner, pieces, notes):
+    u"""写出（或整体重写）一个积木文件，返回 (路径, 是否改动了)。内容相同就不写，构建可以重复执行。"""
+    path = piece_path(kind, owner)
+    text = render_file(pieces, notes)
+    folder = os.path.dirname(path)
+    if not os.path.isdir(folder):
+        os.makedirs(folder)
+    if os.path.isfile(path) and _read(path) == text:
+        return path, False
+    with open(path, 'w', encoding='utf-8') as handle:
+        handle.write(text)
+    return path, True
+
+
+def _read(path):
+    with open(path, 'r', encoding='utf-8') as handle:
+        return handle.read()
+
+
+def read_text(text):
+    u"""积木文本 → [(积木, [提醒…])]。解析或校验失败抛导入工具的 PieceError。"""
+    tool = load_tool()
+    result = []
+    for index, title, line0, doc in tool.parse_text(text):
+        piece, warnings = tool.normalize_piece(index, title, line0, doc)
+        result.append((order_piece(piece), warnings))
+    return result
+
+
+def read_pieces(path):
+    u"""读回一个积木文件 → [(积木, [提醒…])]。"""
+    return read_text(_read(path))
+
+
+def iter_files(root=PIECES_ROOT):
+    u"""目录下全部积木文件（按路径排序）。"""
+    found = []
+    for folder in sorted(os.listdir(root)) if os.path.isdir(root) else []:
+        full = os.path.join(root, folder)
+        if not os.path.isdir(full):
+            continue
+        found.extend([os.path.join(full, name) for name in sorted(os.listdir(full)) if name.endswith(u'.txt')])
+    return sorted(found)
+
+
+def check(paths):
+    u"""校验：每个文件都能解析；每个积木名称不超过页面上的上限；同一模型下名称不重复（平台按「模型 + 名称」查重，
+    规则按名称全局查重）。返回问题列表（空 = 通过）。"""
+    tool = load_tool()
+    problems, seen, warnings = [], {}, []
+    for path in paths:
+        try:
+            pieces = read_pieces(path)
+        except Exception as error:        # noqa: B902 - 逐个文件收集，一次报全
+            problems.append(u'%s：%s' % (os.path.relpath(path, PIECES_ROOT), getattr(error, u'message', error)))
+            continue
+        for piece, notes in pieces:
+            label = u'%s「%s」' % (os.path.relpath(path, PIECES_ROOT), piece[u'name'])
+            key = (piece[u'kind'], u'' if piece[u'kind'] == u'rule' else piece[u'object_id'], piece[u'name'])
+            if key in seen:
+                problems.append(u'%s 与 %s 在同一个模型下重名（平台上「模型 + 名称」不能重复）' % (label, seen[key]))
+            seen[key] = label
+            warnings.extend([u'%s：%s' % (label, note) for note in notes])
+    return problems, warnings
+
+
+def show(path):
+    tool = load_tool()
+    lines = []
+    for piece, warnings in read_pieces(path):
+        if piece[u'kind'] == u'condition':
+            detail = u'%s，%d 个条件' % ({u'or': u'任一条件命中', u'and': u'全部条件同时命中'}[piece[u'operator']], len(piece[u'conditions']))
+        elif piece[u'kind'] == u'fill':
+            detail = (u'%d 个字段' % len(piece[u'fields'])) if piece[u'type'] == u'resource' else (u'%d 个指标' % len(piece[u'metrics']))
+        elif piece[u'kind'] == u'notify':
+            detail = u'%d 档通知' % len(piece[u'configs'])
+        elif piece[u'kind'] == u'rule':
+            detail = u'条件 %d、通知 %d' % (len(piece[u'conditions']), len(piece[u'notifies']))
+        else:
+            detail = u''
+        lines.append(u'%s\t%s\t%s\t%s\t%s' % (tool.KINDS[piece[u'kind']][u'title'], piece[u'name'], piece[u'object_id'] or u'-', detail,
+                                              (u'套件 ' + piece[u'kit']) if piece.get(u'kit') else u''))
+        lines.extend([u'    提醒：%s' % warning for warning in warnings])
+    return u'\n'.join(lines)
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=u'告警策略积木文件的写出与核对（构建脚本与迁移脚本的共用模块）')
+    sub = parser.add_subparsers(dest=u'command')
+    for name, help_text in ((u'show', u'解析并打印一个积木文件里的积木清单'), (u'check', u'校验积木文件（不给路径 = 整个 hub/alert-policy）'),
+                            (u'list', u'列出积木清单（制表符分隔：文件、类型、名称、模型）')):
+        one = sub.add_parser(name, help=help_text, description=help_text)
+        one.add_argument(u'paths', nargs=u'*', help=u'积木文件或目录')
+    args = parser.parse_args(argv)
+    if args.command is None:
+        parser.print_help()
+        return 2
+    paths = []
+    for path in (args.paths or [PIECES_ROOT]):
+        paths.extend([path] if os.path.isfile(path) else iter_files(path))
+    if not paths:
+        print(u'没有找到积木文件（.txt）')
+        return 2
+    if args.command == u'show':
+        for path in paths:
+            print(u'## %s' % os.path.relpath(path, PIECES_ROOT))
+            print(show(path))
+        return 0
+    if args.command == u'list':
+        for path in paths:
+            print(show(path))
+        return 0
+    problems, warnings = check(paths)
+    for warning in warnings:
+        print(u'提醒：%s' % warning)
+    for problem in problems:
+        print(u'✗ %s' % problem)
+    total = sum([len(read_pieces(path)) for path in paths])
+    print((u'✓ ' if not problems else u'✗ ') + u'%d 个文件、%d 个积木：%s' % (
+        len(paths), total, u'全部能解析，同一模型下没有重名' if not problems else u'%d 个问题' % len(problems)))
+    return 1 if problems else 0
+
+
+if __name__ == u'__main__':
+    sys.exit(main())

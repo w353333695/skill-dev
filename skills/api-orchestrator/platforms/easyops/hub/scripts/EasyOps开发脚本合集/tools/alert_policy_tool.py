@@ -321,7 +321,7 @@ FIELD_ORDER = OrderedDict([
     ('fill', ('event_filter', 'source', 'related_resource', 'filter', 'metrics', 'dims', 'order', 'limit')),
     ('notify', ('interval', 'event_filter', 'configs')),
     ('rule', ('targets', 'conditions', 'enrich', 'notifies')),
-])
+])      # 突增突降 / 日同比在旧版接口里必填的两个参数；hub 模板的「或」策略一直用这组值
 # 事件信息 / 解除信息模板里能用的变量（告警通道渲染事件信息时放进上下文的键）
 EVENT_TEMPLATE_VARS = ('metricName', 'metricValue', 'metricThreshold', 'thresholdValue', 'metricDirection',
                        'metricAverageValue', 'diffValue', 'diffThresholdValue', 'diffRate', 'diffRateThreshold',
@@ -902,7 +902,11 @@ def _render_value(value):
         if lead:
             rows = [u' ' * lead + row for row in rows]
         return (u'|' if value.endswith(u'\n') else u'|-'), rows
-    return _render_scalar(value), []
+    text = _text(value)
+    rendered = _render_scalar(value)
+    if rendered[0] in (u'\"', u"'") and rendered[0] in rendered[1:-1]:
+        return u'|-', [text]          # 引号里还有同样的引号：用「|」块写，块里的字符原样保留
+    return rendered, []
 
 
 def is_level_value(item):
@@ -1129,9 +1133,7 @@ def _condition(item, operator, where):
     entry['dims'] = dims
     entry['mode'] = _choice_field(item, 'mode', 'static', ('static', 'dynamic'), where)
     params = OrderedDict()
-    if comparator in DIFF_COMPARATORS and item.get('params') is None:
-        params = OrderedDict([(key, value) for key, value in DIFF_PARAMS.items()])
-    elif item.get('params') is not None:
+    if item.get('params') is not None:          # 不写就不带（存量套件的「且」策略里没有这两个参数）
         for key, value in _mapping_field(item, 'params', where).items():
             if key not in DIFF_PARAMS:
                 raise PieceError(u'params 里不认识「%s」' % key, where, u'只能写 offset / window')
