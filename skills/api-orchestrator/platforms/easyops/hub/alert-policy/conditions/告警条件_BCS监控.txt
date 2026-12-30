@@ -1,0 +1,43 @@
+# 告警策略积木：BCS监控（BCS@ONEMODEL）
+# 来源：套件「BCS监控」1748360000；2026-12-31 由原来的 成品包 BCS监控套件.zip 内的 BCS监控套件/alertRule/BCS监控.json 迁出，内容逐条未变。之后直接维护本文件。
+# 版本：hub/INDEX.yaml 里本套件没有 version（包名无版本语义），kit_version 取的是成品包 plugin.yaml 的 version。
+# 本文件 1 段：BCS监控-实例通用告警（任一条件命中即告警，6 个条件）。
+# 指标核对：6 个条件引用的 6 个指标都在套件 1748360000 的别名指标里。
+# 成品包 BCS监控套件.zip 内仍带 alertRule，激活套件时会自动生成一条默认不启用的规则「宝兰德BES CACHE SERVER实例初始化模板」；用积木时不要再启用那条自动生成的规则。
+# 导入：平台工具「告警策略积木导入」，操作类型先选「预览」看计划、再选「导入」，把本文件内容整段粘贴到「积木文本」。
+# 组合：导入后到「告警规则」编辑页 → 添加策略 → 绑定已有策略 → 按名称选择。
+# 字段与写法：formats/alert-kit/alert-policy-pieces.yaml
+
+#==== 告警条件：BCS监控-实例通用告警
+type: condition
+name: BCS监控-实例通用告警
+object_id: BCS@ONEMODEL
+kit: BCS监控
+kit_version: "1748360000"
+effective_time: all
+operator: or
+conditions:
+  - metric: status
+    comparator: unequal
+    thresholds: [info=1, warning=1, critical=1]
+    recover: 5
+  - metric: m_blocked_clients
+    comparator: bigger_than
+    thresholds: [info=10, warning=50, critical=100]
+    recover: 0
+  - metric: m_mem_fragmentation_ratio
+    comparator: bigger_than
+    thresholds: [info=1.5, warning=2.0, critical=3.0]
+    recover: 0
+  - metric: m_memory_usage_pct
+    comparator: bigger_than
+    thresholds: [info=70, warning=80, critical=90]
+    recover: 0
+  - metric: m_hit_rate
+    comparator: smaller_than
+    thresholds: [info=50, warning=30, critical=10]
+    recover: 0
+  - metric: m_uptime_in_seconds
+    comparator: smaller_than
+    thresholds: [info=600, warning=300, critical=60]
+    recover: 0

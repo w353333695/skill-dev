@@ -1,0 +1,23 @@
+# 告警策略积木：主机（HOST）的监控目标
+# 来源：手写（2026-12-31）。这是模型级积木：同一个模型上的套件共用，跟着资源模型走、不跟套件走；之后直接维护本文件。
+# 「主机-agent状态正常」的依据：
+#   · HOST._agentStatus 是枚举，取值 未安装 / 异常 / 正常 / 已卸载（默认 未安装）：平台内置模型定义
+#     platform/03-business/01-cmdb/cmdb_service/objects/HOST.json:35-56；2026-12-31 在 232（172.30.0.232，org 18832008）
+#     读 GET /object/HOST 核对，取值相同（平台升级内置模型时不覆盖这个字段，换环境先这样核对一次）。
+#   · 232 上用实例检索数过（POST /v3/object/HOST/instance/_search，query {"_agentStatus": "正常"}，page_size 1 看 total）：
+#     全部主机 1 台，_agentStatus=正常 1 台，异常 / 未安装 / 已卸载各 0 台——query 能用。
+#   · 属性由平台自动刷新（objects.yaml#api_behavior.host_agent_status_metric：在 CMDB 里新建主机或改 _agentStatus，几分钟内指标就有
+#     该主机的点；写入方不在本地源码里，刷新周期未证实）。
+#   · scope 写 search 不写 all：按条件缩小范围时 all 配 query 平台两个服务理解不一致（formats/alert-kit/alert-policy-pieces.yaml 的
+#     target.scope_rules）。search 每次求值现查 CMDB，导入时不校验 query——换环境导入前先像上面那样数一下命中多少台。
+# 导入：平台工具「告警策略积木导入」，操作类型先选「预览」看计划、再选「导入」，把本文件内容整段粘贴到「积木文本」。
+# 组合：导入后到「告警规则」编辑页 → 添加策略 → 绑定已有策略 → 按名称选择。
+# 字段与写法：formats/alert-kit/alert-policy-pieces.yaml
+
+#==== 监控目标：主机-agent状态正常
+type: target
+name: 主机-agent状态正常
+object_id: HOST
+scope: search
+query:
+  _agentStatus: 正常

@@ -3,3 +3,5 @@
 关联模型：HOST，目标地址取 `$.ip`。采集节点执行系统 `ping` 命令，每次默认发送3个ICMP请求、单次超时2秒。输出可达状态、丢包率和最小/平均/最大往返时延。
 
 本套件只验证ICMP可达性，不等同于TCP端口、SNMP、HTTP或业务协议可用性。执行节点需要安装并允许使用 `ping`，容器或权限策略可能阻止原始套接字。
+
+告警：告警内容以积木交付：`hub/alert-policy/conditions/告警条件_主机Ping监控.txt`（积木「主机Ping监控-可达性与丢包」：ping_available 等于 0 严重、ping_packet_loss_pct 大于 5%/20%）。2026-12-31 由成品包内 alertRule 迁出，内容逐条未变；本目录不再带 alertRule/，成品包不动、激活时仍会自动生成一条不启用的规则，用积木时不要再启用它。导入与绑定见 hub/alert-policy/README.md。

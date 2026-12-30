@@ -39,3 +39,5 @@
 - 控制器、磁盘、池、风扇、电源、电池和机框健康状态按已导出模板字段采集；控制器增加 CPU/内存使用率。
 - 所有表保留完整复合 SNMPINDEX；LUN 发现使用 23.4.8.1.2 名称列，本版本未增加 LUN 性能/文件系统容量字段，避免混淆 KB/MB 及不同索引。
 - 已完成脱敏固定样本与用户完整 walk 的离线回放；这不等于真机连通性、告警落库或激活验收。
+
+告警：告警内容以积木交付：`hub/alert-policy/conditions/告警条件_存储设备SNMP监控-存储模型.txt`（积木「存储设备SNMP监控-常规阈值」，4 个条件：storage_snmp_available / storage_status 变化、storage_used_percent 大于 80%/90%、storage_failed_disk_count 大于 0）。2026-12-31 由成品包内 alertRule 迁出，内容逐条未变；本目录不再带 alertRule/ 与告警模板 xlsx，成品包不动、激活时仍会自动生成一条不启用的规则，用积木时不要再启用它。导入与绑定见 hub/alert-policy/README.md。

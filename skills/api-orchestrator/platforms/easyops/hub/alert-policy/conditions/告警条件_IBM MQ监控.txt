@@ -1,0 +1,98 @@
+# 告警策略积木：IBM MQ监控（IBMMQ@ONEMODEL）
+# 来源：套件「IBM MQ监控」0.4.19；由 development/scripts/build_ibmmq_monitor_kit.py 生成，不要手改——改条件请改构建脚本后重新构建。
+# 导入：平台工具「告警策略积木导入」，操作类型先选「预览」看计划、再选「导入」，把本文件内容整段粘贴到「积木文本」。
+# 组合：导入后到「告警规则」编辑页 → 添加策略 → 绑定已有策略 → 按名称选择。
+# 字段与写法：formats/alert-kit/alert-policy-pieces.yaml
+
+#==== 告警条件：IBM MQ监控-常规阈值
+type: condition
+name: IBM MQ监控-常规阈值
+object_id: IBMMQ@ONEMODEL
+kit: IBM MQ监控
+kit_version: 0.4.19
+source: build_ibmmq_monitor_kit.py
+description: IBM MQ队列管理器实例默认告警；对齐Zabbix的队列占用率80%/90%、死信队列深度连续2点Critical、队列管理器/监听器单点异常；绝对深度和消息年龄为补充策略。
+effective_time: all
+operator: or
+conditions:
+  - metric: ibmmq_collect_success
+    comparator: equal
+    thresholds: [warning=0, critical=0]
+    window: 1
+    count: 1
+  - metric: ibmmq_discovery_success
+    comparator: equal
+    thresholds: [warning=0]
+    window: 1
+    count: 1
+  - metric: ibmmq_qmgr_status
+    comparator: equal
+    thresholds: [warning=0, critical=0]
+    window: 1
+    count: 1
+  - metric: ibmmq_sc_command_success
+    comparator: equal
+    thresholds: [warning=0]
+    window: 1
+    count: 1
+  - metric: ibmmq_process_alive
+    comparator: equal
+    thresholds: [critical=0]
+  - metric: ibmmq_listener_status
+    comparator: equal
+    thresholds: [warning=0, critical=0]
+    window: 1
+    count: 1
+  - metric: ibmmq_channel_health
+    comparator: equal
+    thresholds: [warning=0]
+  - metric: ibmmq_channel_retrying_count
+    comparator: bigger_than
+    thresholds: [warning=0]
+  - metric: ibmmq_queue_current_depth
+    comparator: bigger_than
+    thresholds: [warning=1000, critical=5000]
+  - metric: ibmmq_queue_usage_percent
+    comparator: bigger_than
+    thresholds: [warning=80, critical=90]
+  - metric: ibmmq_transmission_queue_usage_percent
+    comparator: bigger_than
+    thresholds: [warning=80, critical=90]
+  - metric: ibmmq_dlq_current_depth
+    comparator: bigger_than
+    thresholds: [critical=0]
+    window: 2
+    count: 2
+  - metric: ibmmq_queue_oldest_message_age_seconds
+    comparator: bigger_than
+    thresholds: [warning=300, critical=900]
+  - metric: ibmmq_log_amq9999_5m_count
+    comparator: bigger_than
+    thresholds: [critical=0]
+    window: 1
+    count: 1
+  - metric: ibmmq_log_amq9526_5m_count
+    comparator: bigger_than
+    thresholds: [critical=0]
+    window: 1
+    count: 1
+  - metric: ibmmq_log_amq7310_5m_count
+    comparator: bigger_than
+    thresholds: [critical=0]
+    window: 1
+    count: 1
+  - metric: ibmmq_log_amq9506_5m_count
+    comparator: bigger_than
+    thresholds: [critical=0]
+    window: 1
+    count: 1
+  - metric: ibmmq_log_amq9209_5m_count
+    comparator: bigger_than
+    thresholds: [critical=0]
+    window: 1
+    count: 1
+  - metric: ibmmq_log_amq9202_5m_count
+    comparator: bigger_than
+    thresholds: [critical=0]
+    window: 1
+    count: 1

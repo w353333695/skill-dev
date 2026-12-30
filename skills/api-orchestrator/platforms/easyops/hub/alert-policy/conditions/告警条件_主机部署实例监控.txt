@@ -1,0 +1,49 @@
+# 告警策略积木：主机部署实例监控（HOST）
+# 来源：套件「主机部署实例监控」0.1.24；2026-12-31 由原来的 告警规则模板 xlsx hub/monitor-kits/主机部署实例监控_告警规则模板_0.1.24.xlsx（已退役删除） 迁出，内容逐条未变。之后直接维护本文件。
+# ⚠ description 的文字（「…带内 SNMP 通用告警；状态类采用 diff…」）与操作系统SNMP监控模板的描述列相同，和本套件的实际条件不符（本套件没有 diff 条件）；迁移时原样保留，待修正。
+# hub 里的 xlsx 删除后，来源取成品包内自带的那份（主机部署实例监控_告警规则模板.xlsx，删除前核对过与 hub 的 0.1.24 逐格相同）。
+# 本文件 1 段：主机部署实例监控-常规阈值（任一条件命中即告警，8 个条件）。
+# 指标核对：8 个条件引用的 8 个指标都在套件 0.1.24 的别名指标里。
+# 成品包 监控套件_主机部署实例监控_0.1.24.zip 内不带 alertRule，激活套件不会自动生成规则。
+# 导入：平台工具「告警策略积木导入」，操作类型先选「预览」看计划、再选「导入」，把本文件内容整段粘贴到「积木文本」。
+# 组合：导入后到「告警规则」编辑页 → 添加策略 → 绑定已有策略 → 按名称选择。
+# 字段与写法：formats/alert-kit/alert-policy-pieces.yaml
+
+#==== 告警条件：主机部署实例监控-常规阈值
+type: condition
+name: 主机部署实例监控-常规阈值
+object_id: HOST
+kit: 主机部署实例监控
+kit_version: 0.1.24
+description: 操作系统 Linux/Windows 带内 SNMP 通用告警；状态类采用 diff，阈值类按连续采样触发。
+effective_time: all
+operator: or
+conditions:
+  - metric: deploy_instance_process_alive
+    comparator: equal
+    thresholds: [warning=0, critical=0]
+  - metric: deploy_instance_port_listen
+    comparator: equal
+    thresholds: [warning=0]
+  - metric: deploy_instance_config_valid
+    comparator: equal
+    thresholds: [warning=0]
+    window: 1
+    count: 1
+  - metric: deploy_instance_collect_success
+    comparator: equal
+    thresholds: [critical=0]
+    window: 1
+    count: 1
+  - metric: deploy_instance_zombie_process_count
+    comparator: bigger_than
+    thresholds: [warning=0]
+  - metric: deploy_instance_process_cpu_percent
+    comparator: bigger_than
+    thresholds: [warning=80, critical=95]
+  - metric: deploy_instance_process_memory_percent
+    comparator: bigger_than
+    thresholds: [warning=80, critical=90]
+  - metric: deploy_instance_process_fd_usage_percent
+    comparator: bigger_than
+    thresholds: [warning=80, critical=90]

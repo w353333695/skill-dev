@@ -1,11 +1,13 @@
 # -*- coding: utf-8 -*-
-"""路由器监控 1.4.7 回归（定义、告警、模板与打包）：已有内容与 1.3.3 基线逐项一致，
-新增 16 个数值指标 / 12 条告警符合 SPEC，端口实际状态、端口接收光功率状态、端口发送光功率状态是文本指标（dataType=string），xlsx 与 JSON 同源，
-构建幂等，ZIP 结构合规。
+"""路由器监控 1.4.7 回归（定义、告警条件积木与打包）：已有内容与 1.3.3 基线逐项一致，
+新增 16 个数值指标 / 12 条告警符合 SPEC，端口实际状态、端口接收光功率状态、端口发送光功率状态是文本指标（dataType=string），
+告警内容是积木文件 hub/alert-policy/conditions/告警条件_路由器监控.txt（由构建脚本从同一份条件定义生成），
+构建幂等，ZIP 结构合规、不带 alertRule。
 
-告警从 1.4.4 起是一条规则、两组条件策略（同一个包内 JSON、同一个两行的告警模板 xlsx）：
+告警从 1.4.4 起是一组两段的条件内容（常规阈值 + 端口状态），2026-12-31 起以积木交付：
 常规阈值（条件关系「或」，17 条，不含端口运行状态）和端口状态（条件关系「且」：端口运行状态码发生变化
 且 端口实际状态不等于 up——两个条件落在两个指标上，平台对同一指标只保留一个条件）。
+对账：积木里的条件 = hub 存量成品包（监控套件_路由器监控_1.4.7.zip）里 alertRule JSON 的条件，逐条逐字段相同。
 
 全部离线；1.3.3 基线快照在 fixtures/router（取自 hub 的路由器监控套件_v1.3.4.zip）。
 运行:
@@ -23,10 +25,9 @@ import unittest
 import zipfile
 from importlib.machinery import SourceFileLoader
 from pathlib import Path
+from unittest import mock
 
-import openpyxl
 import yaml
-from openpyxl import load_workbook
 
 BASE = Path(__file__).resolve().parents[2]          # .../platforms/easyops/development
 REPO_ROOT = BASE.parents[4]
@@ -34,14 +35,15 @@ KIT = BASE / "monitor-kits/router-monitoring"
 FIXTURES = BASE / "tests/monitor-kits/fixtures/router"
 BUILD = BASE / "scripts/build_router_monitor_kit.py"
 VALIDATOR = BASE / "scripts/validate_monitor_kit.py"
+PIECES_FILE = BASE.parent / "hub/alert-policy/conditions/告警条件_路由器监控.txt"
+HUB_ZIP = BASE.parent / "hub/monitor-kits/监控套件_路由器监控_1.4.7.zip"      # 存量成品包（仍带 alertRule，不重打）：对账的「迁移前」
 VERSION = "1.4.7"
 KIT_NAME = "路由器监控"
-ALERT_JSON = KIT / "alertRule" / (KIT_NAME + ".json")
+REGULAR_PIECE = "路由器监控-常规阈值"
+PORT_PIECE = "路由器监控-端口状态"
 PORT_STATUS_METRIC = "m_port_oper_status"                      # 状态码（数值）
 PORT_STATE_METRIC = "m_port_oper_state"                       # 实际状态（文本）
 PORT_STATE_NORMAL = "up"
-XLSX_BASE = KIT / "alertRule" / (KIT_NAME + "_告警规则模板.base.xlsx")
-XLSX_OUT = KIT / ("%s_告警规则模板_%s.xlsx" % (KIT_NAME, VERSION))
 NEW_KEYS = ["ping_available", "ping_packet_loss_pct", "ping_rtt_avg_ms", "snmp_available", "m_uptime", "m_stp_topchanges",
             "m_port_speed_mbps", "m_port_duplex_status", "m_port_in_utilization", "m_port_out_utilization",
             "m_port_in_errors_rate", "m_port_out_errors_rate", "m_port_in_discards_rate", "m_port_out_discards_rate",
@@ -90,8 +92,41 @@ def validate(target):
     return result.returncode, (result.stdout + result.stderr).strip()
 
 
+def read_pieces(path=PIECES_FILE):
+    """读回积木文件 → [(积木, [提醒…])]。"""
+    return load_module("alert_pieces_for_router_test", BASE / "scripts/alert_pieces.py").read_pieces(path)
+
+
+def hub_rule():
+    """存量成品包里的告警规则 JSON（迁移前的条件）。"""
+    with zipfile.ZipFile(str(HUB_ZIP)) as archive:
+        return json.loads(archive.read(KIT_NAME + "/alertRule/" + KIT_NAME + ".json").decode("utf-8"))
+
+
+def or_rows(multi):
+    """套件导入器格式的「或」条件 → 可比形态：(指标, 比较器, 各档(级别, 阈值), 窗口, 命中, 恢复, diff 参数)。"""
+    return [(c["metricName"], c["type"], tuple((x["level"], x["threshold"]) for x in c["comparators"]), c["detectWindow"],
+             c["alertCount"], c["recoverCount"], tuple(sorted((p["key"], p["value"]) for p in (c["comparators"][0].get("params") or []))))
+            for c in multi]
+
+
+def piece_or_rows(piece):
+    """规范积木的「或」条件 → 同一形态。"""
+    return [(c["metric"], c["comparator"], tuple((t["level"], t["value"]) for t in c["thresholds"]), c.get("window"),
+             c.get("count"), c.get("recover"), tuple(sorted((c.get("params") or {}).items()))) for c in piece["conditions"]]
+
+
+def and_rows(strategy):
+    """「且」策略的 AND 条件 → ((等级, 指标, 比较器, 阈值)…)。"""
+    return sorted((g["level"], m["name"], m["comparator"], m["threshold"]) for g in strategy["andConditions"] for m in g["metrics"])
+
+
+def piece_and_rows(piece):
+    return sorted((t["level"], c["metric"], c["comparator"], t["value"]) for c in piece["conditions"] for t in c["thresholds"])
+
+
 class TempKitMixin(object):
-    """在仓库 tmp 下复制一份套件目录，构建脚本的路径常量指到这份副本上。"""
+    """在仓库 tmp 下复制一份套件目录，构建脚本的路径常量指到这份副本上；积木文件写到副本旁的临时目录，不碰 hub。"""
 
     def setUp(self):
         root = REPO_ROOT / "tmp"
@@ -101,9 +136,10 @@ class TempKitMixin(object):
         shutil.copytree(str(KIT), str(self.kit), ignore=shutil.ignore_patterns("__pycache__"))
         self.build = load_module("build_router_monitor_kit_pkg", BUILD)
         self.build.KIT = self.kit
-        self.build.ALERT_JSON = self.kit / "alertRule" / (KIT_NAME + ".json")
-        self.build.XLSX_BASE = self.kit / "alertRule" / (KIT_NAME + "_告警规则模板.base.xlsx")
-        self.build.XLSX_OUT = self.kit / ("%s_告警规则模板_%s.xlsx" % (KIT_NAME, VERSION))
+        self.pieces_root = self.tmp / "hub" / "alert-policy"
+        patcher = mock.patch.object(self.build.alert_pieces, "PIECES_ROOT", str(self.pieces_root))
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
     def tearDown(self):
         shutil.rmtree(self.tmp, ignore_errors=True)
@@ -117,8 +153,11 @@ class RouterPackageTest(unittest.TestCase):
     def setUpClass(cls):
         cls.origin = load_json(KIT / "origin_metric.json")
         cls.alias = load_json(KIT / "alias_metric.json")
-        cls.alert = load_json(ALERT_JSON)
         cls.plugin = yaml.safe_load((KIT / "plugin.yaml").read_text(encoding="utf-8"))
+        cls.pieces = read_pieces()
+        cls.by_name = dict((piece["name"], piece) for piece, _warnings in cls.pieces)
+        cls.regular, cls.port = cls.by_name[REGULAR_PIECE], cls.by_name[PORT_PIECE]
+        cls.build = load_module("build_router_monitor_kit_pkg_defs", BUILD)
 
     def test_orig_and_runtime_are_identical(self):
         self.assertEqual((KIT / "src/路由器监控.py").read_bytes(), (KIT / "src/路由器监控.orig").read_bytes())
@@ -128,16 +167,17 @@ class RouterPackageTest(unittest.TestCase):
         code, text = validate(KIT)
         self.assertEqual(code, 0, text)
         self.assertIn("version=%s" % VERSION, text)
+        self.assertNotIn("alertRule", text)                                 # 开发目录不再带 alertRule，校验器不打提醒
 
     def test_kit_dir_has_no_cache_or_stray_files(self):
         names = sorted(str(path.relative_to(KIT)) for path in KIT.rglob("*") if path.is_file())
         self.assertFalse([name for name in names if "__pycache__" in name or name.endswith(".pyc")], names)
         for name in ("plugin.yaml", "origin_metric.json", "alias_metric.json", "metric_set.json", "readme", "resource_discovery_define.json",
-                     "ROUTER@ONEMODEL.json", "alertRule/路由器监控.json",
-                     "dashboard/概览.json", "dashboard/端口状态.json",
-                     "src/路由器监控.py", "src/路由器监控.orig", "alertRule/路由器监控_告警规则模板.base.xlsx",
-                     "路由器监控_告警规则模板_%s.xlsx" % VERSION):
+                     "ROUTER@ONEMODEL.json", "dashboard/概览.json", "dashboard/端口状态.json",
+                     "src/路由器监控.py", "src/路由器监控.orig"):
             self.assertIn(name, names)
+        self.assertFalse((KIT / "alertRule").exists(), "新流程的开发目录不再有 alertRule/")
+        self.assertFalse([name for name in names if name.endswith(".xlsx")], names)      # 告警规则模板已退役
 
     def test_existing_origin_metrics_unchanged(self):
         old = baseline("baseline_metrics_v1.3.3.json")["origin"]
@@ -203,9 +243,8 @@ class RouterPackageTest(unittest.TestCase):
         # 显示名在套件内、同模型内唯一（激活时按 objectId + displayName 建唯一索引）
         display_names = [item["displayName"] for item in self.alias]
         self.assertEqual(len(display_names), len(set(display_names)))
-        # 文本指标没有告警条件：状态告警继续用状态码 m_port_oper_status，光功率告警继续用收、发光功率的数值条件
-        self.assertFalse(set(STRING_KEYS) & set(condition["metricName"] for condition in conditions(load_json(ALERT_JSON))))
-
+        # 常规阈值里没有文本指标的条件：状态告警的状态码条件在端口状态那段里，光功率告警继续用收、发光功率的数值条件
+        self.assertFalse(set(STRING_KEYS) & set(c["metric"] for c in self.regular["conditions"]))
 
     def test_power_states_are_text_metrics(self):
         """1.4.6：光功率状态是接收、发送两个文本指标，各与对应的光功率同维度、同指标集；说明里的档位、门限取自共用的参考定义
@@ -234,7 +273,7 @@ class RouterPackageTest(unittest.TestCase):
         display_names = [item["displayName"] for item in self.alias]
         self.assertEqual(len(display_names), len(set(display_names)))
         # 文本指标不进告警条件
-        self.assertFalse(set(STRING_KEYS) & set(condition["metricName"] for condition in conditions(load_json(ALERT_JSON))))
+        self.assertFalse(set(STRING_KEYS) & set(c["metric"] for c in self.regular["conditions"]))
 
     def test_new_alias_metrics(self):
         new = self.alias[16:]
@@ -264,21 +303,51 @@ class RouterPackageTest(unittest.TestCase):
             expected = "端口指标" if row["name"].startswith("m_port_") else ("可达性指标" if row["name"] in NEW_KEYS[:4] else "系统状态指标")
             self.assertEqual(row["metricSet"], [expected], row["name"])
 
-    # ---- 告警 ----
+    # ---- 告警条件积木 ----
+    def test_piece_file_has_two_condition_pieces(self):
+        """一个文件、两段告警条件积木：常规阈值（或）在前，端口状态（且）在后；名称、模型、套件标记齐全。"""
+        self.assertEqual([(piece["kind"], piece["name"]) for piece, _w in self.pieces],
+                         [("condition", REGULAR_PIECE), ("condition", PORT_PIECE)])
+        for piece, _w in self.pieces:
+            self.assertEqual(piece["object_id"], "ROUTER@ONEMODEL")
+            self.assertEqual((piece["kit"], piece["kit_version"], piece["source"]), (KIT_NAME, VERSION, "build_router_monitor_kit.py"))
+            self.assertTrue(len(piece["name"]) <= 36, piece["name"])
+        self.assertEqual((self.regular["operator"], self.regular["interval"]), ("or", 60))
+        self.assertEqual((self.port["operator"], self.port["interval"]), ("and", 60))
+        # 常规阈值与端口状态不能重名（平台按「模型 + 名称」查重）
+        self.assertEqual(len(set(piece["name"] for piece, _w in self.pieces)), 2)
+
+    def test_piece_file_header_and_parse(self):
+        """文件头是统一的五行说明；整份文件能被导入工具解析，没有提醒。"""
+        text = PIECES_FILE.read_text(encoding="utf-8")
+        lines = text.splitlines()
+        self.assertEqual(lines[0], "# 告警策略积木：路由器监控（ROUTER@ONEMODEL）")
+        self.assertTrue(lines[1].startswith("# 来源：套件「路由器监控」1.4.7；由 development/scripts/build_router_monitor_kit.py 生成"))
+        self.assertEqual(lines[2], "# 导入：平台工具「告警策略积木导入」，操作类型先选「预览」看计划、再选「导入」，把本文件内容整段粘贴到「积木文本」。")
+        self.assertEqual(lines[3], "# 组合：导入后到「告警规则」编辑页 → 添加策略 → 绑定已有策略 → 按名称选择。")
+        self.assertEqual(lines[4], "# 字段与写法：formats/alert-kit/alert-policy-pieces.yaml")
+        self.assertEqual(text.count("\n---\n"), 1)                                 # 两段之间一个分隔
+        for _piece, warnings in self.pieces:
+            self.assertEqual(warnings, [])
+        problems, warnings = load_module("alert_pieces_check_router", BASE / "scripts/alert_pieces.py").check([str(PIECES_FILE)])
+        self.assertEqual((problems, warnings), ([], []))
+
     def test_existing_alert_conditions_unchanged(self):
-        """套件原有的 6 条里前 5 条原样；第 6 条「端口运行状态变化」从 1.4.3 起移出常规条件，改成端口状态这组「且」条件。"""
+        """套件原有的 6 条里前 5 条原样（常量 EXISTING_CONDITIONS = 1.3.3 基线的前 5 条）；第 6 条「端口运行状态变化」
+        从 1.4.3 起移出常规条件，改成端口状态那组「且」条件。"""
         old = baseline("baseline_alertRule_v1.3.3.json")
         self.assertEqual(len(conditions(old)), 6)
         self.assertEqual(old["alertConditionStrategy"][0]["multiConditions"][5]["metricName"], PORT_STATUS_METRIC)
-        self.assertEqual(conditions(self.alert)[:5], conditions(old)[:5])
-        self.assertNotIn(PORT_STATUS_METRIC, [row["metricName"] for row in conditions(self.alert)])   # 常规规则里没有端口状态
+        self.assertEqual(list(self.build.EXISTING_CONDITIONS), conditions(old)[:5])
+        self.assertEqual(self.build.regular_conditions()[:5], conditions(old)[:5])
+        self.assertNotIn(PORT_STATUS_METRIC, [row["metricName"] for row in self.build.regular_conditions()])   # 常规条件里没有端口状态
+        self.assertNotIn(PORT_STATUS_METRIC, [c["metric"] for c in self.regular["conditions"]])
 
     def test_new_alert_conditions(self):
-        new = conditions(self.alert)[5:]
-        self.assertEqual(len(conditions(self.alert)), 17)
+        new = piece_or_rows(self.regular)[5:]
+        self.assertEqual(len(self.regular["conditions"]), 17)
         alias_names = set(row["name"] for row in self.alias)
-        got = []
-        for row in new:
+        for row in self.build.regular_conditions()[5:]:
             self.assertEqual(row["metricName"] in alias_names, True, row["metricName"])
             self.assertIsNone(row["alertDims"])
             self.assertEqual(row["mode"], "static")
@@ -288,52 +357,42 @@ class RouterPackageTest(unittest.TestCase):
                 self.assertEqual(comparator, {"level": comparator["level"], "threshold": comparator["threshold"],
                                               "displayThreshold": comparator["threshold"], "tolerance": 0, "type": row["type"]})
                 self.assertIn(comparator["level"], ("warning", "critical"))
-            got.append((row["metricName"], row["type"], row["comparators"][0]["threshold"], row["comparators"][0]["level"],
-                        row["alertCount"], row["detectWindow"], row["recoverCount"]))
-        self.assertEqual(got, NEW_ALERTS)
+        got = [(metric, ctype, value, level, window, count, recover)
+               for metric, ctype, levels, window, count, recover, _params in new
+               for level, value in levels]
+        self.assertEqual(got, [(m, t, v, l, w, c, r) for m, t, v, l, c, w, r in NEW_ALERTS])
+        for _metric, _ctype, _levels, window, count, recover, params in new:
+            self.assertEqual(params, ())                                       # 新增的 12 条都是普通比较器，没有 diff 参数
 
-    def test_alert_json_other_fields_unchanged(self):
-        old = baseline("baseline_alertRule_v1.3.3.json")
-        self.assertEqual(list(self.alert), list(old))
-        for key in old:
-            if key != "alertConditionStrategy":
-                self.assertEqual(self.alert[key], old[key], key)
-        now, before = dict(self.alert["alertConditionStrategy"][0]), dict(old["alertConditionStrategy"][0])
-        now.pop("multiConditions"), before.pop("multiConditions")
-        self.assertEqual(now, before)                                      # 策略名等原样保留（含历史遗留的“光纤交换机通用告警规则”）
+    def test_regular_piece_matches_hub_rule_json(self):
+        """对账：积木「路由器监控-常规阈值」的 17 条 = 存量成品包 alertRule JSON 第一组策略的 17 条
+        （指标、比较器、各档阈值、窗口 / 命中 / 恢复、diff 参数逐条相同）；策略级的关系、间隔、生效时间也相同。"""
+        old = hub_rule()
+        self.assertEqual(piece_or_rows(self.regular), or_rows(old["alertConditionStrategy"][0]["multiConditions"]))
+        self.assertEqual((self.regular["operator"], self.regular["interval"], self.regular.get("effective_time")),
+                         (old["alertConditionStrategy"][0].get("conditionsOperator") or "or", old["alertConditionStrategy"][0]["alertInterval"], "all"))
+        # 积木里的条件就是构建脚本从常量 + new_conditions() 拼出来的那 17 条
+        self.assertEqual(self.regular["conditions"], self.build.condition_pieces()[0]["conditions"])
 
-    # ---- 一条规则两组条件策略 ----
-    def strategies(self, rule=None):
-        return (rule or self.alert)["alertConditionStrategy"]
-
-    def regular(self, rule=None):
-        return [item for item in self.strategies(rule) if item["conditionsOperator"] == "or"][0]
-
-    def status(self, rule=None):
-        return [item for item in self.strategies(rule) if item["conditionsOperator"] == "and"][0]
-
-    def test_rule_has_regular_and_status_strategies(self):
-        """一条规则、两组条件策略：常规阈值在前（或），端口状态在后（且）；策略名不重复（平台导入会拒绝重名）。"""
-        strategies = self.strategies()
-        self.assertEqual([item["conditionsOperator"] for item in strategies], ["or", "and"])
-        names = [item["name"] for item in strategies]
-        self.assertEqual(len(names), len(set(names)))
-        self.assertEqual((self.regular()["name"], self.regular()["objectId"]), (u"光纤交换机通用告警规则", "ROUTER@ONEMODEL"))   # 原有策略名原样保留
-        self.assertEqual(self.status()["name"], "路由器端口状态告警规则")
-        for item in strategies:
-            self.assertEqual((item["conditionType"], item["objectId"], item["upgradeCondition"]),
-                             ("metricThreshold", "ROUTER@ONEMODEL", {"enable": False}))
-            self.assertNotEqual(item["instanceId"], strategies[0]["instanceId"] if item is not strategies[0] else None)
+    def test_port_status_piece_matches_hub_rule_json(self):
+        """对账：积木「路由器监控-端口状态」= 存量成品包 alertRule JSON 第二组策略（条件关系 and）。"""
+        old = hub_rule()["alertConditionStrategy"][1]
+        self.assertEqual(old["conditionsOperator"], "and")
+        self.assertEqual(piece_and_rows(self.port), and_rows(old))
+        self.assertEqual((self.port["window"], self.port["count"], self.port["recover"]),
+                         (old["detectWindow"], old["alertCount"], old["recoverCount"]))
+        self.assertEqual([c["metric"] for c in self.port["conditions"]], [m["metricName"] for m in old["multiConditions"]])
+        self.assertEqual(self.port["conditions"], self.build.condition_pieces()[1]["conditions"])
 
     def test_port_status_strategy_is_change_and_not_normal(self):
         """端口状态这组条件：状态码指标突增突降，且 实际状态（文本）指标不等于 up——两个不同的指标各一个条件。
 
         平台「且」条件组对同一个指标只保留一个条件（2026-12-16 用户实证），所以不能写成状态码上「变化 且 不等于 1」。
         """
-        strategy = self.status()
+        strategy = self.build.port_status_strategy()
         self.assertEqual((strategy["alertCount"], strategy["detectWindow"], strategy["recoverCount"]), (1, 1, 0))   # 1 点即报、不自动恢复
         self.assertEqual((strategy["effectiveTime"], strategy["alertInterval"]),
-                         (self.regular()["effectiveTime"], self.regular()["alertInterval"]))
+                         (self.build.regular_strategy()["effectiveTime"], self.build.regular_strategy()["alertInterval"]))
         main = strategy["multiConditions"]                              # 主指标：状态码 + 实际状态，不带比较器
         self.assertEqual([row["metricName"] for row in main], [PORT_STATUS_METRIC, PORT_STATE_METRIC])
         alias = dict((row["name"], row) for row in self.alias)
@@ -352,41 +411,11 @@ class RouterPackageTest(unittest.TestCase):
                              [([None, None], "static", 0), (PORT_STATE_NORMAL, "static", 0)])
         self.assertFalse([one for group in strategy["andConditions"] for one in group["metrics"] if one["comparator"] == "unequal"
                          and one["name"] == PORT_STATUS_METRIC])                            # 状态码指标上不再有「不等于 1」
-
-    # ---- 模板 xlsx ----
-    def test_xlsx_matches_json_and_keeps_base_cells(self):
-        """一个模板、一条规则、两行：第 3 行常规阈值只改 M3 / R3 / X3；第 4 行端口状态，规则信息各列与第 3 行相同。"""
-        workbook, base = load_workbook(XLSX_OUT), load_workbook(XLSX_BASE)
-        self.assertEqual(workbook.sheetnames, base.sheetnames)
-        sheet, origin = workbook.active, base.active
-        self.assertEqual((sheet.max_row, sheet.title), (4, base.active.title))
-        self.assertEqual(json.loads(sheet["R3"].value), conditions(self.alert))
-        self.assertIn("Zabbix", sheet["M3"].value)                             # 第 3 行的条件策略描述写明阈值口径
-        self.assertIn("华为/Brocade", sheet["M3"].value)
-        self.assertIn(u"条件关系：或", sheet["M3"].value)
-        self.assertIn(u"不含端口运行状态", sheet["M3"].value)
-        self.assertIn(u"一条规则两组条件策略", sheet["X3"].value)               # 规则描述说明整条规则
-        self.assertEqual((sheet["J3"].value, base.active["J3"].value), ("or", "or"))   # 条件关系沿用底版：or
-        changed = sorted(cell.coordinate for row in origin.iter_rows() for cell in row if sheet[cell.coordinate].value != cell.value)
-        self.assertEqual(changed, ["M3", "R3", "X3"])
-        self.assertEqual([str(item) for item in sheet.merged_cells.ranges], [str(item) for item in origin.merged_cells.ranges])
-        self.assertEqual(sheet["B3"].value, "ROUTER@ONEMODEL")
-        # 第 4 行：端口状态这组条件策略
-        strategy = self.status()
-        self.assertEqual(sheet["J4"].value, "and")
-        self.assertEqual((sheet["F4"].value, sheet["K4"].value, sheet["U4"].value, sheet["G4"].value, sheet["E4"].value),
-                         (1, 1, 0, strategy["alertInterval"], "{objectName}端口状态告警策略"))
-        self.assertEqual(json.loads(sheet["R4"].value), strategy["multiConditions"])
-        self.assertEqual(json.loads(sheet["N4"].value), strategy["andConditions"])
-        self.assertIn(u"不等于 up", sheet["M4"].value)
-        self.assertIn(u"不自动恢复", sheet["M4"].value)
-        # 条件策略组（E~U）之外，第 4 行与第 3 行逐格相同：同一条规则的模板名称、规则名称格式、目标策略、通知策略
-        strategy_block = set("E F G H I J K L M N O P Q R S T U".split())
-        for column in range(1, sheet.max_column + 1):
-            letter = openpyxl.utils.get_column_letter(column)
-            if letter not in strategy_block:
-                self.assertEqual(sheet[letter + "4"].value, sheet[letter + "3"].value, letter)
-        self.assertNotEqual(sheet["E4"].value, sheet["E3"].value)             # 条件策略名称格式不同（策略名不能重复）
+        # 积木侧：两段都是 warning、critical；连续 1 点命中 1 点触发、不自动恢复
+        self.assertEqual([(c["metric"], c["comparator"], [(t["level"], t["value"]) for t in c["thresholds"]]) for c in self.port["conditions"]],
+                         [(PORT_STATUS_METRIC, "diff", [("warning", [None, None]), ("critical", [None, None])]),
+                          (PORT_STATE_METRIC, "unequal", [("warning", "up"), ("critical", "up")])])
+        self.assertEqual((self.port["window"], self.port["count"], self.port["recover"]), (1, 1, 0))
 
     # ---- plugin.yaml / readme ----
     def test_plugin_yaml(self):
@@ -414,8 +443,11 @@ class RouterPackageTest(unittest.TestCase):
         for needle in ("v1.4.0", "v1.4.1", "v1.4.2", "v1.4.4", "v1.4.6", "link up", "端口实际状态", "m_port_oper_state", "snmpget", "ping",
                        "端口接收光功率状态", "端口发送光功率状态", "m_port_rxpower_state", "m_port_txpower_state",
                        "logLevel", "sampleInterval", "ping_available", "m_port", "光功率", u"条件关系", u"不等于 up",
-                       "路由器监控_告警规则模板_%s.xlsx" % VERSION, u"须在使用前验证", "snmp_available=0", "net-snmp"):
-            self.assertIn(needle, text)
+                       "告警条件_路由器监控.txt", REGULAR_PIECE, PORT_PIECE, u"告警策略积木导入", u"绑定已有策略",
+                       u"须在使用前验证", u"「且」条件的实际触发和恢复行为", "snmp_available=0", "net-snmp"):
+            self.assertIn(needle, text, needle)
+        for gone in ("xlsx", "Excel 导入", "alertRule/路由器监控.json", "告警规则模板"):
+            self.assertNotIn(gone, text, gone)                          # 模板与包内规则的说法已去掉
         self.assertGreater(len(text), len((FIXTURES / "baseline_readme_v1.3.3.txt").read_text(encoding="utf-8")))
 
 
@@ -423,76 +455,70 @@ class RouterPackageTest(unittest.TestCase):
 # 构建脚本：幂等、与开发目录一致、ZIP 结构
 # ===========================================================================
 class RouterBuildTest(TempKitMixin, unittest.TestCase):
-    def snapshot(self):
-        return dict((name, (self.kit / name).read_bytes()) for name in
-                    ("origin_metric.json", "alias_metric.json", "metric_set.json", "alertRule/路由器监控.json"))
+    def definitions(self):
+        return dict((name, (self.kit / name).read_bytes()) for name in ("origin_metric.json", "alias_metric.json", "metric_set.json"))
 
     def build_all(self):
         self.build.sync_metrics()
-        self.build.sync_alert_json()
-        return self.build.sync_status_strategies()
+        path, changed = self.build.write_alert_pieces()
+        return Path(path), changed
 
     def test_build_is_idempotent_and_matches_kit_dir(self):
-        self.build_all()
-        first = self.snapshot()
-        second = self.build_all()
-        self.assertEqual(self.snapshot(), first)                               # 再跑一遍结果不变
-        self.assertEqual([item["conditionsOperator"] for item in second["alertConditionStrategy"]], ["or", "and"])   # 「且」策略不会被并入两次
+        path, changed = self.build_all()
+        first = self.definitions()
+        self.assertTrue(changed)                                           # 第一次写出
+        path2, changed2 = self.build_all()
+        self.assertEqual((path2, changed2), (path, False))                 # 再跑一遍内容不变、不写盘
+        self.assertEqual(self.definitions(), first)
         for name, content in first.items():
             self.assertEqual((KIT / name).read_bytes(), content, name)         # 开发目录里的文件就是构建产物，没有陈旧内容
+        # 副本上生成的积木文件与 hub 里已提交的那份逐字节相同
+        self.assertEqual(path.read_bytes(), PIECES_FILE.read_bytes())
+        self.assertEqual(path, self.pieces_root / "conditions" / "告警条件_路由器监控.txt")
 
     def test_build_from_baseline_reaches_same_result(self):
-        """从 1.3.3 基线出发构建，得到的指标定义与告警和当前开发目录一致。"""
+        """从 1.3.3 基线出发构建，得到的指标定义与当前开发目录一致（告警条件只在脚本里，不从基线文件读）。"""
         origin = [row for row in load_json(KIT / "origin_metric.json") if row["key"] not in NEW_KEYS]
         for row in origin:
             row["labels"] = []                                                  # 1.3.3 的原始指标没有 labels
         (self.kit / "origin_metric.json").write_text(json.dumps(origin, ensure_ascii=False), encoding="utf-8")
-        (self.kit / "alias_metric.json").write_text(json.dumps(self.alias_without_new(), ensure_ascii=False), encoding="utf-8")
+        alias = [row for row in load_json(KIT / "alias_metric.json") if row["name"] not in NEW_KEYS]
+        (self.kit / "alias_metric.json").write_text(json.dumps(alias, ensure_ascii=False), encoding="utf-8")
         (self.kit / "metric_set.json").write_text(json.dumps([{"name": "netware"}, {"name": "端口指标"}], ensure_ascii=False), encoding="utf-8")
-        (self.build.ALERT_JSON).write_text((FIXTURES / "baseline_alertRule_v1.3.3.json").read_text(encoding="utf-8"), encoding="utf-8")
         self.build_all()
-        for name in ("origin_metric.json", "alias_metric.json", "metric_set.json", "alertRule/路由器监控.json"):
+        for name in ("origin_metric.json", "alias_metric.json", "metric_set.json"):
             self.assertEqual(load_json(self.kit / name), load_json(KIT / name), name)
-
-    def alias_without_new(self):
-        return [row for row in load_json(KIT / "alias_metric.json") if row["name"] not in NEW_KEYS]
 
     def test_rebuild_from_generated_files_does_not_duplicate(self):
         """已经构建过的文件再构建：不会重复追加，也不会把新增项当成“已有”。"""
-        rule = self.build_all()
+        self.build_all()
         rebuilt = load_json(self.kit / "origin_metric.json")
         self.assertEqual(len(rebuilt), 35)
         # 从 METRICS 里删掉的指标不能残留：sync_metrics() 只替换现在的清单，已停用的要靠 RETIRED_METRIC_KEYS 清出去
         self.assertNotIn("m_port_power_state", [row["key"] for row in rebuilt])
         self.assertEqual(self.build.RETIRED_METRIC_KEYS, ("m_port_power_state",))
         self.assertNotIn("m_port_power_state", [row["name"] for row in load_json(self.kit / "alias_metric.json")])
-        self.assertEqual(len(conditions(load_json(self.build.ALERT_JSON))), 17)
-        self.assertEqual([item["name"] for item in rule["alertConditionStrategy"]],
-                         [u"光纤交换机通用告警规则", "路由器端口状态告警规则"])
+        self.assertEqual(len(self.build.regular_conditions()), 17)
+        self.assertEqual([piece["name"] for piece in self.build.condition_pieces()], [REGULAR_PIECE, PORT_PIECE])
 
-    def test_status_strategy_follows_regular_strategy_changes(self):
-        """端口状态这组条件的生效时间、告警间隔取自常规阈值那组：常规条件改了，它跟着变。"""
-        self.build_all()
-        regular = load_json(self.build.ALERT_JSON)
-        regular["alertConditionStrategy"][0]["alertInterval"] = 300
-        (self.build.ALERT_JSON).write_text(json.dumps(regular, ensure_ascii=False), encoding="utf-8")
-        rule = self.build.sync_status_strategies()
-        self.assertEqual(rule["alertConditionStrategy"][1]["alertInterval"], 300)
+    def test_status_strategy_shares_regular_settings(self):
+        """端口状态那组条件的生效时间、告警间隔与常规阈值那组相同（都取 alert_status_and 里的常量）。"""
+        regular, port = self.build.regular_strategy(), self.build.port_status_strategy()
+        self.assertEqual((port["alertInterval"], port["effectiveTime"]), (regular["alertInterval"], regular["effectiveTime"]))
+        self.assertEqual(port["alertInterval"], 60)
 
     def test_pack_zip_structure_and_validation(self):
-        rule = self.build_all()
-        self.build.build_xlsx(conditions(rule), rule["alertConditionStrategy"][1])
+        self.build_all()
         output = self.tmp / "out"
-        zip_path, xlsx_path = self.build.pack(output)
+        zip_path = self.build.pack(output)
         self.assertEqual(zip_path.name, "监控套件_路由器监控_%s.zip" % VERSION)
-        self.assertEqual(xlsx_path.name, "路由器监控_告警规则模板_%s.xlsx" % VERSION)
         with zipfile.ZipFile(str(zip_path)) as archive:
             entries = archive.infolist()
             names = [item.filename for item in entries]
             self.assertEqual({name.split("/", 1)[0] for name in names}, {KIT_NAME})            # 单根目录，且等于 plugin.yaml 的 name
             dirs = [item.filename for item in entries if item.filename.endswith("/")]
             self.assertEqual(names[:len(dirs)], dirs)                                          # 目录先于文件
-            self.assertEqual(sorted(dirs), sorted(KIT_NAME + "/" + part for part in ("", "alertRule/", "dashboard/", "src/")))
+            self.assertEqual(sorted(dirs), sorted(KIT_NAME + "/" + part for part in ("", "dashboard/", "src/")))
             dirs_so_far = set(dirs)
             for item in entries:
                 mode = stat.S_IMODE(item.external_attr >> 16)
@@ -503,31 +529,31 @@ class RouterBuildTest(TempKitMixin, unittest.TestCase):
                     self.assertIn(parent, dirs_so_far)
                     self.assertGreater(item.file_size, 0)
                 self.assertNotIn("__pycache__", item.filename)
-                self.assertFalse(item.filename.endswith((".pyc", ".xlsx")))
+                self.assertNotIn("alertRule", item.filename)                               # 新流程的套件包不带告警规则
+                self.assertFalse(item.filename.endswith((".pyc", ".xlsx")))               # 也不带告警规则模板
             self.assertIn(KIT_NAME + "/src/路由器监控.orig", names)
             self.assertIn(KIT_NAME + "/src/路由器监控.py", names)
             self.assertEqual(archive.read(KIT_NAME + "/src/路由器监控.py"), archive.read(KIT_NAME + "/src/路由器监控.orig"))
             self.assertEqual(yaml.safe_load(archive.read(KIT_NAME + "/plugin.yaml").decode("utf-8"))["version"], VERSION)
-            self.assertEqual(len(names), 4 + len(self.build.PACKAGE_FILES))
-            # 包内一个告警规则文件，里面两组条件策略：常规阈值（或）+ 端口状态（且）
-            rules = [name for name in names if name.startswith(KIT_NAME + "/alertRule/") and name.endswith(".json")]
-            self.assertEqual(rules, [KIT_NAME + "/alertRule/路由器监控.json"])
-            packed = json.loads(archive.read(rules[0]).decode("utf-8"))
-            self.assertEqual([item["conditionsOperator"] for item in packed["alertConditionStrategy"]], ["or", "and"])
-            self.assertEqual([one["name"] for one in packed["alertConditionStrategy"][1]["andConditions"][0]["metrics"]],
-                             ["m_port_oper_status", "m_port_oper_state"])
+            self.assertEqual(len(names), 3 + len(self.build.PACKAGE_FILES))
+            self.assertFalse([name for name in names if name.endswith(".json") and "/alertRule/" in name])
         code, text = validate(zip_path)
         self.assertEqual(code, 0, text)
-        for path in (zip_path, xlsx_path):
-            digest = (output / (path.name + ".sha256")).read_text(encoding="utf-8").split()
-            self.assertEqual((len(digest[0]), digest[1]), (64, path.name))
-        self.assertEqual(xlsx_path.read_bytes(), self.build.XLSX_OUT.read_bytes())
+        self.assertNotIn("alertRule", text)                                           # 新包没有 alertRule，校验器不打提醒
+        # 产物目录里只有套件 zip 和它的 sha256
+        self.assertEqual(sorted(path.name for path in output.iterdir()), [zip_path.name, zip_path.name + ".sha256"])
+        digest = (output / (zip_path.name + ".sha256")).read_text(encoding="utf-8").split()
+        self.assertEqual((len(digest[0]), digest[1]), (64, zip_path.name))
 
     def test_build_script_help(self):
         result = subprocess.run([sys.executable, str(BUILD), "-h"], capture_output=True, text=True)
         self.assertEqual(result.returncode, 0)
-        self.assertIn("--definitions-only", result.stdout)
-        self.assertIn("示例", result.stdout)
+        for needle in ("--definitions-only", "--output-dir", "--check", "--version", "示例", "退出码", "告警条件_路由器监控.txt", REGULAR_PIECE, PORT_PIECE):
+            self.assertIn(needle, result.stdout, needle)
+        for gone in ("xlsx", "告警模板", "告警规则 JSON"):
+            self.assertNotIn(gone, result.stdout, gone)
+        text = BUILD.read_text(encoding="utf-8")
+        self.assertNotIn("openpyxl", text)                                           # 构建脚本不再依赖 openpyxl
 
 
 if __name__ == "__main__":

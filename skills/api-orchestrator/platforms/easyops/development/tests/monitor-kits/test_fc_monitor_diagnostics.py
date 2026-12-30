@@ -70,8 +70,11 @@ class FCMonitorPackageTests(unittest.TestCase):
             self.assertTrue(all(origin_type[key] == alias["dataType"] for key in alias["originalMetrics"]), alias["name"])
             self.assertTrue(set(alias["metricSet"]).issubset(set_names))
             self.assertEqual(alias["objectId"], "FIBERCHANNEL_SWITCH@ONEMODEL")
-        rule_name = next(name for name in self.package.namelist() if name.startswith(self.prefix + "alertRule/") and name.endswith(".json"))
-        rule = json.loads(self.package.read(rule_name))
+        # 存量成品包（2026-12-31 之前打的）仍带 alertRule：内容照样要合法；新流程打的包不带它，告警内容以积木交付，这一段没有可查的
+        rule_names = [name for name in self.package.namelist() if name.startswith(self.prefix + "alertRule/") and name.endswith(".json")]
+        if not rule_names:
+            return
+        rule = json.loads(self.package.read(rule_names[0]))
         self.assertEqual(rule["objectId"], "FIBERCHANNEL_SWITCH@ONEMODEL")
         for strategy in rule["alertConditionStrategy"]:
             for condition in strategy["multiConditions"]:

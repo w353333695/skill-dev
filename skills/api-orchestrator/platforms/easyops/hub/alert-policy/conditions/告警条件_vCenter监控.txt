@@ -1,0 +1,90 @@
+# 告警策略积木：vCenter监控（CLOUD_PROVIDER@ONEMODEL）
+# 来源：套件「vCenter监控」0.1.15；2026-12-31 由原来的 告警规则模板 xlsx hub/monitor-kits/vCenter监控_告警规则模板_0.1.15.xlsx（已退役删除） 迁出，内容逐条未变。之后直接维护本文件。
+# description 里的「10%%」是原模板的写法，原样保留。
+# 本文件 1 段：vCenter监控-常规阈值（任一条件命中即告警，16 个条件）。
+# 指标核对：16 个条件引用的 16 个指标都在套件 0.1.15 的别名指标里。
+# 成品包 监控套件_vCenter监控_0.1.15.zip 内不带 alertRule，激活套件不会自动生成规则。
+# 导入：平台工具「告警策略积木导入」，操作类型先选「预览」看计划、再选「导入」，把本文件内容整段粘贴到「积木文本」。
+# 组合：导入后到「告警规则」编辑页 → 添加策略 → 绑定已有策略 → 按名称选择。
+# 字段与写法：formats/alert-kit/alert-policy-pieces.yaml
+
+#==== 告警条件：vCenter监控-常规阈值
+type: condition
+name: vCenter监控-常规阈值
+object_id: CLOUD_PROVIDER@ONEMODEL
+kit: vCenter监控
+kit_version: 0.1.15
+description: vCenter关键指标默认告警；阈值对齐现网Zabbix：集群红/黄、数据存储空间85%/95%、读写延迟1000ms、宿主机重启10分钟内、连接断开、总体状态黄/红、气球内存10%%；虚拟机电源状态变化diff、Tools异常。级别仅warning/critical（平台枚举）。
+effective_time: all
+operator: or
+conditions:
+  - metric: vcenter_available
+    comparator: equal
+    thresholds: [critical=0]
+    window: 1
+    count: 1
+  - metric: vcenter_collect_complete
+    comparator: equal
+    thresholds: [warning=0]
+    window: 1
+    count: 1
+  - metric: vcenter_cluster_status
+    comparator: bigger_than
+    thresholds: [warning=0, critical=1]
+    window: 1
+    count: 1
+  - metric: vcenter_datastore_usage_pct
+    comparator: bigger_than
+    thresholds: [warning=85, critical=95]
+  - metric: vcenter_datastore_read_latency_ms
+    comparator: bigger_than
+    thresholds: [warning=1000]
+  - metric: vcenter_datastore_write_latency_ms
+    comparator: bigger_than
+    thresholds: [warning=1000]
+  - metric: vcenter_datastore_accessible
+    comparator: equal
+    thresholds: [critical=0]
+    window: 1
+    count: 1
+  - metric: vcenter_host_connection_state
+    comparator: bigger_than
+    thresholds: [warning=0, critical=1]
+    window: 1
+    count: 1
+  - metric: vcenter_host_overall_status
+    comparator: bigger_than
+    thresholds: [warning=0, critical=1]
+    window: 1
+    count: 1
+  - metric: vcenter_host_uptime_seconds
+    comparator: smaller_than
+    thresholds: [warning=600]
+    window: 1
+    count: 1
+  - metric: vcenter_host_cpu_usage_pct
+    comparator: bigger_than
+    thresholds: [warning=90, critical=95]
+  - metric: vcenter_host_mem_usage_pct
+    comparator: bigger_than
+    thresholds: [warning=90, critical=95]
+  - metric: vcenter_host_mem_ballooned_pct
+    comparator: bigger_than
+    thresholds: [warning=10]
+  - metric: vcenter_host_power_state
+    comparator: equal
+    thresholds: [warning=0]
+    window: 1
+    count: 1
+  - metric: vcenter_vm_power_state
+    comparator: diff
+    thresholds: [warning=[null, null]]
+    window: 1
+    count: 1
+    recover: 0
+    params:
+      offset: 0
+      window: 8
+  - metric: vcenter_vm_tools_status
+    comparator: bigger_than
+    thresholds: [warning=0]

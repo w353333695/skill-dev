@@ -1,0 +1,290 @@
+# 告警策略积木：Oracle监控（ORACLE@ONEMODEL）
+# 来源：套件「Oracle监控」0.1.6；由 development/scripts/build_oracle_monitor_kit.py 生成，不要手改——改条件请改构建脚本后重新构建。
+# 导入：平台工具「告警策略积木导入」，操作类型先选「预览」看计划、再选「导入」，把本文件内容整段粘贴到「积木文本」。
+# 组合：导入后到「告警规则」编辑页 → 添加策略 → 绑定已有策略 → 按名称选择。
+# 字段与写法：formats/alert-kit/alert-policy-pieces.yaml
+
+#==== 告警条件：Oracle监控-常规阈值
+type: condition
+name: Oracle监控-常规阈值
+object_id: ORACLE@ONEMODEL
+kit: Oracle监控
+kit_version: 0.1.6
+source: build_oracle_monitor_kit.py
+description: Oracle数据库默认告警；逐条对齐Zabbix导出的6个Oracle模板64条触发器：表空间90/95、分配占比90、ASM 90/95、会话/进程/数据文件使用率80%、PGA 90%、并发80%、锁会话20%、长锁>3、共享池<5%、可切换REDO<3、运行时长<10分钟、密码到期<7天、税务节点连接数200/3000与表空间剩余30GB/10GB、10类日志关键字；阈值类按3点窗口(采集间隔建议1分钟，比Zabbix的5分钟触发更早)。标记「补充」的为Zabbix之外的策略。
+effective_time: all
+operator: or
+conditions:
+  - metric: oracle_ping
+    comparator: equal
+    thresholds: [critical=0]
+    window: 1
+    count: 1
+  - metric: oracle_collect_success
+    comparator: equal
+    thresholds: [critical=0]
+    window: 1
+    count: 1
+  - metric: oracle_port_status
+    comparator: equal
+    thresholds: [critical=0]
+    window: 1
+    count: 1
+  - metric: oracle_listener_process_count
+    comparator: equal
+    thresholds: [critical=0]
+    window: 1
+    count: 1
+  - metric: oracle_uptime
+    comparator: smaller_than
+    thresholds: [warning=600]
+    window: 1
+    count: 1
+  - metric: oracle_redo_logs_available
+    comparator: smaller_than
+    thresholds: [warning=3]
+  - metric: oracle_session_lock_rate
+    comparator: bigger_than
+    thresholds: [warning=20]
+  - metric: oracle_session_long_time_locked
+    comparator: bigger_than
+    thresholds: [warning=3]
+  - metric: oracle_session_concurrency_rate
+    comparator: bigger_than
+    thresholds: [warning=80]
+  - metric: oracle_sessions_usage_pct
+    comparator: bigger_than
+    thresholds: [warning=80]
+  - metric: oracle_processes_usage_pct
+    comparator: bigger_than
+    thresholds: [warning=80]
+  - metric: oracle_datafiles_usage_pct
+    comparator: bigger_than
+    thresholds: [warning=80]
+  - metric: oracle_pga_usage_pct
+    comparator: bigger_than
+    thresholds: [warning=90]
+  - metric: oracle_shared_pool_free
+    comparator: smaller_than
+    thresholds: [warning=5]
+  - metric: oracle_user_expire_password
+    comparator: smaller_than
+    thresholds: [warning=7]
+    window: 1
+    count: 1
+  - metric: oracle_asm_used_pct
+    comparator: bigger_than
+    thresholds: [warning=90, critical=95]
+  - metric: oracle_tbs_used_file_pct
+    comparator: bigger_than
+    thresholds: [warning=90, critical=95]
+  - metric: oracle_tbs_used_pct
+    comparator: bigger_than
+    thresholds: [critical=90]
+  - metric: oracle_tbs_extent_alarm_level
+    comparator: bigger_than
+    thresholds: [warning=1, critical=2]
+    window: 1
+    count: 1
+  - metric: oracle_tbs_status
+    comparator: equal
+    thresholds: [warning=2]
+    window: 1
+    count: 1
+  - metric: oracle_tbs_status
+    comparator: diff
+    thresholds: [info=[null, null]]
+    window: 1
+    count: 1
+    recover: 0
+    params:
+      offset: 0
+      window: 8
+  - metric: oracle_db_open_mode
+    comparator: equal
+    thresholds: [warning=1]
+    window: 1
+    count: 1
+  - metric: oracle_db_open_mode
+    comparator: diff
+    thresholds: [info=[null, null]]
+    window: 1
+    count: 1
+    recover: 0
+    params:
+      offset: 0
+      window: 8
+  - metric: oracle_pdb_open_mode
+    comparator: equal
+    thresholds: [warning=1]
+    window: 1
+    count: 1
+  - metric: oracle_pdb_open_mode
+    comparator: diff
+    thresholds: [info=[null, null]]
+    window: 1
+    count: 1
+    recover: 0
+    params:
+      offset: 0
+      window: 8
+  - metric: oracle_db_role
+    comparator: diff
+    thresholds: [info=[null, null]]
+    window: 1
+    count: 1
+    recover: 0
+    params:
+      offset: 0
+      window: 8
+  - metric: oracle_force_logging_off_in_archivelog
+    comparator: equal
+    thresholds: [warning=1]
+    window: 1
+    count: 1
+  - metric: oracle_archivelog_log_status
+    comparator: smaller_than
+    thresholds: [critical=2]
+    window: 1
+    count: 1
+  - metric: oracle_instance_name_sig
+    comparator: diff
+    thresholds: [info=[null, null]]
+    window: 1
+    count: 1
+    recover: 0
+    params:
+      offset: 0
+      window: 8
+  - metric: oracle_instance_host_sig
+    comparator: diff
+    thresholds: [info=[null, null]]
+    window: 1
+    count: 1
+    recover: 0
+    params:
+      offset: 0
+      window: 8
+  - metric: oracle_version_sig
+    comparator: diff
+    thresholds: [info=[null, null]]
+    window: 1
+    count: 1
+    recover: 0
+    params:
+      offset: 0
+      window: 8
+  - metric: oracle_node_session_active
+    comparator: bigger_than
+    thresholds: [warning=200]
+    window: 1
+    count: 1
+  - metric: oracle_node_session_inactive
+    comparator: bigger_than
+    thresholds: [warning=2999]
+    window: 1
+    count: 1
+  - metric: oracle_log_crs_1607
+    comparator: bigger_than
+    thresholds: [critical=0]
+    window: 1
+    count: 1
+  - metric: oracle_log_crs_1608
+    comparator: bigger_than
+    thresholds: [critical=0]
+    window: 1
+    count: 1
+  - metric: oracle_log_crs_1612
+    comparator: bigger_than
+    thresholds: [critical=0]
+    window: 1
+    count: 1
+  - metric: oracle_log_crs_2412
+    comparator: bigger_than
+    thresholds: [warning=0]
+    window: 1
+    count: 1
+  - metric: oracle_log_crs_5011
+    comparator: bigger_than
+    thresholds: [critical=0]
+    window: 1
+    count: 1
+  - metric: oracle_log_crs_5504
+    comparator: bigger_than
+    thresholds: [critical=0]
+    window: 1
+    count: 1
+  - metric: oracle_log_crs_7503
+    comparator: bigger_than
+    thresholds: [warning=0]
+    window: 1
+    count: 1
+  - metric: oracle_log_ora_27072
+    comparator: bigger_than
+    thresholds: [critical=0]
+    window: 1
+    count: 1
+  - metric: oracle_log_rman_03002
+    comparator: bigger_than
+    thresholds: [warning=0]
+    window: 1
+    count: 1
+  - metric: oracle_log_rman_03009
+    comparator: bigger_than
+    thresholds: [warning=0]
+    window: 1
+    count: 1
+  - metric: oracle_instance_status
+    comparator: unequal
+    thresholds: [warning=3]
+    window: 1
+    count: 1
+  - metric: oracle_archiver_state
+    comparator: equal
+    thresholds: [critical=3]
+    window: 1
+    count: 1
+  - metric: oracle_fra_usable_pct
+    comparator: smaller_than
+    thresholds: [warning=10, critical=5]
+  - metric: oracle_cache_blocks_lost
+    comparator: bigger_than
+    thresholds: [warning=0]
+    window: 1
+    count: 1
+  - metric: oracle_cache_blocks_corrupt
+    comparator: bigger_than
+    thresholds: [critical=0]
+    window: 1
+    count: 1
+  - metric: oracle_asm_offline_disk_count
+    comparator: bigger_than
+    thresholds: [critical=0]
+    window: 1
+    count: 1
+  - metric: oracle_blocked_session_count
+    comparator: bigger_than
+    thresholds: [warning=0]
+  - metric: oracle_listener_status
+    comparator: equal
+    thresholds: [critical=0]
+    window: 1
+    count: 1
+  - metric: oracle_listener_instance_status
+    comparator: unequal
+    thresholds: [warning=1]
+    window: 1
+    count: 1
+  - metric: oracle_listener_instance_not_ready
+    comparator: bigger_than
+    thresholds: [warning=0]
+  - metric: oracle_archivelog_error_flag
+    comparator: bigger_than
+    thresholds: [warning=0]
+    window: 1
+    count: 1
+  - metric: oracle_metric_error_count
+    comparator: bigger_than
+    thresholds: [info=0]
+    window: 1
+    count: 1

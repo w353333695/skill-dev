@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """SVC监控套件 1.0.14 回归：存储池实际状态文本指标、状态码与其它指标不变、指标定义、源码规则、
-ZIP 结构、告警规则只引用套件有的指标、校验器全绿，以及两条采集通道在 Python 3 与真实 Python 2.7 下的回放。
+ZIP 结构、告警条件积木（11 条，只引用套件有的指标，与存量成品包里的规则逐条对账）、校验器全绿，
+以及两条采集通道在 Python 3 与真实 Python 2.7 下的回放。
 
 全部离线，不连接任何设备：REST 指向本机一个刚释放的端口，SSH / REST 的应答由 fixtures/svc 下的替身返回样例。
 样例来源：
@@ -30,8 +31,7 @@ import types
 import unittest
 import zipfile
 from pathlib import Path
-
-import openpyxl
+from unittest import mock
 
 BASE = Path(__file__).resolve().parents[2]          # .../platforms/easyops/development
 REPO_ROOT = BASE.parents[4]
@@ -42,8 +42,9 @@ SCRIPT_ORIG = KIT / "src/SVC监控.orig"
 FIXTURES = BASE / "tests/monitor-kits/fixtures/svc"
 VALIDATOR = BASE / "scripts/validate_monitor_kit.py"
 BUILD = BASE / "scripts/build_svc_monitor_kit.py"
-HUB_ZIP = BASE.parent / "hub/monitor-kits/监控套件_SVC监控_1.0.14.zip"
-HUB_XLSX = BASE.parent / "hub/monitor-kits/SVC监控_告警规则模板_1.0.14.xlsx"   # 配套告警规则模板（hub 里的独立文件）
+HUB_ZIP = BASE.parent / "hub/monitor-kits/监控套件_SVC监控_1.0.14.zip"      # 存量成品包（仍带 alertRule，不重打）：对账的「迁移前」
+PIECES_FILE = BASE.parent / "hub/alert-policy/conditions/告警条件_SVC监控套件.txt"
+PIECE_NAME = "SVC监控套件-常规阈值"
 PYTHON2 = os.environ.get("KIT_TEST_PYTHON") or ""
 VERSION = "1.0.14"
 KIT_NAME = "SVC监控套件"
@@ -371,32 +372,72 @@ class Definitions(unittest.TestCase):
         self.assertEqual(sorted(listed), sorted(row["name"] for row in self.alias))
 
     def test_no_alert_condition_on_the_text_metric(self):
-        text = (KIT / "alertRule" / (KIT_NAME + ".json")).read_text(encoding="utf-8")
+        text = json.dumps(load_path("svc_build_defs", BUILD).alert_conditions(), ensure_ascii=False)
         self.assertNotIn(KEY_STATE, text)
-        self.assertIn('"metricName": "m_svc_pool_status"', text)     # 告警条件仍配在状态码上
+        self.assertIn('"m_svc_pool_status"', text)             # 告警条件仍配在状态码上
 
-    def alert_rule(self):
-        data = json.loads((KIT / "alertRule" / (KIT_NAME + ".json")).read_text(encoding="utf-8"))
-        return data, [condition for strategy in data["alertConditionStrategy"] for condition in strategy["multiConditions"]]
+    def alert_conditions(self):
+        """构建脚本里的 11 条条件（套件导入器格式）。"""
+        return load_path("svc_build_defs", BUILD).alert_conditions()
 
-    def test_alert_rule_keeps_the_11_defined_conditions(self):
-        data, conditions = self.alert_rule()
+    def test_alert_conditions_keep_the_11_defined_conditions(self):
+        conditions = self.alert_conditions()
         defined = {row["key"] for row in self.origin}
         self.assertEqual([(c["metricName"], c["type"], [(x["level"], x["threshold"]) for x in c["comparators"]])
                           for c in conditions], KEPT_ALERT_CONDITIONS)
         for condition in conditions:
             self.assertIn(condition["metricName"], defined)
-        text = json.dumps(data, ensure_ascii=False)
+        text = json.dumps(conditions, ensure_ascii=False)
         for name in REMOVED_ALERT_METRICS:                            # 1.0.14：引用套件没有的指标的条件已清掉
             self.assertNotIn(name, text)
-        self.assertEqual(data["_source_template"], HUB_XLSX.name)      # 包内规则记着的来源模板 = hub 里的配套模板
+        # 开发目录不再有 alertRule（新流程的套件包不带告警规则，条件只在构建脚本里定义一次）
+        self.assertFalse((KIT / "alertRule").exists())
 
-    def test_hub_template_matches_package_alert_rule(self):
-        if not HUB_XLSX.exists():
-            self.skipTest(u"Hub 里还没有 %s" % HUB_XLSX.name)
-        _data, conditions = self.alert_rule()
-        sheet = openpyxl.load_workbook(str(HUB_XLSX)).worksheets[0]
-        self.assertEqual(json.loads(sheet["R3"].value), conditions)   # 模板的「复合告警条件」= 包内规则的条件
+    def test_piece_matches_hub_rule_json(self):
+        """对账：积木「SVC监控套件-常规阈值」的 11 条 = 存量成品包 alertRule JSON 的 11 条
+        （指标、比较方式、各档阈值、窗口 / 命中 / 恢复逐条相同）；策略级：条件关系「或」、告警间隔 60、全周全天。"""
+        build = load_path("svc_build_piece", BUILD)
+        with zipfile.ZipFile(str(HUB_ZIP)) as archive:
+            rule = json.loads(archive.read(KIT_NAME + "/alertRule/" + KIT_NAME + ".json").decode("utf-8"))
+        strategy = rule["alertConditionStrategy"][0]
+        self.assertEqual(strategy["multiConditions"], self.alert_conditions())   # 脚本里的常量就是原来包内规则里的那 11 条
+        pieces = build.alert_pieces.read_pieces(str(PIECES_FILE))
+        self.assertEqual([(piece["kind"], piece["name"]) for piece, warnings in pieces], [("condition", PIECE_NAME)])
+        piece, warnings = pieces[0]
+        self.assertEqual(warnings, [])
+        self.assertEqual((piece["object_id"], piece["operator"], piece["interval"], piece.get("effective_time")),
+                         ("STORAGE@ONEMODEL", "or", strategy["alertInterval"], "all"))
+        self.assertEqual((piece["kit"], piece["kit_version"], piece["source"]), (KIT_NAME, VERSION, "build_svc_monitor_kit.py"))
+        rows = [(c["metric"], c["comparator"], c["thresholds"][0]["value"], c.get("count"), c.get("recover"), c.get("window"),
+                 [(t["level"], t["value"]) for t in c["thresholds"]]) for c in piece["conditions"]]
+        expected = [(c["metricName"], c["type"], c["comparators"][0]["threshold"], c["alertCount"], c["recoverCount"], c["detectWindow"],
+                     [(x["level"], x["threshold"]) for x in c["comparators"]]) for c in strategy["multiConditions"]]
+        self.assertEqual(rows, expected)
+        for name in REMOVED_ALERT_METRICS:
+            self.assertNotIn(name, json.dumps(piece, ensure_ascii=False))
+
+    def test_piece_file_header_and_rebuild(self):
+        """文件头是统一的五行说明；构建脚本在临时目录重新生成的积木与 hub 里的逐字节相同，重复生成不写盘。"""
+        build = load_path("svc_build_piece2", BUILD)
+        text = PIECES_FILE.read_text(encoding="utf-8")
+        self.assertEqual(text.splitlines()[:5], [
+            u"# 告警策略积木：SVC监控套件（STORAGE@ONEMODEL）",
+            u"# 来源：套件「SVC监控套件」1.0.14；由 development/scripts/build_svc_monitor_kit.py 生成，不要手改——改条件请改构建脚本后重新构建。",
+            u"# 导入：平台工具「告警策略积木导入」，操作类型先选「预览」看计划、再选「导入」，把本文件内容整段粘贴到「积木文本」。",
+            u"# 组合：导入后到「告警规则」编辑页 → 添加策略 → 绑定已有策略 → 按名称选择。",
+            u"# 字段与写法：formats/alert-kit/alert-policy-pieces.yaml"])
+        self.assertNotIn("\n---\n", text)                                   # 只有一段
+        with tempfile.TemporaryDirectory() as temporary:
+            with mock.patch.object(build.alert_pieces, "PIECES_ROOT", temporary):
+                path, changed = build.write_alert_pieces()
+                self.assertTrue(changed)
+                self.assertEqual(Path(path).read_text(encoding="utf-8"), text)
+                self.assertEqual(build.write_alert_pieces(), (path, False))
+        self.assertNotIn("openpyxl", BUILD.read_text(encoding="utf-8"))
+        readme = (KIT / "readme").read_text(encoding="utf-8")
+        for needle in (u"告警条件_SVC监控套件.txt", PIECE_NAME, u"告警策略积木导入", u"绑定已有策略"):
+            self.assertIn(needle, readme, needle)
+        self.assertNotIn("xlsx", readme)
 
     def test_plugin_version(self):
         text = (KIT / "plugin.yaml").read_text(encoding="utf-8")
@@ -435,8 +476,8 @@ class Package(unittest.TestCase):
         with zipfile.ZipFile(str(zip_path)) as archive:
             entries = archive.infolist()
             names = [entry.filename for entry in entries]
-            self.assertEqual(names[:3], [prefix, prefix + "alertRule/", prefix + "src/"])   # 目录条目先于文件
-            self.assertEqual(names[3:], [prefix + rel for rel in self.build.PACKAGE_FILES])
+            self.assertEqual(names[:2], [prefix, prefix + "src/"])               # 目录条目先于文件；没有 alertRule/
+            self.assertEqual(names[2:], [prefix + rel for rel in self.build.PACKAGE_FILES])
             for entry in entries:
                 mode = stat.S_IMODE(entry.external_attr >> 16)
                 self.assertEqual(mode, 0o755 if entry.is_dir() else 0o664, entry.filename)
@@ -444,6 +485,9 @@ class Package(unittest.TestCase):
                     self.assertEqual(archive.read(entry.filename),
                                      (KIT / entry.filename[len(prefix):]).read_bytes(), entry.filename)
             self.assertNotIn("__pycache__", "\n".join(names))
+            self.assertFalse([name for name in names if "alertRule" in name or name.endswith(".xlsx")], names)   # 新流程的套件包不带告警内容
+            # 产物目录里只有套件 zip 和它的 sha256
+        self.assertEqual(sorted(path.name for path in self.workdir.iterdir()), [zip_path.name, zip_path.name + ".sha256"])
 
     def test_packaging_is_reproducible(self):
         first, _ = self.build.pack(self.workdir / "a")
@@ -461,9 +505,16 @@ class Package(unittest.TestCase):
         code, text = self.run_validator(zip_path, self.workdir)
         self.assertEqual(code, 0, text)                    # 1.0.14 起全绿（1.0.13 及以前卡在引用未定义指标的告警条件上）
         self.assertIn("version=%s, metrics=32, metricSets=6" % VERSION, text)
+        self.assertNotIn(u"包内带有 alertRule", text)      # 新包不带 alertRule，校验器不打提醒
         code, text = self.run_validator(KIT, self.workdir)
         self.assertEqual(code, 0, text)
-        self.assertEqual(self.build.TEMPLATE_NAME, HUB_XLSX.name)
+        self.assertNotIn(u"包内带有 alertRule", text)
+        helped = subprocess.run([sys.executable, str(BUILD), "-h"], capture_output=True, text=True)
+        self.assertEqual(helped.returncode, 0, helped.stderr)
+        for needle in (u"--output-dir", u"--install", u"--check", u"--version", u"示例", u"退出码", u"告警条件_SVC监控套件.txt", PIECE_NAME):
+            self.assertIn(needle, helped.stdout, needle)
+        for gone in (u"xlsx", u"告警模板", u"告警规则 JSON"):
+            self.assertNotIn(gone, helped.stdout, gone)
 
     def copy_kit(self, tag):
         copy = self.workdir / ("kit-" + tag)
@@ -477,25 +528,44 @@ class Package(unittest.TestCase):
             self.assertTrue(ok, text)
             self.assertNotIn(u"存量问题", text)
 
-            copy = self.copy_kit("typo")                                 # 告警条件引用了套件没有的指标 → 不通过
-            path = copy / "alertRule" / (KIT_NAME + ".json")
+            copy = self.copy_kit("typo")                                 # 别名指标引用了套件没有的原始指标 → 不通过
+            path = copy / "alias_metric.json"
             data = json.loads(path.read_text(encoding="utf-8"))
-            data["alertConditionStrategy"][0]["multiConditions"][0]["metricName"] = "m_svc_typo"
+            data[0]["originalMetrics"] = ["m_svc_typo"]
             path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
             self.build.KIT = copy
             ok, text = self.build.validate(copy, self.workdir)
             self.assertFalse(ok)
-            self.assertIn(u"引用了未定义指标 m_svc_typo", text)
+            self.assertIn(u"引用了未定义原始指标", text)
         finally:
             self.build.KIT = original
+        # 告警条件里的每一条都引用套件定义的指标（没有放行清单：条件配错指标在测试里就拦住）
+        defined = {row["key"] for row in json.loads((KIT / "origin_metric.json").read_text(encoding="utf-8"))}
+        for condition in self.build.alert_conditions():
+            self.assertIn(condition["metricName"], defined, condition["metricName"])
         for name in ("LEGACY_UNDEFINED_ALERT_METRICS", "UNDEFINED_HINT", "undefined_alert_metrics"):
             self.assertFalse(hasattr(self.build, name), name)          # 1.0.14 起不再有放行清单
 
     def test_hub_product_matches_a_fresh_build(self):
+        """hub 里的成品是 2026-12-31 之前打的：多一个 alertRule/ 目录和里面的规则 JSON（新流程的套件包不再带），readme 还是提到
+        告警模板的旧版；除此之外与新构建逐条目相同。成品重新 --install 之后两者应逐字节一致。"""
         if not HUB_ZIP.exists():
             self.skipTest(u"Hub 里还没有 %s（运行 build_svc_monitor_kit.py --install）" % HUB_ZIP.name)
         fresh, _ = self.build.pack(self.workdir)
-        self.assertEqual(fresh.read_bytes(), HUB_ZIP.read_bytes())
+        prefix = KIT_NAME + "/"
+        def entries(path, drop_alert_rule):
+            with zipfile.ZipFile(str(path)) as archive:
+                return [(item.filename, archive.read(item.filename) if not item.filename.endswith("/") else b"")
+                        for item in archive.infolist() if not (drop_alert_rule and "/alertRule" in item.filename)]
+        hub, rebuilt = entries(HUB_ZIP, True), entries(fresh, False)
+        self.assertEqual([name for name, _content in hub], [name for name, _content in rebuilt])
+        for (name, hub_content), (_name, fresh_content) in zip(hub, rebuilt):
+            if name.endswith("/readme") and hub_content != fresh_content:
+                self.assertIn(b"xlsx", hub_content, name)            # 成品还没按新流程重新安装：readme 仍是旧版
+            else:
+                self.assertEqual(hub_content, fresh_content, name)
+        dropped = [name for name, _content in entries(HUB_ZIP, False) if "/alertRule" in name]
+        self.assertEqual(dropped, [prefix + "alertRule/", prefix + "alertRule/" + KIT_NAME + ".json"])
 
 
 if __name__ == "__main__":

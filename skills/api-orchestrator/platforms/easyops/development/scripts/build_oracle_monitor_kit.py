@@ -1,47 +1,69 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""生成「Oracle监控」套件：指标定义、plugin.yaml、告警规则模板、Zabbix 比对表和可导入 ZIP。
+u"""生成「Oracle监控」套件：指标定义、plugin.yaml、告警条件积木和可导入 ZIP。
 
 单一事实源：指标目录（METRICS）、参数（PARAMETERS）、告警规则（RULES）、Zabbix 映射
 （ITEM_MAP / 规则的 zabbix 匹配串）全部写在本文件，产物全部由此生成——
-指标三件套 JSON、告警模板 xlsx、比对表 xlsx 引用的是同一份数据，不会各说各话。
+指标三件套 JSON、plugin.yaml、告警条件积木引用的是同一份数据，不会各说各话。
+
+告警内容是告警条件积木 hub/alert-policy/conditions/告警条件_Oracle监控.txt（一段「Oracle监控-常规阈值」，条件关系「或」，
+55 条），由 alert_conditions() 经 development/scripts/alert_pieces.py 生成，内容相同不写盘；套件包里不再放告警内容。
+Zabbix 比对不再是 xlsx：python3 build_oracle_monitor_kit.py --check 做覆盖自检（监控项 / 触发器全部映射到规则、规则引用闭合），
+逐条的对应关系看 RULES 里每条规则的 zabbix 匹配串与 note。
 
 用法:
-  python3 build_oracle_monitor_kit.py                 # 生成源目录定义 + 告警模板 + 比对表 + Hub ZIP
-  python3 build_oracle_monitor_kit.py --skip-zip      # 只刷新源目录定义，不写 Hub
-  python3 build_oracle_monitor_kit.py --check         # 只做 Zabbix 覆盖自检，不写任何文件
+  python3 build_oracle_monitor_kit.py                 # 生成源目录定义 + 积木 + ZIP 与 sha256（落 tmp/oracle-monitoring-build/）
+  python3 build_oracle_monitor_kit.py --skip-zip      # 只刷新源目录定义与积木，不打包
+  python3 build_oracle_monitor_kit.py --check         # 只做 Zabbix 覆盖自检 + 校验开发目录与积木文件，不写任何文件
+  python3 build_oracle_monitor_kit.py --install       # 全量生成，另把 ZIP 复制到 hub/monitor-kits/
 
-退出码: 0=成功；1=Zabbix 覆盖自检失败（有监控项/触发器未被映射，或规则引用了不存在的指标）。
+退出码: 0=成功；1=Zabbix 覆盖自检失败（有监控项/触发器未被映射，或规则引用了不存在的指标）、校验失败或缺少文件；2=参数错误。
+不连接任何环境；只写开发目录、输出目录、积木文件，--install 时另写 hub/monitor-kits/。
 """
 import argparse
+import hashlib
 import json
 import shutil
 import stat
+import subprocess
 import sys
 import zipfile
 from pathlib import Path
 
-from openpyxl import Workbook, load_workbook
-from openpyxl.styles import Alignment, Font, PatternFill
-from openpyxl.utils import get_column_letter
-
-sys.path.insert(0, str(Path(__file__).resolve().parent))      # 让构建脚本能 import 同目录的 dim_display_names
+sys.path.insert(0, str(Path(__file__).resolve().parent))      # 让构建脚本能 import 同目录的 alert_pieces、alert_status_and、dim_display_names
+import alert_pieces  # noqa: E402
+import alert_status_and  # noqa: E402
 import dim_display_names  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
+REPO_ROOT = ROOT.parents[4]
 KIT = ROOT / "monitor-kits/oracle-monitoring"
 HUB = ROOT.parent / "hub/monitor-kits"
 FACTS = ROOT / "tests/monitor-kits/fixtures/oracle/zabbix_facts.json"
-BASE_XLSX = ROOT / "monitor-kits/host-deploy-instance-monitoring/主机部署实例监控_告警规则模板.xlsx"
+VALIDATOR = ROOT / "scripts/validate_monitor_kit.py"
 
 NAME = "Oracle监控"
 VERSION = "0.1.6"
 OBJECT_ID = "ORACLE@ONEMODEL"
+SOURCE = "build_oracle_monitor_kit.py"
 CATEGORY = "数据库"
 SUPPORTED_PLATFORMS = ("Linux",)
-XLSX_NAME = "Oracle监控_告警规则模板_%s.xlsx" % VERSION
-COMPARE_NAME = "Oracle监控_Zabbix指标阈值比对表_%s.xlsx" % VERSION
 ZIP_NAME = "监控套件_%s_%s.zip" % (NAME, VERSION)
+DEFAULT_OUTPUT = REPO_ROOT / "tmp" / "oracle-monitoring-build"
+PIECE_NAME = "Oracle监控-常规阈值"
+PIECE_NOTES = [
+    u"告警策略积木：%s（%s）" % (NAME, OBJECT_ID),
+    u"来源：套件「%s」%s；由 development/scripts/%s 生成，不要手改——改条件请改构建脚本后重新构建。" % (NAME, VERSION, SOURCE),
+    u"导入：平台工具「告警策略积木导入」，操作类型先选「预览」看计划、再选「导入」，把本文件内容整段粘贴到「积木文本」。",
+    u"组合：导入后到「告警规则」编辑页 → 添加策略 → 绑定已有策略 → 按名称选择。",
+    u"字段与写法：formats/alert-kit/alert-policy-pieces.yaml",
+]
+PIECE_DESCRIPTION = (
+    "Oracle数据库默认告警；逐条对齐Zabbix导出的6个Oracle模板64条触发器：表空间90/95、分配占比90、"
+    "ASM 90/95、会话/进程/数据文件使用率80%、PGA 90%、并发80%、锁会话20%、长锁>3、共享池<5%、"
+    "可切换REDO<3、运行时长<10分钟、密码到期<7天、税务节点连接数200/3000与表空间剩余30GB/10GB、"
+    "10类日志关键字；阈值类按3点窗口(采集间隔建议1分钟，比Zabbix的5分钟触发更早)。标记「补充」的为Zabbix之外的策略。"
+)
 
 # 维度：进程目标（监听名或实例名）四元组；数据库级指标追加 dbInstance；日志为主机级
 BASE_DIMS = ("oracleInstanceId", "instanceName", "hostIp", "port")
@@ -578,39 +600,35 @@ def alert_conditions():
     return [condition(rule) for rule in RULES]
 
 
-def rule_text(rule):
-    levels = "/".join("%s@%s" % (level, "" if value is None else value) for level, value in rule["levels"])
-    if rule["type"] == "diff":
-        return "diff(任意变化) %s recover=不自动恢复" % levels
-    return "%s %s %s 连续%s点/窗口%s 恢复%s点" % (
-        rule["type"], rule["threshold"], levels, rule["alertCount"], rule["detectWindow"], rule["recoverCount"])
+def condition_strategy():
+    """告警条件积木对应的条件策略（关系为或）。生效时间全周全天、告警收敛 60 分钟、不升级——与套件原有规则一致。"""
+    return {
+        "name": PIECE_NAME, "objectId": OBJECT_ID, "conditionType": "metricThreshold", "conditionsOperator": "or",
+        "alertInterval": alert_status_and.ALERT_INTERVAL,
+        "effectiveTime": json.loads(json.dumps(alert_status_and.EFFECTIVE_TIME)),
+        "eventFilterQuery": json.loads(json.dumps(alert_status_and.EVENT_FILTER)),
+        "upgradeCondition": {"enable": False},
+        "description": PIECE_DESCRIPTION,
+        "multiConditions": alert_conditions(),
+    }
 
 
-def build_xlsx():
-    workbook = load_workbook(BASE_XLSX)
-    sheet = workbook.active
-    sheet["A3"] = "Oracle监控默认告警模板"
-    sheet["B3"] = OBJECT_ID
-    sheet["C3"] = "Oracle数据库监控告警"
-    sheet["D3"] = 50
-    sheet["E3"] = "Oracle数据库关键指标告警"
-    sheet["F3"] = 3
-    sheet["G3"] = 60
-    sheet["J3"] = "or"
-    sheet["K3"] = 3
-    sheet["M3"] = ("Oracle数据库默认告警；逐条对齐Zabbix导出的6个Oracle模板64条触发器：表空间90/95、分配占比90、"
-                   "ASM 90/95、会话/进程/数据文件使用率80%、PGA 90%、并发80%、锁会话20%、长锁>3、共享池<5%、"
-                   "可切换REDO<3、运行时长<10分钟、密码到期<7天、税务节点连接数200/3000与表空间剩余30GB/10GB、"
-                   "10类日志关键字；阈值类按3点窗口(采集间隔建议1分钟，比Zabbix的5分钟触发更早)。标记「补充」的为Zabbix之外的策略。")
-    sheet["R3"] = json.dumps(alert_conditions(), ensure_ascii=False, separators=(",", ":"))
-    sheet["U3"] = 1
-    sheet["W3"] = "Oracle数据库监控目标"
-    sheet["X3"] = "Oracle实例目标，按CMDB实例processList逐进程采集；实例名/执行用户/端口取自进程。"
-    sheet["AX3"] = "Oracle数据库监控通知策略"
-    sheet["BD3"] = "Oracle监听器、实例状态、会话、内存、表空间、ASM、归档、日志关键字与采集失败默认告警。"
-    target = KIT / XLSX_NAME
-    workbook.save(target)
-    return target
+def write_alert_pieces():
+    """写出积木文件 hub/alert-policy/conditions/告警条件_Oracle监控.txt（整体重写，内容相同不写盘）。返回 (路径, 是否改动)。"""
+    piece = alert_pieces.condition_piece(condition_strategy(), kit=NAME, kit_version=VERSION, name=PIECE_NAME, source=SOURCE)
+    return alert_pieces.write_pieces("condition", NAME, [piece], PIECE_NOTES)
+
+
+def piece_path():
+    return alert_pieces.piece_path("condition", NAME)
+
+
+def sha256_of(path):
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1 << 16), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
 
 
 # ---------------------------------------------------------------------------
@@ -677,98 +695,44 @@ def check_coverage(facts):
     return errors
 
 
-def _style_sheet(sheet, widths):
-    header_fill = PatternFill(fill_type="solid", fgColor="DDEBF7")
-    for cell in sheet[1]:
-        cell.font = Font(bold=True)
-        cell.fill = header_fill
-        cell.alignment = Alignment(vertical="center", wrap_text=True)
-    sheet.freeze_panes = "A2"
-    for index, width in enumerate(widths, 1):
-        sheet.column_dimensions[get_column_letter(index)].width = width
-    for row in sheet.iter_rows(min_row=2):
-        for cell in row:
-            cell.alignment = Alignment(vertical="top", wrap_text=True)
+def rule_text(rule):
+    """一条规则的可读文本（--list-rules 输出用）：比较方式、阈值、各级别、窗口 / 命中 / 恢复。"""
+    levels = "/".join("%s@%s" % (level, "" if value is None else value) for level, value in rule["levels"])
+    if rule["type"] == "diff":
+        return "diff(任意变化) %s recover=不自动恢复" % levels
+    return "%s %s %s 连续%s点/窗口%s 恢复%s点" % (
+        rule["type"], rule["threshold"], levels, rule["alertCount"], rule["detectWindow"], rule["recoverCount"])
 
 
-def build_compare_xlsx(facts):
-    metric_info = dict((row[0], row) for row in METRICS)
-    mapped_rules = {}
-    for rule in RULES:
-        mapped_rules.setdefault(rule["metric"], []).append(rule)
-    workbook = Workbook()
-
-    sheet = workbook.active
-    sheet.title = "监控项比对"
-    sheet.append(["序号", "Zabbix监控项key", "Zabbix名称", "单位", "值类型", "Zabbix类型", "来源模板", "套件指标key",
-                  "套件指标名称", "数据来源", "说明"])
-    for index, item in enumerate(facts["items"], 1):
-        targets, note = item_targets(item["key"])
-        if item["key"] == "logrt":
-            kind = "日志监控项"
-        elif item["key"] == "db.odbc.get":
-            kind = "SQL主监控项容器"
-        elif item["key"] in _CONTAINERS:
-            kind = "主监控项容器"
-        elif item["key"] in ("net.tcp.service", "proc.num"):
-            kind = "原始探测项"
-        elif item["prototype"]:
-            kind = "监控项原型"
-        else:
-            kind = "叶子指标"
-        names = " ; ".join(item["names"])
-        first = metric_info[targets[0]] if targets else None
-        sheet.append([index, item["key"], names, item["unit"], item["value_type"], kind, " ; ".join(item["templates"]),
-                      "\n".join(targets) if targets else "（容器，不落指标）", first[1] if first else "",
-                      METRIC_SOURCE.get(first[4], "") if first else "", note])
-    _style_sheet(sheet, [6, 40, 46, 6, 8, 14, 34, 34, 30, 36, 52])
-
-    sheet = workbook.create_sheet("触发器比对")
-    sheet.append(["序号", "Zabbix级别", "Zabbix状态", "来源模板", "Zabbix说明", "Zabbix表达式(宏值解析)", "Zabbix表达式(宏名)",
-                  "套件规则ID", "套件指标", "套件条件", "级别", "说明"])
+def coverage_report(facts):
+    """Zabbix 比对的文本版（取代原来的比对表 xlsx）：触发器事实 → 命中的规则；规则 → 命中的触发器序号；
+    监控项 → 套件指标；各指标集的数据来源；Zabbix 宏默认值。"""
+    lines = [u"== 触发器比对（%d 条）：序号 [级别] 说明 | 表达式(宏值解析) → 命中的规则" % len(facts["triggers"])]
     for index, fact in enumerate(facts["triggers"], 1):
         hits = fact_rules(fact)
-        sheet.append([
-            index, fact["priority"], "/".join(fact["status"]), " ; ".join(fact["templates"]),
-            "\n".join(fact["descriptions"]), fact["expr_normalized"], fact["expr_macro"],
-            " ".join(rule["id"] for rule in hits),
-            "\n".join(rule["metric"] for rule in hits),
-            "\n".join(rule_text(rule) for rule in hits),
-            " ".join(sorted(set(level for rule in hits for level, _value in rule["levels"]))),
-            "\n".join(rule["note"] for rule in hits),
-        ])
-    _style_sheet(sheet, [6, 9, 8, 30, 50, 58, 58, 10, 30, 40, 14, 60])
-
-    sheet = workbook.create_sheet("套件指标")
-    sheet.append(["序号", "指标key", "中文名称", "说明", "单位", "指标集", "维度", "数据来源", "对应Zabbix监控项", "告警规则"])
-    zabbix_of = {}
-    for item in facts["items"]:
-        targets, _note = item_targets(item["key"])
-        for key in targets:
-            zabbix_of.setdefault(key, []).append(item["key"])
-    for index, row in enumerate(METRICS, 1):
-        key = row[0]
-        sheet.append([index, key, row[1], row[2], row[3], row[4], ", ".join(row[5]), METRIC_SOURCE.get(row[4], ""),
-                      ", ".join(zabbix_of.get(key, [])) or "（补充，Zabbix无对应）",
-                      " ".join(rule["id"] for rule in mapped_rules.get(key, [])) or "（仅采集展示）"])
-    _style_sheet(sheet, [6, 38, 30, 56, 6, 12, 50, 40, 44, 16])
-
-    sheet = workbook.create_sheet("告警规则")
-    sheet.append(["规则ID", "指标key", "条件", "来源", "说明"])
+        lines.append(u"T%02d [%s] %s | %s → %s" % (index, fact["priority"], " ; ".join(fact["descriptions"]), fact["expr_normalized"],
+                                                 " ".join(rule["id"] for rule in hits) or u"（未映射）"))
+    lines.append(u"")
+    lines.append(u"== 告警规则（%d 条；Zabbix = 有触发器事实对应，补充 = Zabbix 之外）" % len(RULES))
     for rule in RULES:
-        sheet.append([rule["id"], rule["metric"], rule_text(rule), "Zabbix" if (rule["zabbix"] or rule["log_code"]) else "补充",
-                      rule["note"]])
-    _style_sheet(sheet, [8, 38, 40, 9, 80])
-
-    sheet = workbook.create_sheet("Zabbix宏默认值")
-    sheet.append(["宏", "值", "含义"])
+        matched = [index for index, fact in enumerate(facts["triggers"], 1) if rule in fact_rules(fact)]
+        origin = "Zabbix" if (rule["zabbix"] or rule["log_code"]) else "补充"
+        lines.append(u"%s %s %s（%s；命中 T%s）" % (rule["id"], rule["metric"], rule_text(rule), origin, ",".join(map(str, matched)) or u"-"))
+    lines.append(u"")
+    lines.append(u"== 监控项比对（%d 个）" % len(facts["items"]))
+    for item in facts["items"]:
+        targets, note = item_targets(item["key"])
+        lines.append(u"%s → %s%s" % (item["key"], "\n".join(targets) if targets else u"（容器，不落指标）",
+                                   u"（%s）" % note if note else u""))
+    lines.append(u"")
+    lines.append(u"== 指标集数据来源")
+    for metric_set, source in METRIC_SOURCE.items():
+        lines.append(u"%s：%s" % (metric_set, source))
+    lines.append(u"")
+    lines.append(u"== Zabbix 宏默认值")
     for row in MACROS:
-        sheet.append(list(row))
-    _style_sheet(sheet, [40, 22, 60])
-
-    target = KIT / COMPARE_NAME
-    workbook.save(target)
-    return target
+        lines.append(u"%s = %s（%s）" % row)
+    return "\n".join(lines)
 
 
 # ---------------------------------------------------------------------------
@@ -825,6 +789,9 @@ def add_archive(archive, arcname, path=None):
 
 
 def build_zip(target_dir):
+    missing = [relative for relative in INCLUDE if not (KIT / relative).is_file()]
+    if missing:
+        raise SystemExit("缺少文件:\n  " + "\n  ".join(missing))
     target_dir.mkdir(parents=True, exist_ok=True)
     target = target_dir / ZIP_NAME
     # 目录条目必须在文件之前：collector_plugin_service 导入器按 ZIP 顺序创建并校验路径
@@ -833,25 +800,45 @@ def build_zip(target_dir):
             add_archive(archive, directory)
         for relative in INCLUDE:
             add_archive(archive, "%s/%s" % (NAME, relative), KIT / relative)
+    (target_dir / (target.name + ".sha256")).write_text("%s  %s\n" % (sha256_of(target), target.name), encoding="utf-8")
     return target
 
 
-def main():
+def validate(target, cwd):
+    """跑一次校验器。返回 (退出码, 完整输出)。校验器解压 ZIP 时会在当前目录建临时目录，所以指定 cwd 到产物目录。"""
+    result = subprocess.run([sys.executable, str(VALIDATOR), str(target)], cwd=str(cwd),
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
+    return result.returncode, (result.stdout + result.stderr).strip()
+
+
+def main(argv=None):
     parser = argparse.ArgumentParser(
-        description="生成「Oracle监控」套件：指标定义、plugin.yaml、告警规则模板、Zabbix 比对表与可导入 ZIP",
+        description=u"生成「Oracle监控」套件：指标定义、plugin.yaml、告警条件积木（hub/alert-policy/conditions/）与可导入 ZIP",
         epilog=(
-            "示例:\n"
-            "  python3 %(prog)s --check                 # 只做 Zabbix 覆盖自检，不写文件\n"
-            "  python3 %(prog)s --skip-zip             # 刷新源目录定义与两个 xlsx，不写 Hub\n"
-            "  python3 %(prog)s                        # 全量生成，ZIP/xlsx 落 hub/monitor-kits\n"
-            "  python3 validate_monitor_kit.py ../monitor-kits/oracle-monitoring   # 打包后结构校验\n"
+            u"示例:\n"
+            u"  python3 build_oracle_monitor_kit.py --check                 # Zabbix 覆盖自检 + 校验开发目录与积木文件，不写文件\n"
+            u"  python3 build_oracle_monitor_kit.py --compare               # 打印 Zabbix 触发器 ↔ 套件规则的逐条对应（文本，取代原来的比对表）\n"
+            u"  python3 build_oracle_monitor_kit.py --skip-zip             # 刷新源目录定义与积木，不打包\n"
+            u"  python3 build_oracle_monitor_kit.py                        # 全量生成，ZIP 与 sha256 落 tmp/oracle-monitoring-build/\n"
+            u"  python3 build_oracle_monitor_kit.py --install              # 全量生成，另把 ZIP 复制到 hub/monitor-kits/\n"
+            u"\n"
+            u"产物: %s 与 .sha256；告警条件积木 hub/alert-policy/conditions/告警条件_Oracle监控.txt（一段：%s「或」%d 条）\n"
+            u"退出码: 0 成功; 1 覆盖自检/校验失败或缺少文件; 2 参数错误\n"
+            u"安全: 不连接任何环境；只写开发目录、输出目录、积木文件，--install 时另写 hub/monitor-kits/" % (ZIP_NAME, PIECE_NAME, len(RULES))
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    parser.add_argument("--skip-zip", action="store_true", help="只生成源目录定义与 xlsx，不写 Hub 产物")
-    parser.add_argument("--skip-compare", action="store_true", help="不生成 Zabbix 比对表 xlsx")
-    parser.add_argument("--check", action="store_true", help="只运行 Zabbix 覆盖自检")
-    args = parser.parse_args()
+    parser.add_argument("--output-dir", default=str(DEFAULT_OUTPUT), help=u"ZIP 与 .sha256 的输出目录（默认：仓库 tmp/oracle-monitoring-build）")
+    parser.add_argument("--skip-zip", action="store_true", help=u"只生成源目录定义与积木，不打包")
+    parser.add_argument("--install", action="store_true", help=u"打包后把 ZIP 复制到 hub/monitor-kits/（默认：不复制）")
+    parser.add_argument("--compare", action="store_true", help=u"打印 Zabbix 触发器与套件规则的逐条对应（文本），不做别的")
+    parser.add_argument("--check", action="store_true", help=u"只运行 Zabbix 覆盖自检并校验开发目录与积木文件，不写任何文件")
+    parser.add_argument("--version", action="version", version="%(prog)s " + VERSION)
+    args = parser.parse_args(argv)
+
+    if args.compare:
+        print(coverage_report(load_facts()))
+        return 0
 
     facts = load_facts()
     errors = check_coverage(facts)
@@ -867,22 +854,49 @@ def main():
         return 1
     print("✓ Zabbix 监控项与触发器全部映射，规则引用闭合")
     if args.check:
-        return 0
+        code, text = validate(KIT, ROOT)
+        print(text)
+        path = piece_path()
+        if not path.is_file():
+            print("缺少积木文件: %s（先运行构建脚本）" % path)
+            return 1
+        problems, warnings = alert_pieces.check([path])
+        for warning in warnings:
+            print(u"提醒：%s" % warning)
+        for problem in problems:
+            print(u"✗ %s" % problem)
+        print((u"✓ " if not problems else u"✗ ") + u"积木 %s" % path)
+        return 0 if code == 0 and not problems else 1
 
     write_definitions()
     (KIT / "plugin.yaml").write_text(plugin_yaml(), encoding="utf-8")
     (KIT / "package.conf.yaml").write_text('name: %s\nversion: "%s"\n' % (NAME, VERSION), encoding="utf-8")
-    xlsx = build_xlsx()
-    print("已生成: %s" % xlsx.relative_to(ROOT))
-    if not args.skip_compare:
-        compare = build_compare_xlsx(facts)
-        print("已生成: %s" % compare.relative_to(ROOT))
-    if not args.skip_zip:
-        package = build_zip(HUB)
-        shutil.copyfile(xlsx, HUB / XLSX_NAME)
-        if not args.skip_compare:
-            shutil.copyfile(compare, HUB / COMPARE_NAME)
-        print("已生成 Hub: %s" % package)
+    pieces_path, changed = write_alert_pieces()
+    print("定义: %s" % KIT)
+    print("告警: 积木 %s（%s；%s「或」%d 条）" % (pieces_path, "已更新" if changed else "内容未变", PIECE_NAME, len(alert_conditions())))
+    code, text = validate(KIT, ROOT)
+    print(text)
+    if code != 0:
+        return 1
+    if args.skip_zip:
+        return 0
+    output_dir = Path(args.output_dir)
+    package = build_zip(output_dir)
+    print("产物: %s  %s" % (sha256_of(package), package))
+    code, text = validate(package, output_dir)
+    print(text)
+    if code != 0:
+        return 1
+    if args.install:
+        target = HUB / package.name
+        if not HUB.is_dir():
+            print("Hub 目录不存在: %s" % HUB, file=sys.stderr)
+            return 1
+        shutil.copyfile(str(package), str(target))
+        same = sha256_of(target) == sha256_of(package)
+        print("Hub: %s  %s" % (target, "（与构建产物逐字节一致）" if same else "（与构建产物不一致！）"))
+        if not same:
+            return 1
     return 0
 
 

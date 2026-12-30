@@ -2,7 +2,8 @@
 """光纤交换机监控 1.0.24（对齐 Zabbix）离线回归。
 
 覆盖：Brocade 传感器列号修正、ENTITY-SENSOR 状态换算、IF-MIB 接口指标与二次采样、
-Ping、SNMP 可达性、新增任务参数、告警规则（一条规则三组条件策略：常规阈值「或」替换 + 新增；端口状态、接口状态「且」）、SFP 光功率只对在线端口输出、
+Ping、SNMP 可达性、新增任务参数、告警条件积木（三段：常规阈值「或」= 原有 + 传感器替换 + 新增；端口状态、接口状态「且」；
+与 hub 存量成品包里的 alertRule JSON 逐条对账）、SFP 光功率只对在线端口输出、
 端口/接口运行状态拆成状态码与实际状态两个指标，以及 DEBUG 诊断协议。
 不连网络、不连设备：snmpget/snmpwalk/ping 用 /bin/sh 桩替代，样例取值按 Zabbix
 「TEMP_PBC_FC_Brocade FC SNMP」模板的 OID 与 6 台真机导出时点的最新值形态构造
@@ -24,13 +25,13 @@ import zipfile
 from pathlib import Path
 from unittest import mock
 
-import openpyxl
 import yaml
 
 HERE = Path(__file__).resolve()
 DEVELOPMENT = HERE.parents[2]
 SOURCE = DEVELOPMENT / "monitor-kits/fc-switch-monitoring/src/光纤交换机监控.py"
 KIT = SOURCE.parents[1]
+# 主机Ping监控的包内规则 JSON：用来核对 Ping 可达性条件同构。它随 alertRule 退役后可能已不存在，那时只跳过这一项比较
 PING_RULE = DEVELOPMENT / "monitor-kits/ping-monitoring/alertRule/主机Ping监控.json"
 PLUGIN_VERSION = "1.0.24"
 PY2CHECK = DEVELOPMENT / "scripts/py2check.py"
@@ -745,31 +746,56 @@ class FCMonitorZabbixAlignTests(unittest.TestCase):
         counter_keys = set(item["key"] for item in origins if item["metricType"] == "counter")
         self.assertTrue({"m_if_in_bytes", "m_if_out_bytes", "m_if_in_errors", "m_if_out_errors"} <= counter_keys)
 
-    def load_rule(self, name):
-        return json.loads((KIT / "alertRule" / name).read_text(encoding="utf-8"))
+    # ---------------------------------------------------------------- 告警条件积木（与存量成品包里的规则对账）
+    def load_rule(self):
+        """存量成品包（2026-12-31 之前打的，仍带 alertRule，不重打）里的告警规则 JSON：迁移前的条件。"""
+        hub_zip = DEVELOPMENT.parent / "hub/monitor-kits/监控套件_光纤交换机监控_1.0.24.zip"
+        with zipfile.ZipFile(str(hub_zip)) as archive:
+            return json.loads(archive.read("光纤交换机监控/alertRule/光纤交换机监控.json").decode("utf-8"))
+
+    @staticmethod
+    def or_rows(multi):
+        """套件导入器格式的「或」条件 → 可比形态：(指标, 比较器, 各档(级别, 阈值), 窗口, 命中, 恢复, diff 参数)。"""
+        return [(c["metricName"], c["type"], tuple((x["level"], x["threshold"]) for x in c["comparators"]), c["detectWindow"],
+                 c["alertCount"], c["recoverCount"], tuple(sorted((p["key"], p["value"]) for p in (c["comparators"][0].get("params") or []))))
+                for c in multi]
+
+    @staticmethod
+    def piece_or_rows(piece):
+        return [(c["metric"], c["comparator"], tuple((t["level"], t["value"]) for t in c["thresholds"]), c.get("window"),
+                 c.get("count"), c.get("recover"), tuple(sorted((c.get("params") or {}).items()))) for c in piece["conditions"]]
+
+    def build_module(self):
+        sys.path.insert(0, str(DEVELOPMENT / "scripts"))
+        try:
+            import build_fc_switch_monitor_kit as build
+            import alert_pieces
+        finally:
+            sys.path.pop(0)
+        return build, alert_pieces
+
+    def read_pieces(self):
+        _build, alert_pieces = self.build_module()
+        return alert_pieces.read_pieces(str(DEVELOPMENT.parent / "hub/alert-policy/conditions/告警条件_光纤交换机监控.txt"))
 
     def test_regular_alert_rule_keeps_existing_replaces_sensor_and_appends_zabbix_thresholds(self):
         """常规阈值这组条件（关系「或」）：已有条件原样保留、传感器状态替换、Zabbix 新增追加；不含两条运行状态条件。
+        条件只在构建脚本里定义一次（EXISTING_CONDITIONS 常量 + replacement_conditions() + new_conditions()），
+        写进积木「光纤交换机监控-常规阈值」；与存量成品包里的规则逐条相同。
 
         1.0.23 起一条规则三组条件策略：常规阈值（或）在前，端口状态、接口状态（且）在后。
         """
-        rule = self.load_rule("光纤交换机监控.json")
+        build, _alert_pieces = self.build_module()
+        rule = self.load_rule()
         self.assertEqual([item["conditionsOperator"] for item in rule["alertConditionStrategy"]], ["or", "and", "and"])
-        self.assertEqual([item["name"] for item in rule["alertConditionStrategy"]],
-                         [u"光纤交换机通用告警规则", u"光纤交换机端口状态告警规则", u"光纤交换机接口状态告警规则"])
+        conditions = build.alert_conditions()
         strategy = rule["alertConditionStrategy"][0]
         self.assertEqual(strategy["conditionsOperator"], "or")
-        conditions = strategy["multiConditions"]
-        base = json.loads(openpyxl.load_workbook(KIT / "build-support/告警规则模板底版_1.0.17.xlsx").active["R3"].value)
-        self.assertEqual(len(base), 7)
-        # 已有条件原样保留，位置不变：CPU、内存、设备运行状态，以及后面的 SFP 两条
-        self.assertEqual(conditions[:3], base[:3])
-        self.assertEqual(conditions[5:7], base[5:7])
-        self.assertNotEqual(conditions[3], base[3])
-        # 1.0.23（用户 2026-12-16 要求）：端口运行状态、接口运行状态从常规条件里移出，各成一组「且」条件。
-        # 底版里第 4 条是「m_port_oper_status unequal 1 严重」（1.0.19 起曾改成「值变化即报」）
-        self.assertEqual((base[3]["metricName"], base[3]["type"], [(c["level"], c["threshold"]) for c in base[3]["comparators"]]),
-                         ("m_port_oper_status", "unequal", [("critical", 1)]))
+        # 已有条件原样保留，位置不变：CPU、内存、设备运行状态，以及后面的 SFP 两条（常量 = 底版里留下的那 5 条）
+        self.assertEqual(len(build.EXISTING_CONDITIONS), 5)
+        self.assertEqual(conditions[:3], list(build.EXISTING_CONDITIONS)[:3])
+        self.assertEqual(conditions[5:7], list(build.EXISTING_CONDITIONS)[3:])
+        self.assertNotEqual(conditions[3], conditions[4])
         for metric in ("m_port_oper_status", "m_if_oper_status"):
             self.assertFalse([c for c in conditions if c["metricName"] == metric], metric)
         # 传感器状态：原「≠2 严重」换成 Zabbix 口径「=2 严重」「≠4 提示」
@@ -820,40 +846,42 @@ class FCMonitorZabbixAlignTests(unittest.TestCase):
             self.assertIn(condition["metricName"], origins)
         # 新增与替换的条件只用平台已验证的 warning/critical
         self.assertTrue(set(comparator["level"] for condition in conditions[3:] for comparator in condition["comparators"]) <= {"warning", "critical"})
-        # Ping 可达性与 Hub「主机Ping监控」已验证契约同构
-        ping_available = json.loads(PING_RULE.read_text(encoding="utf-8"))["alertConditionStrategy"][0]["multiConditions"][0]
-        self.assertEqual(new[0], ping_available)
-        # 构建脚本是单一事实源：重新生成结果与文件一致
-        sys.path.insert(0, str(DEVELOPMENT / "scripts"))
-        try:
-            import build_fc_switch_monitor_kit as build
-            self.assertEqual(build.alert_conditions(), conditions)
-            self.assertEqual([item[:3] for item in build.STATUS_RULES],
-                             [("m_port_oper_status", "m_port_oper_state", "online"), ("m_if_oper_status", "m_if_oper_state", "up")])
-        finally:
-            sys.path.pop(0)
-        xlsx = os.environ.get("FC_ALERT_XLSX")
-        if xlsx:
-            self.assertEqual(json.loads(openpyxl.load_workbook(xlsx).active["R3"].value), conditions)
+        # Ping 可达性与 Hub「主机Ping监控」已验证契约同构（主机Ping监控的包内规则 JSON 还在时才比；它随 alertRule 退役后由别的套件负责）
+        if PING_RULE.exists():
+            ping_available = json.loads(PING_RULE.read_text(encoding="utf-8"))["alertConditionStrategy"][0]["multiConditions"][0]
+            self.assertEqual(new[0], ping_available)
+        # 对账：脚本生成的条件 = 存量成品包规则 JSON 第一组策略的 19 条；积木「光纤交换机监控-常规阈值」读回来也逐条相同
+        self.assertEqual(conditions, strategy["multiConditions"])
+        pieces = self.read_pieces()
+        regular = [piece for piece, _warnings in pieces if piece["name"] == "光纤交换机监控-常规阈值"]
+        self.assertEqual(len(regular), 1)
+        self.assertEqual(self.piece_or_rows(regular[0]), self.or_rows(strategy["multiConditions"]))
+        self.assertEqual((regular[0]["operator"], regular[0]["interval"], regular[0].get("effective_time"), regular[0]["object_id"]),
+                         ("or", strategy["alertInterval"], "all", "FIBERCHANNEL_SWITCH@ONEMODEL"))
 
     def test_status_strategies_are_and_of_change_and_not_normal(self):
         """1.0.23：端口状态、接口状态各一组「且」条件——状态码指标发生变化（突增突降）且 实际状态指标（文本）不等于正常值。
 
         两个条件落在两个指标上：平台「且」条件组对同一个指标只保留一个条件（2026-12-16 用户实证）。
+        积木「光纤交换机监控-FC端口状态」「光纤交换机监控-接口状态」与存量成品包规则 JSON 的两组「且」策略逐条相同。
         """
-        rule = self.load_rule("光纤交换机监控.json")
+        build, _alert_pieces = self.build_module()
+        rule = self.load_rule()
         regular = rule["alertConditionStrategy"][0]
         alias = dict((row["name"], row) for row in json.loads((KIT / "alias_metric.json").read_text(encoding="utf-8")))
-        # (状态码指标, 实际状态指标, 正常值, 级别, 条件策略名)
-        expected = [("m_port_oper_status", "m_port_oper_state", "online", "critical", u"光纤交换机端口状态告警规则"),
-                    ("m_if_oper_status", "m_if_oper_state", "up", "warning", u"光纤交换机接口状态告警规则")]
-        for strategy, (code, state, normal, level, name) in zip(rule["alertConditionStrategy"][1:], expected):
+        # (状态码指标, 实际状态指标, 正常值, 级别, 积木名称)
+        expected = [("m_port_oper_status", "m_port_oper_state", "online", "critical", u"光纤交换机监控-FC端口状态"),
+                    ("m_if_oper_status", "m_if_oper_state", "up", "warning", u"光纤交换机监控-接口状态")]
+        pieces = self.read_pieces()
+        by_name = dict((piece["name"], piece) for piece, _warnings in pieces)
+        for (item, strategy), (code, state, normal, level, name) in zip(build.status_strategies(), expected):
+            self.assertEqual(item[:4], (code, state, normal, (level,)))
+            self.assertEqual(item[4], name)
             self.assertEqual((strategy["name"], strategy["conditionsOperator"], strategy["conditionType"], strategy["objectId"]),
                              (name, "and", "metricThreshold", "FIBERCHANNEL_SWITCH@ONEMODEL"))
             self.assertEqual((strategy["alertCount"], strategy["detectWindow"], strategy["recoverCount"]), (1, 1, 0))
             self.assertEqual(strategy["upgradeCondition"], {"enable": False})
             self.assertEqual((strategy["effectiveTime"], strategy["alertInterval"]), (regular["effectiveTime"], regular["alertInterval"]))
-            self.assertNotEqual(strategy["instanceId"], regular["instanceId"])
             # 主指标是两个：状态码 + 实际状态，只列指标不带比较器；显示名、维度取自别名指标定义
             main = strategy["multiConditions"]
             self.assertEqual([row["metricName"] for row in main], [code, state])
@@ -870,44 +898,51 @@ class FCMonitorZabbixAlignTests(unittest.TestCase):
                              [(code, "diff", [None, None]), (state, "unequal", normal)])
             self.assertEqual(len(set(one["name"] for one in metrics)), 2)
             self.assertFalse([one for one in metrics if one["name"] == code and one["comparator"] == "unequal"])   # 状态码指标上不再有「不等于 1」
-        # 规则里只有这一个 alertRule 文件：三条策略都在里面
-        self.assertEqual(sorted(name for name in os.listdir(str(KIT / "alertRule")) if name.endswith(".json")), ["光纤交换机监控.json"])
-        # 构建脚本重新生成，结果与文件一致
-        sys.path.insert(0, str(DEVELOPMENT / "scripts"))
-        try:
-            import build_fc_switch_monitor_kit as build
-            self.assertEqual([strategy for _item, strategy in build.status_strategies()], rule["alertConditionStrategy"][1:])
-        finally:
-            sys.path.pop(0)
+            # 积木侧：策略级 1 点命中 1 点触发、不自动恢复；条件 = (指标, 比较器, (等级, 阈值))
+            piece = by_name[name]
+            self.assertEqual((piece["operator"], piece["window"], piece["count"], piece["recover"]), ("and", 1, 1, 0))
+            self.assertEqual([(c["metric"], c["comparator"], [(t["level"], t["value"]) for t in c["thresholds"]]) for c in piece["conditions"]],
+                             [(code, "diff", [(level, [None, None])]), (state, "unequal", [(level, normal)])])
+            self.assertEqual((piece["object_id"], piece["kit"], piece["kit_version"], piece["source"]),
+                             ("FIBERCHANNEL_SWITCH@ONEMODEL", "光纤交换机监控", "1.0.24", "build_fc_switch_monitor_kit.py"))
+        # 开发目录不再有 alertRule（新流程的套件包不带告警规则），也没有告警模板底版
+        self.assertFalse((KIT / "alertRule").exists())
+        self.assertFalse((KIT / "build-support").exists())
+        self.assertFalse(list(KIT.rglob("*.xlsx")))
+        # 对账：存量成品包规则 JSON 的两组「且」策略
+        for old, (code, state, normal, level, name) in zip(rule["alertConditionStrategy"][1:], expected):
+            old_rows = sorted((g["level"], m["name"], m["comparator"], m["threshold"]) for g in old["andConditions"] for m in g["metrics"])
+            piece_rows = sorted((t["level"], c["metric"], c["comparator"], t["value"])
+                                for c in by_name[name]["conditions"] for t in c["thresholds"])
+            self.assertEqual(piece_rows, old_rows)
+            self.assertEqual((old["detectWindow"], old["alertCount"], old["recoverCount"]), (1, 1, 0))
+            self.assertEqual([m["metricName"] for m in old["multiConditions"]], [c["metric"] for c in by_name[name]["conditions"]])
 
-    def test_status_xlsx_rows(self):
-        """一个模板、一条规则、三行：第 3 行常规阈值，第 4、5 行「且」条件策略（条件关系 and，R 列主指标，N 列 AND 条件）；
-        条件策略组之外，第 4、5 行与第 3 行逐格相同。"""
-        base = openpyxl.load_workbook(KIT / "build-support/告警规则模板底版_1.0.17.xlsx").active
-        folder = os.environ.get("FC_ALERT_XLSX_DIR") or str(DEVELOPMENT.parents[4] / "tmp" / "fc-switch-monitoring-build")
-        if not os.path.isdir(folder):
-            self.skipTest("没有构建产物目录 %s，跳过告警模板核对（先运行构建脚本）" % folder)
-        path = Path(folder) / ("光纤交换机监控_告警规则模板_%s.xlsx" % PLUGIN_VERSION)
-        sheet = openpyxl.load_workbook(path).active
-        self.assertEqual((sheet.max_row, sheet.title), (5, base.title))
-        self.assertEqual(sheet["J3"].value, "or")
-        rule = self.load_rule("光纤交换机监控.json")
-        strategy_block = set("E F G H I J K L M N O P Q R S T U".split())
-        name_formats = [u"{objectName}端口状态告警策略", u"{objectName}接口状态告警策略"]
-        for row, strategy, name_format in zip((4, 5), rule["alertConditionStrategy"][1:], name_formats):
-            self.assertEqual(sheet["J%d" % row].value, "and")
-            self.assertEqual((sheet["F%d" % row].value, sheet["K%d" % row].value, sheet["U%d" % row].value, sheet["G%d" % row].value),
-                             (1, 1, 0, strategy["alertInterval"]))
-            self.assertEqual(json.loads(sheet["R%d" % row].value), strategy["multiConditions"])
-            self.assertEqual(json.loads(sheet["N%d" % row].value), strategy["andConditions"])
-            self.assertEqual(sheet["E%d" % row].value, name_format)
-            self.assertIn(u"条件关系：且", sheet["M%d" % row].value)
-            self.assertIn(u"不自动恢复", sheet["M%d" % row].value)
-            for column in range(1, sheet.max_column + 1):
-                letter = openpyxl.utils.get_column_letter(column)
-                if letter not in strategy_block:                     # 同一条规则：模板名称、规则名称格式、目标策略、通知策略相同
-                    self.assertEqual(sheet["%s%d" % (letter, row)].value, sheet["%s3" % letter].value, letter)
-        self.assertNotEqual(sheet["E4"].value, sheet["E5"].value)     # 条件策略名称格式互不相同（策略名不能重复）
+    def test_piece_file_is_generated_by_build_script(self):
+        """hub 里的积木文件 = 构建脚本在临时目录重新生成的那份（三段、文件头五行说明、能解析、无提醒）；重复生成不写盘。"""
+        build, alert_pieces = self.build_module()
+        path = DEVELOPMENT.parent / "hub/alert-policy/conditions/告警条件_光纤交换机监控.txt"
+        text = path.read_text(encoding="utf-8")
+        self.assertEqual(text.splitlines()[:5], [
+            u"# 告警策略积木：光纤交换机监控（FIBERCHANNEL_SWITCH@ONEMODEL）",
+            u"# 来源：套件「光纤交换机监控」1.0.24；由 development/scripts/build_fc_switch_monitor_kit.py 生成，不要手改——改条件请改构建脚本后重新构建。",
+            u"# 导入：平台工具「告警策略积木导入」，操作类型先选「预览」看计划、再选「导入」，把本文件内容整段粘贴到「积木文本」。",
+            u"# 组合：导入后到「告警规则」编辑页 → 添加策略 → 绑定已有策略 → 按名称选择。",
+            u"# 字段与写法：formats/alert-kit/alert-policy-pieces.yaml"])
+        self.assertEqual(text.count("\n---\n"), 2)                                 # 三段
+        pieces = self.read_pieces()
+        self.assertEqual([piece["name"] for piece, _warnings in pieces],
+                         [u"光纤交换机监控-常规阈值", u"光纤交换机监控-FC端口状态", u"光纤交换机监控-接口状态"])
+        self.assertEqual([len(piece["conditions"]) for piece, _warnings in pieces], [19, 2, 2])
+        self.assertEqual([warnings for _piece, warnings in pieces], [[], [], []])
+        with tempfile.TemporaryDirectory() as temporary:
+            with mock.patch.object(alert_pieces, "PIECES_ROOT", temporary):
+                written, changed = build.write_alert_pieces()
+                self.assertTrue(changed)
+                self.assertEqual(Path(written).read_text(encoding="utf-8"), text)
+                self.assertEqual(build.write_alert_pieces(), (written, False))
+        self.assertEqual([piece["name"] for piece in build.condition_pieces()],
+                         [u"光纤交换机监控-常规阈值", u"光纤交换机监控-FC端口状态", u"光纤交换机监控-接口状态"])
 
     def test_package_new_params_declared_and_source_is_py2_safe(self):
         plugin = yaml.safe_load((KIT / "plugin.yaml").read_text(encoding="utf-8"))

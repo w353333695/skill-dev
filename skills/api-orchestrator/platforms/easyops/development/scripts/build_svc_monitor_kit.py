@@ -1,41 +1,41 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""构建「SVC监控套件」1.0.14（源码同步 → 校验 → 打包 → 校验 ZIP → 安装到 Hub）。
+"""构建「SVC监控套件」1.0.14（源码同步 → 告警条件积木 → 校验 → 打包 → 校验 ZIP → 安装到 Hub）。
 
 做什么（全部幂等，可重复执行）：
   1. 源码同步：src/SVC监控.orig → src/SVC监控.py（两者必须逐字节一致；
      脚本自己从 EASYOPS_COLLECTOR_* 环境变量读参数，不靠平台注入，所以 .py 就是 .orig 的副本）；
-  2. 校验开发目录：对 monitor-kits/svc-monitoring 跑 validate_monitor_kit.py；
-  3. 打包：监控套件_SVC监控_1.0.14.zip 及 .sha256
+  2. 告警条件积木：条件只在 ALERT_CONDITIONS 定义一次（11 条，逐字段照抄自套件原有的包内规则），包成一段策略
+     「SVC监控套件-常规阈值」（条件关系「或」），经 development/scripts/alert_pieces.py 写到
+     hub/alert-policy/conditions/告警条件_SVC监控套件.txt（内容相同不写盘）。套件包里不再放 alertRule；
+     每一条条件都必须引用套件定义的指标（validate_monitor_kit.py 会拦住引用未定义指标的条件；1.0.13 及以前放过
+     12 条引用了套件没有的指标的存量条件，1.0.14 把它们清掉了）；
+  3. 校验开发目录：对 monitor-kits/svc-monitoring 跑 validate_monitor_kit.py；
+  4. 打包：监控套件_SVC监控_1.0.14.zip 及 .sha256
      （ZIP 单根目录且与套件同名、目录条目先于文件、目录 0755 / 文件 0664、固定时间戳 1980-01-01，
      同一份源码重复打包得到的字节相同）；
-  4. 校验 ZIP：再跑一次 validate_monitor_kit.py（它会解压后按目录规则校验）；
-  5. --install：把 ZIP 复制到 hub/monitor-kits/（字节与构建产物一致，不重新打包）。
+  5. 校验 ZIP：再跑一次 validate_monitor_kit.py（它会解压后按目录规则校验）；
+  6. --install：把 ZIP 复制到 hub/monitor-kits/（字节与构建产物一致，不重新打包）。
 
-指标定义（origin_metric.json / alias_metric.json / metric_set.json）、plugin.yaml、readme、告警规则是
+指标定义（origin_metric.json / alias_metric.json / metric_set.json）、plugin.yaml、readme 是
 开发目录里的静态文件，不由本脚本生成；改了它们直接重新打包即可。
 
-告警规则（alertRule/SVC监控套件.json）里的每一条条件都必须引用套件定义的指标：validate_monitor_kit.py
-会拦住引用未定义指标的条件，本脚本不放行任何问题（1.0.13 及以前放过 12 条引用了套件没有的指标的存量条件，
-1.0.14 把它们清掉了）。配套的告警规则模板 hub/monitor-kits/SVC监控_告警规则模板_<版本>.xlsx 是 hub 里的
-独立文件，不由本脚本生成或校验；它的 R3 单元格应当与包内规则的条件逐项相同，tests/monitor-kits/test_svc_monitor.py
-里有用例核对。
-
-进包文件是显式清单 PACKAGE_FILES：开发目录里的缓存、临时文件不会被打进包。文件清单与 1.0.11 相同
-（含 STORAGE@ONEMODEL.json 和 alertRule/SVC监控套件.json）。
+进包文件是显式清单 PACKAGE_FILES：开发目录里的缓存、临时文件不会被打进包。
+文件清单与 1.0.11 相同（含 STORAGE@ONEMODEL.json），去掉 alertRule/SVC监控套件.json。
 
 用法：
-  python3 build_svc_monitor_kit.py                      # 1~4 全做，产物输出到仓库 tmp/svc-monitoring-build/
+  python3 build_svc_monitor_kit.py                      # 1~5 全做，产物输出到仓库 tmp/svc-monitoring-build/
   python3 build_svc_monitor_kit.py --output-dir <目录>  # 指定产物目录
-  python3 build_svc_monitor_kit.py --install            # 1~5 全做，ZIP 复制到 hub/monitor-kits/
-  python3 build_svc_monitor_kit.py --check              # 只校验（开发目录 + Hub 成品），不改动开发目录和 Hub
+  python3 build_svc_monitor_kit.py --install            # 1~6 全做，ZIP 复制到 hub/monitor-kits/
+  python3 build_svc_monitor_kit.py --check              # 只校验（开发目录 + Hub 成品 + 积木文件），不改动开发目录和 Hub
   python3 build_svc_monitor_kit.py --sync-only          # 只做 1（同步 .py），不打包
 
 退出码：0 成功；1 校验失败、文件缺失或 Hub 成品与重新打包的结果不一致；2 参数错误。
-不连接任何环境；只写开发目录（.py）和输出目录，--install 时另写 hub/monitor-kits/。
+不连接任何环境；只写开发目录（.py）、输出目录和积木文件，--install 时另写 hub/monitor-kits/。
 """
 import argparse
 import hashlib
+import json
 import os
 import shutil
 import stat
@@ -44,6 +44,10 @@ import sys
 import zipfile
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))      # 让构建脚本能 import 同目录的 alert_pieces、alert_status_and
+import alert_pieces  # noqa: E402
+import alert_status_and  # noqa: E402
+
 BASE_DIR = Path(__file__).resolve().parents[1]          # .../platforms/easyops/development
 REPO_ROOT = BASE_DIR.parents[4]
 KIT = BASE_DIR / "monitor-kits/svc-monitoring"
@@ -51,20 +55,84 @@ VALIDATOR = BASE_DIR / "scripts/validate_monitor_kit.py"
 HUB_DIR = BASE_DIR.parent / "hub" / "monitor-kits"
 KIT_NAME = "SVC监控套件"                                 # 套件名 = ZIP 根目录 = plugin.yaml 的 name，不能改（改了平台会当成新套件）
 VERSION = "1.0.14"
+OBJECT_ID = "STORAGE@ONEMODEL"
+SOURCE = "build_svc_monitor_kit.py"
 PACKAGE_NAME = "监控套件_SVC监控_%s.zip" % VERSION      # Hub 命名规范：{类别}_{名称}_{版本}.{扩展名}
-TEMPLATE_NAME = "SVC监控_告警规则模板_%s.xlsx" % VERSION   # 配套告警规则模板（hub 里的独立文件，包内规则的 _source_template 指向它）
 DEFAULT_OUTPUT = REPO_ROOT / "tmp" / "svc-monitoring-build"
 SCRIPT_NAME = "SVC监控"                               # 采集脚本的基名（plugin.yaml 的 scriptPath: src/SVC监控.py）
 SCRIPT_ORIG = KIT / "src" / (SCRIPT_NAME + ".orig")
 SCRIPT_PY = KIT / "src" / (SCRIPT_NAME + ".py")
-# 进包文件（显式清单，与 1.0.11 相同）。缓存、临时文件不会被打进包
+# 告警条件积木：hub/alert-policy/conditions/告警条件_SVC监控套件.txt，一段
+PIECE_NAME = "SVC监控套件-常规阈值"
+PIECE_NOTES = [
+    u"告警策略积木：%s（%s）" % (KIT_NAME, OBJECT_ID),
+    u"来源：套件「%s」%s；由 development/scripts/%s 生成，不要手改——改条件请改构建脚本后重新构建。" % (KIT_NAME, VERSION, SOURCE),
+    u"导入：平台工具「告警策略积木导入」，操作类型先选「预览」看计划、再选「导入」，把本文件内容整段粘贴到「积木文本」。",
+    u"组合：导入后到「告警规则」编辑页 → 添加策略 → 绑定已有策略 → 按名称选择。",
+    u"字段与写法：formats/alert-kit/alert-policy-pieces.yaml",
+]
+PIECE_DESCRIPTION = "SVC存储设备通用告警规则"          # 原模板 M 列的策略描述，原文照抄（原策略名也是这个）
+# 进包文件（显式清单，与 1.0.11 相同，去掉 alertRule）。缓存、临时文件不会被打进包
 PACKAGE_FILES = (
     "plugin.yaml", "package.conf.yaml", "origin_metric.json", "alias_metric.json", "metric_set.json",
-    "readme", "STORAGE@ONEMODEL.json", "alertRule/%s.json" % KIT_NAME,
+    "readme", "STORAGE@ONEMODEL.json",
     "src/%s.py" % SCRIPT_NAME, "src/%s.orig" % SCRIPT_NAME,
 )
 # 目录条目，先于全部文件写入。空字符串表示根目录
-PACKAGE_DIRS = ("", "alertRule", "src")
+PACKAGE_DIRS = ("", "src")
+
+
+# ---------------------------------------------------------------------------
+# 告警条件（单一事实源）：11 条，逐字段照抄自套件原有的包内规则 alertRule/SVC监控套件.json（1.0.14 清掉 12 条引用了
+# 套件没有的指标的条件之后剩下的）。规则 JSON 随包内 alertRule 一起去掉后，这些条件搬成本常量。
+# 每项：(指标, 比较方式, 级别阈值列表, 命中个数, 恢复个数, 判断窗口)
+# ---------------------------------------------------------------------------
+ALERT_RULES = (
+    ("m_svc_status", "smaller_than", (("warning", 1), ("critical", 1)), 3, 3, 3),
+    ("m_svc_node_status", "smaller_than", (("warning", 1), ("critical", 1)), 3, 3, 3),
+    ("m_svc_pool_status", "smaller_than", (("warning", 1), ("critical", 1)), 3, 3, 3),
+    ("m_svc_fc_port_status", "smaller_than", (("warning", 1), ("critical", 1)), 3, 3, 3),
+    ("m_svc_cpu_pct", "bigger_than", (("warning", 85), ("critical", 95)), 3, 3, 3),
+    ("m_svc_node_cpu_pct", "bigger_than", (("warning", 85), ("critical", 95)), 3, 3, 3),
+    ("m_svc_pool_overalloc", "bigger_than", (("warning", 100), ("critical", 150)), 3, 3, 3),
+    ("m_svc_read_latency", "bigger_than", (("warning", 15), ("critical", 30)), 3, 3, 3),
+    ("m_svc_write_latency", "bigger_than", (("warning", 15), ("critical", 30)), 3, 3, 3),
+    ("m_svc_alerts_critical", "bigger_than", (("critical", 0),), 1, 3, 3),
+    ("m_svc_alerts_warning", "bigger_than", (("warning", 10), ("critical", 30)), 3, 3, 3),
+)
+
+
+def alert_conditions():
+    """套件导入器格式（平台 ALERT_CONDITION_STRATEGY 同形）的条件列表。"""
+    return [{
+        "alertCount": count, "alertDims": None, "mode": "static", "recoverCount": recover, "type": ctype,
+        "detectWindow": window, "metricName": metric,
+        "comparators": [{"level": level, "threshold": value, "displayThreshold": value, "tolerance": 0, "type": ctype}
+                        for level, value in levels],
+    } for metric, ctype, levels, count, recover, window in ALERT_RULES]
+
+
+def condition_strategy():
+    """告警条件积木对应的条件策略（关系为或）。生效时间全周全天、告警收敛 60 分钟、不升级——与套件原有规则一致。"""
+    return {
+        "name": PIECE_NAME, "objectId": OBJECT_ID, "conditionType": "metricThreshold", "conditionsOperator": "or",
+        "alertInterval": alert_status_and.ALERT_INTERVAL,
+        "effectiveTime": json.loads(json.dumps(alert_status_and.EFFECTIVE_TIME)),
+        "eventFilterQuery": json.loads(json.dumps(alert_status_and.EVENT_FILTER)),
+        "upgradeCondition": {"enable": False},
+        "description": PIECE_DESCRIPTION,
+        "multiConditions": alert_conditions(),
+    }
+
+
+def write_alert_pieces():
+    """写出积木文件 hub/alert-policy/conditions/告警条件_SVC监控套件.txt（整体重写，内容相同不写盘）。返回 (路径, 是否改动)。"""
+    piece = alert_pieces.condition_piece(condition_strategy(), kit=KIT_NAME, kit_version=VERSION, name=PIECE_NAME, source=SOURCE)
+    return alert_pieces.write_pieces("condition", KIT_NAME, [piece], PIECE_NOTES)
+
+
+def piece_path():
+    return alert_pieces.piece_path("condition", KIT_NAME)
 
 
 def sha256_of(path):
@@ -141,31 +209,44 @@ def hub_status():
     same = sha256_of(fresh) == sha256_of(hub_zip)
     text = "Hub 成品 %s 与重新打包的结果%s（%s）" % (hub_zip.name, "逐字节一致" if same else "不一致，需要重新 --install",
                                                   sha256_of(hub_zip))
-    note = "配套模板 %s %s" % (TEMPLATE_NAME, "在" if (HUB_DIR / TEMPLATE_NAME).exists() else "不在 Hub 里")
     shutil.rmtree(str(scratch), ignore_errors=True)
-    return text + "；" + note, not same
+    return text, not same
+
+
+def piece_status():
+    """积木文件的状态说明。返回 (文本, 是否有问题)。"""
+    path = piece_path()
+    if not path.is_file():
+        return u"缺少积木文件 %s（先运行构建脚本）" % path, True
+    problems, warnings = alert_pieces.check([path])
+    for warning in warnings:
+        print(u"提醒：%s" % warning)
+    for problem in problems:
+        print(u"✗ %s" % problem)
+    return ((u"✓ " if not problems else u"✗ ") + u"积木 %s（%d 段）" % (path, len(alert_pieces.read_pieces(path)))), bool(problems)
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(
         prog="build_svc_monitor_kit.py",
-        description="构建「SVC监控套件」%s：同步 .py → 校验开发目录 → 打包 → 校验 ZIP →（可选）安装到 Hub。" % VERSION,
+        description=u"构建「SVC监控套件」%s：同步 .py → 告警条件积木 → 校验开发目录 → 打包 → 校验 ZIP →（可选）安装到 Hub。" % VERSION,
         epilog=(
-            "示例:\n"
-            "  python3 build_svc_monitor_kit.py             # 同步、校验、打包，产物在 tmp/svc-monitoring-build/\n"
-            "  python3 build_svc_monitor_kit.py --install   # 另把 ZIP 复制到 hub/monitor-kits/\n"
-            "  python3 build_svc_monitor_kit.py --check     # 只校验，不写文件\n"
-            "\n"
-            "退出码: 0 成功; 1 校验失败/文件缺失/Hub 成品与重新打包结果不一致; 2 参数错误\n"
-            "安全: 只读开发目录和 Hub；写开发目录里的 .py、输出目录，--install 时写 hub/monitor-kits/；不连接任何环境"
+            u"示例:\n"
+            u"  python3 build_svc_monitor_kit.py             # 同步、积木、校验、打包，产物在 tmp/svc-monitoring-build/\n"
+            u"  python3 build_svc_monitor_kit.py --install   # 另把 ZIP 复制到 hub/monitor-kits/\n"
+            u"  python3 build_svc_monitor_kit.py --check     # 只校验（开发目录、Hub 成品、积木文件），不写文件\n"
+            u"\n"
+            u"产物: %s 与 .sha256；告警条件积木 hub/alert-policy/conditions/告警条件_SVC监控套件.txt（一段：%s「或」%d 条）；套件包里不带 alertRule\n"
+            u"退出码: 0 成功; 1 校验失败/文件缺失/Hub 成品与重新打包结果不一致/积木有问题; 2 参数错误\n"
+            u"安全: 不连接任何环境；写开发目录里的 .py、输出目录、积木文件，--install 时写 hub/monitor-kits/" % (PACKAGE_NAME, PIECE_NAME, len(ALERT_RULES))
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     parser.add_argument("--output-dir", default=str(DEFAULT_OUTPUT),
-                        help="ZIP 与 .sha256 的输出目录（默认：仓库 tmp/svc-monitoring-build）")
-    parser.add_argument("--install", action="store_true", help="打包后把 ZIP 复制到 hub/monitor-kits/（默认：不复制）")
-    parser.add_argument("--check", action="store_true", help="只校验开发目录和 Hub 成品，不改动开发目录和 Hub（默认：否）")
-    parser.add_argument("--sync-only", action="store_true", help="只把 .orig 同步成 .py，不打包（默认：否）")
+                        help=u"ZIP 与 .sha256 的输出目录（默认：仓库 tmp/svc-monitoring-build）")
+    parser.add_argument("--install", action="store_true", help=u"打包后把 ZIP 复制到 hub/monitor-kits/（默认：不复制）")
+    parser.add_argument("--check", action="store_true", help=u"只校验开发目录、Hub 成品和积木文件，不改动开发目录和 Hub（默认：否）")
+    parser.add_argument("--sync-only", action="store_true", help=u"只把 .orig 同步成 .py，不打包（默认：否）")
     parser.add_argument("--version", action="version", version="%(prog)s " + VERSION)
     args = parser.parse_args(argv)
 
@@ -176,7 +257,9 @@ def main(argv=None):
         print(text)
         note, problem = hub_status()
         print(note)
-        return 0 if ok and not problem else 1
+        note, pieces_problem = piece_status()
+        print(note)
+        return 0 if ok and not problem and not pieces_problem else 1
 
     missing = missing_files()
     if missing or not SCRIPT_ORIG.is_file():
@@ -191,6 +274,8 @@ def main(argv=None):
     if args.sync_only:
         return 0
 
+    pieces_path, changed = write_alert_pieces()
+    print(u"告警: 积木 %s（%s；%s「或」%d 条）" % (pieces_path, u"已更新" if changed else u"内容未变", PIECE_NAME, len(ALERT_RULES)))
     output_dir = Path(args.output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
     ok, text = validate(KIT, output_dir)

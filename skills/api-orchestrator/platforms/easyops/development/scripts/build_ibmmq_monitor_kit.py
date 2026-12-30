@@ -1,28 +1,77 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""生成 IBM MQ 监控套件定义、告警模板和可导入 ZIP 包。"""
+u"""生成「IBM MQ监控」套件 0.4.19 的定义文件、告警条件积木与可导入 ZIP 包。
+
+做什么（全部幂等，可重复执行）：
+  1. 定义文件：指标三件套（origin_metric.json / alias_metric.json / metric_set.json，由 METRICS 目录生成）、
+     plugin.yaml、package.conf.yaml、resource_discovery_define.json，写进开发目录 monitor-kits/ibmmq-monitoring；
+  2. 告警条件积木：条件只在 alert_conditions() 定义一次（单一事实源），包成一段策略「IBM MQ监控-常规阈值」（条件关系「或」，
+     19 条），构建时经 development/scripts/alert_pieces.py 写到 hub/alert-policy/conditions/告警条件_IBM MQ监控.txt
+     （内容相同不写盘）。套件包里不再放告警内容，也不再配套告警规则模板；
+  3. 打包：监控套件_IBM_MQ监控_0.4.19.zip 及 .sha256（单根目录、目录先于文件、目录 0755 / 文件 0664、固定时间戳），
+     输出到 --output-dir（默认 <仓库根>/tmp/ibmmq-monitoring-build/），不再直接写 hub/monitor-kits/；
+     --install 时另把 ZIP 复制到 hub/monitor-kits/（字节与构建产物一致，不重新打包）；
+  4. 校验：对套件目录和 ZIP 各跑一次 validate_monitor_kit.py。
+
+积木怎么用：平台工具「告警策略积木导入」先「预览」再「导入」，然后在「告警规则」编辑页绑定到规则
+（formats/alert-kit/alert-policy-pieces.yaml）。指标必须已随套件导入并激活，否则条件不会触发。
+
+用法：
+  python3 build_ibmmq_monitor_kit.py                       # 1~4 全做，ZIP 落 tmp/ibmmq-monitoring-build/
+  python3 build_ibmmq_monitor_kit.py --output-dir <目录>   # 指定产物目录
+  python3 build_ibmmq_monitor_kit.py --skip-zip            # 只做 1~2（刷新开发目录里的定义与积木文件，不打包）
+  python3 build_ibmmq_monitor_kit.py --install             # 1~4 全做，另把 ZIP 复制到 hub/monitor-kits/
+  python3 build_ibmmq_monitor_kit.py --check               # 只校验开发目录与积木文件（不写任何文件）
+
+退出码：0 成功；1 校验失败或缺少文件；2 参数错误。
+不连接任何环境；只写开发目录、输出目录、积木文件，--install 时另写 hub/monitor-kits/。
+"""
 import argparse
+import hashlib
 import json
 import shutil
 import stat
+import subprocess
 import sys
 import zipfile
 from pathlib import Path
 
-from openpyxl import load_workbook
-
-sys.path.insert(0, str(Path(__file__).resolve().parent))      # 让构建脚本能 import 同目录的 dim_display_names
+sys.path.insert(0, str(Path(__file__).resolve().parent))      # 让构建脚本能 import 同目录的 alert_pieces、dim_display_names
+import alert_pieces
 import dim_display_names  # noqa: E402
+import alert_status_and  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
+REPO_ROOT = ROOT.parents[4]
 KIT = ROOT / "monitor-kits/ibmmq-monitoring"
+VALIDATOR = ROOT / "scripts/validate_monitor_kit.py"
 HUB = ROOT.parent / "hub/monitor-kits"
 NAME = "IBM MQ监控"
 VERSION = "0.4.19"
-SUPPORTED_PLATFORMS = ("Linux", "Windows")
 OBJECT_ID = "IBMMQ@ONEMODEL"
-XLSX_NAME = "IBM_MQ监控_告警规则模板_%s.xlsx" % VERSION      # 文件名跟着版本走
+SOURCE = "build_ibmmq_monitor_kit.py"
+PIECE_NAME = "IBM MQ监控-常规阈值"
+DEFAULT_OUTPUT = REPO_ROOT / "tmp" / "ibmmq-monitoring-build"
+PIECE_NOTES = [
+    u"告警策略积木：%s（%s）" % (NAME, OBJECT_ID),
+    u"来源：套件「%s」%s；由 development/scripts/%s 生成，不要手改——改条件请改构建脚本后重新构建。" % (NAME, VERSION, SOURCE),
+    u"导入：平台工具「告警策略积木导入」，操作类型先选「预览」看计划、再选「导入」，把本文件内容整段粘贴到「积木文本」。",
+    u"组合：导入后到「告警规则」编辑页 → 添加策略 → 绑定已有策略 → 按名称选择。",
+    u"字段与写法：formats/alert-kit/alert-policy-pieces.yaml",
+]
+PIECE_DESCRIPTION = (
+    "IBM MQ队列管理器实例默认告警；对齐Zabbix的队列占用率80%/90%、死信队列深度连续2点Critical、"
+    "队列管理器/监听器单点异常；绝对深度和消息年龄为补充策略。"
+)
+SUPPORTED_PLATFORMS = ("Linux", "Windows")
 ZIP_NAME = "监控套件_IBM_MQ监控_%s.zip" % VERSION
+# 进包文件（显式清单）：新流程的套件包不再放告警内容
+ZIP_DIRECTORIES = (NAME + "/", NAME + "/src/")
+ZIP_FILES = (
+    "plugin.yaml", "package.conf.yaml", "readme", "resource_discovery_define.json",
+    "metric_set.json", "origin_metric.json", "alias_metric.json",
+    "src/ibmmq_monitor.py", "src/ibmmq_monitor.orig",
+)
 BASE_DIMS = ("ibmmqInstanceId", "qmgrName", "hostIp", "installPath")
 QUEUE_DIMS = BASE_DIMS + ("queueName",)
 CHANNEL_DIMS = BASE_DIMS + ("channelName", "channelType")
@@ -314,23 +363,35 @@ def alert_conditions():
     return result
 
 
-def build_xlsx():
-    source = ROOT / "monitor-kits/host-deploy-instance-monitoring/主机部署实例监控_告警规则模板.xlsx"
-    workbook = load_workbook(source)
-    sheet = workbook.active
-    sheet["A3"] = "IBM_MQ监控默认告警模板"
-    sheet["B3"] = OBJECT_ID
-    sheet["C3"] = "{hostname} IBM MQ监控告警"
-    sheet["E3"] = "{hostname} IBM MQ队列管理器告警"
-    sheet["M3"] = "IBM MQ队列管理器实例默认告警；对齐Zabbix的队列占用率80%/90%、死信队列深度连续2点Critical、队列管理器/监听器单点异常；绝对深度和消息年龄为补充策略。"
-    sheet["R3"] = json.dumps(alert_conditions(), ensure_ascii=False, separators=(",", ":"))
-    sheet["W3"] = "{hostname} IBM MQ监控目标"
-    sheet["X3"] = "IBM MQ队列管理器实例目标，实例继承部署实例主机与安装路径信息。"
-    sheet["AX3"] = "{objectName} IBM MQ通知策略"
-    sheet["BD3"] = "IBM MQ队列管理器状态、监听器、通道、队列深度、积压时间和采集失败默认告警。"
-    target = KIT / XLSX_NAME
-    workbook.save(target)
-    return target
+def condition_strategy():
+    """告警条件积木对应的条件策略（关系为或）。生效时间全周全天、告警收敛 60 分钟、不升级——与套件原有规则一致。"""
+    return {
+        "name": PIECE_NAME, "objectId": OBJECT_ID, "conditionType": "metricThreshold", "conditionsOperator": "or",
+        "alertInterval": alert_status_and.ALERT_INTERVAL,
+        "effectiveTime": json.loads(json.dumps(alert_status_and.EFFECTIVE_TIME)),
+        "eventFilterQuery": json.loads(json.dumps(alert_status_and.EVENT_FILTER)),
+        "upgradeCondition": {"enable": False},
+        "description": PIECE_DESCRIPTION,
+        "multiConditions": alert_conditions(),
+    }
+
+
+def write_alert_pieces():
+    """写出积木文件 hub/alert-policy/conditions/告警条件_IBM MQ监控.txt（整体重写，内容相同不写盘）。返回 (路径, 是否改动)。"""
+    piece = alert_pieces.condition_piece(condition_strategy(), kit=NAME, kit_version=VERSION, name=PIECE_NAME, source=SOURCE)
+    return alert_pieces.write_pieces("condition", NAME, [piece], PIECE_NOTES)
+
+
+def piece_path():
+    return alert_pieces.piece_path("condition", NAME)
+
+
+def sha256_of(path):
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1 << 16), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
 
 
 def add_archive(archive, arcname, path):
@@ -344,46 +405,100 @@ def add_archive(archive, arcname, path):
     archive.writestr(info, path.read_bytes(), compress_type=zipfile.ZIP_STORED)
 
 
-def build_zip():
-    HUB.mkdir(parents=True, exist_ok=True)
-    target = HUB / ZIP_NAME
-    directories = [NAME + "/", NAME + "/src/"]
-    files = [
-        (KIT / "plugin.yaml", NAME + "/plugin.yaml"),
-        (KIT / "package.conf.yaml", NAME + "/package.conf.yaml"),
-        (KIT / "readme", NAME + "/readme"),
-        (KIT / "resource_discovery_define.json", NAME + "/resource_discovery_define.json"),
-        (KIT / "metric_set.json", NAME + "/metric_set.json"),
-        (KIT / "origin_metric.json", NAME + "/origin_metric.json"),
-        (KIT / "alias_metric.json", NAME + "/alias_metric.json"),
-        (KIT / XLSX_NAME, NAME + "/" + XLSX_NAME),
-        (KIT / "src/ibmmq_monitor.py", NAME + "/src/ibmmq_monitor.py"),
-        (KIT / "src/ibmmq_monitor.orig", NAME + "/src/ibmmq_monitor.orig"),
-    ]
+def build_zip(output_dir):
+    missing = [str(KIT / relative) for relative in ZIP_FILES if not (KIT / relative).is_file()]
+    if missing:
+        raise SystemExit("缺少文件:\n  " + "\n  ".join(missing))
+    output_dir.mkdir(parents=True, exist_ok=True)
+    target = output_dir / ZIP_NAME
     with zipfile.ZipFile(target, "w") as archive:
-        for directory in directories:
+        for directory in ZIP_DIRECTORIES:
             add_archive(archive, directory, None)
-        for source, arcname in files:
-            add_archive(archive, arcname, source)
+        for relative in ZIP_FILES:
+            add_archive(archive, "%s/%s" % (NAME, relative), KIT / relative)
+    (output_dir / (target.name + ".sha256")).write_text("%s  %s\n" % (sha256_of(target), target.name), encoding="utf-8")
     return target
 
 
-def main():
-    parser = argparse.ArgumentParser(description="生成IBM MQ监控套件离线产物")
-    parser.add_argument("--skip-zip", action="store_true", help="只生成源目录定义，不生成Hub ZIP")
-    args = parser.parse_args()
+def validate(target, cwd):
+    """跑一次校验器。返回 (退出码, 完整输出)。校验器解压 ZIP 时会在当前目录建临时目录，所以指定 cwd 到产物目录。"""
+    result = subprocess.run([sys.executable, str(VALIDATOR), str(target)], cwd=str(cwd),
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
+    return result.returncode, (result.stdout + result.stderr).strip()
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(
+        description=u"生成「IBM MQ监控」套件的定义文件、告警条件积木（hub/alert-policy/conditions/）与可导入 ZIP",
+        epilog=(
+            u"示例:\n"
+            u"  python3 build_ibmmq_monitor_kit.py                          # 全流程：定义、积木、ZIP 与 sha256，产物在 tmp/ibmmq-monitoring-build/\n"
+            u"  python3 build_ibmmq_monitor_kit.py --output-dir /path/to/out # 指定产物目录\n"
+            u"  python3 build_ibmmq_monitor_kit.py --skip-zip               # 只刷新开发目录里的定义与积木文件，不打包\n"
+            u"  python3 build_ibmmq_monitor_kit.py --install                # 另把 ZIP 复制到 hub/monitor-kits/\n"
+            u"  python3 build_ibmmq_monitor_kit.py --check                  # 只校验开发目录与积木文件，不写文件\n"
+            u"\n"
+            u"产物: %s 与 .sha256；告警条件积木 hub/alert-policy/conditions/告警条件_IBM MQ监控.txt（一段：%s「或」%d 条）\n"
+            u"退出码: 0 成功; 1 校验失败/缺少文件; 2 参数错误\n"
+            u"安全: 不连接任何环境；只写开发目录、输出目录、积木文件，--install 时另写 hub/monitor-kits/" % (ZIP_NAME, PIECE_NAME, len(alert_conditions()))
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    parser.add_argument("--output-dir", default=str(DEFAULT_OUTPUT), help=u"ZIP 与 .sha256 的输出目录（默认：仓库 tmp/ibmmq-monitoring-build）")
+    parser.add_argument("--skip-zip", action="store_true", help=u"只生成开发目录里的定义与积木文件，不打包")
+    parser.add_argument("--install", action="store_true", help=u"打包后把 ZIP 复制到 hub/monitor-kits/（默认：不复制）")
+    parser.add_argument("--check", action="store_true", help=u"只校验开发目录与积木文件，不写任何文件")
+    parser.add_argument("--version", action="version", version="%(prog)s " + VERSION)
+    args = parser.parse_args(argv)
+
+    if args.check:
+        code, text = validate(KIT, ROOT)
+        print(text)
+        path = piece_path()
+        if not path.is_file():
+            print("缺少积木文件: %s（先运行构建脚本）" % path)
+            return 1
+        problems, warnings = alert_pieces.check([path])
+        for warning in warnings:
+            print(u"提醒：%s" % warning)
+        for problem in problems:
+            print(u"✗ %s" % problem)
+        print((u"✓ " if not problems else u"✗ ") + u"积木 %s" % path)
+        return 0 if code == 0 and not problems else 1
     validate_platform_support()
     write_resource_discovery()
     write_definitions()
     (KIT / "plugin.yaml").write_text(plugin_yaml(), encoding="utf-8")
     (KIT / "package.conf.yaml").write_text('name: %s\nversion: "%s"\n' % (NAME, VERSION), encoding="utf-8")
-    xlsx = build_xlsx()
-    if not args.skip_zip:
-        HUB.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(xlsx, HUB / XLSX_NAME)
-    package = None if args.skip_zip else build_zip()
-    print("生成完成: platforms=%s, metrics=%d, xlsx=%s, zip=%s" % (",".join(SUPPORTED_PLATFORMS), len(METRICS), xlsx, package or "skipped"))
+    pieces_path, changed = write_alert_pieces()
+    print("定义: platforms=%s, metrics=%d → %s" % (",".join(SUPPORTED_PLATFORMS), len(METRICS), KIT))
+    print("告警: 积木 %s（%s；%s「或」%d 条）" % (pieces_path, "已更新" if changed else "内容未变", PIECE_NAME, len(alert_conditions())))
+    code, text = validate(KIT, ROOT)
+    print(text)
+    if code != 0:
+        return 1
+    if args.skip_zip:
+        return 0
+    output_dir = Path(args.output_dir)
+    output_dir.mkdir(parents=True, exist_ok=True)
+    package = build_zip(output_dir)
+    print("产物: %s  %s" % (sha256_of(package), package))
+    code, text = validate(package, output_dir)
+    print(text)
+    if code != 0:
+        return 1
+    if args.install:
+        target = HUB / package.name
+        if not HUB.is_dir():
+            print("Hub 目录不存在: %s" % HUB, file=sys.stderr)
+            return 1
+        shutil.copyfile(str(package), str(target))
+        same = sha256_of(target) == sha256_of(package)
+        print("Hub: %s  %s" % (target, "（与构建产物逐字节一致）" if same else "（与构建产物不一致！）"))
+        if not same:
+            return 1
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

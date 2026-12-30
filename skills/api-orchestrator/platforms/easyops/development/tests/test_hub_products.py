@@ -12,7 +12,7 @@ class HubProductsTests(unittest.TestCase):
                 if path.is_file():
                     self.assertTrue(
                         path.name == '.gitkeep' or path == hub / 'INDEX.yaml'
-                        or path.suffix in ('.zip', '.gz', '.xlsx'),
+                        or path.suffix in ('.zip', '.gz', '.xlsx', '.txt', '.md'),
                         'Hub 不得存放开发材料: %s' % path)
 
 

@@ -1,12 +1,42 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""校验 EasyOps 监控套件的包结构与附属资源契约。"""
+u"""校验 EasyOps 监控套件的包结构与附属资源契约（套件目录或 ZIP）。
+
+查什么（遇到第一个问题就停，退出码 1）：
+  · plugin.yaml 的 name / version；参数定义里动态取值与加密标志的搭配（凭证参数口径）；
+  · src/*.py 与同名 .orig 逐字节一致，且不含 ensure_ascii=False、from __future__ import、主机侧 DEBUG 日志文件；
+  · 包内不含 __pycache__ / .pyc；
+  · origin_metric.json / alias_metric.json / metric_set.json：结构、引用闭合、指标集、维度、显示名必须是中文；
+  · resource_discovery_define.json：顶层数组，每项有 objectId / category / type；
+  · alertRule/*.json（新流程的套件包不再带；存量成品包还带，所以内容校验保留）：规则字段齐全、条件策略名不重复、
+    条件只引用套件定义过的指标、条件关系为 and 的策略按平台导入口径检查（andConditions / 策略级计数 / 间隔与生效时间）。
+
+提醒（不算失败）：校验通过时如果包里有 alertRule/ 目录，在结果行后面多打印一行——新流程的套件包不再随包带告警规则，
+告警内容以积木交付（formats/alert-kit/alert-policy-pieces.yaml）；存量套件下次升版时去掉。
+
+用法：
+  python3 validate_monitor_kit.py <套件目录或 ZIP>
+  python3 validate_monitor_kit.py ../monitor-kits/router-monitoring
+  python3 validate_monitor_kit.py ../../hub/monitor-kits/监控套件_路由器监控_1.4.7.zip
+  -h, --help      显示本说明
+  --version       显示校验器版本
+
+校验 ZIP 时会在当前目录建临时目录 .monitor-kit-validation（已存在则报错，请删掉后重试），校验完删除；
+多个人同时在同一目录跑时各换一个目录。
+退出码：0 通过；1 校验失败（问题打到 stderr）；2 参数错误。
+不连接任何环境；除上述临时目录外不写任何文件。
+"""
 import argparse
 import json
 import re
 import sys
 import zipfile
 from pathlib import Path
+
+VERSION = "1.1.0"
+# 校验通过但包里仍带 alertRule/ 时的提醒（存量成品包还带；新流程的套件包不再随包带告警规则）
+ALERT_RULE_REMINDER = ("提醒：包内带有 alertRule——新流程的套件包不再随包带告警规则，告警内容以积木交付"
+                       "（formats/alert-kit/alert-policy-pieces.yaml）；存量套件下次升版时去掉。")
 
 
 class ValidationError(Exception):
@@ -231,6 +261,8 @@ def validate_dir(root, require_name_match=False):
                     "alias_metric.json[%d]（%s）的维度 %s 的显示名不是中文：%r；译名查 scripts/dim_display_names.py，"
                     "没登记的先登记" % (index, alias.get("name"), dim.get("dimName") or dim.get("originDimName"),
                                      dim.get("dimDisplayName")))
+    # alertRule 的内容校验保留给存量成品包（2026-12-31 之前的包激活时会自动建一条规则）；新流程的套件包不再带这个目录，
+    # 告警内容以积木交付。包里有它时内容照样要合法，只是校验通过后多打一行提醒（见 main）。
     alert_dir = root / "alertRule"
     if alert_dir.exists():
         for path in alert_dir.glob("*.json"):
@@ -284,17 +316,42 @@ def validate_zip(path):
             temp.rmdir()
 
 
+def has_alert_rule(path):
+    u"""套件目录或 ZIP 里有没有 alertRule/ 目录（只看条目名，不解压）。"""
+    path = Path(path)
+    if path.suffix.lower() == ".zip":
+        with zipfile.ZipFile(str(path)) as archive:
+            return any("/alertRule/" in name or name.endswith("alertRule/") for name in archive.namelist())
+    return (path / "alertRule").is_dir()
+
+
 def main():
-    parser = argparse.ArgumentParser(description="校验 EasyOps 监控套件目录或 ZIP 的结构、指标集、告警和资源发现契约")
-    parser.add_argument("package", help="套件目录或 ZIP 文件")
+    parser = argparse.ArgumentParser(
+        description=u"校验 EasyOps 监控套件目录或 ZIP 的结构、指标集、告警和资源发现契约（详细说明见 -h）",
+        epilog=(
+            u"示例:\n"
+            u"  python3 validate_monitor_kit.py ../monitor-kits/router-monitoring\n"
+            u"  python3 validate_monitor_kit.py ../../hub/monitor-kits/监控套件_路由器监控_1.4.7.zip\n"
+            u"\n"
+            u"退出码: 0 通过; 1 校验失败; 2 参数错误\n"
+            u"注意: 校验 ZIP 时在当前目录建临时目录 .monitor-kit-validation，并发运行时各换一个目录；"
+            u"包里带 alertRule/ 时通过后多打一行提醒（不算失败）"
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    parser.add_argument("package", help=u"套件目录或 ZIP 文件")
+    parser.add_argument("--version", action="version", version=u"%(prog)s " + VERSION)
     args = parser.parse_args()
     path = Path(args.package)
     try:
         result = validate_zip(path) if path.suffix.lower() == ".zip" else validate_dir(path)
+        carried = has_alert_rule(path)
     except ValidationError as exc:
-        print("校验失败: %s" % exc, file=sys.stderr)
+        print(u"校验失败: %s" % exc, file=sys.stderr)
         return 1
     print(result)
+    if carried:
+        print(ALERT_RULE_REMINDER)
     return 0
 
 

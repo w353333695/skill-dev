@@ -1,0 +1,40 @@
+# 告警策略积木：主机（HOST）的通知组与通知策略
+# 来源：手写（2026-12-31）。这是模型级积木：同一个模型上的套件共用，跟着资源模型走、不跟套件走；之后直接维护本文件。
+# 「主机-通知系统运维负责人」：232 现网的主机通知策略就是这么配的（ALERT_NOTIFY_STRATEGY 实例 663daa8ba6d7d「host」：info / warning / critical
+#   三档的 receiverRelations 都是 serviceSets.system.owner，emergency 档没配，repeatInterval 0，事件过滤 all）。路径 2026-12-31 在 232 上逐段
+#   核对过（GET /object/<模型> 的 relation_list）：HOST.serviceSets（服务集）→ SERVICE_SET@ONEMODEL.system（应用系统）→
+#   APP_SYSTEM@ONEMODEL.owner（运维负责人）→ USER。换环境导入前以目标环境模型上的关系为准。
+# 通知方式：232 上启用的只有站内信 easyops_site_message（GET :8095 /api/v1/message_sender/method，2026-12-31），积木按它写；换环境导入前以
+#   目标环境「通知方式」里启用的为准（预览报告只提醒、不校验取值）。告警内容模板取平台内置通知模板的前三行（不带事件 / 规则详情链接）。
+# 「主机负责人」通知组：self_fields: [owner] = 告警实例自身的 HOST.owner（运维负责人 → USER，232 上核对过）；需要通知主机自己的负责人时，
+#   在通知策略的 configs 里加 groups: [主机负责人]，或在页面上绑定这个通知组。
+# 导入：平台工具「告警策略积木导入」，操作类型先选「预览」看计划、再选「导入」，把本文件内容整段粘贴到「积木文本」。
+# 组合：导入后到「告警规则」编辑页 → 添加策略 → 绑定已有策略 → 按名称选择。
+# 字段与写法：formats/alert-kit/alert-policy-pieces.yaml
+
+#==== 通知组：主机负责人
+type: notify_group
+name: 主机负责人
+object_id: HOST
+self_fields: [owner]
+
+---
+
+#==== 通知策略：主机-通知系统运维负责人
+type: notify
+name: 主机-通知系统运维负责人
+object_id: HOST
+configs:
+  - level: info
+    methods: [easyops_site_message]
+    relations: [serviceSets.system.owner]
+  - level: warning
+    methods: [easyops_site_message]
+    relations: [serviceSets.system.owner]
+  - level: critical
+    methods: [easyops_site_message]
+    relations: [serviceSets.system.owner]
+content_template: |
+  {{time|ts2str:'%H:%M'}}发生{{levelName}}告警
+  告警资源：{{target}}
+  告警信息：{{originContent}}

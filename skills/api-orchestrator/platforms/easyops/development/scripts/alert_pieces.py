@@ -19,6 +19,8 @@ u"""监控套件的告警内容 → 告警策略积木文本（hub/alert-policy/
                                                         （不给路径 = 整个 hub/alert-policy）
     python3 alert_pieces.py list [目录]                 列出目录下全部积木（制表符分隔：文件、类型、名称、模型），
                                                         用来核对 Hub 索引里登记的文件与实际一致
+    python3 alert_pieces.py table                      打印「模型 → 套件 → 积木文件 → 积木 → 怎么来的」清单
+                                                        （hub/alert-policy/README.md 结尾那张表；改动积木后用它的输出整段替换）
     -h, --help                                         显示本说明
 
 退出码（check）：0 全部通过；1 有文件解析失败或名称重复；2 参数错误。
@@ -48,7 +50,10 @@ class PieceFileError(Exception):
 
 
 def load_tool():
+    u"""按路径加载导入工具的源码（只用它的解析、校验、渲染）。
+    禁止写字节码：工具源码在 hub 里（分发物），默认的 import 会在它旁边留下 __pycache__ / .pyc。"""
     if _TOOL[0] is None:
+        sys.dont_write_bytecode = True
         spec = importlib.util.spec_from_file_location('alert_policy_tool', TOOL_PATH)
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
@@ -114,13 +119,19 @@ def enrich_piece(strategy, kit, kit_version, name=None, source=None):
     return order_piece(piece)
 
 
+def piece_header(piece):
+    u"""一段积木的块头「#==== 类型：名称」：只是给人读的标题（解析不依赖它），导入工具报错时用它指出是哪一段。"""
+    return u'#==== %s：%s' % (load_tool().KINDS[piece[u'kind']][u'title'], piece[u'name'])
+
+
 def render_file(pieces, notes):
-    u"""积木文件全文：开头是说明注释（notes 的每一行），后面是积木，积木之间用 --- 分隔。"""
+    u"""积木文件全文：开头是说明注释（notes 的每一行），后面是积木，每段以块头开头，积木之间用 --- 分隔。"""
     tool = load_tool()
     if not pieces:
         raise ValueError(u'没有积木可写')
     header = u'\n'.join([u'# ' + _text(line) if _text(line) else u'#' for line in notes]).rstrip(u'#').rstrip()
-    body = u'\n\n---\n\n'.join([tool.render_piece(tool.fields_for_render(piece)).rstrip(u'\n') for piece in pieces])
+    body = u'\n\n---\n\n'.join([piece_header(piece) + u'\n' + tool.render_piece(tool.fields_for_render(piece)).rstrip(u'\n')
+                                for piece in pieces])
     return header + u'\n\n' + body + u'\n'
 
 
@@ -170,9 +181,8 @@ def iter_files(root=PIECES_ROOT):
 
 
 def check(paths):
-    u"""校验：每个文件都能解析；每个积木名称不超过页面上的上限；同一模型下名称不重复（平台按「模型 + 名称」查重，
-    规则按名称全局查重）。返回问题列表（空 = 通过）。"""
-    tool = load_tool()
+    u"""校验：每个文件都能解析；同一模型下名称不重复（平台按「模型 + 名称」查重；规则与通知组按名称全局查重——
+    通知组的名称在不同模型下同名也会报「名称不能重复」，2026-12-31 在 232 上实测）。返回 (问题列表, 提醒列表)，问题列表为空 = 通过。"""
     problems, seen, warnings = [], {}, []
     for path in paths:
         try:
@@ -182,9 +192,11 @@ def check(paths):
             continue
         for piece, notes in pieces:
             label = u'%s「%s」' % (os.path.relpath(path, PIECES_ROOT), piece[u'name'])
-            key = (piece[u'kind'], u'' if piece[u'kind'] == u'rule' else piece[u'object_id'], piece[u'name'])
+            global_name = piece[u'kind'] in (u'rule', u'notify_group')
+            key = (piece[u'kind'], u'' if global_name else piece[u'object_id'], piece[u'name'])
             if key in seen:
-                problems.append(u'%s 与 %s 在同一个模型下重名（平台上「模型 + 名称」不能重复）' % (label, seen[key]))
+                problems.append(u'%s 与 %s 重名（%s）' % (
+                    label, seen[key], u'规则和通知组的名称在整个平台上不能重复' if global_name else u'平台上「模型 + 名称」不能重复'))
             seen[key] = label
             warnings.extend([u'%s：%s' % (label, note) for note in notes])
     return problems, warnings
@@ -210,17 +222,71 @@ def show(path):
     return u'\n'.join(lines)
 
 
+def _origin(path, piece):
+    u"""这段积木是怎么来的（清单的最后一列）。"""
+    if piece[u'kind'] in (u'target', u'notify', u'notify_group'):
+        return u'手写（模型级）'
+    if piece.get(u'source'):
+        return u'构建脚本 `%s` 生成' % piece[u'source']
+    if u'迁出' in _read(path):
+        return u'存量迁移（migrate_alert_xlsx_to_pieces.py）'
+    return u'—'
+
+
+def _what_size(piece):
+    u"""清单的「积木」列：类型与规模。"""
+    kind, piece_type = piece[u'kind'], piece[u'type']
+    if kind == u'condition':
+        return u'告警条件', u'%d 个条件' % len(piece[u'conditions'])
+    if kind == u'fill':
+        if piece_type == u'resource':
+            return u'资源信息丰富', u'%d 个字段' % len(piece[u'fields'])
+        return u'指标丰富', u'%d 个指标' % len(piece[u'metrics'])
+    if kind == u'target':
+        return u'监控目标', {u'all': u'全部实例', u'search': u'按条件筛选', u'constant': u'指定实例'}[piece[u'scope']]
+    if kind == u'notify':
+        return u'通知策略', u'%d 档通知' % len(piece[u'configs'])
+    if kind == u'notify_group':
+        return u'通知组', (u'self_fields %s' % (piece[u'self_fields'] or u'[]')) if piece[u'self_fields'] else u''
+    return u'告警规则', u''
+
+
+def table(root=PIECES_ROOT):
+    u"""「模型 → 套件 → 积木文件 → 积木 → 怎么来的」清单：hub/alert-policy/README.md 结尾那张表，按模型归并，每段积木一行。
+    改动积木后用它的输出整段替换 README 里的表，不要手改那张表。"""
+    rows, order = {}, []
+    for path in iter_files(root):
+        rel = os.path.relpath(path, root).replace(os.sep, u'/')
+        for piece, _ in read_pieces(path):
+            model = piece[u'object_id'] or u'（全部模型）'
+            if model not in rows:
+                rows[model], order = [], (order + [model])
+            what, size = _what_size(piece)
+            rows[model].append((piece.get(u'kit') or u'—（模型级）', rel, piece[u'name'], what, size, _origin(path, piece)))
+    lines = [u'| 模型 | 套件 | 积木文件 | 积木 | 怎么来的 |', u'|---|---|---|---|---|']
+    for model in order:
+        for kit, rel, name, what, size, source in sorted(rows[model], key=lambda row: (row[1], row[2])):
+            lines.append(u'| %s | %s | `%s` | %s（%s） | %s |' % (model, kit, rel, name, what, source) if not size else
+                         u'| %s | %s | `%s` | %s（%s，%s） | %s |' % (model, kit, rel, name, what, size, source))
+    return u'\n'.join(lines)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=u'告警策略积木文件的写出与核对（构建脚本与迁移脚本的共用模块）')
     sub = parser.add_subparsers(dest=u'command')
     for name, help_text in ((u'show', u'解析并打印一个积木文件里的积木清单'), (u'check', u'校验积木文件（不给路径 = 整个 hub/alert-policy）'),
-                            (u'list', u'列出积木清单（制表符分隔：文件、类型、名称、模型）')):
+                            (u'list', u'列出积木清单（制表符分隔：文件、类型、名称、模型）'),
+                            (u'table', u'打印「模型 → 套件 → 积木文件 → 积木 → 怎么来的」清单（hub/alert-policy/README.md 结尾那张表）')):
         one = sub.add_parser(name, help=help_text, description=help_text)
-        one.add_argument(u'paths', nargs=u'*', help=u'积木文件或目录')
+        if name != u'table':
+            one.add_argument(u'paths', nargs=u'*', help=u'积木文件或目录')
     args = parser.parse_args(argv)
     if args.command is None:
         parser.print_help()
         return 2
+    if args.command == u'table':
+        print(table())
+        return 0
     paths = []
     for path in (args.paths or [PIECES_ROOT]):
         paths.extend([path] if os.path.isfile(path) else iter_files(path))

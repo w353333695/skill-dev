@@ -1,0 +1,62 @@
+# 告警策略积木：SVC监控套件（STORAGE@ONEMODEL）
+# 来源：套件「SVC监控套件」1.0.14；由 development/scripts/build_svc_monitor_kit.py 生成，不要手改——改条件请改构建脚本后重新构建。
+# 导入：平台工具「告警策略积木导入」，操作类型先选「预览」看计划、再选「导入」，把本文件内容整段粘贴到「积木文本」。
+# 组合：导入后到「告警规则」编辑页 → 添加策略 → 绑定已有策略 → 按名称选择。
+# 字段与写法：formats/alert-kit/alert-policy-pieces.yaml
+
+#==== 告警条件：SVC监控套件-常规阈值
+type: condition
+name: SVC监控套件-常规阈值
+object_id: STORAGE@ONEMODEL
+kit: SVC监控套件
+kit_version: 1.0.14
+source: build_svc_monitor_kit.py
+description: SVC存储设备通用告警规则
+effective_time: all
+operator: or
+conditions:
+  - metric: m_svc_status
+    comparator: smaller_than
+    thresholds: [warning=1, critical=1]
+    recover: 3
+  - metric: m_svc_node_status
+    comparator: smaller_than
+    thresholds: [warning=1, critical=1]
+    recover: 3
+  - metric: m_svc_pool_status
+    comparator: smaller_than
+    thresholds: [warning=1, critical=1]
+    recover: 3
+  - metric: m_svc_fc_port_status
+    comparator: smaller_than
+    thresholds: [warning=1, critical=1]
+    recover: 3
+  - metric: m_svc_cpu_pct
+    comparator: bigger_than
+    thresholds: [warning=85, critical=95]
+    recover: 3
+  - metric: m_svc_node_cpu_pct
+    comparator: bigger_than
+    thresholds: [warning=85, critical=95]
+    recover: 3
+  - metric: m_svc_pool_overalloc
+    comparator: bigger_than
+    thresholds: [warning=100, critical=150]
+    recover: 3
+  - metric: m_svc_read_latency
+    comparator: bigger_than
+    thresholds: [warning=15, critical=30]
+    recover: 3
+  - metric: m_svc_write_latency
+    comparator: bigger_than
+    thresholds: [warning=15, critical=30]
+    recover: 3
+  - metric: m_svc_alerts_critical
+    comparator: bigger_than
+    thresholds: [critical=0]
+    count: 1
+    recover: 3
+  - metric: m_svc_alerts_warning
+    comparator: bigger_than
+    thresholds: [warning=10, critical=30]
+    recover: 3

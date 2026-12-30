@@ -1,0 +1,111 @@
+# 告警策略积木：深信服AD负载均衡器监控（LOADBALANCER@ONEMODEL）
+# 来源：套件「深信服AD负载均衡器监控」1.0.4；2026-12-31 由原来的 成品包 监控套件_深信服AD负载均衡器监控_1.0.4.zip 内的 深信服AD负载均衡器监控/alertRule/深信服AD负载均衡器监控.json 迁出，内容逐条未变。之后直接维护本文件。
+# 版本：hub/INDEX.yaml 是 1.0.4（zip 文件名同），成品包内 plugin.yaml 的 version 写的是 1.0.3——成品包自身的不一致，迁移时未改。
+# 本文件 1 段：深信服AD负载均衡器监控-常规阈值（任一条件命中即告警，23 个条件）。
+# 指标核对：23 个条件引用的 23 个指标都在套件 1.0.4 的别名指标里。
+# 成品包 监控套件_深信服AD负载均衡器监控_1.0.4.zip 内仍带 alertRule，激活套件时会自动生成一条默认不启用的规则「负载均衡器初始化模板」；用积木时不要再启用那条自动生成的规则。
+# 导入：平台工具「告警策略积木导入」，操作类型先选「预览」看计划、再选「导入」，把本文件内容整段粘贴到「积木文本」。
+# 组合：导入后到「告警规则」编辑页 → 添加策略 → 绑定已有策略 → 按名称选择。
+# 字段与写法：formats/alert-kit/alert-policy-pieces.yaml
+
+#==== 告警条件：深信服AD负载均衡器监控-常规阈值
+type: condition
+name: 深信服AD负载均衡器监控-常规阈值
+object_id: LOADBALANCER@ONEMODEL
+kit: 深信服AD负载均衡器监控
+kit_version: 1.0.4
+effective_time: all
+operator: or
+conditions:
+  - metric: m_cpu_usage
+    comparator: bigger_than
+    thresholds: [info=70, warning=80, critical=90]
+    recover: 0
+  - metric: m_mem_usage
+    comparator: bigger_than
+    thresholds: [info=70, warning=80, critical=90]
+    recover: 0
+  - metric: m_disk_usage
+    comparator: bigger_than
+    thresholds: [info=70, warning=80, critical=90]
+    recover: 0
+  - metric: m_conns
+    comparator: bigger_than
+    thresholds: [info=60000, warning=80000, critical=100000]
+    recover: 0
+  - metric: m_device_status
+    comparator: smaller_than
+    thresholds: [info=1, warning=1, critical=1]
+    recover: 5
+  - metric: m_sys_uptime
+    comparator: smaller_than
+    thresholds: [info=3600, warning=3600, critical=3600]
+    recover: 5
+  - metric: m_vs_conn_cur
+    comparator: diff
+    thresholds: [info=[0, 0.3], warning=[0, 0.5], critical=[0, 0.8]]
+    recover: 0
+  - metric: m_vs_conn_new
+    comparator: diff
+    thresholds: [info=[0, 0.3], warning=[0, 0.5], critical=[0, 0.8]]
+    recover: 0
+  - metric: m_vs_bit_in
+    comparator: diff
+    thresholds: [info=[0, 0.3], warning=[0, 0.5], critical=[0, 0.8]]
+    recover: 0
+  - metric: m_vs_bit_out
+    comparator: diff
+    thresholds: [info=[0, 0.3], warning=[0, 0.5], critical=[0, 0.8]]
+    recover: 0
+  - metric: m_vs_up_tput
+    comparator: diff
+    thresholds: [info=[0, 0.3], warning=[0, 0.5], critical=[0, 0.8]]
+    recover: 0
+  - metric: m_vs_down_tput
+    comparator: diff
+    thresholds: [info=[0, 0.3], warning=[0, 0.5], critical=[0, 0.8]]
+    recover: 0
+  - metric: m_vs_req_rate
+    comparator: diff
+    thresholds: [info=[0, 0.3], warning=[0, 0.5], critical=[0, 0.8]]
+    recover: 0
+  - metric: m_vs_conn_max
+    comparator: bigger_than
+    thresholds: [info=50000, warning=80000, critical=100000]
+    recover: 0
+  - metric: m_vs_status
+    comparator: unequal
+    thresholds: [info=1, warning=1, critical=1]
+    recover: 5
+  - metric: m_vs_health
+    comparator: unequal
+    thresholds: [info=1, warning=1, critical=1]
+    recover: 5
+  - metric: m_vs_health_node
+    comparator: smaller_than
+    thresholds: [info=1, warning=1, critical=1]
+    recover: 5
+  - metric: m_pool_health
+    comparator: unequal
+    thresholds: [info=1, warning=1, critical=1]
+    recover: 5
+  - metric: m_pool_conn_cur
+    comparator: bigger_than
+    thresholds: [info=30000, warning=50000, critical=80000]
+    recover: 0
+  - metric: m_node_health
+    comparator: unequal
+    thresholds: [info=1, warning=1, critical=1]
+    recover: 5
+  - metric: m_node_conn_cur
+    comparator: bigger_than
+    thresholds: [info=10000, warning=20000, critical=30000]
+    recover: 0
+  - metric: m_link_status
+    comparator: unequal
+    thresholds: [info=1, warning=1, critical=1]
+    recover: 5
+  - metric: m_if_oper_status
+    comparator: unequal
+    thresholds: [info=1, warning=1, critical=1]
+    recover: 5

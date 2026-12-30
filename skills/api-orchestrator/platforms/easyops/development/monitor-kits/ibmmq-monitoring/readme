@@ -42,7 +42,8 @@ IBM MQ监控套件
 
 - Linux Agent执行账号必须能通过 `su - <processList.user>` 切换到IBM MQ进程运行用户；Windows Agent需以具备 `dspmq.exe/runmqsc.exe` 权限的用户执行。
 - 本套件同时支持Linux和Windows执行节点；Windows默认探测 `C:\Program Files\IBM\MQ\bin` 与 `C:\Program Files (x86)\IBM\MQ\bin`，命令会追加 `.exe`；`qmgrName`优先由`processList.cmdline`推导，缺失时由`dspmq`自动发现，`mqBinPath`不再作为任务参数。
-- 告警模板为 `IBM_MQ监控_告警规则模板_0.4.19.xlsx`，需通过事件中心Excel入口导入。本地/传输队列占用率80%/90%、死信队列深度连续2点大于0、队列管理器和监听器单点异常，以及六类AMQ错误日志命中告警对齐Zabbix导出模板；队列绝对深度1000/5000和最老消息年龄300/900秒为补充策略，生产使用前必须按队列SLA调整。GET/PUT异常默认只采集展示，不启用告警，与Zabbix导出中禁用触发器的策略一致。
+- 告警内容以告警策略积木交付，不在套件包里：`hub/alert-policy/conditions/告警条件_IBM MQ监控.txt`（模型 `IBMMQ@ONEMODEL`，一段「IBM MQ监控-常规阈值」，条件关系「或」，19 条；由 `development/scripts/build_ibmmq_monitor_kit.py` 生成）。本地/传输队列占用率80%/90%、死信队列深度连续2点大于0、队列管理器和监听器单点异常，以及六类AMQ错误日志命中告警对齐Zabbix导出模板；队列绝对深度1000/5000和最老消息年龄300/900秒为补充策略，生产使用前必须按队列SLA调整（改构建脚本里的条件后重新构建，不要手改积木文件）。GET/PUT异常默认只采集展示，不启用告警，与Zabbix导出中禁用触发器的策略一致。
+  导入：平台工具「告警策略积木导入」，操作类型先选「预览」看计划、再选「导入」，把文件内容整段粘贴到「积木文本」（套件要先导入并激活）；绑定：事件中心 → 告警规则 → 编辑 `IBMMQ@ONEMODEL` 模型的规则 → 添加策略 → 绑定已有策略 → 选「IBM MQ监控-常规阈值」。
 - 排查“指标未采集”时，将任务参数 `logLevel` 改为 `DEBUG` 并在前端执行输出中直接复制stdout日志：日志包含MQ命令目录候选、命令输入/返回码/原始输出、队列过滤原因、队列管理器分类计数、通道字段和最终缺失指标清单。DEBUG可能影响指标自动解析，仅作诊断，完成后恢复ERROR；默认 `ERROR` 仅输出缺失指标名摘要到stderr。
 - 套件按本地MQ命令采集，不做客户端Put/Get链路拨测；目标实例到执行主机的关联需在导入后用真实任务验证。
 

@@ -11,12 +11,14 @@ metricbeat snmp 配置）和 plugin.yaml 里的 processors，没有采集脚本�
     1980-01-01，同输入重打字节一致；不含缓存、测试、临时文件和告警文件。打包后调用
     validate_monitor_kit.py 校验套件目录和 ZIP。
 
-告警（2026-12-16 起不再由本脚本产出）
+告警（不由本脚本产出）
 ----
-交换机模型（SWITCH@ONEMODEL）的告警规则是模型级的，一个模型只能留一份模板。它现在随 Python 实现的
-「交换机监控」套件交付（scripts/build_switch_monitor_kit.py 生成包内规则 JSON 和多行告警模板）：常规阈值
+交换机模型（SWITCH@ONEMODEL）的告警规则是模型级的，一个模型只能留一份。告警内容随 Python 实现的
+「交换机监控」套件以告警条件积木交付（scripts/build_switch_monitor_kit.py 生成
+hub/alert-policy/conditions/告警条件_交换机监控.txt，两段：常规阈值、端口状态）：常规阈值
 那组条件对本套件采到的数据照常生效；端口状态那组「且」条件用到 Python 版输出的「端口link实际状态」指标，
 本套件（metricbeat 型）没有这个指标，用本套件采集的交换机端口状态那组条件不会触发。
+积木的导入与绑定见 formats/alert-kit/alert-policy-pieces.yaml。
 
 告警里的 metricName 写下划线别名指标名（如 snmp_netware_cpu_utilization），不写带点的
 原始指标键（snmp.netware.cpu_utilization）：metricbeat 型套件在平台里的存储字段就是
@@ -26,7 +28,7 @@ metricbeat snmp 配置）和 plugin.yaml 里的 processors，没有采集脚本�
 --------
 不改指标定义（origin_metric.json / alias_metric.json / metric_set.json 是静态文件）、
 不改 config.template.yaml 和 plugin.yaml、不改版本号（版本以 plugin.yaml 为准）、
-不产出告警模板、不连接任何 EasyOps 环境或设备、不读取凭证。
+不产出告警内容、不连接任何 EasyOps 环境或设备、不读取凭证。
 
 用法
 ----

@@ -6,7 +6,7 @@
 - 已有定义不动：24 个旧指标、13 个旧处理器、模板旧行、关联模型文件、仪表盘、readme 旧内容；
 - 新增 10 个指标的 origin / alias / 指标集定义，以及模板里的 OID；
 - processors 覆盖丢包速率与光功率换算；
-- 告警模板不再由本套件交付（2026-12-16 起随 Python 版「交换机监控」交付），构建脚本只打 ZIP、不产出 xlsx；
+- 告警内容不由本套件交付（2026-12-16 起随 Python 版「交换机监控」以告警策略积木交付），构建脚本只打 ZIP、不产出告警内容；
 - 1.2.2：各品牌温度值过滤排除占位值 65535；双工与光功率只保留 link up（ifOperStatus=1）的端口；
 - 套件 ZIP 和开发目录都不带告警文件；
 - ZIP 结构（单根目录、目录先于文件、权限、时间戳、可重复）与校验器；
@@ -366,7 +366,7 @@ class PackageTests(unittest.TestCase):
             self.assertEqual(names[:2], [root, root + "dashboard/"])
             self.assertEqual(names[2], root + "SWITCH@ONEMODEL.json", "目录条目必须排在文件之前")
             self.assertEqual(names, list(self.builder.ZIP_DIRECTORIES) + [root + item for item in self.builder.ZIP_FILES])
-            self.assertFalse(any("alertRule" in name for name in names), "包内不带告警文件，xlsx 是唯一告警交付格式")
+            self.assertFalse(any("alertRule" in name for name in names), "包内不带告警文件：告警内容以积木交付（随 Python 版「交换机监控」）")
             self.assertFalse((KIT / "alertRule").exists(), "开发目录不留 alertRule 目录")
             for entry in entries:
                 mode = stat.S_IMODE(entry.external_attr >> 16)
@@ -397,8 +397,8 @@ class PackageTests(unittest.TestCase):
             self.assertNotIn("__pycache__", name)
         digest = sha256((out_dir / zip_name).read_bytes())
         self.assertEqual((out_dir / (zip_name + ".sha256")).read_text(encoding="utf-8").split()[0], digest)
-        self.assertEqual(sorted(item.name for item in out_dir.iterdir()), sorted([zip_name, zip_name + ".sha256"]))   # 只产出 ZIP，不产出告警模板
-        # 跑完构建脚本后，开发目录和 ZIP 里都不能出现告警文件（xlsx 是唯一告警交付格式）
+        self.assertEqual(sorted(item.name for item in out_dir.iterdir()), sorted([zip_name, zip_name + ".sha256"]))   # 只产出 ZIP 与 sha256，不产出告警内容
+        # 跑完构建脚本后，开发目录和 ZIP 里都不能出现告警文件（告警内容以积木交付，随 Python 版「交换机监控」）
         self.assertFalse((KIT / "alertRule").exists())
         with zipfile.ZipFile(out_dir / zip_name) as archive:
             self.assertFalse(any("alertRule" in name for name in archive.namelist()))

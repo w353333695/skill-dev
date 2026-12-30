@@ -19,8 +19,11 @@
 （collector_plugin_service 的 importRelateObject → object.ImportV3）。服务模型是平台内置模型，
 各环境都已存在，不能被包里的导出覆盖。参考包（现网 1.0.0 导出）里有这个文件，入库时去掉了。
 
-为什么保留空的 alertRule/ 和 pic/ 目录条目：现网 1.0.0 导出包就是这两个空目录，导入器按 ZIP 顺序
-创建目录，保持结构一致。本套件不自带告警规则（1.0.0 也没有）。
+告警：本套件从 1.0.0 起就没有自带告警条件（现网导出包里的 alertRule/ 是空目录），所以既不生成告警策略积木，
+包里也不放 alertRule/（新流程的套件包不再随包带告警规则，见 formats/alert-kit/alert-policy-pieces.yaml；
+参考包里的空目录条目自本版起去掉）。需要告警时在「告警规则」页面上按 socket_detect_code（0 成功）自行配置。
+
+pic/ 保留为空目录条目：现网 1.0.0 导出包就是这样，导入器按 ZIP 顺序创建目录，保持结构一致。
 
 包内文件是显式清单 PACKAGE_FILES：开发目录里的缓存、临时文件不会被打进包。
 
@@ -60,8 +63,8 @@ PACKAGE_FILES = (
     "plugin.yaml", "package.conf.yaml", "origin_metric.json", "alias_metric.json", "metric_set.json",
     "readme", "dashboard/概览.json", "src/%s.py" % KIT_NAME, "src/%s.orig" % KIT_NAME,
 )
-# 目录条目，先于全部文件写入。空字符串表示根目录；alertRule、pic 是空目录（见模块说明）
-PACKAGE_DIRS = ("", "alertRule", "dashboard", "pic", "src")
+# 目录条目，先于全部文件写入。空字符串表示根目录；pic 是空目录（见模块说明）；alertRule 不再进包（本套件没有告警条件）
+PACKAGE_DIRS = ("", "dashboard", "pic", "src")
 
 
 def sha256_of(path):

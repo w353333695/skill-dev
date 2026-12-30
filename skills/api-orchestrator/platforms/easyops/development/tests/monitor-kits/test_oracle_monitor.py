@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """Oracle监控 套件回归：采集脚本回放、DEBUG 诊断协议、Oracle 19c 兼容门禁、
-Zabbix 指标/触发器覆盖、定义文件与告警模板一致性、打包结构。
+Zabbix 指标/触发器覆盖、定义文件与告警条件积木一致性、打包结构。
 
 运行（在 development 目录或任意目录）:
   PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover \\
@@ -30,7 +30,6 @@ from pathlib import Path
 from unittest import mock
 
 import yaml
-from openpyxl import load_workbook
 
 BASE = Path(__file__).resolve().parents[2]          # .../platforms/easyops/development
 REPO_ROOT = BASE.parents[4]
@@ -40,13 +39,72 @@ FIXTURES = BASE / "tests/monitor-kits/fixtures/oracle"
 BUILD = BASE / "scripts/build_oracle_monitor_kit.py"
 VALIDATOR = BASE / "scripts/validate_monitor_kit.py"
 PY2CHECK = BASE / "scripts/py2check.py"
+PIECES_FILE = BASE.parent / "hub/alert-policy/conditions/告警条件_Oracle监控.txt"
+PIECE_NAME = "Oracle监控-常规阈值"
 # 可选：用真实的 Python 2.7 解释器跑回放（例如 PyPy）: ORACLE_TEST_PYTHON=/path/to/pypy
 PYTHON2 = os.environ.get("ORACLE_TEST_PYTHON") or ""
 DEBUG_NOTICE = (u"[VERDICT] 当前为 DEBUG 诊断模式：输出不是纯 JSON，平台不会入库"
                 u"（前端会报 json unmarshal data failed: invalid character 'C'）；排查完请把任务参数 logLevel 改回 ERROR。")
 VERSION = "0.1.6"
-XLSX = KIT / ("Oracle监控_告警规则模板_%s.xlsx" % VERSION)
-COMPARE = KIT / ("Oracle监控_Zabbix指标阈值比对表_%s.xlsx" % VERSION)
+# 迁移前的告警条件（冻结自 0.1.6 的告警规则模板 xlsx 第 3 行 R 列，2026-12-31 退役）：
+# (指标, 比较方式, 第一档阈值, 命中个数, 恢复个数, 判断窗口, [(级别, 阈值)…][, diff 参数])——积木里的 55 条必须与它逐条相同
+EXPECTED_CONDITIONS = (
+    ('oracle_ping', 'equal', 0, 1, 1, 1, [('critical', 0)]),
+    ('oracle_collect_success', 'equal', 0, 1, 1, 1, [('critical', 0)]),
+    ('oracle_port_status', 'equal', 0, 1, 1, 1, [('critical', 0)]),
+    ('oracle_listener_process_count', 'equal', 0, 1, 1, 1, [('critical', 0)]),
+    ('oracle_uptime', 'smaller_than', 600, 1, 1, 1, [('warning', 600)]),
+    ('oracle_redo_logs_available', 'smaller_than', 3, 3, 1, 3, [('warning', 3)]),
+    ('oracle_session_lock_rate', 'bigger_than', 20, 3, 1, 3, [('warning', 20)]),
+    ('oracle_session_long_time_locked', 'bigger_than', 3, 3, 1, 3, [('warning', 3)]),
+    ('oracle_session_concurrency_rate', 'bigger_than', 80, 3, 1, 3, [('warning', 80)]),
+    ('oracle_sessions_usage_pct', 'bigger_than', 80, 3, 1, 3, [('warning', 80)]),
+    ('oracle_processes_usage_pct', 'bigger_than', 80, 3, 1, 3, [('warning', 80)]),
+    ('oracle_datafiles_usage_pct', 'bigger_than', 80, 3, 1, 3, [('warning', 80)]),
+    ('oracle_pga_usage_pct', 'bigger_than', 90, 3, 1, 3, [('warning', 90)]),
+    ('oracle_shared_pool_free', 'smaller_than', 5, 3, 1, 3, [('warning', 5)]),
+    ('oracle_user_expire_password', 'smaller_than', 7, 1, 1, 1, [('warning', 7)]),
+    ('oracle_asm_used_pct', 'bigger_than', 90, 3, 1, 3, [('warning', 90), ('critical', 95)]),
+    ('oracle_tbs_used_file_pct', 'bigger_than', 90, 3, 1, 3, [('warning', 90), ('critical', 95)]),
+    ('oracle_tbs_used_pct', 'bigger_than', 90, 3, 1, 3, [('critical', 90)]),
+    ('oracle_tbs_extent_alarm_level', 'bigger_than', 1, 1, 1, 1, [('warning', 1), ('critical', 2)]),
+    ('oracle_tbs_status', 'equal', 2, 1, 1, 1, [('warning', 2)]),
+    ('oracle_tbs_status', 'diff', [None, None], 1, 0, 1, [('info', [None, None])], (('offset', 0), ('window', 8))),
+    ('oracle_db_open_mode', 'equal', 1, 1, 1, 1, [('warning', 1)]),
+    ('oracle_db_open_mode', 'diff', [None, None], 1, 0, 1, [('info', [None, None])], (('offset', 0), ('window', 8))),
+    ('oracle_pdb_open_mode', 'equal', 1, 1, 1, 1, [('warning', 1)]),
+    ('oracle_pdb_open_mode', 'diff', [None, None], 1, 0, 1, [('info', [None, None])], (('offset', 0), ('window', 8))),
+    ('oracle_db_role', 'diff', [None, None], 1, 0, 1, [('info', [None, None])], (('offset', 0), ('window', 8))),
+    ('oracle_force_logging_off_in_archivelog', 'equal', 1, 1, 1, 1, [('warning', 1)]),
+    ('oracle_archivelog_log_status', 'smaller_than', 2, 1, 1, 1, [('critical', 2)]),
+    ('oracle_instance_name_sig', 'diff', [None, None], 1, 0, 1, [('info', [None, None])], (('offset', 0), ('window', 8))),
+    ('oracle_instance_host_sig', 'diff', [None, None], 1, 0, 1, [('info', [None, None])], (('offset', 0), ('window', 8))),
+    ('oracle_version_sig', 'diff', [None, None], 1, 0, 1, [('info', [None, None])], (('offset', 0), ('window', 8))),
+    ('oracle_node_session_active', 'bigger_than', 200, 1, 1, 1, [('warning', 200)]),
+    ('oracle_node_session_inactive', 'bigger_than', 2999, 1, 1, 1, [('warning', 2999)]),
+    ('oracle_log_crs_1607', 'bigger_than', 0, 1, 1, 1, [('critical', 0)]),
+    ('oracle_log_crs_1608', 'bigger_than', 0, 1, 1, 1, [('critical', 0)]),
+    ('oracle_log_crs_1612', 'bigger_than', 0, 1, 1, 1, [('critical', 0)]),
+    ('oracle_log_crs_2412', 'bigger_than', 0, 1, 1, 1, [('warning', 0)]),
+    ('oracle_log_crs_5011', 'bigger_than', 0, 1, 1, 1, [('critical', 0)]),
+    ('oracle_log_crs_5504', 'bigger_than', 0, 1, 1, 1, [('critical', 0)]),
+    ('oracle_log_crs_7503', 'bigger_than', 0, 1, 1, 1, [('warning', 0)]),
+    ('oracle_log_ora_27072', 'bigger_than', 0, 1, 1, 1, [('critical', 0)]),
+    ('oracle_log_rman_03002', 'bigger_than', 0, 1, 1, 1, [('warning', 0)]),
+    ('oracle_log_rman_03009', 'bigger_than', 0, 1, 1, 1, [('warning', 0)]),
+    ('oracle_instance_status', 'unequal', 3, 1, 1, 1, [('warning', 3)]),
+    ('oracle_archiver_state', 'equal', 3, 1, 1, 1, [('critical', 3)]),
+    ('oracle_fra_usable_pct', 'smaller_than', 10, 3, 1, 3, [('warning', 10), ('critical', 5)]),
+    ('oracle_cache_blocks_lost', 'bigger_than', 0, 1, 1, 1, [('warning', 0)]),
+    ('oracle_cache_blocks_corrupt', 'bigger_than', 0, 1, 1, 1, [('critical', 0)]),
+    ('oracle_asm_offline_disk_count', 'bigger_than', 0, 1, 1, 1, [('critical', 0)]),
+    ('oracle_blocked_session_count', 'bigger_than', 0, 3, 1, 3, [('warning', 0)]),
+    ('oracle_listener_status', 'equal', 0, 1, 1, 1, [('critical', 0)]),
+    ('oracle_listener_instance_status', 'unequal', 1, 1, 1, 1, [('warning', 1)]),
+    ('oracle_listener_instance_not_ready', 'bigger_than', 0, 3, 1, 3, [('warning', 0)]),
+    ('oracle_archivelog_error_flag', 'bigger_than', 0, 1, 1, 1, [('warning', 0)]),
+    ('oracle_metric_error_count', 'bigger_than', 0, 1, 1, 1, [('info', 0)]),
+)
 
 # 参考实例 9.132.63.143 / 66252854df771 的真实进程形态（19c RAC 节点，grid 用户，三条监听）
 REF_ASM = {"cmdline": "/u01/app/19.0.0/grid/bin/tnslsnr ASMNET1LSNR_ASM -no_crs_notify -inherit",
@@ -1561,39 +1619,70 @@ class OracleKitDefinitionTest(TempDirMixin, unittest.TestCase):
             rule = [item for item in self.build.RULES if item["log_code"] == code][0]
             self.assertEqual((rule["metric"], rule["levels"]), (metric, [(level, 0)]))
 
-    def test_alert_xlsx(self):
-        sheet = load_workbook(XLSX).active
-        self.assertEqual(sheet.max_row, 3)
-        self.assertEqual(sheet["A3"].value, "Oracle监控默认告警模板")
-        self.assertEqual(sheet["B3"].value, "ORACLE@ONEMODEL")
-        self.assertEqual(sheet["J3"].value, "or")
-        # 模板级「告警命中个数/判断窗口/恢复个数」与已验证可导入的底版一致；条件窗口不超过 3
-        self.assertEqual((sheet["F3"].value, sheet["K3"].value, sheet["U3"].value), (3, 3, 1))
-        conditions = json.loads(sheet["R3"].value)
-        self.assertEqual(conditions, [self.build.condition(rule) for rule in self.build.RULES])
-        self.assertEqual(len(conditions), 55)
+    def test_alert_conditions_in_piece_match_the_retired_template(self):
+        """对账：积木「Oracle监控-常规阈值」里的 55 条 = 退役前的告警规则模板 xlsx（R3）里的 55 条，
+        指标、比较方式、各档阈值、窗口 / 命中 / 恢复、diff 参数逐条相同；策略级：条件关系「或」、告警间隔 60、全周全天。"""
+        pieces = self.build.alert_pieces.read_pieces(str(PIECES_FILE))
+        self.assertEqual([(piece["kind"], piece["name"]) for piece, _warnings in pieces], [("condition", PIECE_NAME)])
+        piece, warnings = pieces[0]
+        self.assertEqual(warnings, [])
+        self.assertEqual((piece["object_id"], piece["operator"], piece["interval"], piece.get("effective_time")), ("ORACLE@ONEMODEL", "or", 60, "all"))
+        self.assertEqual((piece["kit"], piece["kit_version"], piece["source"]), ("Oracle监控", VERSION, "build_oracle_monitor_kit.py"))
+        rows = [(c["metric"], c["comparator"], c["thresholds"][0]["value"], c.get("count"), c.get("recover"), c.get("window"),
+                 [(t["level"], t["value"]) for t in c["thresholds"]], tuple(sorted((c.get("params") or {}).items())))
+                for c in piece["conditions"]]
+        expected = [row if len(row) == 8 else row + ((),) for row in EXPECTED_CONDITIONS]      # 没有 diff 参数的补一个空元组
+        self.assertEqual(rows, expected)
+        self.assertEqual(len(piece["conditions"]), 55)
+        # 脚本里的定义（套件导入器格式）与积木读回的逐条对应
+        conditions = self.build.alert_conditions()
+        self.assertEqual([(c["metricName"], c["type"], c["alertCount"], c["recoverCount"], c["detectWindow"],
+                           [(x["level"], x["threshold"]) for x in c["comparators"]],
+                           tuple(sorted((p["key"], p["value"]) for p in (c["comparators"][0].get("params") or []))))
+                          for c in conditions],
+                         [(m, t, n, r, w, lv, params) for m, t, _first, n, r, w, lv, params in expected])
         metric_keys = set(row["key"] for row in json.loads((KIT / "origin_metric.json").read_text(encoding="utf-8")))
         for item in conditions:
             self.assertIn(item["metricName"], metric_keys)
             self.assertTrue(1 <= item["alertCount"] <= item["detectWindow"] <= 3, item)
-        # 克隆自环境已验证可导入的底版：表头与基础列保持一致
-        base = load_workbook(BASE / "monitor-kits/host-deploy-instance-monitoring/主机部署实例监控_告警规则模板.xlsx").active
-        for column in range(1, base.max_column + 1):
-            self.assertEqual(sheet.cell(row=1, column=column).value, base.cell(row=1, column=column).value)
-            self.assertEqual(sheet.cell(row=2, column=column).value, base.cell(row=2, column=column).value)
-        for cell in ("N3", "P3", "Q3", "T3", "AZ3", "BB3", "BC3"):
-            self.assertEqual(sheet[cell].value, base[cell].value)
 
-    def test_compare_xlsx_lists_every_zabbix_item_and_trigger(self):
-        workbook = load_workbook(COMPARE, read_only=True)
-        self.assertEqual(workbook.sheetnames, ["监控项比对", "触发器比对", "套件指标", "告警规则", "Zabbix宏默认值"])
-        self.assertEqual(workbook["监控项比对"].max_row, 1 + 108)
-        self.assertEqual(workbook["触发器比对"].max_row, 1 + 64)
-        self.assertEqual(workbook["套件指标"].max_row, 1 + 120)
-        self.assertEqual(workbook["告警规则"].max_row, 1 + 55)
-        rows = list(workbook["触发器比对"].iter_rows(min_row=2, values_only=True))
-        self.assertTrue(all(row[7] for row in rows), "每条 Zabbix 触发器都要映射到套件规则")
-        self.assertEqual([row[7] for row in rows if "oracle.ping.last()=0" in str(row[5]) and "灾难" in str(row[1])], ["R01"])
+    def test_piece_file_header_and_rebuild(self):
+        """文件头是统一的五行说明；构建脚本在临时目录重新生成的积木与 hub 里的逐字节相同，重复生成不写盘；开发目录不再有 xlsx。"""
+        text = PIECES_FILE.read_text(encoding="utf-8")
+        self.assertEqual(text.splitlines()[:5], [
+            u"# 告警策略积木：Oracle监控（ORACLE@ONEMODEL）",
+            u"# 来源：套件「Oracle监控」0.1.6；由 development/scripts/build_oracle_monitor_kit.py 生成，不要手改——改条件请改构建脚本后重新构建。",
+            u"# 导入：平台工具「告警策略积木导入」，操作类型先选「预览」看计划、再选「导入」，把本文件内容整段粘贴到「积木文本」。",
+            u"# 组合：导入后到「告警规则」编辑页 → 添加策略 → 绑定已有策略 → 按名称选择。",
+            u"# 字段与写法：formats/alert-kit/alert-policy-pieces.yaml"])
+        self.assertNotIn("\n---\n", text)                                   # 只有一段
+        with tempfile.TemporaryDirectory() as temporary:
+            with mock.patch.object(self.build.alert_pieces, "PIECES_ROOT", temporary):
+                path, changed = self.build.write_alert_pieces()
+                self.assertTrue(changed)
+                self.assertEqual(Path(path).read_text(encoding="utf-8"), text)
+                self.assertEqual(self.build.write_alert_pieces(), (path, False))
+        self.assertFalse(list(KIT.glob("*.xlsx")))
+        self.assertNotIn("openpyxl", BUILD.read_text(encoding="utf-8"))
+        readme = (KIT / "readme").read_text(encoding="utf-8")
+        for needle in (u"告警条件_Oracle监控.txt", PIECE_NAME, u"告警策略积木导入", u"绑定已有策略"):
+            self.assertIn(needle, readme, needle)
+        for gone in ("xlsx", "Excel 导入"):
+            self.assertNotIn(gone, readme, gone)
+
+    def test_zabbix_compare_report_lists_every_trigger(self):
+        """Zabbix 比对的文本版（--compare，取代原来的比对表 xlsx）：每条触发器都映射到规则；oracle.ping 灾难那条（T62）对应 R01。"""
+        report = self.build.coverage_report(self.facts)
+        lines = [line for line in report.splitlines() if re.match(r"^T\d+ ", line)]
+        self.assertEqual(len(lines), 64)
+        self.assertTrue(all(u"→" in line and u"（未映射）" not in line for line in lines), lines[:3])
+        self.assertEqual([line.split()[0] for line in lines if "oracle.ping.last()=0" in line and u"[灾难]" in line], ["T62"])
+        self.assertEqual([line.split("→ ")[1] for line in lines if "oracle.ping.last()=0" in line and u"[灾难]" in line], ["R01"])
+        self.assertIn(u"== Zabbix 宏默认值", report)
+        self.assertIn(u"{$ORACLE.TBS.USED.PCT.MAX.WARN} = 90", report)
+        result = subprocess.run([sys.executable, str(BUILD), "--compare"], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(u"== 触发器比对（64 条）", result.stdout)
 
     def test_package_structure(self):
         tmp = Path(self.tmp)

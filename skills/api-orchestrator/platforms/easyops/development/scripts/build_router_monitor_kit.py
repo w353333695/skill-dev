@@ -1,52 +1,48 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""构建「路由器监控」监控套件 1.4.6（定义 → 告警 → 模板 → 打包 → 校验）。
+u"""构建「路由器监控」监控套件 1.4.7（定义 → 告警条件积木 → 打包 → 校验）。
 
 做什么（全部幂等，可重复执行）：
   1. 指标定义：已有 16 个指标原样保留（只补全与 tagDefine 一致的 labels，已验证套件的写法），
      追加 16 个对齐 Zabbix 的指标和 3 个文本指标（端口实际状态、端口接收光功率状态、端口发送光功率状态）到 origin_metric.json /
      alias_metric.json / metric_set.json；光功率状态的说明（档位与门限）取自共用的参考定义 scripts/optical_state.py；
-  2. 告警规则（一条规则、两组条件策略，2026-12-16 用户要求），都在 alertRule/路由器监控.json：
-     · 常规阈值（条件关系「或」）= 套件原有的 5 条（CPU、内存、温度、风扇、电源；原有的「端口运行状态变化」
-       已移到下一组）+ 12 条对齐 Zabbix 的新增（只在本脚本定义一次）；
-     · 端口状态（条件关系「且」）= 端口运行状态码（m_port_oper_status，数值）发生变化（突增突降）
+  2. 告警条件积木（两段，2026-12-16 用户要求的「一条规则、两组条件策略」改以积木交付），条件只在本脚本定义一次
+     （套件原有 5 条是下面的 EXISTING_CONDITIONS 常量，新增 12 条是 new_conditions()）：
+     · 路由器监控-常规阈值（条件关系「或」）= 套件原有的 5 条（CPU、内存、温度、风扇、电源；原有的「端口运行状态变化」
+       已移到下一组）+ 12 条对齐 Zabbix 的新增；
+     · 路由器监控-端口状态（条件关系「且」）= 端口运行状态码（m_port_oper_status，数值）发生变化（突增突降）
        且 端口实际状态（m_port_oper_state，文本）不等于 up——只在端口变成非正常状态时报，一直 down 的端口不报，
        恢复 up 也不报。两个条件必须是两个指标：平台对同一指标只保留一个条件（构造逻辑在 scripts/alert_status_and.py）；
-  3. 告警模板 xlsx（一个模板、一条规则、两行）：以 alertRule/路由器监控_告警规则模板.base.xlsx 为底，
-     第 3 行是常规阈值策略（只改 X3、R3），第 4 行是端口状态策略（整行复制第 3 行后改条件策略组的列）；
-  4. 打包：监控套件_路由器监控_1.4.6.zip（单根目录、目录先于文件、目录 0755/文件 0664、固定时间戳）、
-     路由器监控_告警规则模板_1.4.6.xlsx 及各自 .sha256；
-  5. 校验：对套件目录和 ZIP 各跑一次 validate_monitor_kit.py。
+     构建时写到 hub/alert-policy/conditions/告警条件_路由器监控.txt（development/scripts/alert_pieces.py，内容相同不写盘）。
+     套件包里不再放 alertRule，也不再配套告警规则模板；
+  3. 打包：监控套件_路由器监控_1.4.7.zip（单根目录、目录先于文件、目录 0755/文件 0664、固定时间戳）及 .sha256；
+  4. 校验：对套件目录和 ZIP 各跑一次 validate_monitor_kit.py。
 
-端口状态这组条件（关系为且）的实际触发与恢复行为、多行 xlsx 的导入行为都没法离线验证，
+积木怎么用：平台工具「告警策略积木导入」先「预览」再「导入」，然后在「告警规则」编辑页绑定到规则
+（formats/alert-kit/alert-policy-pieces.yaml）。端口状态这组条件（关系为且）的实际触发与恢复行为没法离线验证，
 导入前先在目标环境用一个测试端口验证（见 scripts/alert_status_and.py 的模块说明）。
 
 用法：
-  python3 build_router_monitor_kit.py                      # 1~5 全做，产物输出到仓库 tmp/router-monitoring-build/
+  python3 build_router_monitor_kit.py                      # 1~4 全做，产物输出到仓库 tmp/router-monitoring-build/
   python3 build_router_monitor_kit.py --output-dir <目录>   # 指定产物目录
-  python3 build_router_monitor_kit.py --definitions-only    # 只做 1~3（刷新开发目录里的定义与模板，不打包）
-  python3 build_router_monitor_kit.py --check               # 只做 5（不写任何文件）
+  python3 build_router_monitor_kit.py --definitions-only    # 只做 1~2（刷新开发目录里的定义与积木文件，不打包）
+  python3 build_router_monitor_kit.py --check               # 只做 4 里对开发目录的校验（不写任何文件）
 
 退出码：0 成功；1 校验失败或文件缺失；2 参数错误。
-不连接任何环境；只写开发目录和输出目录。
+不连接任何环境；只写开发目录、输出目录和 hub/alert-policy/conditions/ 下的积木文件。
 """
 import argparse
 import hashlib
 import json
 import os
-import shutil
 import stat
 import subprocess
 import sys
 import zipfile
 from pathlib import Path
 
-try:
-    from openpyxl import load_workbook
-except ImportError:  # pragma: no cover
-    load_workbook = None
-
-sys.path.insert(0, str(Path(__file__).resolve().parent))      # 让构建脚本能 import 同目录的 alert_status_and、optical_state
+sys.path.insert(0, str(Path(__file__).resolve().parent))      # 让构建脚本能 import 同目录的 alert_pieces、alert_status_and、optical_state
+import alert_pieces
 import alert_status_and
 import optical_state
 
@@ -57,30 +53,35 @@ VALIDATOR = BASE_DIR / "scripts/validate_monitor_kit.py"
 KIT_NAME = "路由器监控"
 VERSION = "1.4.7"
 OBJECT_ID = "ROUTER@ONEMODEL"
-ALERT_JSON = KIT / "alertRule" / (KIT_NAME + ".json")
-XLSX_BASE = KIT / "alertRule" / (KIT_NAME + "_告警规则模板.base.xlsx")
-XLSX_OUT = KIT / ("%s_告警规则模板_%s.xlsx" % (KIT_NAME, VERSION))
-# 端口状态这组条件（关系为且）：并进常规阈值那条规则，是规则的第二组条件策略
+SOURCE = "build_router_monitor_kit.py"
+DEFAULT_OUTPUT = REPO_ROOT / "tmp" / "router-monitoring-build"
+# 告警条件积木：hub/alert-policy/conditions/告警条件_路由器监控.txt，一个文件两段
+REGULAR_PIECE_NAME = "路由器监控-常规阈值"
+PORT_PIECE_NAME = "路由器监控-端口状态"
+PIECE_NOTES = [
+    u"告警策略积木：%s（%s）" % (KIT_NAME, OBJECT_ID),
+    u"来源：套件「%s」%s；由 development/scripts/%s 生成，不要手改——改条件请改构建脚本后重新构建。" % (KIT_NAME, VERSION, SOURCE),
+    u"导入：平台工具「告警策略积木导入」，操作类型先选「预览」看计划、再选「导入」，把本文件内容整段粘贴到「积木文本」。",
+    u"组合：导入后到「告警规则」编辑页 → 添加策略 → 绑定已有策略 → 按名称选择。",
+    u"字段与写法：formats/alert-kit/alert-policy-pieces.yaml",
+]
+# 端口状态这组条件（关系为且）：状态码发生变化 且 实际状态不等于正常值
 PORT_STATUS_METRIC = "m_port_oper_status"                  # 状态码（数值）
 PORT_STATE_METRIC = "m_port_oper_state"                   # 实际状态（文本）
 PORT_STATE_NORMAL = "up"                                 # 实际状态的正常值
 PORT_STATUS_LEVELS = ("warning", "critical")              # 沿用原「端口运行状态变化」条件的级别
-PORT_STRATEGY_NAME = "路由器端口状态告警规则"
-PORT_STRATEGY_NAME_FORMAT = "{objectName}端口状态告警策略"
-PORT_STRATEGY_DESCRIPTION = (
+PORT_DESCRIPTION = (
     "路由器端口状态告警（条件关系：且）：端口运行状态码（m_port_oper_status）发生变化（突增突降），"
     "且 端口实际状态（m_port_oper_state）不等于 up 时告警。只在端口变成非正常状态时报；一直 down 的端口不报，"
     "端口恢复 up 也不报。连续 1 点命中 1 点触发；不自动恢复，须人工确认关闭。级别 warning、critical。"
 )
-DEFAULT_OUTPUT = REPO_ROOT / "tmp" / "router-monitoring-build"
-# 进包文件（显式清单：开发目录里的 xlsx、缓存等不会被打进包）
+# 进包文件（显式清单：开发目录里的缓存等不会被打进包；新流程的套件包不再放 alertRule）
 PACKAGE_FILES = (
     "plugin.yaml", "package.conf.yaml", "origin_metric.json", "alias_metric.json", "metric_set.json",
-    "readme", "resource_discovery_define.json", "ROUTER@ONEMODEL.json",
-    "alertRule/%s.json" % KIT_NAME, "dashboard/概览.json", "dashboard/端口状态.json",
+    "readme", "resource_discovery_define.json", "ROUTER@ONEMODEL.json", "dashboard/概览.json", "dashboard/端口状态.json",
     "src/%s.py" % KIT_NAME, "src/%s.orig" % KIT_NAME,
 )
-PACKAGE_DIRS = ("", "alertRule", "dashboard", "src")
+PACKAGE_DIRS = ("", "dashboard", "src")
 D_IP = {"dimDisplayName": "设备IP", "dimName": "ip", "isArray": False, "originDimName": "ip"}
 D_PORT = {"dimDisplayName": "端口名称", "dimName": "port_name", "isArray": False, "originDimName": "port_name"}
 SET_REACH = "可达性指标"
@@ -172,7 +173,7 @@ def alias_entry(key, display, unit, labels, metric_set, description, data_type="
 
 
 # ---------------------------------------------------------------------------
-# 新增告警条件（单一事实源）。阈值取 Zabbix 华为/Brocade 口径，级别只用 warning/critical。
+# 告警条件（单一事实源）。阈值取 Zabbix 华为/Brocade 口径，级别只用 warning/critical。
 # ---------------------------------------------------------------------------
 def _condition(metric, ctype, levels, count, window, recover):
     return {"alertCount": count, "alertDims": None, "mode": "static", "recoverCount": recover, "type": ctype,
@@ -204,18 +205,47 @@ def new_conditions():
     ]
 
 
-NEW_ALERT_NAMES = [condition["metricName"] for condition, _source in new_conditions()]
-RULE_DESCRIPTION = (
-    "%s 模型全部实例；一条规则两组条件策略：常规阈值（或，17 条，不含端口运行状态）与端口状态"
-    "（且：端口运行状态码发生变化 且 端口实际状态不等于 up）。" % OBJECT_ID
+# ---------------------------------------------------------------------------
+# 套件原有的 5 条常规条件（CPU、内存、温度、风扇、电源），逐字段照抄自 1.3.3 基线的包内规则
+# （tests/monitor-kits/fixtures/router/baseline_alertRule_v1.3.3.json 的前 5 条；基线第 6 条「端口运行状态」
+# 1.4.3 起移出常规条件，改成端口状态那段积木）。以前构建时从 alertRule/路由器监控.json 里读出来再追加新条件，
+# 规则 JSON 随包内 alertRule 一起去掉后，这 5 条搬成常量，仍然只在本脚本定义一次。
+# ---------------------------------------------------------------------------
+EXISTING_CONDITIONS = (
+    {"alertCount": 3, "alertDims": None, "comparators": [
+        {"level": "info", "threshold": 60, "displayThreshold": 60, "tolerance": 0, "type": "bigger_than"},
+        {"level": "warning", "threshold": 70, "displayThreshold": 70, "tolerance": 0, "type": "bigger_than"},
+        {"level": "critical", "threshold": 90, "displayThreshold": 90, "tolerance": 0, "type": "bigger_than"}],
+     "detectWindow": 3, "metricName": "snmp_netware_cpu_utilization", "mode": "static", "recoverCount": 1, "type": "bigger_than"},
+    {"alertCount": 3, "alertDims": None, "comparators": [
+        {"level": "info", "threshold": 70, "displayThreshold": 70, "tolerance": 0, "type": "bigger_than"},
+        {"level": "warning", "threshold": 80, "displayThreshold": 80, "tolerance": 0, "type": "bigger_than"},
+        {"level": "critical", "threshold": 90, "displayThreshold": 90, "tolerance": 0, "type": "bigger_than"}],
+     "detectWindow": 3, "metricName": "snmp_netware_memory_utilization", "mode": "static", "recoverCount": 1, "type": "bigger_than"},
+    {"alertCount": 3, "alertDims": None, "comparators": [
+        {"level": "warning", "threshold": 60, "displayThreshold": 60, "tolerance": 0, "type": "bigger_than"},
+        {"level": "critical", "threshold": 75, "displayThreshold": 75, "tolerance": 0, "type": "bigger_than"}],
+     "detectWindow": 3, "metricName": "snmp_netware_temperature_val", "mode": "static", "recoverCount": 1, "type": "bigger_than"},
+    {"alertCount": 1, "alertDims": [], "comparators": [
+        {"displayThreshold": [None, None], "displayUnit": "", "level": "warning",
+         "params": [{"key": "offset", "value": 0}, {"key": "window", "value": 8}], "threshold": [None, None], "tolerance": 0},
+        {"displayThreshold": [None, None], "displayUnit": "", "level": "critical",
+         "params": [{"key": "offset", "value": 0}, {"key": "window", "value": 8}], "threshold": [None, None], "tolerance": 0}],
+     "detectWindow": 1, "metricName": "snmp_netware_fan_status", "mode": "static", "recoverCount": 0, "type": "diff"},
+    {"alertCount": 1, "alertDims": [], "comparators": [
+        {"displayThreshold": [None, None], "displayUnit": "", "level": "warning",
+         "params": [{"key": "offset", "value": 0}, {"key": "window", "value": 8}], "threshold": [None, None], "tolerance": 0},
+        {"displayThreshold": [None, None], "displayUnit": "", "level": "critical",
+         "params": [{"key": "offset", "value": 0}, {"key": "window", "value": 8}], "threshold": [None, None], "tolerance": 0}],
+     "detectWindow": 1, "metricName": "snmp_netware_power_status", "mode": "static", "recoverCount": 0, "type": "diff"},
 )
-XLSX_DESCRIPTION = (
+REGULAR_DESCRIPTION = (
     "路由器监控常规阈值策略（条件关系：或，任一条件命中即报；不含端口运行状态）。"
     "前 5 条为套件原有条件（CPU 60/70/90、内存 70/80/90、温度 60/75、风扇/电源状态变化），"
     "后 12 条对齐 Zabbix 现网模板（华为/Brocade 口径）：Ping 连续 3 次不可达严重、丢包率>20%、平均往返时延>500ms；"
     "SNMP 连续 3 点不可达；运行时长<600 秒（重启）；端口入/出带宽利用率>90%、入/出错误率>2 个/秒；端口半双工；"
     "接收/发送光功率<-15dBm。阈值类均为连续 3 点触发、1 点恢复。"
-    "端口运行状态的变化告警是本规则的另一组条件策略「路由器端口状态告警规则」（条件关系：且）。"
+    "端口运行状态的变化告警是另一段积木「" + PORT_PIECE_NAME + "」（条件关系：且）。"
 )
 
 
@@ -252,24 +282,6 @@ def sync_metrics():
     return len(origin), len(alias), len(sets)
 
 
-def sync_alert_json():
-    """常规阈值这组条件（关系为或）：套件原有条件去掉端口运行状态，再追加对齐 Zabbix 的 12 条。
-
-    只改规则里第一组（关系为或）条件策略；端口状态那组（关系为且）由 sync_status_strategies() 并入。
-    """
-    data = load_json(ALERT_JSON)
-    strategy = [item for item in data["alertConditionStrategy"] if (item.get("conditionsOperator") or "or") == "or"][0]
-    existing = [row for row in strategy["multiConditions"]
-                if row.get("metricName") not in NEW_ALERT_NAMES and row.get("metricName") != PORT_STATUS_METRIC]
-    conditions = existing + [condition for condition, _source in new_conditions()]
-    strategy["multiConditions"] = conditions
-    # 先把「且」策略摘出去，保证重复运行时 sync_status_strategies() 总是从「只有或策略」的状态开始
-    data["alertConditionStrategy"] = [item for item in data["alertConditionStrategy"]
-                                     if (item.get("conditionsOperator") or "or") == "or"]
-    ALERT_JSON.write_text(json.dumps(data, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-    return len(existing), len(conditions)
-
-
 def alias_row(name):
     row = [item for item in load_json(KIT / "alias_metric.json") if item["name"] == name]
     if not row:
@@ -277,43 +289,50 @@ def alias_row(name):
     return row[0]
 
 
+def regular_conditions():
+    """常规阈值这组条件（关系为或）：套件原有 5 条 + 对齐 Zabbix 的 12 条。每次都返回新对象，调用方改不到常量。"""
+    return json.loads(json.dumps(list(EXISTING_CONDITIONS))) + [condition for condition, _source in new_conditions()]
+
+
+def regular_strategy():
+    """常规阈值那段积木对应的条件策略（关系为或）。"""
+    return {
+        "name": REGULAR_PIECE_NAME, "objectId": OBJECT_ID, "conditionType": "metricThreshold", "conditionsOperator": "or",
+        "alertInterval": alert_status_and.ALERT_INTERVAL,
+        "effectiveTime": json.loads(json.dumps(alert_status_and.EFFECTIVE_TIME)),
+        "eventFilterQuery": json.loads(json.dumps(alert_status_and.EVENT_FILTER)),
+        "upgradeCondition": {"enable": False},
+        "description": REGULAR_DESCRIPTION,
+        "multiConditions": regular_conditions(),
+    }
+
+
 def port_status_strategy():
     """端口状态这组条件（关系为且）：状态码发生变化 且 实际状态不等于 up。
 
     两个条件落在两个指标上（m_port_oper_status 数值、m_port_oper_state 文本）——平台对同一指标只保留一个条件。
-    显示名、维度取自套件的别名指标定义；生效时间、告警间隔与常规阈值那组相同。
+    显示名、维度取自套件的别名指标定义；生效时间、告警间隔与常规阈值那段相同。
     """
-    regular = [item for item in load_json(ALERT_JSON)["alertConditionStrategy"]
-               if (item.get("conditionsOperator") or "or") == "or"][0]
     code, state = alias_row(PORT_STATUS_METRIC), alias_row(PORT_STATE_METRIC)
     return alert_status_and.status_and_strategy(
         PORT_STATUS_METRIC, code["displayName"], code["dims"], PORT_STATE_METRIC, state["displayName"], state["dims"],
-        PORT_STATE_NORMAL, PORT_STATUS_LEVELS, OBJECT_ID, PORT_STRATEGY_NAME,
-        effective_time=regular["effectiveTime"], alert_interval=regular["alertInterval"])
+        PORT_STATE_NORMAL, PORT_STATUS_LEVELS, OBJECT_ID, PORT_PIECE_NAME, description=PORT_DESCRIPTION)
 
 
-def sync_status_strategies():
-    """把端口状态这组条件（关系为且）并进规则：规则里已有的「且」策略被替换，「或」策略保留。须在 sync_alert_json() 之后调用。"""
-    rule = alert_status_and.merge_into_rule(load_json(ALERT_JSON), [port_status_strategy()])
-    ALERT_JSON.write_text(json.dumps(rule, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-    return rule
+def condition_pieces():
+    """两段告警条件积木（规范积木，import 工具的字段形态）：常规阈值（或）在前，端口状态（且）在后。"""
+    return [alert_pieces.condition_piece(strategy, kit=KIT_NAME, kit_version=VERSION, name=name, source=SOURCE)
+            for strategy, name in ((regular_strategy(), REGULAR_PIECE_NAME), (port_status_strategy(), PORT_PIECE_NAME))]
 
 
-def build_xlsx(conditions, strategy):
-    """告警模板：一个模板、一条规则、两行。第 3 行常规阈值（改 M3 条件策略描述、X3 规则描述、R3 条件，其它保持底版原值），
-    第 4 行端口状态。"""
-    if load_workbook is None:
-        raise SystemExit("缺少 openpyxl：pip install -i https://pypi.tuna.tsinghua.edu.cn/simple openpyxl")
-    return alert_status_and.write_rule_xlsx(
-        XLSX_BASE, XLSX_OUT,
-        {"M": XLSX_DESCRIPTION, "X": RULE_DESCRIPTION, "R": json.dumps(conditions, ensure_ascii=False, separators=(",", ":"))},
-        [(strategy, PORT_STRATEGY_NAME_FORMAT, PORT_STRATEGY_DESCRIPTION)])
+def write_alert_pieces():
+    """写出积木文件 hub/alert-policy/conditions/告警条件_路由器监控.txt（整体重写，内容相同不写盘）。返回 (路径, 是否改动)。"""
+    return alert_pieces.write_pieces("condition", KIT_NAME, condition_pieces(), PIECE_NOTES)
 
 
 def pack(output_dir):
     output_dir.mkdir(parents=True, exist_ok=True)
     zip_path = output_dir / ("监控套件_%s_%s.zip" % (KIT_NAME, VERSION))
-    xlsx_path = output_dir / ("%s_告警规则模板_%s.xlsx" % (KIT_NAME, VERSION))
     tmp_path = zip_path.with_suffix(".zip.part")
     with zipfile.ZipFile(str(tmp_path), "w", zipfile.ZIP_DEFLATED) as archive:
         for folder in PACKAGE_DIRS:
@@ -328,10 +347,8 @@ def pack(output_dir):
             info.compress_type = zipfile.ZIP_DEFLATED
             archive.writestr(info, (KIT / rel).read_bytes())
     os.replace(str(tmp_path), str(zip_path))
-    shutil.copyfile(str(XLSX_OUT), str(xlsx_path))
-    for path in (zip_path, xlsx_path):
-        (output_dir / (path.name + ".sha256")).write_text("%s  %s\n" % (sha256_of(path), path.name), encoding="utf-8")
-    return zip_path, xlsx_path
+    (output_dir / (zip_path.name + ".sha256")).write_text("%s  %s\n" % (sha256_of(zip_path), zip_path.name), encoding="utf-8")
+    return zip_path
 
 
 def validate(target):
@@ -341,18 +358,23 @@ def validate(target):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(
-        description="构建「路由器监控」监控套件：指标定义、告警规则、告警模板 xlsx、ZIP 打包与校验",
+        description=u"构建「路由器监控」监控套件：指标定义、告警条件积木（hub/alert-policy/conditions/）、ZIP 打包与校验",
         epilog=(
-            "示例:\n"
-            "  python3 build_router_monitor_kit.py                                   # 全流程，产物在 tmp/router-monitoring-build/\n"
-            "  python3 build_router_monitor_kit.py --output-dir /path/to/out         # 指定产物目录\n"
-            "  python3 build_router_monitor_kit.py --definitions-only                # 只刷新开发目录里的定义、告警 JSON 与 xlsx\n"
-            "  python3 build_router_monitor_kit.py --check                           # 只校验开发目录\n"
+            u"示例:\n"
+            u"  python3 build_router_monitor_kit.py                                   # 全流程，产物在 tmp/router-monitoring-build/\n"
+            u"  python3 build_router_monitor_kit.py --output-dir /path/to/out         # 指定产物目录\n"
+            u"  python3 build_router_monitor_kit.py --definitions-only                # 只刷新开发目录里的定义与积木文件，不打包\n"
+            u"  python3 build_router_monitor_kit.py --check                           # 只校验开发目录\n"
+            u"\n"
+            u"产物: 监控套件_路由器监控_%s.zip 与 .sha256；告警条件积木 hub/alert-policy/conditions/告警条件_路由器监控.txt\n"
+            u"      （两段：%s「或」17 条、%s「且」）；套件包里不带 alertRule\n"
+            u"退出码: 0 成功; 1 校验失败或文件缺失; 2 参数错误\n"
+            u"安全: 不连接任何环境；只写开发目录、输出目录和积木文件" % (VERSION, REGULAR_PIECE_NAME, PORT_PIECE_NAME)
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    parser.add_argument("--output-dir", default=str(DEFAULT_OUTPUT), help="ZIP / xlsx / sha256 的输出目录（默认：仓库 tmp/router-monitoring-build）")
-    parser.add_argument("--definitions-only", action="store_true", help="只生成指标定义、告警 JSON 与 xlsx，不打包")
+    parser.add_argument("--output-dir", default=str(DEFAULT_OUTPUT), help="ZIP 与 .sha256 的输出目录（默认：仓库 tmp/router-monitoring-build）")
+    parser.add_argument("--definitions-only", action="store_true", help="只生成指标定义与告警条件积木，不打包")
     parser.add_argument("--check", action="store_true", help="只校验开发目录，不写任何文件")
     parser.add_argument("--version", action="version", version="%(prog)s " + VERSION)
     args = parser.parse_args(argv)
@@ -360,24 +382,15 @@ def main(argv=None):
         code, text = validate(KIT)
         print(text)
         return 0 if code == 0 else 1
-    if load_workbook is None:
-        print("缺少 openpyxl：pip install -i https://pypi.tuna.tsinghua.edu.cn/simple openpyxl", file=sys.stderr)
-        return 1
-    if not XLSX_BASE.exists():
-        print("缺少告警模板底版: %s" % XLSX_BASE, file=sys.stderr)
-        return 1
     origin_count, alias_count, set_count = sync_metrics()
-    existing, total = sync_alert_json()
-    rule = sync_status_strategies()
-    strategies = rule["alertConditionStrategy"]
-    conditions = [item for item in strategies if item["conditionsOperator"] == "or"][0]["multiConditions"]
-    xlsx = build_xlsx(conditions, [item for item in strategies if item["conditionsOperator"] == "and"][0])
+    pieces_path, changed = write_alert_pieces()
     print("指标: origin=%d alias=%d metricSets=%d（新增 %d）" % (origin_count, alias_count, set_count, len(METRICS)))
-    print("告警: 一条规则 %d 组条件策略 → %s" % (len(strategies), ALERT_JSON))
-    print("告警:   常规阈值 %d 条（套件原有 %d 条 + 对齐 Zabbix 新增 %d 条，条件关系「或」）" % (total, existing, total - existing))
-    print("告警:   端口状态 1 组（%s 突增突降 且 %s 不等于 %s，条件关系「且」）"
-          % (PORT_STATUS_METRIC, PORT_STATE_METRIC, PORT_STATE_NORMAL))
-    print("模板: %s（第 3 行常规阈值，第 4 行端口状态）" % xlsx)
+    print("告警: 积木 %s（%s）" % (pieces_path, "已更新" if changed else "内容未变"))
+    regular = regular_conditions()
+    print("告警:   %s %d 条（套件原有 %d 条 + 对齐 Zabbix 新增 %d 条，条件关系「或」）"
+          % (REGULAR_PIECE_NAME, len(regular), len(EXISTING_CONDITIONS), len(regular) - len(EXISTING_CONDITIONS)))
+    print("告警:   %s 1 组（%s 突增突降 且 %s 不等于 %s，条件关系「且」）"
+          % (PORT_PIECE_NAME, PORT_STATUS_METRIC, PORT_STATE_METRIC, PORT_STATE_NORMAL))
     code, text = validate(KIT)
     print(text)
     if code != 0:
@@ -385,13 +398,12 @@ def main(argv=None):
     if args.definitions_only:
         return 0
     output_dir = Path(args.output_dir)
-    zip_path, xlsx_path = pack(output_dir)
+    zip_path = pack(output_dir)
     code, text = validate(zip_path)
     print(text)
     if code != 0:
         return 1
-    for path in (zip_path, xlsx_path):
-        print("%s  %s  (%d bytes)" % (sha256_of(path), path, path.stat().st_size))
+    print("%s  %s  (%d bytes)" % (sha256_of(zip_path), zip_path, zip_path.stat().st_size))
     return 0
 
 

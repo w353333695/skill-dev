@@ -4,7 +4,7 @@ Oracle监控套件
 
 ## 适用范围
 
-通过 sqlplus 连接 Oracle（执行节点可以是数据库主机，也可以是只装了 Oracle 19c 客户端的远程主机），采集监听器、实例、会话、系统指标、PGA/SGA、快速恢复区、数据库/PDB、归档、表空间、ASM 磁盘组、监控账号和告警日志关键字，共 120 个原始指标、17 个指标集。指标与告警阈值逐条对齐 Zabbix 的 6 个 Oracle 模板，详见配套《Oracle监控_Zabbix指标阈值比对表_0.1.5.xlsx》。
+通过 sqlplus 连接 Oracle（执行节点可以是数据库主机，也可以是只装了 Oracle 19c 客户端的远程主机），采集监听器、实例、会话、系统指标、PGA/SGA、快速恢复区、数据库/PDB、归档、表空间、ASM 磁盘组、监控账号和告警日志关键字，共 120 个原始指标、17 个指标集。指标与告警阈值逐条对齐 Zabbix 的 6 个 Oracle 模板，逐条对应关系见 `development/scripts/build_oracle_monitor_kit.py` 的 RULES（每条规则带 Zabbix 匹配串与说明），`python3 development/scripts/build_oracle_monitor_kit.py --compare` 可打印文本版的比对表。
 
 ## 多实例发现：实例名、执行用户、端口取自进程
 
@@ -41,7 +41,7 @@ GRANT SELECT ON sys.v_$active_session_history, sys.v_$osstat TO zabbix_mon;    -
 
 没有 `SELECT_CATALOG_ROLE` 时需要逐个授权 `v$` / `gv$` 视图。哪一段没授权只影响那一段的指标：`Oracle-查询失败段数` 大于 0，DEBUG 诊断里直接给出可执行的授权语句（已按任务里的账号名填好）。
 
-4. 采集周期建议 60 秒：告警模板的阈值类条件按「连续 3 点」窗口，即持续 3 分钟触发；Zabbix 对应条件是 5 分钟窗口，套件触发更早、阈值相同，不会少报。采集周期改成 5 分钟则窗口变为 15 分钟。
+4. 采集周期建议 60 秒：告警条件的阈值类条件按「连续 3 点」窗口，即持续 3 分钟触发；Zabbix 对应条件是 5 分钟窗口，套件触发更早、阈值相同，不会少报。采集周期改成 5 分钟则窗口变为 15 分钟。
 
 ## 参数
 
@@ -81,7 +81,7 @@ GRANT SELECT ON sys.v_$active_session_history, sys.v_$osstat TO zabbix_mon;    -
   `serviceName`「服务名」、`destName`「归档目标」、`diskGroup`「磁盘组」、`tablespace`「表空间」、`racNode`「RAC节点」。
   平台的指标列表和告警里的维度名显示的就是这个显示名；采集逻辑、指标和告警条件都没有变。
 
-告警模板《Oracle监控_告警规则模板_0.1.6.xlsx》在「管理端 → 事件中心 → 告警规则 → Excel 导入」使用；阈值逐条对齐 Zabbix（表空间 90/95、分配占比 90、ASM 90/95、会话/进程/数据文件使用率 80%、PGA 90%、并发 80%、锁会话 20%、长锁 >3、共享池空闲 <5%、可切换 REDO <3、运行时长 <10 分钟、密码到期 <7 天、税务节点连接数 200/3000 与表空间剩余 30GB/10GB、10 类日志关键字），模板说明中标注「补充」的条件为 Zabbix 之外的策略，上线前请按业务调整。
+告警内容以告警策略积木交付，不在套件包里：`hub/alert-policy/conditions/告警条件_Oracle监控.txt`（模型 `ORACLE@ONEMODEL`，一段「Oracle监控-常规阈值」，条件关系「或」，55 条；由 `development/scripts/build_oracle_monitor_kit.py` 生成）。导入：平台工具「告警策略积木导入」，操作类型先选「预览」看计划、再选「导入」，把文件内容整段粘贴到「积木文本」（套件要先导入并激活）；绑定：事件中心 → 告警规则 → 编辑 `ORACLE@ONEMODEL` 模型的规则 → 添加策略 → 绑定已有策略 → 选「Oracle监控-常规阈值」。阈值逐条对齐 Zabbix（表空间 90/95、分配占比 90、ASM 90/95、会话/进程/数据文件使用率 80%、PGA 90%、并发 80%、锁会话 20%、长锁 >3、共享池空闲 <5%、可切换 REDO <3、运行时长 <10 分钟、密码到期 <7 天、税务节点连接数 200/3000 与表空间剩余 30GB/10GB、10 类日志关键字），构建脚本 RULES 里标注「补充」的条件为 Zabbix 之外的策略，上线前请按业务调整（改脚本后重新构建，不要手改积木文件）。
 
 ## 排障
 

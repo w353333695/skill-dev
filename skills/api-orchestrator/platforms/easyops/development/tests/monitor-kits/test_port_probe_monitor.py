@@ -582,8 +582,9 @@ class Package(unittest.TestCase):
 
     def test_layout_and_permissions(self):
         names = [entry.filename for entry in self.entries]
-        self.assertEqual(names[:5], [KIT_NAME + "/", KIT_NAME + "/alertRule/", KIT_NAME + "/dashboard/",
-                                     KIT_NAME + "/pic/", KIT_NAME + "/src/"])           # 目录条目全部在文件之前
+        self.assertEqual(names[:4], [KIT_NAME + "/", KIT_NAME + "/dashboard/",                 # 目录条目全部在文件之前；没有 alertRule/
+                                     KIT_NAME + "/pic/", KIT_NAME + "/src/"])
+        self.assertFalse([name for name in names if "alertRule" in name], names)                # 新流程的套件包不再随包带告警规则
         directories = {name for name in names if name.endswith("/")}
         for name in names:
             self.assertTrue(name.startswith(KIT_NAME + "/"), name)
@@ -619,9 +620,16 @@ class Package(unittest.TestCase):
             self.assertIn("(version=%s, metrics=4, metricSets=1)" % VERSION, result.stdout)
 
     def test_hub_package_matches_rebuild(self):
+        """hub 里的成品是 2026-12-31 之前打的，多一个空的 alertRule/ 目录条目（新流程的套件包不再带）；除此之外与新构建逐条目相同。
+        成品重新 --install 之后两者应逐字节一致。"""
         if not HUB_ZIP.exists():
             self.skipTest("Hub 里还没有 %s（运行 build_port_probe_monitor_kit.py --install）" % HUB_ZIP.name)
-        self.assertEqual(self.build.sha256_of(HUB_ZIP), self.build.sha256_of(self.zip_path))
+        with zipfile.ZipFile(str(HUB_ZIP)) as archive:
+            hub = [(item.filename, archive.read(item.filename) if not item.filename.endswith("/") else b"")
+                   for item in archive.infolist() if item.filename != KIT_NAME + "/alertRule/"]
+        with zipfile.ZipFile(str(self.zip_path)) as archive:
+            fresh = [(item.filename, archive.read(item.filename) if not item.filename.endswith("/") else b"") for item in archive.infolist()]
+        self.assertEqual(hub, fresh)
 
 
 if __name__ == "__main__":

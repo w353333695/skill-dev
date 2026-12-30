@@ -328,10 +328,35 @@ class PackageTests(unittest.TestCase):
             self.assertTrue(set(alias["originalMetrics"]).issubset(origins))
             expected = set(tag["name"] for key in alias["originalMetrics"] for tag in origins[key]["tagDefine"])
             self.assertEqual(expected, set(dim["originDimName"] for dim in alias["dims"]))
-        template = os.path.join(ROOT, u"物理服务器IPMI告警规则模板.xlsx")
-        self.assertTrue(os.path.isfile(template))
-        with open(template, "rb") as stream:
-            self.assertEqual(stream.read(2), b"PK")
+        # 告警内容以积木交付，不在套件包里：包里既没有 alertRule，也没有告警规则模板 xlsx
+        self.assertFalse(os.path.exists(os.path.join(ROOT, "alertRule")))
+        self.assertFalse([name for name in os.listdir(monitor.text(ROOT)) if name.endswith(".xlsx")])
+
+    def test_alert_conditions_in_piece_match_the_retired_template(self):
+        """对账：积木「物理服务器IPMI监控-常规阈值」的 5 条 diff 条件 = 退役前的告警规则模板 xlsx（R3）里的 5 条，
+        指标、比较方式、阈值、窗口 / 命中 / 恢复逐条相同；策略级：条件关系「或」、告警间隔 60、全周全天。"""
+        development = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))   # .../development
+        sys.path.insert(0, os.path.join(development, "scripts"))
+        try:
+            import alert_pieces
+        finally:
+            sys.path.pop(0)
+        pieces = alert_pieces.read_pieces(os.path.join(os.path.dirname(development), "hub", "alert-policy", "conditions", u"告警条件_物理服务器IPMI监控.txt"))
+        self.assertEqual([(piece["kind"], piece["name"]) for piece, warnings in pieces], [("condition", u"物理服务器IPMI监控-常规阈值")])
+        piece, warnings = pieces[0]
+        self.assertEqual(warnings, [])
+        self.assertEqual((piece["object_id"], piece["operator"], piece["interval"], piece.get("effective_time")), ("PHYSICAL_SERVER@ONEMODEL", "or", 60, "all"))
+        self.assertEqual((piece["kit"], piece["kit_version"], piece["source"]), (u"物理服务器IPMI监控", "0.1.5", "build_ipmi_monitor_kit.py"))
+        # (指标, 比较器, 第一档阈值, 命中, 恢复, 窗口, [(级别, 阈值)…], diff 参数)：五条都是不带参数、1 点恢复的 diff
+        rows = [(c["metric"], c["comparator"], c["thresholds"][0]["value"], c.get("count"), c.get("recover"), c.get("window"),
+                 [(t["level"], t["value"]) for t in c["thresholds"]], tuple(sorted((c.get("params") or {}).items()))) for c in piece["conditions"]]
+        expected = [(metric, "diff", [None, None], 1, 1, 1, [("warning", [None, None])], ())
+                    for metric in ("physical_ipmi_available", "physical_ipmi_sensor_available", "physical_ipmi_sensor_health",
+                                   "physical_ipmi_collect_complete", "physical_ipmi_power_on")]
+        self.assertEqual(rows, expected)
+        names = set(row["name"] for row in json.load(io.open(os.path.join(ROOT, "alias_metric.json"), encoding="utf-8")))
+        for cond in piece["conditions"]:
+            self.assertIn(cond["metric"], names, cond["metric"])
 
     def test_arch_bundles_are_identical_and_pure(self):
         bundles = []

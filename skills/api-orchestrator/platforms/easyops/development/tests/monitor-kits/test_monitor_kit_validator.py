@@ -1,5 +1,9 @@
 import importlib.util
 import json
+import shutil
+import stat
+import subprocess
+import sys
 import tempfile
 import unittest
 import zipfile
@@ -15,6 +19,21 @@ def validator():
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
+
+
+def zip_kit(root, target, top):
+    """把套件目录打成 ZIP：单根目录 top（须等于 plugin.yaml 的 name）、目录条目先于文件（校验器对 ZIP 的结构要求）。"""
+    root = Path(root)
+    with zipfile.ZipFile(str(target), "w") as archive:
+        directories = [root] + sorted(path for path in root.rglob("*") if path.is_dir())
+        files = sorted(path for path in root.rglob("*") if path.is_file())
+        for path in directories + files:
+            relative = path.relative_to(root).as_posix()
+            name = top + ("" if relative == "." else "/" + relative)
+            info = zipfile.ZipInfo(name + ("/" if path.is_dir() else ""), (1980, 1, 1, 0, 0, 0))
+            info.external_attr = (stat.S_IFDIR | 0o755 if path.is_dir() else stat.S_IFREG | 0o664) << 16
+            archive.writestr(info, b"" if path.is_dir() else path.read_bytes())
+    return target
 
 
 class MonitorKitValidatorTests(unittest.TestCase):
@@ -316,6 +335,71 @@ class MonitorKitValidatorTests(unittest.TestCase):
     def test_or_strategy_must_not_carry_and_conditions(self):
         """or 规则的形态与 and 不同：条件带比较器、不带 andConditions；混写会被平台当成另一种形态解析错。"""
         self.check_and(lambda s: s.__setitem__("conditionsOperator", "or"), "却带了 andConditions")
+
+    # ---- 包内 alertRule 的提醒（2026-12-31：新流程的套件包不再随包带告警规则，存量成品包还带）----
+    def run_cli(self, target, cwd):
+        return subprocess.run([sys.executable, str(VALIDATOR), str(target)], cwd=str(cwd), capture_output=True, text=True)
+
+    def test_alert_rule_reminder_is_printed_after_result_and_is_not_a_failure(self):
+        """包里有 alertRule/ 时校验通过，并在结果行后面多打一行提醒（不算失败）；去掉 alertRule/ 后不再提醒。"""
+        module = validator()
+        with tempfile.TemporaryDirectory(dir=WORKTREE_ROOT / ".local") as temporary:
+            root = Path(temporary) / "kit"
+            root.mkdir()
+            self.write_metricbeat_kit(root, "snmp_netware_cpu_utilization")
+            self.assertTrue(module.has_alert_rule(root))
+            result = self.run_cli(root, temporary)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(result.stderr, "")
+            lines = result.stdout.rstrip("\n").split("\n")
+            self.assertEqual(len(lines), 2, result.stdout)
+            self.assertTrue(lines[0].startswith("目录校验通过"), lines[0])
+            self.assertEqual(lines[1], module.ALERT_RULE_REMINDER)
+            for needle in ("提醒：包内带有 alertRule", "新流程的套件包不再随包带告警规则", "告警内容以积木交付",
+                           "formats/alert-kit/alert-policy-pieces.yaml", "存量套件下次升版时去掉"):
+                self.assertIn(needle, lines[1], needle)
+            # ZIP 也一样：提醒行跟在结果行后面，退出码仍是 0
+            package = zip_kit(root, Path(temporary) / "监控套件_test-kit_1.2.0.zip", "test-kit")
+            result = self.run_cli(package, temporary)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(result.stdout.rstrip("\n").split("\n"), lines)
+            self.assertTrue(module.has_alert_rule(package))
+            # 去掉 alertRule/（新流程的套件包）：只有结果行，没有提醒
+            shutil.rmtree(str(root / "alertRule"))
+            package = zip_kit(root, Path(temporary) / "监控套件_test-kit_1.2.1.zip", "test-kit")
+            for target in (root, package):
+                self.assertFalse(module.has_alert_rule(target))
+                result = self.run_cli(target, temporary)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertTrue(result.stdout.startswith("目录校验通过"), result.stdout)
+                self.assertNotIn("alertRule", result.stdout)
+                self.assertEqual(result.stdout.count("\n"), 1, result.stdout)
+
+    def test_alert_rule_content_is_still_validated_when_present(self):
+        """存量成品包还带 alertRule：内容校验保留——条件引用了未定义指标照样不通过，这时也不打提醒。"""
+        module = validator()
+        self.assertEqual(module.ALERT_RULE_REMINDER,
+                         "提醒：包内带有 alertRule——新流程的套件包不再随包带告警规则，告警内容以积木交付"
+                         "（formats/alert-kit/alert-policy-pieces.yaml）；存量套件下次升版时去掉。")
+        with tempfile.TemporaryDirectory(dir=WORKTREE_ROOT / ".local") as temporary:
+            root = Path(temporary) / "kit"
+            root.mkdir()
+            self.write_metricbeat_kit(root, "snmp_netware_not_defined_anywhere")
+            result = self.run_cli(root, temporary)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("校验失败: /", result.stderr)
+            self.assertIn("引用了未定义指标", result.stderr)
+            self.assertNotIn("提醒", result.stdout + result.stderr)
+
+    def test_cli_help_and_version(self):
+        result = subprocess.run([sys.executable, str(VALIDATOR), "-h"], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0)
+        for needle in ("套件目录或 ZIP", "alertRule", "提醒", "示例", "退出码", "--version", ".monitor-kit-validation"):
+            self.assertIn(needle, result.stdout, needle)
+        self.assertNotIn("xlsx", result.stdout)
+        result = subprocess.run([sys.executable, str(VALIDATOR), "--version"], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0)
+        self.assertEqual(result.stdout.strip(), "validate_monitor_kit.py " + validator().VERSION)
 
 
 class DisplayNameChineseTests(unittest.TestCase):

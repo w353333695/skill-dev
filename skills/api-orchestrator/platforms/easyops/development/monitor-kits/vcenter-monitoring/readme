@@ -68,8 +68,11 @@ DEBUG 模式（跨环境排障专用）：诊断日志全程内存缓冲，采�
 缺失指标清单、局部 WARN 与完整脱敏 traceback、最终输出统计。排障完成后恢复默认 ERROR。
 
 七、告警
-告警规则模板 vCenter监控_告警规则模板.xlsx 采用 Hub 统一 xlsx 格式，通过事件中心
-告警规则 Excel 导入入口使用；阈值与严重度对齐现网 Zabbix（见 sources.md）：
+告警内容以积木交付：hub/alert-policy/conditions/告警条件_vCenter监控.txt（积木「vCenter监控-常规阈值」，16 个条件）。
+2026-12-31 由原来的告警规则模板 vCenter监控_告警规则模板_0.1.15.xlsx 迁出，内容逐条未变；xlsx 已退役
+（hub 里不再放告警规则模板，也不再走事件中心的 Excel 导入），生成模板的 build-support/gen_alert_xlsx.py 已删除。
+阈值与严重度对齐现网 Zabbix（见 sources.md）：
 集群红色 Critical/黄色 Warning、存储空间使用率两档、存储读写延迟 1000ms、宿主机重启 10 分钟内
-Warning、连接断开 Average、虚拟机电源状态变化 diff。状态类规则用 diff，阈值类按模板单元格可调。
-模板随套件同版本交付，套件包内不含 alertRule JSON（避免 Excel 与 JSON 重复导入生成重复告警）。
+Warning、连接断开 Average、虚拟机电源状态变化 diff。状态类规则用 diff，阈值类直接在积木文件里改。
+套件包内不含 alertRule JSON，激活套件不会自动生成告警规则；导入积木、绑定到 CLOUD_PROVIDER@ONEMODEL 的告警规则的做法见
+hub/alert-policy/README.md，字段写法见 formats/alert-kit/alert-policy-pieces.yaml。

@@ -1,6 +1,8 @@
 # EasyOps hub 平台商店索引 —— 查重载体 + 变更日志（机制见 skill references/hub.md）
 # 类目语义: cmdb-kits=CMDB采集套件包 inspection-kits=巡检套件包(tar.gz)
-#   monitor-kits=监控套件包+配套告警规则模板(xlsx) scripts=已验证脚本成品（源码目录或压缩包）
+#   monitor-kits=监控套件包(zip；配套的告警规则模板 xlsx 已于 2026-12-31 退役，告警内容改为积木放 alert-policy)
+#   alert-policy=告警策略积木(.txt：监控目标 / 通知策略按模型，告警条件 / 指标丰富按套件；导入说明见 hub/alert-policy/README.md)
+#   scripts=已验证脚本成品（源码目录或压缩包）
 #   tools=autoops 工具成品 sso-adapter-providers=sso provider 成品
 #   itsm-service=ITSM 服务/流程交付包 custom-msg-sender=自定义消息发送器 other=未归类交付物
 # 收录门槛: 仅成品交付物；命名规范（2026-09-17 起）{类别}_{名称}_{版本}.{扩展名}，中文人类可读，
@@ -23,7 +25,7 @@ items:
   - id: vcenter-monitor-kit
     name: vCenter监控
     category: monitor-kits
-    files: [监控套件_vCenter监控_0.1.15.zip, vCenter监控_告警规则模板_0.1.15.xlsx]
+    files: [监控套件_vCenter监控_0.1.15.zip]
     version: "0.1.15"
     history:
       - {ver: "0.1.0", date: "2026-11-19", change: "初版：pyVmomi采集数据中心/集群/数据存储/宿主机/虚拟机35项关键状态与使用率指标，5指标集，维度vc→datacenter→cluster→存储/宿主/VM名动态枚举；地址默认$.url，账号密码任务手填（password加密）；告警xlsx对齐现网Zabbix阈值（存储空间85/95%、读写延迟1000ms、宿主机重启10分钟、集群红/黄）"}
@@ -42,25 +44,27 @@ items:
       - {ver: "0.1.13", date: "2026-11-24", change: "挂载匹配加固与诊断可见化：mount.key与遍历host的匹配从对象__eq__改为moId字符串比较（消除跨响应对象类异构时__eq__失效风险）；新增ds.mounts日志（每个dc的挂载存储数/挂载总数）与perf.resolved的ds_instances/ds_series_resolved计数——存储实例请求与响应命中两级可见"}
       - {ver: "0.1.14", date: "2026-11-24", change: "0.1.13真机判定表定案（ds.mounts全正常356实例请求带全/ds_series_resolved=0）→存储延迟数据源双轨：恢复Datastore实体300历史直查（ds_direct按MoRef返回，统计级别≥2的环境有数据）+保留宿主机视角20实时（ds_values按存储名跨挂载取max），collect侧双源合并取最大；真机当前vCenter统计级别默认1不采集该计数器（level≥2），升级级别后无需改代码自动恢复，readme标注环境要求"}
       - {ver: "0.1.15", date: "2026-11-25", change: "集群状态兜底3来源区分：0.1.14真机三集群全3（含健康集群）盲点——generalStatus属性缺失进missing清单（cluster.status_missing）、未知值（如gray）DEBUG记录原值与形态（cluster.status_unmapped），下轮日志即定论环境侧vCenter返回什么；其余指标无变化"}
+      - {ver: "0.1.15", date: "2026-12-31", change: 告警规则模板 xlsx 退役，告警内容改为积木 hub/alert-policy/conditions/告警条件_vCenter监控.txt（内容逐条未变）}
     scenario: vCenter云平台关键指标监控（集群/数据存储/宿主机/虚拟机三层维度动态枚举）
     notes: "关联CLOUD_PROVIDER@ONEMODEL（模型零修改，地址取$.url属性，模型当前无实例需部署方先建实例并填url）；agent py2内置pyVim/pyVmomi无需vendor。已完成demo环境(110.24)导入+激活核验：instanceId=6609e070e86b5，0.1.1回读status=enabled、参数5个，别名指标35/35落库中文名全覆盖，激活totalStatus=success且metricSet资源35项success，回读维度逐层继承正确。排障：任务参数logLevel=DEBUG跑一轮，前端任务输出直接复制诊断日志（COLLECT_ERROR:协议），排障完恢复ERROR。密码参数为password（string+isFromSecret/isEncrypt=true加密手填，配套隐藏secretName，对齐DM监控套件形态）。真机采集未验证：需部署方创建CLOUD_PROVIDER实例并配置vCenter地址与凭证后，创建采集任务验证。采集周期建议≥300秒。"
     added: "2026-11-19"
   - id: physical-server-ipmi-monitor-kit
     name: 物理服务器IPMI监控
     category: monitor-kits
-    files: [监控套件_物理服务器IPMI监控_0.1.5.zip, 物理服务器IPMI告警规则模板_0.1.5.xlsx]
+    files: [监控套件_物理服务器IPMI监控_0.1.5.zip]
     version: "0.1.5"
     history:
       - {ver: "0.1.1", date: "2026-11-11", change: "账密、BMC地址和KG改为CMDB实例属性动态参数，所有isEncrypt/isFromSecret关闭，password/kg使用password类型；创建任务时可替换$.路径"}
       - {ver: "0.1.4", date: "2026-11-12", change: "XLSX告警通知策略事件过滤类型改为all；全部参数保持string且关闭Secret及加密，不包含alertRule JSON"}
       - {ver: "0.1.5", date: "2026-12-24", change: "别名指标的维度显示名由英文改成中文：ip→设备IP、bmc_ip→BMC地址、sensor_id→传感器ID、sensor_name→传感器名称、sensor_type→传感器类型；采集逻辑、指标、告警规则不变；升级后用更新导入并重新激活套件；告警模板内容不变，文件名里的版本号对齐；hub 里 0.1.4 的 .sha256 文件随旧版移除；在 0.1.4 成品上原位改写，构建脚本同步改了"}
+      - {ver: "0.1.5", date: "2026-12-31", change: 告警规则模板 xlsx 退役，告警内容改为积木 hub/alert-policy/conditions/告警条件_物理服务器IPMI监控.txt（内容逐条未变）}
     scenario: 物理服务器BMC的IPMI2.0带外传感器和硬件状态监控
     notes: "默认路径$.bmc_ip、$.ipmi_username、$.ipmi_password、$.ipmi_kg，需部署方在PHYSICAL_SERVER模型/任务中配置或替换；未导入远端。"
     added: "2026-11-11"
   - id: oracle-monitor-kit
     name: Oracle监控
     category: monitor-kits
-    files: [监控套件_Oracle监控_0.1.6.zip, Oracle监控_告警规则模板_0.1.6.xlsx, Oracle监控_Zabbix指标阈值比对表_0.1.6.xlsx]
+    files: [监控套件_Oracle监控_0.1.6.zip, Oracle监控_Zabbix指标阈值比对表_0.1.6.xlsx]
     version: "0.1.6"
     history:
       - {ver: "0.1.0", date: "2026-12-11", change: "初版：sqlplus 连接 Oracle（本地或远端），按 CMDB 实例 processList 逐进程取实例名、sqlplus 执行用户和端口；120 指标/17 指标集，告警 55 条逐条对齐 Zabbix 导出的 6 个 Oracle 模板（108 个监控项 key、64 条触发器事实全覆盖，另有 22 个补充指标）；兼容基线 Oracle 19.0；仅支持 Linux 执行节点；logLevel=DEBUG 输出 VERDICT/DIAGNOSIS 逐步骤诊断"}
@@ -70,13 +74,14 @@ items:
       - {ver: "0.1.4", date: "2026-12-14", change: "数据库指标不再依赖进程列表里有没有本地监听器：ASM / SCAN 监听器那一轮回退到本机承担数据库实例的监听器，轮间按实例去重（失败结果也复用）；debug 只显示一轮时也能看到数据库采集过程"}
       - {ver: "0.1.5", date: "2026-12-14", change: "SQL 语句补结束符——0.1.4 及以前在真库上一条查询都没执行过（登录成功但输出为空，诊断为 SQLPLUS_NO_OUTPUT）；没授权的段在 DEBUG 诊断里直接给出可执行的授权语句；表空间拆成三条独立语句，临时表空间两条等价查询任一有权限即可"}
       - {ver: "0.1.6", date: "2026-12-24", change: "别名指标的维度显示名由英文改成中文：oracleInstanceId→监控实例ID、instanceName→实例名、hostIp→主机IP、port→端口、dbInstance→数据库实例、dbName→数据库名、pdbName→PDB名、serviceName→服务名、destName→归档目标、diskGroup→磁盘组、tablespace→表空间、racNode→RAC节点；采集逻辑、指标、告警规则不变；升级后用更新导入并重新激活套件；采集脚本版本号同步；告警模板和 Zabbix 比对表逐单元格不变，文件名版本号对齐"}
+      - {ver: "0.1.6", date: "2026-12-31", change: 告警规则模板 xlsx 退役，告警内容改为积木 hub/alert-policy/conditions/告警条件_Oracle监控.txt（内容逐条未变）}
     scenario: Oracle 数据库监控——sqlplus 本地/远程连接，监听器与数据库实例多目标自动发现，实例/会话/PGA/SGA/快速恢复区/表空间/ASM/归档/日志关键字
-    notes: "绑定现网内置 ORACLE@ONEMODEL（不修改模型），与内置「Oracle监控套件」(exporter 型) 并存，别名统一带 Oracle- 前缀；实例名/sqlplus 执行用户/端口取自实例 processList 的进程（参考实例为 19c RAC 节点的 grid 用户 tnslsnr 监听进程）；仅支持 Linux 执行节点（用户确认首版范围，无 Windows 环境可验证）；数据库兼容基线 Oracle 19.0，更低版本未验证；需专用只读监控账号（CREATE SESSION + SELECT_CATALOG_ROLE + dba_users/dba_data_files/dba_tablespaces/dba_free_space/dba_temp_files 的 SELECT，临时表空间另需 v$temp_space_header 或 gv$sort_segment 任一）；某段没授权时只影响该段的指标，DEBUG 诊断里直接给出可执行的授权语句。0.1.4 及以前版本在真库上一条查询都未执行（SQL 缺结束符），请勿使用；本地监控建议 Agent 以 root 运行以便 su - 到进程用户，远端监控执行节点需 Oracle 19c 客户端 sqlplus；认证失败后 600 秒内不重试登录以免锁定账号；监听进程数/监听注册信息/日志关键字仅本地执行节点输出。阈值类告警窗口取 3 点（阈值同 Zabbix，触发更早）。离线回放 86 项在 Python 3 与真实 Python 2.7.18 下通过；0.1.2 的 ASM 监听器进程组已在客户真机 CPython 2.7.18 上跑通 lsnrctl 与日志发现；已导入 192.168.110.24/org1888 并激活：instanceId=66254bebd119d，packageVersion=0.1.5，status=enabled，17 个指标集、120 个别名指标（带维度）落库，远端导出脚本与交付源码逐字节一致；未创建采集任务；真实 Oracle 19c 实例采集与告警模板前端 Excel 导入尚未验证。"
+    notes: "绑定现网内置 ORACLE@ONEMODEL（不修改模型），与内置「Oracle监控套件」(exporter 型) 并存，别名统一带 Oracle- 前缀；实例名/sqlplus 执行用户/端口取自实例 processList 的进程（参考实例为 19c RAC 节点的 grid 用户 tnslsnr 监听进程）；仅支持 Linux 执行节点（用户确认首版范围，无 Windows 环境可验证）；数据库兼容基线 Oracle 19.0，更低版本未验证；需专用只读监控账号（CREATE SESSION + SELECT_CATALOG_ROLE + dba_users/dba_data_files/dba_tablespaces/dba_free_space/dba_temp_files 的 SELECT，临时表空间另需 v$temp_space_header 或 gv$sort_segment 任一）；某段没授权时只影响该段的指标，DEBUG 诊断里直接给出可执行的授权语句。0.1.4 及以前版本在真库上一条查询都未执行（SQL 缺结束符），请勿使用；本地监控建议 Agent 以 root 运行以便 su - 到进程用户，远端监控执行节点需 Oracle 19c 客户端 sqlplus；认证失败后 600 秒内不重试登录以免锁定账号；监听进程数/监听注册信息/日志关键字仅本地执行节点输出。阈值类告警窗口取 3 点（阈值同 Zabbix，触发更早）。离线回放 86 项在 Python 3 与真实 Python 2.7.18 下通过；0.1.2 的 ASM 监听器进程组已在客户真机 CPython 2.7.18 上跑通 lsnrctl 与日志发现；已导入 192.168.110.24/org1888 并激活：instanceId=66254bebd119d，packageVersion=0.1.5，status=enabled，17 个指标集、120 个别名指标（带维度）落库，远端导出脚本与交付源码逐字节一致；未创建采集任务；真实 Oracle 19c 实例采集尚未验证；告警内容在积木 hub/alert-policy/conditions/告警条件_Oracle监控.txt（配套的告警规则模板 xlsx 2026-12-31 退役），积木的导入与绑定尚未验证。"
     added: "2026-12-11"
   - id: ibmmq-monitor-kit
     name: IBM MQ监控
     category: monitor-kits
-    files: [监控套件_IBM_MQ监控_0.4.19.zip, IBM_MQ监控_告警规则模板_0.4.19.xlsx]
+    files: [监控套件_IBM_MQ监控_0.4.19.zip]
     version: "0.4.19"
     history:
       - {ver: "0.1.0", date: "2026-11-16", change: "初版：Linux本机dspmq/runmqsc采集队列管理器、监听器、通道、队列深度和进程资源，并配套XLSX告警模板"}
@@ -101,13 +106,14 @@ items:
       - {ver: "0.4.17", date: "2026-12-18", change: "补齐 IBM MQ 通道状态码指标定义（提交 261824df；当时没有登记到 Hub 索引）"}
       - {ver: "0.4.18", date: "2026-12-24", change: "原始指标和别名指标均使用字符串通道状态，状态码保留数值类型"}
       - {ver: "0.4.19", date: "2026-12-24", change: "别名指标的维度显示名由英文改成中文：ibmmqInstanceId→监控实例ID、qmgrName→队列管理器、hostIp→主机IP、installPath→安装路径、queueName→队列名称、channelName→通道名称、channelType→通道类型、listenerName→监听器名称、logSource→日志来源、port→端口、cmdline→进程命令行；采集逻辑、指标、告警规则不变；升级后用更新导入并重新激活套件；采集脚本版本号同步、readme 补说明；告警模板内容不变，文件名里的版本号对齐；hub 里 0.4.16 / 0.4.17 / 0.4.18 的旧版成品已移除"}
+      - {ver: "0.4.19", date: "2026-12-31", change: 告警规则模板 xlsx 退役，告警内容改为积木 hub/alert-policy/conditions/告警条件_IBM MQ监控.txt（内容逐条未变）}
     scenario: Linux/Windows主机本地IBM MQ队列管理器监控
     notes: "绑定现网IBMMQ@ONEMODEL实例；需通过部署实例/主机关联在目标主机执行。Linux Agent需可su -到processList.user且该用户具备dspmq/runmqsc权限；Windows Agent当前用户需具备命令权限。0.2.0已导入并激活；0.4.10为processList单dict取参、运行用户关联切换、自动发现队列管理器、中文指标名、DEBUG前端直读日志、Zabbix阈值对齐、MQSC语法修正、真实换行回显解析和Python 2安全中文匹配且双平台支持版本，尚未线上导入，未创建正式采集任务，未真实IBM MQ实例执行采集。【2026-12-18 补录】0.4.13～0.4.16 的套件包与告警模板此前已在 hub 但未登记，现按实际成品登记到 0.4.16；这四条变更说明取自提交标题，登记时未核对包内容、导入与验证状态。旧版 0.4.10～0.4.15 的 zip 与 xlsx 已按「只留最新版」移除，git 历史可取。"
     added: "2026-11-16"
   - id: host-deploy-instance-monitor-kit
     name: 主机部署实例监控
     category: monitor-kits
-    files: [监控套件_主机部署实例监控_0.1.24.zip, 主机部署实例监控_告警规则模板_0.1.24.xlsx]
+    files: [监控套件_主机部署实例监控_0.1.24.zip]
     version: "0.1.24"
     history:
       - {ver: "0.1.0", date: "2026-11-12", change: "初版：HOST本地缓存/OpenAPI刷新isMonitor=是的部署实例，采集进程、端口、CPU、内存和句柄指标"}
@@ -135,6 +141,7 @@ items:
       - {ver: "0.1.22", date: "2026-11-23", change: "兼容旧PowerShell WMI：CreationDate为DMTF字符串时不调用ToUniversalTime，仅DateTime才UTC格式化"}
       - {ver: "0.1.23", date: "2026-11-24", change: "Windows优先使用Agent Python 2.7可导入的psutil采集进程、系统与监听端口，失败时回退PowerShell/WMI/netstat"}
       - {ver: "0.1.24", date: "2026-12-24", change: "别名指标的维度显示名由英文改成中文：cmdline→进程命令行、deployInstanceId→部署实例ID、hostInstanceId→主机实例ID、installPath→安装路径、port→端口；采集逻辑、指标、告警规则不变；升级后用更新导入并重新激活套件；采集脚本和 package.conf 的版本号同步；告警模板内容不变，文件名里的版本号对齐；hub 里 0.1.23 的两个 .sha256 文件随旧版移除"}
+      - {ver: "0.1.24", date: "2026-12-31", change: 告警规则模板 xlsx 退役，告警内容改为积木 hub/alert-policy/conditions/告警条件_主机部署实例监控.txt（内容逐条未变）}
     scenario: 主机关联部署实例的本机进程、端口和资源监控
     notes: "需配置OpenAPI AK/SK并放行实例search；openapiAkText/openapiSkText为普通string+collectParams+非Secret+不加密，主机instanceId/uuid/ip保持动态注入且前端隐藏；Linux/Windows输出同一套22项指标与4个指标集(3/11/5/3)。Windows优先使用Agent Python 2.7可导入的psutil（目标环境5.8.0）采集进程、启动时间、总内存和监听端口，失败时才回退PowerShell/CIM/WMI与netstat；OpenAPI网关优先从agent conf.yaml读取command服务IP并按openapiScheme拼接，默认https；句柄上限不可直接获取时usage输出-1；可临时设置logLevel=DEBUG，脱敏过程日志按COLLECT_ERROR/[DEBUG]/METRICS协议直接输出stdout，前端可复制，不写日志文件或stderr。Linux真机debug前端正文含27条DEBUG事件且METRICS后覆盖22/22唯一指标，缓存刷新失败traceback可直接复制；0.1.23待目标Windows环境导入激活后复测。"
     added: "2026-11-12"
@@ -145,6 +152,7 @@ items:
     version: "0.1.0"
     history:
       - {ver: "0.1.0", date: "2026-11-10", change: "初版：基于HOST.ip的ICMP可达性、丢包率和往返时延监控，含默认告警规则"}
+      - {ver: "0.1.0", date: "2026-12-31", change: 告警内容改为积木 hub/alert-policy/conditions/告警条件_主机Ping监控.txt（由包内 alertRule 迁出，内容逐条未变）；成品包不动，激活时仍会自动生成一条不启用的规则}
     scenario: 主机ICMP Ping可达性监控
     notes: "执行节点需要ping命令；ICMP可达不等同于TCP端口或业务协议可用性。未同步配置环境。"
     added: "2026-11-10"
@@ -174,13 +182,13 @@ items:
       - {ver: "1.2.4", date: "2026-12-16", change: "告警合回一条规则、一个两行模板（用户指正：平台支持一条规则多组告警条件；「且」条件组对同一个指标只保留一个条件，1.2.3的端口状态只剩「不等于1」一条）：第3行常规阈值（或，16条，与1.2.3相同）；第4行端口状态（且）：端口link状态码snmp_netware_device_ifoperstatus突增突降 且 端口link实际状态snmp_netware_device_ifoperstate（文本）不等于up，连续1点命中1点触发、不自动恢复，warning；采集配置、指标、处理器、仪表盘与1.2.2相同；「且」条件的实际触发与恢复行为、多行xlsx的导入结果、文本指标在平台上的存储与比较都没有实测；23项离线回归通过；未导入配置环境"}
       - {ver: "1.2.5", date: "2026-12-16", change: "不再配套告警模板（用户指出1.2.4模板引用的snmp_netware_device_ifoperstate本套件没有）：交换机模型的告警规则与模板改由Python实现的「交换机监控」0.1.1交付，本套件只交付ZIP；采集配置、指标、处理器、仪表盘与1.2.2相同；readme说明需要端口状态告警的交换机改用Python版采集；14项离线回归通过；未导入配置环境"}
       - {ver: "1.2.6", date: "2026-12-24", change: "别名指标的维度显示名由空改成中文：CPU、风扇、内存、电源、温度传感器各自的索引和名称，接口名称；采集模板、指标、告警条件不变；readme 补说明"}
-    scenario: 通用交换机 SNMP metricbeat 指标采集；动态端口空值兼容；接口丢包/双工/光功率与告警规则模板
+    scenario: 通用交换机 SNMP metricbeat 指标采集；动态端口空值兼容；接口丢包/双工/光功率；告警内容不随本套件交付（交换机模型的条件在「交换机监控」的积木里）
     notes: "环境192.168.110.24/org1888，instanceId=65dc3d5759319，配置环境当前为1.2.0/enabled（2026-12-11导入并回读，重新导出后配置模板、处理器、仪表盘、指标定义与上传包一致，指标24→34）；1.2.1～1.2.5未导入。未激活刷新监控资源，未新建或修改采集任务，未对真实设备发SNMP；本机没有metricbeat，未实跑采集，calculate覆盖自身在带端口维度的序列上未验证。告警规则不随本套件交付：1.2.3、1.2.4曾配套「常规阈值 + 端口状态」告警模板，2026-12-16用户指出模板里的snmp_netware_device_ifoperstate本套件没有，模板改挂到Python实现的「交换机监控」0.1.1。交换机模型只留一份告警规则「交换机监控默认告警模板」（随交换机监控套件导入），常规阈值（或，16条）对本套件采到的数据照常生效；端口状态那组「且」条件用到「端口link实际状态」文本指标，metricbeat型做不了——用本套件采集的交换机端口状态那组条件不会触发，需要端口状态告警的交换机改用Python版采集。任务参数interface_names在采集模板里只挂在端口link状态指标上，带宽利用率、错误率、双工、光功率不受它限制。温度取Brocade口径65/75而非华为模板50/60（现网H3C楼层交换机温度95分位即60℃）。2026-12-14现网告警导出里的两类误报（温度值65535、link非up端口的光功率与双工读数）已在1.2.2的采集侧处理，过滤器实际效果未在metricbeat上验证；报温度65535的4台「一体机」的品牌字段和所用采集套件没有在目标环境核实——如果采它们的是别的套件（别名指标同名，同一条模型级告警规则也会命中），本套件的过滤管不到。不代表CSV来源11.66.19.194真机采集已恢复。详见development/docs/monitor-kits/网络设备监控对齐Zabbix_2026-12-11.md"
     added: "2026-11-09"
   - id: switch-monitor-py-kit
     name: 交换机监控(Python实现)
     category: monitor-kits
-    files: [监控套件_交换机监控_0.1.7.zip, 交换机监控_告警规则模板_0.1.7.xlsx]
+    files: [监控套件_交换机监控_0.1.7.zip]
     version: "0.1.7"
     history:
       - {ver: "0.1.0", date: "2026-12-15", change: "首版。通用交换机SNMP监控的Python脚本实现（simple-script），是metricbeat型「通用交换机监控」的另一个版本：34个别名指标与其同名同定义（已有的告警规则、仪表盘不用改），新增端口link实际状态（snmp.netware.device_ifoperstate，文本：up/down/testing/unknown/dormant/notPresent/lowerLayerDown，标准之外的取值记other(<码>)）与SNMP可达（snmp_available，维度ip）；品牌Cisco/H3C/华为(VRP v5及更早)/VRP(v8)/锐捷/神州数码/Gigamon，按设备sysDescr自动判断、认不出才用任务参数brand，品牌参数与设备对不上时以设备为准并在DEBUG里提醒，华为新旧两代OID树自动回退；采全部接口，双工与光功率只对link up端口输出，速率类指标由一次采集内两次采样计算（sampleInterval默认10秒），64位字节计数表无数据时回退32位；包内不带告警规则（告警规则是模型级的，已导入的通用交换机监控规则直接适用）和SWITCH模型文件（包里带模型文件导入会覆盖目标环境模型）；自带概览、端口状态两个仪表盘；65项离线回归通过（含真实Python 2.7回放）；未导入、未激活、未真机采集"}
@@ -191,8 +199,9 @@ items:
       - {ver: "0.1.5", date: "2026-12-18", change: "用户要求数值和状态都分接收、发送：光功率状态由 0.1.4 合在一起的 snmp.netware.device_ifpower_state「端口光功率状态」（取两个方向里最差的一档；0.1.4 没有部署）改为两个文本指标 snmp.netware.device_ifrxpower_state「接口接收光功率状态」、snmp.netware.device_iftxpower_state「接口发送光功率状态」，各由同一行的接收、发送光功率算出、互不影响；档位与门限不变（dBm：低于 -15 过低、-15 到 -12 偏低、-12 到 +3 正常、+3 到 +5 偏高、高于 +5 过高，通用值，不读取模块自身的门限）；只对 link up 的端口输出，哪个方向有读数就输出哪个方向的状态，H3C 旧版 OID 的光功率同样算状态；别名 37 → 38；光功率数值指标不变；DEBUG 的 [DIAGNOSIS]（[WARN] OPTICAL_ABNORMAL）逐项写端口、方向、档位、读数；告警模板内容不变（文件版本号跟随）；脚本测试 61 项、包测试 24 项通过（含真实 Python 2.7 回放）；未导入配置环境"}
       - {ver: "0.1.6", date: "2026-12-21", change: "用户反馈「交换机采集很多 run timeout」并在执行节点用 0.1.5 对 H3C S10506（Comware 7）跑了一次 DEBUG：一次采集 172.7 秒，32 条 SNMP 命令里 18 条的耗时是 6 秒的整数倍多——逐行 snmpwalk 一次采集约 4200 次请求，设备 SNMP 进程忙不过来或链路丢包，每丢一个请求要等满 6 秒才重传（同一脚本在华为 S5755-H 上 15 秒）。① v2c / v3 改用 snmpbulkwalk 遍历（一次请求取 10 行，请求数约十分之一；超时仍是 6 秒；执行节点没有 snmpbulkwalk、批量请求报错或超时、设备不支持 GetBulk 时自动改用 snmpwalk，指标不变）；② DEBUG 新增 SNMP 统计（[TRACE] 的 snmp.stats、[SUMMARY] 的 snmp_rows / snmp_waits），等待明显时 [DIAGNOSIS] 里有 SNMP_RETRANSMIT；③ 光功率表里的占位值不输出：H3C 的 2147483647 原来被当成 21474836.47 dBm、光功率状态判成「过高」；④ H3C 光功率新旧两组 OID 二选一，不再每台 H3C 都报一条 METRICS_MISSING。指标定义、告警规则、告警模板内容都没有变。脚本测试 79 项、包测试 24 项通过（含真实 Python 2.7 回放）；批量遍历只用回放桩和真机应答离线验证过，没有在真机上跑过；任务的超时时间建议不小于 300 秒、采集间隔不小于 5 分钟；未导入配置环境"}
       - {ver: "0.1.7", date: "2026-12-24", change: "别名指标的维度显示名由空改成中文：CPU、风扇、内存、电源、温度传感器各自的索引和名称，接口名称；与通用交换机监控同名别名的维度定义保持一致；采集逻辑、指标、告警规则不变；升级后用更新导入并重新激活套件；包内告警规则里「且」条件组内嵌的维度显示名同步、采集脚本版本号同步、readme 补说明；告警模板内容不变，文件名里的版本号对齐"}
+      - {ver: "0.1.7", date: "2026-12-31", change: 告警规则模板 xlsx 退役，告警内容改为积木 hub/alert-policy/conditions/告警条件_交换机监控.txt（内容逐条未变）}
     scenario: 通用交换机SNMP监控的Python实现（品牌自适应）；与metricbeat型通用交换机监控互为替代，同一台设备二选一；需要端口实际状态文本、或需要DEBUG逐步诊断时用本套件
-    notes: "目标模型SWITCH@ONEMODEL。别名指标在平台上按「名称+模型」全局存储、导入是覆盖式的：本套件与通用交换机监控共用34个同名别名，激活后这些别名指向本套件（之后再激活通用交换机监控则指回去）；同一台设备只能由其中一个套件采集。本套件独有的别名只有snmp_netware_device_ifoperstate「端口link实际状态」、snmp_netware_device_ifrxpower_state「接口接收光功率状态」与snmp_netware_device_iftxpower_state「接口发送光功率状态」（文本，0.1.5起；0.1.4合在一起的device_ifpower_state已被取代）和snmp_available「SNMP可达」。0.1.1起带交换机模型的告警规则（0.1.6 现行）（包内alertRule/交换机监控.json，一条规则两组条件策略：常规阈值「或」17条——0.1.2 起含「SNMP可达 = 0」—— + 端口状态「且」——端口link状态码snmp_netware_device_ifoperstatus突增突降 且 端口link实际状态snmp_netware_device_ifoperstate不等于up，warning，连续1点触发、不自动恢复）和配套模板「交换机监控_告警规则模板」（两行，手工导入用）；告警规则是模型级的，同一个交换机模型只留这一份，不要再导通用交换机监控名下的旧模板；两个条件落在两个指标上（平台「且」条件组对同一个指标只保留一个条件）；其中没有针对SNMP可达的条件，SNMP不通时只有snmp_available=0这个数据点。与metricbeat版的不同：品牌以设备描述为准（metricbeat版只看brand参数）；H3C/华为/VRP实体温度为0也按无传感器占位不输出；Cisco风扇/电源/温度名称取CISCO-ENVMON-MIB的描述列（metricbeat版按entPhysicalName查表）；锐捷、神州数码的名称在描述列缺失时用「前缀:序号」；未识别品牌只采通用接口指标；不做Ping。已导入配置环境192.168.110.24/org1888（instanceId=662bcc38d9199，2026-12-16按用户指令导入并激活：plugin import code=0，kit.activate返回code=0/totalStatus=success，指标集36、告警规则1；与通用交换机监控1.2.0在同一模型上共存，snmp_netware_device_ifoperstate、snmp_available已注册；重新导出后包内规则两组策略与上传包逐项一致；平台生成的告警规则662bcca507889「交换机监控默认告警模板」默认未启用，启用前要先停用该模型上两条旧规则662bbe691b649、662b98d00a795（1.2.3的模板导入的，仍启用），否则端口down会报多条；SWITCH模型上没有采集任务，未对设备发SNMP）。未验证：「且」条件的实际触发与恢复、文本值的时序存储与展示、两行xlsx的导入结果、真机采集（各品牌OID只按采集模板和回放桩核对）。源码与回归在development/monitor-kits/switch-monitoring，说明见development/docs/monitor-kits/交换机监控_Python实现_2026-12-15.md。【2026-12-17 现状】配置环境192.168.110.24的交换机模型上：脚本型套件只有「交换机监控pyy」（662bc27c2d201，0.1.2，已启用），上面提到的 2026-12-16 导入的「交换机监控」（662bcc38d9199）已按用户指令删除；告警规则「交换机监控默认告警模板」是重新生成的 662ce00daab75（17 条，未启用），另两条旧规则 662bbe691b649、662b98d00a795 仍启用；还没有采集任务。环境里的「交换机监控pyy」是 0.1.2，0.1.3（光功率按实体名对应到接口、缺指标写进 [DIAGNOSIS]）还没有导入（0.1.6 现行：批量遍历、超时重传统计、光功率占位值过滤、H3C 光功率新旧 OID 二选一）。真机实证：CloudEngine S5755-H 在 0.1.2 下应输出 31 项只输出 27 项（光功率 2 项的表索引是实体索引，脚本对不上；双工、STP 设备不支持），0.1.3 修复后 29/31。"
+    notes: "目标模型SWITCH@ONEMODEL。别名指标在平台上按「名称+模型」全局存储、导入是覆盖式的：本套件与通用交换机监控共用34个同名别名，激活后这些别名指向本套件（之后再激活通用交换机监控则指回去）；同一台设备只能由其中一个套件采集。本套件独有的别名只有snmp_netware_device_ifoperstate「端口link实际状态」、snmp_netware_device_ifrxpower_state「接口接收光功率状态」与snmp_netware_device_iftxpower_state「接口发送光功率状态」（文本，0.1.5起；0.1.4合在一起的device_ifpower_state已被取代）和snmp_available「SNMP可达」。0.1.1起带交换机模型的告警规则（0.1.6 现行）（包内alertRule/交换机监控.json，一条规则两组条件策略：常规阈值「或」17条——0.1.2 起含「SNMP可达 = 0」—— + 端口状态「且」——端口link状态码snmp_netware_device_ifoperstatus突增突降 且 端口link实际状态snmp_netware_device_ifoperstate不等于up，warning，连续1点触发、不自动恢复）和告警策略积木 hub/alert-policy/conditions/告警条件_交换机监控.txt（原配套模板「交换机监控_告警规则模板」两行，2026-12-31 退役）；告警规则是模型级的，同一个交换机模型只留这一份；两个条件落在两个指标上（平台「且」条件组对同一个指标只保留一个条件）；其中没有针对SNMP可达的条件，SNMP不通时只有snmp_available=0这个数据点。与metricbeat版的不同：品牌以设备描述为准（metricbeat版只看brand参数）；H3C/华为/VRP实体温度为0也按无传感器占位不输出；Cisco风扇/电源/温度名称取CISCO-ENVMON-MIB的描述列（metricbeat版按entPhysicalName查表）；锐捷、神州数码的名称在描述列缺失时用「前缀:序号」；未识别品牌只采通用接口指标；不做Ping。已导入配置环境192.168.110.24/org1888（instanceId=662bcc38d9199，2026-12-16按用户指令导入并激活：plugin import code=0，kit.activate返回code=0/totalStatus=success，指标集36、告警规则1；与通用交换机监控1.2.0在同一模型上共存，snmp_netware_device_ifoperstate、snmp_available已注册；重新导出后包内规则两组策略与上传包逐项一致；平台生成的告警规则662bcca507889「交换机监控默认告警模板」默认未启用，启用前要先停用该模型上两条旧规则662bbe691b649、662b98d00a795（1.2.3的模板导入的，仍启用），否则端口down会报多条；SWITCH模型上没有采集任务，未对设备发SNMP）。未验证：「且」条件的实际触发与恢复、文本值的时序存储与展示、积木的导入与绑定（原两行 xlsx 模板已退役）、真机采集（各品牌OID只按采集模板和回放桩核对）。源码与回归在development/monitor-kits/switch-monitoring，说明见development/docs/monitor-kits/交换机监控_Python实现_2026-12-15.md。【2026-12-17 现状】配置环境192.168.110.24的交换机模型上：脚本型套件只有「交换机监控pyy」（662bc27c2d201，0.1.2，已启用），上面提到的 2026-12-16 导入的「交换机监控」（662bcc38d9199）已按用户指令删除；告警规则「交换机监控默认告警模板」是重新生成的 662ce00daab75（17 条，未启用），另两条旧规则 662bbe691b649、662b98d00a795 仍启用；还没有采集任务。环境里的「交换机监控pyy」是 0.1.2，0.1.3（光功率按实体名对应到接口、缺指标写进 [DIAGNOSIS]）还没有导入（0.1.6 现行：批量遍历、超时重传统计、光功率占位值过滤、H3C 光功率新旧 OID 二选一）。真机实证：CloudEngine S5755-H 在 0.1.2 下应输出 31 项只输出 27 项（光功率 2 项的表索引是实体索引，脚本对不上；双工、STP 设备不支持），0.1.3 修复后 29/31。"
     added: "2026-12-15"
 
   - id: easyops-development-script-bundle
@@ -410,29 +419,31 @@ items:
     scenario: 深信服 AD 负载均衡器巡检（ONEMODEL）
     notes: ""
     added: "2026-08-29"
-  # ---- monitor-kits（5 商品，套件 zip+配套告警规则 xlsx 同 files）----
+  # ---- monitor-kits（套件 zip；配套的告警规则模板 xlsx 已于 2026-12-31 退役，告警内容在 alert-policy 类目的积木里）----
   - id: bcs-monitor-kit
     name: BCS监控套件
     category: monitor-kits
-    files: [BCS监控套件.zip, BCS监控套件_告警规则模板.xlsx]
+    files: [BCS监控套件.zip]
     history:
       - {date: "2026-08-29", change: 初版入库}
-    scenario: 宝兰德 BES Cache Server(BCS) 缓存服务监控指标+告警规则模板
-    notes: 包名无版本语义；告警规则模板与套件配套，不单独成商品
+      - {date: "2026-12-31", change: 告警规则模板 xlsx 退役，告警内容改为积木 hub/alert-policy/conditions/告警条件_BCS监控.txt（内容逐条未变）}
+    scenario: 宝兰德 BES Cache Server(BCS) 缓存服务监控指标+告警策略积木
+    notes: 包名无版本语义；告警内容是积木 hub/alert-policy/conditions/告警条件_BCS监控.txt（配套的告警规则模板 xlsx 2026-12-31 退役），不单独成商品
     added: "2026-08-29"
   - id: bws-monitor-kit
     name: BWS监控套件
     category: monitor-kits
-    files: [BWS监控套件.zip, BWS监控套件_告警规则模板.xlsx]
+    files: [BWS监控套件.zip]
     history:
       - {date: "2026-08-29", change: 初版入库}
-    scenario: 宝兰德 BWS(BES WEB Server) 服务监控指标采集套件+告警规则模板
-    notes: 包名无版本语义；告警规则模板与套件配套，不单独成商品
+      - {date: "2026-12-31", change: 告警规则模板 xlsx 退役，告警内容改为积木 hub/alert-policy/conditions/告警条件_BWS监控.txt（内容逐条未变）}
+    scenario: 宝兰德 BWS(BES WEB Server) 服务监控指标采集套件+告警策略积木
+    notes: 包名无版本语义；告警内容是积木 hub/alert-policy/conditions/告警条件_BWS监控.txt（配套的告警规则模板 xlsx 2026-12-31 退役），不单独成商品
     added: "2026-08-29"
   - id: svc-monitor-kit
     name: SVC监控套件
     category: monitor-kits
-    files: [监控套件_SVC监控_1.0.14.zip, SVC监控_告警规则模板_1.0.14.xlsx]
+    files: [监控套件_SVC监控_1.0.14.zip]
     version: "1.0.14"
     history:
       - {ver: "1.0.10", date: "2026-08-29", change: 初版入库}
@@ -440,13 +451,14 @@ items:
       - {ver: "1.0.12", date: "2026-12-24", change: "新增文本指标「存储池实际状态」(m_svc_pool_state)：设备返回的 online / degraded / offline 分别显示，与原有的「存储池状态」(m_svc_pool_status) 同行输出；状态码、采集逻辑、告警规则和告警规则模板未变；脚本改为 .py 与 .orig 逐字节相同、JSON 输出用默认 ASCII 转义、ZIP 补上根目录条目；指标 31→32；34 项离线回归通过（Python 3 与真实 Python 2.7）；validate_monitor_kit 仍报 1 项存量问题（告警规则 23 条条件里 12 条引用了套件没有的指标）；未导入任何环境，未真机采集"}
       - {ver: "1.0.13", date: "2026-12-24", change: "别名指标的维度显示名由英文改成中文：ip→设备IP、node_name→节点名称、pool_name→存储池名称、port_name→端口名称；采集逻辑、指标、告警规则不变；升级后用更新导入并重新激活套件；readme 补说明"}
       - {ver: "1.0.14", date: "2026-12-25", change: "清掉告警规则里 12 条引用了套件没有的指标的条件（卷、控制器、电源、电池、磁盘、IP 端口的状态与故障、控制器温度）：23 → 11 条，留下的条件和阈值不变；包内 alertRule 与配套模板同步，模板改名为 SVC监控_告警规则模板_1.0.14.xlsx；validate_monitor_kit 从此对它完全通过；36 项离线回归通过，含真实 Python 2.7；未导入任何环境"}
-    scenario: IBM SVC 存储监控指标采集套件+告警规则模板
-    notes: "告警规则模板与套件配套，不单独成商品，1.0.14 起文件名带版本号。引用套件没有的指标的 12 条告警条件已在 1.0.14 清掉。存量问题（1.0.11 及以前就有，未处理）：包里带着 STORAGE@ONEMODEL.json 模型快照；脚本没有诊断输出；采集脚本里的卷、控制器、电源、电池、磁盘、IP 端口函数没有被调用，这些指标也没有定义。开发说明见 development/docs/monitor-kits/SVC监控_存储池实际状态指标_2026-12-24.md"
+      - {ver: "1.0.14", date: "2026-12-31", change: 告警规则模板 xlsx 退役，告警内容改为积木 hub/alert-policy/conditions/告警条件_SVC监控套件.txt（内容逐条未变）}
+    scenario: IBM SVC 存储监控指标采集套件+告警策略积木
+    notes: "告警内容是积木 hub/alert-policy/conditions/告警条件_SVC监控套件.txt，不单独成商品（配套的告警规则模板 xlsx 1.0.14 起文件名带版本号，2026-12-31 退役）。引用套件没有的指标的 12 条告警条件已在 1.0.14 清掉。存量问题（1.0.11 及以前就有，未处理）：包里带着 STORAGE@ONEMODEL.json 模型快照；脚本没有诊断输出；采集脚本里的卷、控制器、电源、电池、磁盘、IP 端口函数没有被调用，这些指标也没有定义。开发说明见 development/docs/monitor-kits/SVC监控_存储池实际状态指标_2026-12-24.md"
     added: "2026-08-29"
   - id: fc-switch-monitor-kit
     name: 光纤交换机监控套件
     category: monitor-kits
-    files: [监控套件_光纤交换机监控_1.0.24.zip, 光纤交换机监控_告警规则模板_1.0.24.xlsx]
+    files: [监控套件_光纤交换机监控_1.0.24.zip]
     version: "1.0.24"
     history:
       - {ver: "1.0.16", date: "2026-08-29", change: 初版入库}
@@ -459,21 +471,23 @@ items:
       - {ver: "1.0.22", date: "2026-12-16", change: "告警拆成三条规则（用户要求：常规阈值一个「或」条件、端口状态一个「且」条件）：①常规阈值（条件关系or，21→19条，去掉「FC端口运行状态」「接口运行状态」两条diff，其余条件与阈值不变）；②端口状态（条件关系and：FC端口运行状态码发生变化（突增突降，diff）且不等于1（在线），critical）；③接口状态（条件关系and：IF-MIB接口运行状态码发生变化且不等于1（up），warning）——两个状态指标各一条规则，不同指标不能用「且」连在一起；均为连续1点命中1点触发、不自动恢复，只在变成非正常状态时报，恢复不报；包内alertRule从1个文件变3个，xlsx对应三个模板；采集脚本与指标与1.0.21相同；「且」规则的实际触发与恢复行为、Excel导入对and行的解析都没有在平台上实测（见development/docs/monitor-kits/告警规则拆分_常规阈值与端口状态_2026-12-16.md），导入前须先用一个测试端口验证；49项离线回归通过（含真实Python 2.7回放）；未导入配置环境"}
       - {ver: "1.0.23", date: "2026-12-16", change: "告警合回一条规则、一个三行模板（用户指正：平台支持一条规则多组告警条件；「且」条件组对同一个指标只保留一个条件）：第3行常规阈值（或，19条，与1.0.22相同）；第4行FC端口状态（且）：m_port_oper_status突增突降 且 m_port_oper_state（文本）不等于online，critical；第5行IF-MIB接口状态（且）：m_if_oper_status突增突降 且 m_if_oper_state（文本）不等于up，warning；均为连续1点命中1点触发、不自动恢复；包内alertRule回到一个文件（三组策略）；采集脚本与指标与1.0.21相同；「且」条件的实际触发与恢复行为、多行xlsx的导入结果、文本指标在平台上的存储与比较都没有实测；49项离线回归通过（含真实Python 2.7回放）；未导入配置环境"}
       - {ver: "1.0.24", date: "2026-12-18", change: "用户要求数值和状态都分接收、发送：新增两个文本指标 m_sfp_rxpower_state「接收光功率状态」、m_sfp_txpower_state「发射光功率状态」（指标 53 → 55，指标集「SFP光模块」，维度 设备IP + 端口名称），由 Brocade 分支 SFP 表的接收、发射光功率各算各的；原值单位 0.1 dBm（沿用套件原有定义：别名说明「dBm x10」、告警条件 -100/-150；未在真机核实），换算成 dBm 后分档；门限另立一组以对齐包内原有的「SFP 接收光功率」告警条件（原值 < -100 提示、< -150 严重）：低于 -15 过低、-15 到 -10 偏低、-10 到 +3 正常、+3 到 +5 偏高、高于 +5 过高（scripts/optical_state.py 的 FC_THRESHOLDS；高侧与长距模块的接收门限没有实测依据）；只对在线端口输出，哪个方向有读数就输出哪个方向的状态；只在 Brocade 分支计算——Cisco MDS 分支光功率读数的单位没有验证，不算状态，未输出原因里会说明；指标定义由构建脚本的 sync_sfp_state_metrics() 写进 origin/alias（插在 m_sfp_rx_power 之后，幂等）；DEBUG 的 [DIAGNOSIS]（[WARN] SFP_POWER_ABNORMAL）与 [VERDICT] 写接收、发射各档的端口数；告警模板内容与 1.0.23 相同（文件版本号跟随）；新增 tests/monitor-kits/test_fc_sfp_power_state.py 7 项，原有 49 项通过（含真实 Python 2.7 回放）；未导入配置环境"}
-    scenario: 光纤交换机(Brocade/华为OEM) SNMP 指标监控套件+告警规则模板
-    notes: "配置环境192.168.110.24套件65fd29bf3b835，available，当前为1.0.18（2026-12-11导入并回读，重新导出后脚本、告警、指标定义与上传包一致，指标33→51，新增pingCount/pingTimeout/sampleInterval三个参数）；1.0.19～1.0.22未导入；1.0.23 已于2026-12-16按用户指令导入并激活（instanceId 65fd29bf3b835，import_update code=0，kit.activate返回code=0/totalStatus=success，指标集53、告警规则1，状态由available变为enabled；重新导出后包内规则三组策略与上传包逐项一致；平台生成的告警规则662bcca421cc1「光纤交换机初始化模板」默认未启用；FIBERCHANNEL_SWITCH模型上没有采集任务，未对设备发SNMP；「且」条件的实际触发与恢复未验证）。三行模板只用于手工导入（事件中心Excel导入，多行导入结果没有实测）；Cisco MDS/华为/FCMGMT分支的FC端口正常值不是online，端口状态那组条件在这些分支上退化成「变化即报」。1.0.24（2026-12-18）新增两个文本指标 m_sfp_rxpower_state「接收光功率状态」、m_sfp_txpower_state「发射光功率状态」（指标 53 → 55；只在 Brocade 分支、只对在线端口输出，门限偏低 -10、过低 -15 dBm 与「SFP 接收光功率」告警条件对齐；原值单位 0.1 dBm 沿用套件原有定义、未在真机核实），告警模板内容与 1.0.23 相同，未导入配置环境（配置环境里是 1.0.23）。未激活、未建任务、未真机采集；仅支持Linux执行节点（依赖snmpget/snmpwalk/ping）；速率类指标靠一次采集内两次采样，每轮多等sampleInterval秒（默认10）。1.0.18行为变化：SNMP前置检查失败时仍输出纯JSON数据点（m_snmp_available=0）；传感器名称维度取值由Sensor_<索引>变为Temp_/Fan_/PS_<索引>；传感器状态=2时严重与提示两条会同时触发。修复前的历史见development/docs/monitor-kits/光纤交换机监控修复验收_2026-11-09.md，本次见网络设备监控对齐Zabbix_2026-12-11.md"
+      - {ver: "1.0.24", date: "2026-12-31", change: 告警规则模板 xlsx 退役，告警内容改为积木 hub/alert-policy/conditions/告警条件_光纤交换机监控.txt（内容逐条未变）}
+    scenario: 光纤交换机(Brocade/华为OEM) SNMP 指标监控套件+告警策略积木
+    notes: "配置环境192.168.110.24套件65fd29bf3b835，available，当前为1.0.18（2026-12-11导入并回读，重新导出后脚本、告警、指标定义与上传包一致，指标33→51，新增pingCount/pingTimeout/sampleInterval三个参数）；1.0.19～1.0.22未导入；1.0.23 已于2026-12-16按用户指令导入并激活（instanceId 65fd29bf3b835，import_update code=0，kit.activate返回code=0/totalStatus=success，指标集53、告警规则1，状态由available变为enabled；重新导出后包内规则三组策略与上传包逐项一致；平台生成的告警规则662bcca421cc1「光纤交换机初始化模板」默认未启用；FIBERCHANNEL_SWITCH模型上没有采集任务，未对设备发SNMP；「且」条件的实际触发与恢复未验证）。三行模板 2026-12-31 退役，告警内容在积木 hub/alert-policy/conditions/告警条件_光纤交换机监控.txt（多行 Excel 导入从未实测）；Cisco MDS/华为/FCMGMT分支的FC端口正常值不是online，端口状态那组条件在这些分支上退化成「变化即报」。1.0.24（2026-12-18）新增两个文本指标 m_sfp_rxpower_state「接收光功率状态」、m_sfp_txpower_state「发射光功率状态」（指标 53 → 55；只在 Brocade 分支、只对在线端口输出，门限偏低 -10、过低 -15 dBm 与「SFP 接收光功率」告警条件对齐；原值单位 0.1 dBm 沿用套件原有定义、未在真机核实），告警模板内容与 1.0.23 相同，未导入配置环境（配置环境里是 1.0.23）。未激活、未建任务、未真机采集；仅支持Linux执行节点（依赖snmpget/snmpwalk/ping）；速率类指标靠一次采集内两次采样，每轮多等sampleInterval秒（默认10）。1.0.18行为变化：SNMP前置检查失败时仍输出纯JSON数据点（m_snmp_available=0）；传感器名称维度取值由Sensor_<索引>变为Temp_/Fan_/PS_<索引>；传感器状态=2时严重与提示两条会同时触发。修复前的历史见development/docs/monitor-kits/光纤交换机监控修复验收_2026-11-09.md，本次见网络设备监控对齐Zabbix_2026-12-11.md"
     added: "2026-08-29"
   - id: sangfor-ad-monitor-kit
     name: 深信服AD负载均衡器监控套件
     category: monitor-kits
-    files: [监控套件_深信服AD负载均衡器监控_1.0.4.zip, 深信服AD负载均衡器监控_告警规则模板.xlsx]
+    files: [监控套件_深信服AD负载均衡器监控_1.0.4.zip]
     version: "1.0.4"
     history:
       - {ver: "1.0.1", date: "2026-08-29", change: 初版入库}
       - {ver: "1.0.2", date: "2026-10-14", change: 采集前增加一次 SNMP 连通性检查（3秒超时、零重试），失败跳过本轮全量采集}
       - {ver: "1.0.3", date: "2026-10-14", change: 环境参数统一用 get(key) or 默认值，修复None和空字符串兜底，必填IP或认证缺失时快速退出}
       - {ver: "1.0.4", date: "2026-11-04", change: "将配套告警规则模板同步打包到 alertRule/*.json"}
-    scenario: 深信服 AD 负载均衡器监控指标套件+告警规则模板
-    notes: 告警规则模板与套件配套，不单独成商品
+      - {ver: "1.0.4", date: "2026-12-31", change: 告警规则模板 xlsx 退役，告警内容改为积木 hub/alert-policy/conditions/告警条件_深信服AD负载均衡器监控.txt（内容逐条未变）}
+    scenario: 深信服 AD 负载均衡器监控指标套件+告警策略积木
+    notes: 告警内容是积木 hub/alert-policy/conditions/告警条件_深信服AD负载均衡器监控.txt，不单独成商品（配套的告警规则模板 xlsx 2026-12-31 退役）
     added: "2026-08-29"
   - id: physical-server-redfish-monitor-kit
     name: 物理服务器Redfish监控套件
@@ -485,13 +499,14 @@ items:
       - {ver: "1.0.15", date: "2026-11-04", change: "确认 alertRule 自动导入语义，并将现有监控套件告警规则同步到包内；统一 ZIP 文件权限为 0664"}
       - {ver: "1.0.17", date: "2026-11-05", change: "修复环境变量注入覆盖Python编码声明：保留shebang第一行、UTF-8声明第二行，注入段移到文件头之后；新增原始字节文件头回归，未做Python2实机或现网验证"}
       - {ver: "1.0.18", date: "2026-11-05", change: "认证失败输出具体原因：区分HTTP 401/403、Redfish服务端错误、响应非JSON和网络异常；汇总缓存Token、Session Token、Basic认证失败原因；不输出密码或Token"}
+      - {ver: "1.0.18", date: "2026-12-31", change: 告警内容改为积木 hub/alert-policy/conditions/告警条件_物理服务器Redfish监控套件.txt（由包内 alertRule 迁出，内容逐条未变）；成品包不动，激活时仍会自动生成一条不启用的规则}
     scenario: 物理服务器BMC Redfish硬件指标监控
     notes: "基于现网套件65dc3d566c2e9导出包修复；未连接真实设备验证，导入前请备份同名套件并确认任务引用。"
     added: "2026-11-03"
   - id: physical-server-snmp-monitor-kit
     name: 物理服务器SNMP监控套件
     category: monitor-kits
-    files: [监控套件_物理服务器SNMP监控_0.1.14.zip, 物理服务器SNMP监控_告警规则模板_0.1.14.xlsx]
+    files: [监控套件_物理服务器SNMP监控_0.1.14.zip]
     version: "0.1.14"
     history:
       - {ver: "0.1.0", date: "2026-11-02", change: "初版：华为/浪潮/联想/百信/戴尔/H3C品牌识别；标准MIB与厂商私有MIB候选；CPU/内存/磁盘/电源/风扇/温度/网口/光口统一指标；MIB证据随包保留"}
@@ -508,13 +523,14 @@ items:
       - {ver: "0.1.12", date: "2026-11-05", change: "按监控套件错误打印规范增加COLLECT_ERROR stdout顶层异常出口，输出完整traceback并返回0，确保前端可见；局部指标仍WARN不中断；回归验证通过"}
       - {ver: "0.1.13", date: "2026-11-05", change: "按Zabbix 5.4.5明确阈值生成alertRule/物理服务器SNMP告警.json和Excel：CPU 90%，内存/固定磁盘80/90%，通用温度50/60℃；CPU/Ambient位置阈值留存来源证据，状态枚举不跨品牌硬编码"}
       - {ver: "0.1.14", date: "2026-12-24", change: "别名指标的维度显示名由空改成中文：CPU名称、磁盘名称、风扇名称、接口名称、内存名称、光口名称、电源名称、处理器名称、温度传感器名称；采集逻辑、指标、告警规则不变；升级后用更新导入并重新激活套件；成品按命名规范改名，告警模板内容不变，文件名里的版本号对齐"}
+      - {ver: "0.1.14", date: "2026-12-31", change: 告警规则模板 xlsx 退役，告警内容改为积木 hub/alert-policy/conditions/告警条件_物理服务器SNMP监控.txt（内容逐条未变）}
     scenario: 物理服务器BMC SNMP硬件与接口监控及告警规则
     notes: "0.1.5增加日志参数和完整脱敏DEBUG；动态参数鉴权标志为false，但升级可能继承旧标志，必须回读套件及已有任务。Python dict/list品牌配置，MIB资料随包保留；MIB映射及真机指标未验收。0.1.2修复脚本型改名导入的.orig缺失，保留显式0755目录/0664文件及metric_sampler/python元数据；.orig无生成注入段和future，.py含九项参数取参；回归覆盖改名再注入编译与参数取值。110.24已对比验证旧包orig缺失/新包通过重生成，但后续制品存储logic.object_store_service ENS NotFound(-100005)，此为0.1.2历史阻塞；后续用户0.1.3抓包证实导入后激活因别名显示名冲突失败。0.1.4未远端激活。环境存在同名物理服务器SNMP监控套件(metricbeat,instanceId=65dc3d56b1079)，未覆盖或修改；新包内部名称为物理服务器SNMP监控，可导入新套件，勿直接覆盖不同agentType的旧套件。"
     added: "2026-11-02"
   - id: router-monitor-kit
     name: 路由器监控套件(通用)
     category: monitor-kits
-    files: [监控套件_路由器监控_1.4.7.zip, 路由器监控_告警规则模板_1.4.7.xlsx]
+    files: [监控套件_路由器监控_1.4.7.zip]
     version: "1.4.7"
     history:
       - {date: "2026-10-19", change: "1.0.0 初版入库（simple-script 型品牌自适应：sysDescr 探测 Cisco/H3C/华为/回退；指标 OID 复用三家品牌套件；mock 冒烟全过；.24 已导入 instanceId 65e2943d3cbf9）"}
@@ -546,8 +562,9 @@ items:
       - {ver: "1.4.5", date: "2026-12-17", change: "用户要求路由器监控也加上字符型的光功率状态指标：新增文本指标 m_port_power_state「端口光功率状态」（别名 33 → 34），由同一行的收、发光功率算出，档位、门限与交换机监控 0.1.4 的同一指标一字不差（共用的参考定义 scripts/optical_state.py）。为了让状态算得对，同时改了两处：光功率表的索引不是接口索引时（部分华为机型按端口实体编号）经「实体索引 → 实体名 → 接口名」对应到接口，之前这类设备一行都对不上；华为光功率表里 -1（未插光模块）的行不输出，之前 link up 的端口会输出 -0.01 dBm。有端口不在正常范围时 DEBUG 的 [DIAGNOSIS] 登记一条 [WARN] OPTICAL_ABNORMAL。告警规则、仪表盘没有改（光功率仍是数值条件 < -15 dBm）。路由器脚本测试 58 项、包测试 23 项通过（含真实 Python 2.7 回放）；未导入配置环境"}
       - {ver: "1.4.6", date: "2026-12-18", change: "用户要求数值和状态都分接收、发送：光功率状态由 1.4.5 合在一起的 m_port_power_state「端口光功率状态」（取两个方向里最差的一档；1.4.5 没有部署）改为两个文本指标 m_port_rxpower_state「端口接收光功率状态」、m_port_txpower_state「端口发送光功率状态」，各由同一行的接收、发送光功率算出、互不影响；档位与门限不变，与交换机监控 0.1.5 相同（共用的参考定义 scripts/optical_state.py）；别名 34 → 35；1.4.5 的两处配套改动随本版发布：按端口实体编号的光功率表经实体名对应到接口、华为表里 -1 的读数不输出；修正构建脚本——从 METRICS 删掉的指标不会自动清出定义文件（第一次重建时 m_port_power_state 残留、指标数 36），新增 RETIRED_METRIC_KEYS，重建用例断言旧指标不残留；顺带删掉上一轮测试文件里重复定义的 RouterOpticalStateTest；告警模板内容不变（文件版本号跟随）；脚本测试 58 项、包测试 23 项通过（含真实 Python 2.7 回放）；未导入配置环境"}
       - {ver: "1.4.7", date: "2026-12-24", change: "别名指标的维度显示名由空改成中文：CPU名称、风扇名称、内存名称、电源名称、温度传感器名称（ip、port_name 原本就是设备IP、端口名称）；采集逻辑、指标、告警规则不变；升级后用更新导入并重新激活套件；采集脚本版本号同步、readme 补说明；告警模板内容不变，文件名里的版本号对齐"}
+      - {ver: "1.4.7", date: "2026-12-31", change: 告警规则模板 xlsx 退役，告警内容改为积木 hub/alert-policy/conditions/告警条件_路由器监控.txt（内容逐条未变）}
     scenario: 通用路由器 SNMP 监控——跨品牌统一指标名（CPU/内存/运行时长/风扇/电源/温度/端口状态/入出流量/入出错误/带宽利用率/错误率/光功率）；接口指标走 IF-MIB 全品牌通用；含 Ping 与 SNMP 可达性；Cisco 内存按 used/(used+free) 计算利用率；迈普 CPU=5651.3.20.1.1.3.5.1.10 内存=.1.9.0（标量）
-    notes: "instanceId 65e2943d3cbf9（.24）；目标模型 ROUTER@ONEMODEL；1.4.6 为 35 指标（含 3 个文本指标）/4 指标集；OID 来源=Cisco(9.9.109/9.9.48/9.9.13)+H3C(25506.2.6/25506.8.35)+华为(2011.5.25.31)，新增项的 OID 复用 Zabbix 现网模板；品牌探测靠 sysDescr 关键字，新品牌加 VENDOR_MAP 条目即可。1.4.0 已导入 192.168.110.24 升级回读（instanceId 不变，enabled），重新导出与上传包一致；1.4.1～1.4.3 未导入；1.4.6（2026-12-18）新增两个文本指标 m_port_rxpower_state「端口接收光功率状态」、m_port_txpower_state「端口发送光功率状态」（各由同一行的光功率算出，档位与门限同交换机监控 0.1.5；取代未部署的 1.4.5 的 m_port_power_state），并让按端口实体编号的光功率表经实体名对应到接口、华为表里 -1 的读数不输出，未导入配置环境（配置环境里是 1.4.4）；1.4.4 已于2026-12-16按用户指令导入并激活（instanceId 65e2943d3cbf9，import_update code=0，kit.activate返回code=0/totalStatus=success，指标集33、告警规则1；重新导出后包内规则两组策略与上传包逐项一致；平台生成的告警规则662bcc9a5d5b9「路由器通用告警规则模板」默认未启用；ROUTER模型上没有采集任务，未对设备发SNMP；「且」条件的实际触发与恢复未验证）。未激活刷新监控资源、未改采集任务、未真机采集；仅支持 Linux 执行节点（依赖 snmpget/snmpwalk/ping）；速率类指标靠一次采集内两次采样。1.4.1 起双工与光功率只对 link up 的端口输出（运行状态取不到也按非 up 处理）。1.4.2 起端口运行状态拆成状态码 m_port_oper_status 与文本指标 m_port_oper_state（端口实际状态），告警规则继续用状态码。1.4.4 起告警是一条规则两组条件策略、一个两行模板：常规阈值（条件关系「或」，17 条，不含端口运行状态）和端口状态（条件关系「且」：m_port_oper_status 突增突降 且 m_port_oper_state（文本）不等于 up，warning + critical）；两个条件落在两个指标上（平台「且」条件组对同一个指标只保留一个条件，用户实证）；「且」条件的实际触发与多行模板的导入结果都没有实测，导入前先核对规则里的策略组数、再用一个测试端口验证；导入新模板后要停用旧规则或去掉其中的端口状态条件，否则端口 down 会报两条。运行时长、STP 拓扑变化用套件自己的指标名 m_uptime、m_stp_topchanges（snmp_netware_uptime 等已被通用交换机套件占用且维度不同）。原样保留的已知瑕疵：内存「已用/空闲」两个指标中文名互换；告警策略名仍叫「光纤交换机通用告警规则」。源码与回归在 development/monitor-kits/router-monitoring，说明见 development/docs/monitor-kits/网络设备监控对齐Zabbix_2026-12-11.md"
+    notes: "instanceId 65e2943d3cbf9（.24）；目标模型 ROUTER@ONEMODEL；1.4.6 为 35 指标（含 3 个文本指标）/4 指标集；OID 来源=Cisco(9.9.109/9.9.48/9.9.13)+H3C(25506.2.6/25506.8.35)+华为(2011.5.25.31)，新增项的 OID 复用 Zabbix 现网模板；品牌探测靠 sysDescr 关键字，新品牌加 VENDOR_MAP 条目即可。1.4.0 已导入 192.168.110.24 升级回读（instanceId 不变，enabled），重新导出与上传包一致；1.4.1～1.4.3 未导入；1.4.6（2026-12-18）新增两个文本指标 m_port_rxpower_state「端口接收光功率状态」、m_port_txpower_state「端口发送光功率状态」（各由同一行的光功率算出，档位与门限同交换机监控 0.1.5；取代未部署的 1.4.5 的 m_port_power_state），并让按端口实体编号的光功率表经实体名对应到接口、华为表里 -1 的读数不输出，未导入配置环境（配置环境里是 1.4.4）；1.4.4 已于2026-12-16按用户指令导入并激活（instanceId 65e2943d3cbf9，import_update code=0，kit.activate返回code=0/totalStatus=success，指标集33、告警规则1；重新导出后包内规则两组策略与上传包逐项一致；平台生成的告警规则662bcc9a5d5b9「路由器通用告警规则模板」默认未启用；ROUTER模型上没有采集任务，未对设备发SNMP；「且」条件的实际触发与恢复未验证）。未激活刷新监控资源、未改采集任务、未真机采集；仅支持 Linux 执行节点（依赖 snmpget/snmpwalk/ping）；速率类指标靠一次采集内两次采样。1.4.1 起双工与光功率只对 link up 的端口输出（运行状态取不到也按非 up 处理）。1.4.2 起端口运行状态拆成状态码 m_port_oper_status 与文本指标 m_port_oper_state（端口实际状态），告警规则继续用状态码。1.4.4 起告警是一条规则两组条件策略（原配套两行模板，2026-12-31 退役，内容在积木 hub/alert-policy/conditions/告警条件_路由器监控.txt）：常规阈值（条件关系「或」，17 条，不含端口运行状态）和端口状态（条件关系「且」：m_port_oper_status 突增突降 且 m_port_oper_state（文本）不等于 up，warning + critical）；两个条件落在两个指标上（平台「且」条件组对同一个指标只保留一个条件，用户实证）；「且」条件的实际触发与积木的导入绑定都没有实测，导入前先核对规则里的策略组数、再用一个测试端口验证；绑定积木后要停用旧规则或去掉其中的端口状态条件，否则端口 down 会报两条。运行时长、STP 拓扑变化用套件自己的指标名 m_uptime、m_stp_topchanges（snmp_netware_uptime 等已被通用交换机套件占用且维度不同）。原样保留的已知瑕疵：内存「已用/空闲」两个指标中文名互换；告警策略名仍叫「光纤交换机通用告警规则」。源码与回归在 development/monitor-kits/router-monitoring，说明见 development/docs/monitor-kits/网络设备监控对齐Zabbix_2026-12-11.md"
     added: "2026-10-19"
   # ---- scripts（19 商品）----
   - id: hardware-collect-readiness
@@ -882,7 +899,7 @@ items:
   - id: os-snmp-monitoring-kit
     name: 操作系统SNMP监控套件
     category: monitor-kits
-    files: [监控套件_操作系统SNMP监控_0.1.14.zip, 操作系统SNMP监控_告警规则模板_0.1.12.xlsx]
+    files: [监控套件_操作系统SNMP监控_0.1.14.zip]
     version: "0.1.14"
     history:
       - {ver: "0.1.0", date: "2026-11-04", change: "新增Linux/Windows带内SNMP监控，采集标准HOST-RESOURCES-MIB、IF-MIB、UCD-SNMP-MIB并附告警规则与系统SNMP开启说明；不含BMC硬件监控"}
@@ -900,13 +917,14 @@ items:
       - {ver: "0.1.12", date: "2026-11-19", change: "内存使用率改为去除Shared/Buffer/Cache的有效口径并新增已用与共享内存指标；分区仅采集固定磁盘，规范Linux挂载点和Windows盘符，默认排除/boot与/boot/efi"}
       - {ver: "0.1.13", date: "2026-12-01", change: "修复网卡流量恒为32的解析bug：Counter32/Gauge32类型前缀里的32被旧解析正则先匹配（所有主机os_if_in/out_octets与if_speed恒32，INTEGER类指标不受影响）——先剥SNMP类型前缀再取数值；新增logLevel参数（默认ERROR），DEBUG按COLLECT_ERROR:协议输出到前端任务输出（每个OID原始返回/各表解析行数/接口原值对照/记录统计），指标JSON保留在METRICS:之后"}
       - {ver: "0.1.14", date: "2026-12-24", change: "别名指标的维度显示名由英文改成中文：ip→设备IP、osType→操作系统类型、resourceIndex→资源索引、resourceName→资源名称、resourceType→资源类型；采集逻辑、指标、告警规则不变；升级后用更新导入并重新激活套件；成品按命名规范改名；告警模板没有变（仍是 0.1.12 那份）"}
+      - {ver: "0.1.14", date: "2026-12-31", change: 告警规则模板 xlsx 退役，告警内容改为积木 hub/alert-policy/conditions/告警条件_操作系统SNMP监控.txt（内容逐条未变）}
     scenario: Linux/Windows操作系统带内SNMP监控套件
     notes: "操作系统IP直接开启SNMP Agent；不要填BMC管理口IP"
     added: "2026-11-04"
   - id: storage-snmp-monitor-kit
     name: 存储设备SNMP监控套件
     category: monitor-kits
-    files: [监控套件_存储设备SNMP监控_0.1.11.zip, 存储设备SNMP监控_告警规则模板_0.1.11.xlsx]
+    files: [监控套件_存储设备SNMP监控_0.1.11.zip]
     version: "0.1.11"
     history:
       - {ver: "0.1.0", date: "2026-11-06", change: "基于 Zabbix 5.4 存储模板调研新增通用存储 SNMP 套件；支持 HOST-RESOURCES-MIB、Huawei OceanStor、NetApp FAS/AFF、XSKY SDS、EMC Data Domain、Dell iDRAC 识别与容量监控，未知品牌标准 MIB 兜底"}
@@ -921,6 +939,7 @@ items:
       - {ver: "0.1.9", date: "2026-11-11", change: "按已验证Ping自动导入契约补齐空策略数组并简化目标策略；Excel仍保留全量目标策略供管理端导入"}
       - {ver: "0.1.10", date: "2026-11-11", change: "补齐metric_sampler声明以对齐已验证自动告警导入链路；继续保留修正后的故障盘计数和模板一致性"}
       - {ver: "0.1.11", date: "2026-12-24", change: "别名指标的维度显示名由英文改成中文：ip→设备IP、resourceIndex→资源索引、resourceName→资源名称、resourceType→资源类型、vendor→厂商；采集逻辑、指标、告警规则不变；升级后用更新导入并重新激活套件；成品按命名规范改名，告警模板内容不变，文件名里的版本号对齐"}
+      - {ver: "0.1.11", date: "2026-12-31", change: 告警规则模板 xlsx 退役，告警内容改为积木 hub/alert-policy/conditions/告警条件_存储设备SNMP监控-存储模型.txt（内容逐条未变）}
     scenario: 多品牌存储阵列/NAS/SDS 的 SNMP 容量、健康与资源发现监控
     notes: "HTTP/API/SSH 专用模板不伪装为 SNMP；私有 OID 不可用时继续输出标准 MIB 指标"
     added: "2026-11-06"
@@ -1133,3 +1152,204 @@ items:
     scenario: 「实例变更记录扫描」工具的已验证脚本源码——改版时改这份，再用 development/scripts/tools/build_change_record_scan_tool.py 打包；排障时读这份
     notes: "本地调试：python change_record_scan.py -h（文件头有默认配置的概览、配置写法、八种配置示例、owner_path 与 children_only 的写法、详情说明、通知与清理的规则、入参、接口、退出码、示例，末尾打印默认配置全文；工具详情页的 Script Info 里也看得到）。平台执行时入参由平台注入同名变量；「配置」留空时用脚本里的 DEFAULT_CONFIG——打包脚本从这份源码里取它填成入参的默认值，改默认配置只改这一处（头两行要短：文本框默认只露出两行）。py2 下 urllib2 的 URL 必须是字节串（见 objects.yaml#api_behavior.tool_py2_unicode_url）。沙箱没有 yaml 库：配置按逐行解析，写成一行的中括号形式需要 yaml 库（exclude_children 的中括号写法除外）。"
     added: "2026-12-24"
+
+  - id: alert-policy-tool
+    name: 告警策略积木导入
+    category: tools
+    files:
+      - 工具_告警策略积木导入_1.0.1.tool.tar.gz
+    version: 1.0.1
+    history:
+      - {ver: 1.0.0, date: '2026-12-31', change: '初版：把告警策略积木文本导入平台——监控目标、告警条件、指标丰富 / 资源信息丰富、通知组、通知策略，并可按名称组合成告警规则。四个入参：操作类型（预览 / 导入 / 导出）、积木文本（多行，直接粘贴，不需要上传文件）、资源模型 ID（导出时用）、内容不同时是否更新。按「模型 + 名称」去重，重复导入不会产生重复策略；不删除任何策略。沙箱运行。232 导入预检 code=0，沙箱真跑 10 项通过'}
+      - {ver: 1.0.1, date: '2026-12-31', change: '文本有错时「报告」指向出错的那一段（没有块头的一段原来沿用上一段的标题，1.0.0 沙箱真跑通过后才发现）；去掉 Python 2 下的一条 UnicodeWarning；入参说明写明文本有错时执行结果显示为失败是预期的。232 沙箱真跑 10 项通过'}
+    scenario: 把 hub/alert-policy 下的积木文件（或自己写的积木文本）粘到工具的「积木文本」里，先预览看每个积木会新建 / 不变 / 更新，再导入成平台上能被告警规则绑定的策略实例；或者把平台上已有的告警策略导出成积木文本，迁到别的环境。与「批量关闭告警」「消息订阅通知」的分工：那两个处理告警事件和通知，这个管告警规则的配置
+    notes: '工具 ID（packageId）=ea8220795d5e080409768879cb8038d4，分类 CMDB.监控（环境里没有这个分类时平台会新建；232 上就是导入时新建的），sandboxRun=true，超时 600 秒。232（org 18832008）上有两个版本：1.0.1（vId=0794ea86b7a79f91e22def1e7c31563c，当前）和 1.0.0（vId=7239f8c6465565ba356969d45bfa04bf，同日先导入的过渡版：文本有错时报告指向错段、Python 2 下有一条警告；平台上没有删除工具版本的接口）。积木的写法、放在哪里、怎么组合见 formats/alert-kit/alert-policy-pieces.yaml；平台行为依据见 objects.yaml#api_behavior.alert_policy_idempotent_import。验证（2026-12-31）：导入预检 code=0；线上脚本与包内脚本逐字节一致，四个入参正确；沙箱（232 的内置 agent，Python 2.7）真跑 10 项通过——预览 6 个新建 → 导入 → 再预览全部不变 → 导出 → 文本有错时退出码 2、不写入 → 清理；开发机端到端 8 步通过（另覆盖改阈值只更新一条、内容不同时保持现状、导出的积木原样导回、规则分段导入引用平台上已有的策略）；按平台注入入参的形态在 PyPy 2.7.18 下模拟执行 10 项通过。未验证：导入后的告警实际触发、解除与通知发送；接口对名称长度与通知方式取值是否校验；其它平台版本；页面上的执行表单没有打开看过。'
+    added: '2026-12-31'
+  - id: alert-policy-tool-source
+    name: 告警策略积木导入工具源码
+    category: scripts
+    files:
+      - EasyOps开发脚本合集/tools/alert_policy_tool.py
+    version: 1.0.1
+    history:
+      - {ver: 1.0.0, date: '2026-12-31', change: '初版归档：与成品包内的 script 一致（构建脚本自检保证）。受限 YAML 写法的积木文本解析与渲染、七类积木的校验、与平台对象的互转、预览 / 导入 / 导出；只用标准库，Python 2.7 与 3 都能跑'}
+      - {ver: 1.0.1, date: '2026-12-31', change: '错误报告指向出错的那一段；去掉 Python 2 下的 UnicodeWarning；入口逻辑抽成 run_entry()，平台执行、命令行、模拟运行走同一条路径'}
+    scenario: 改「告警策略积木导入」工具时改这份源码，再用 development/scripts/tools/build_alert_policy_tool.py 打包；排障或想给积木加字段时读这份
+    notes: '成品包见 alert-policy-tool；导入说明、构建脚本、端到端回归（e2e_alert_policy.py）、沙箱真跑（sandbox_run_alert_policy.py）、Python 2 模拟执行（py2_sim_alert_policy.py）在 ../development（INDEX id: alert-policy-tool-source）。源码自包含，不依赖 yaml 库。改这份源码后必须重新构建并让端到端与 Python 2 模拟执行通过，再更新成品包版本——平台上删不掉工具版本，自审要在第一次导入之前做完。'
+    based_on: alert-policy-tool
+    added: '2026-12-31'
+  - id: alert-policy-readme
+    name: 告警策略积木导入说明（hub/alert-policy 目录说明）
+    category: alert-policy
+    files:
+      - README.md
+    version: "1.0.0"
+    history:
+      - {ver: "1.0.0", date: '2026-12-31', change: '初版：目录与命名、怎么找积木、页面上粘贴与开发机命令行两种导入、导入后怎么组合成规则、新套件怎么把积木加进来、模型 → 套件 → 积木文件清单（脚本生成）、232 上的核对记录、没验证的清单'}
+    scenario: 第一次用告警策略积木、要找某个模型的积木、要给新套件加告警内容、要查「SNMP 信息完整的设备」这类监控目标怎么核对时读
+    notes: "结尾的清单由 development/scripts/alert_pieces.py 的 table 子命令生成（2026-12-31 实测与 README 里的表逐行相同）；改动积木后用它重新生成、整段替换，不要手改那张表。"
+    added: '2026-12-31'
+  - id: alert-policy-bcs-onemodel
+    name: 告警策略积木·BCS@ONEMODEL
+    category: alert-policy
+    files:
+      - conditions/告警条件_BCS监控.txt
+    version: "1.0.0"
+    history:
+      - {ver: "1.0.0", date: '2026-12-31', change: '初版：告警 Excel 模板退役、套件包内不再放 alertRule，告警内容改为积木。告警条件 1 段'}
+    scenario: 模型 BCS@ONEMODEL 的告警策略积木（告警条件 1 段）；套件：BCS监控。导入后在「告警规则」编辑页绑定到该模型的规则上
+    notes: "共 1 个积木文件、1 段积木。告警条件是从原来的告警规则模板 / 包内 alertRule 迁来的，内容逐条未变。用导入工具「预览」核对后再导入；告警的实际触发没有在平台上验证。"
+    added: '2026-12-31'
+    #   conditions/告警条件_BCS监控.txt  →  告警条件「BCS监控-实例通用告警」（6 个条件，存量迁移）
+  - id: alert-policy-bws-onemodel
+    name: 告警策略积木·BWS@ONEMODEL
+    category: alert-policy
+    files:
+      - conditions/告警条件_BWS监控.txt
+    version: "1.0.0"
+    history:
+      - {ver: "1.0.0", date: '2026-12-31', change: '初版：告警 Excel 模板退役、套件包内不再放 alertRule，告警内容改为积木。告警条件 1 段'}
+    scenario: 模型 BWS@ONEMODEL 的告警策略积木（告警条件 1 段）；套件：BWS监控。导入后在「告警规则」编辑页绑定到该模型的规则上
+    notes: "共 1 个积木文件、1 段积木。告警条件是从原来的告警规则模板 / 包内 alertRule 迁来的，内容逐条未变。用导入工具「预览」核对后再导入；告警的实际触发没有在平台上验证。"
+    added: '2026-12-31'
+    #   conditions/告警条件_BWS监控.txt  →  告警条件「BWS监控-实例通用告警」（6 个条件，存量迁移）
+  - id: alert-policy-cloud-provider-onemodel
+    name: 告警策略积木·CLOUD_PROVIDER@ONEMODEL
+    category: alert-policy
+    files:
+      - conditions/告警条件_vCenter监控.txt
+    version: "1.0.0"
+    history:
+      - {ver: "1.0.0", date: '2026-12-31', change: '初版：告警 Excel 模板退役、套件包内不再放 alertRule，告警内容改为积木。告警条件 1 段'}
+    scenario: 模型 CLOUD_PROVIDER@ONEMODEL 的告警策略积木（告警条件 1 段）；套件：vCenter监控。导入后在「告警规则」编辑页绑定到该模型的规则上
+    notes: "共 1 个积木文件、1 段积木。告警条件是从原来的告警规则模板 / 包内 alertRule 迁来的，内容逐条未变。用导入工具「预览」核对后再导入；告警的实际触发没有在平台上验证。"
+    added: '2026-12-31'
+    #   conditions/告警条件_vCenter监控.txt  →  告警条件「vCenter监控-常规阈值」（16 个条件，存量迁移）
+  - id: alert-policy-fiberchannel-switch-onemodel
+    name: 告警策略积木·FIBERCHANNEL_SWITCH@ONEMODEL
+    category: alert-policy
+    files:
+      - conditions/告警条件_光纤交换机监控.txt
+    version: "1.0.0"
+    history:
+      - {ver: "1.0.0", date: '2026-12-31', change: '初版：告警 Excel 模板退役、套件包内不再放 alertRule，告警内容改为积木。告警条件 3 段'}
+    scenario: 模型 FIBERCHANNEL_SWITCH@ONEMODEL 的告警策略积木（告警条件 3 段）；套件：光纤交换机监控。导入后在「告警规则」编辑页绑定到该模型的规则上
+    notes: "共 1 个积木文件、3 段积木。告警条件由构建脚本生成（条件在脚本里定义一次，不要手改积木文件）。用导入工具「预览」核对后再导入；告警的实际触发没有在平台上验证。"
+    added: '2026-12-31'
+    #   conditions/告警条件_光纤交换机监控.txt  →  告警条件「光纤交换机监控-常规阈值」（19 个条件，构建脚本生成）
+    #   conditions/告警条件_光纤交换机监控.txt  →  告警条件「光纤交换机监控-FC端口状态」（2 个条件，构建脚本生成）
+    #   conditions/告警条件_光纤交换机监控.txt  →  告警条件「光纤交换机监控-接口状态」（2 个条件，构建脚本生成）
+  - id: alert-policy-host
+    name: 告警策略积木·HOST
+    category: alert-policy
+    files:
+      - notify/通知策略_HOST.txt
+      - targets/监控目标_HOST.txt
+      - conditions/告警条件_主机Ping监控.txt
+      - conditions/告警条件_主机部署实例监控.txt
+      - conditions/告警条件_操作系统SNMP监控.txt
+    version: "1.0.0"
+    history:
+      - {ver: "1.0.0", date: '2026-12-31', change: '初版：告警 Excel 模板退役、套件包内不再放 alertRule，告警内容改为积木。告警条件 3 段、通知组 1 段、通知策略 1 段、监控目标 1 段'}
+    scenario: 模型 HOST 的告警策略积木（告警条件 3 段、通知组 1 段、通知策略 1 段、监控目标 1 段）；套件：主机Ping监控、主机部署实例监控、操作系统SNMP监控。导入后在「告警规则」编辑页绑定到该模型的规则上
+    notes: "共 5 个积木文件、6 段积木。监控目标「主机-agent状态正常」与通知策略「主机-通知系统运维负责人」是 2026-12-31 在 172.30.0.232 上只读核对后手写的：_agentStatus 取值 未安装 / 异常 / 正常 / 已卸载，通知路径 HOST.serviceSets → SERVICE_SET@ONEMODEL.system → APP_SYSTEM@ONEMODEL.owner → USER 都存在；通知方式按 232 上唯一启用的站内信 easyops_site_message 写，换环境导入前要改成目标环境启用的通知方式。"
+    added: '2026-12-31'
+    #   conditions/告警条件_主机Ping监控.txt  →  告警条件「主机Ping监控-可达性与丢包」（2 个条件，存量迁移）
+    #   conditions/告警条件_主机部署实例监控.txt  →  告警条件「主机部署实例监控-常规阈值」（8 个条件，存量迁移）
+    #   conditions/告警条件_操作系统SNMP监控.txt  →  告警条件「操作系统SNMP监控-常规阈值」（5 个条件，存量迁移）
+    #   notify/通知策略_HOST.txt  →  通知组「主机负责人」
+    #   notify/通知策略_HOST.txt  →  通知策略「主机-通知系统运维负责人」（3 档通知，手写）
+    #   targets/监控目标_HOST.txt  →  监控目标「主机-agent状态正常」（按条件筛选，手写）
+  - id: alert-policy-ibmmq-onemodel
+    name: 告警策略积木·IBMMQ@ONEMODEL
+    category: alert-policy
+    files:
+      - conditions/告警条件_IBM MQ监控.txt
+    version: "1.0.0"
+    history:
+      - {ver: "1.0.0", date: '2026-12-31', change: '初版：告警 Excel 模板退役、套件包内不再放 alertRule，告警内容改为积木。告警条件 1 段'}
+    scenario: 模型 IBMMQ@ONEMODEL 的告警策略积木（告警条件 1 段）；套件：IBM MQ监控。导入后在「告警规则」编辑页绑定到该模型的规则上
+    notes: "共 1 个积木文件、1 段积木。告警条件由构建脚本生成（条件在脚本里定义一次，不要手改积木文件）。用导入工具「预览」核对后再导入；告警的实际触发没有在平台上验证。"
+    added: '2026-12-31'
+    #   conditions/告警条件_IBM MQ监控.txt  →  告警条件「IBM MQ监控-常规阈值」（19 个条件，构建脚本生成）
+  - id: alert-policy-loadbalancer-onemodel
+    name: 告警策略积木·LOADBALANCER@ONEMODEL
+    category: alert-policy
+    files:
+      - conditions/告警条件_深信服AD负载均衡器监控.txt
+    version: "1.0.0"
+    history:
+      - {ver: "1.0.0", date: '2026-12-31', change: '初版：告警 Excel 模板退役、套件包内不再放 alertRule，告警内容改为积木。告警条件 1 段'}
+    scenario: 模型 LOADBALANCER@ONEMODEL 的告警策略积木（告警条件 1 段）；套件：深信服AD负载均衡器监控。导入后在「告警规则」编辑页绑定到该模型的规则上
+    notes: "共 1 个积木文件、1 段积木。告警条件是从原来的告警规则模板 / 包内 alertRule 迁来的，内容逐条未变。用导入工具「预览」核对后再导入；告警的实际触发没有在平台上验证。"
+    added: '2026-12-31'
+    #   conditions/告警条件_深信服AD负载均衡器监控.txt  →  告警条件「深信服AD负载均衡器监控-常规阈值」（23 个条件，存量迁移）
+  - id: alert-policy-oracle-onemodel
+    name: 告警策略积木·ORACLE@ONEMODEL
+    category: alert-policy
+    files:
+      - conditions/告警条件_Oracle监控.txt
+    version: "1.0.0"
+    history:
+      - {ver: "1.0.0", date: '2026-12-31', change: '初版：告警 Excel 模板退役、套件包内不再放 alertRule，告警内容改为积木。告警条件 1 段'}
+    scenario: 模型 ORACLE@ONEMODEL 的告警策略积木（告警条件 1 段）；套件：Oracle监控。导入后在「告警规则」编辑页绑定到该模型的规则上
+    notes: "共 1 个积木文件、1 段积木。告警条件由构建脚本生成（条件在脚本里定义一次，不要手改积木文件）。用导入工具「预览」核对后再导入；告警的实际触发没有在平台上验证。"
+    added: '2026-12-31'
+    #   conditions/告警条件_Oracle监控.txt  →  告警条件「Oracle监控-常规阈值」（55 个条件，构建脚本生成）
+  - id: alert-policy-physical-server-onemodel
+    name: 告警策略积木·PHYSICAL_SERVER@ONEMODEL
+    category: alert-policy
+    files:
+      - conditions/告警条件_物理服务器IPMI监控.txt
+      - conditions/告警条件_物理服务器Redfish监控套件.txt
+      - conditions/告警条件_物理服务器SNMP监控.txt
+    version: "1.0.0"
+    history:
+      - {ver: "1.0.0", date: '2026-12-31', change: '初版：告警 Excel 模板退役、套件包内不再放 alertRule，告警内容改为积木。告警条件 4 段'}
+    scenario: 模型 PHYSICAL_SERVER@ONEMODEL 的告警策略积木（告警条件 4 段）；套件：物理服务器IPMI监控、物理服务器Redfish监控套件、物理服务器SNMP监控。导入后在「告警规则」编辑页绑定到该模型的规则上
+    notes: "共 3 个积木文件、4 段积木。告警条件由构建脚本生成（条件在脚本里定义一次，不要手改积木文件）。用导入工具「预览」核对后再导入；告警的实际触发没有在平台上验证。"
+    added: '2026-12-31'
+    #   conditions/告警条件_物理服务器IPMI监控.txt  →  告警条件「物理服务器IPMI监控-常规阈值」（5 个条件，构建脚本生成）
+    #   conditions/告警条件_物理服务器Redfish监控套件.txt  →  告警条件「物理服务器Redfish监控-设备健康状态」（6 个条件，存量迁移）
+    #   conditions/告警条件_物理服务器Redfish监控套件.txt  →  告警条件「物理服务器Redfish监控-温度状态」（1 个条件，存量迁移）
+    #   conditions/告警条件_物理服务器SNMP监控.txt  →  告警条件「物理服务器SNMP监控-资源阈值告警」（4 个条件，存量迁移）
+  - id: alert-policy-router-onemodel
+    name: 告警策略积木·ROUTER@ONEMODEL
+    category: alert-policy
+    files:
+      - conditions/告警条件_路由器监控.txt
+    version: "1.0.0"
+    history:
+      - {ver: "1.0.0", date: '2026-12-31', change: '初版：告警 Excel 模板退役、套件包内不再放 alertRule，告警内容改为积木。告警条件 2 段'}
+    scenario: 模型 ROUTER@ONEMODEL 的告警策略积木（告警条件 2 段）；套件：路由器监控。导入后在「告警规则」编辑页绑定到该模型的规则上
+    notes: "共 1 个积木文件、2 段积木。告警条件由构建脚本生成（条件在脚本里定义一次，不要手改积木文件）。用导入工具「预览」核对后再导入；告警的实际触发没有在平台上验证。"
+    added: '2026-12-31'
+    #   conditions/告警条件_路由器监控.txt  →  告警条件「路由器监控-常规阈值」（17 个条件，构建脚本生成）
+    #   conditions/告警条件_路由器监控.txt  →  告警条件「路由器监控-端口状态」（2 个条件，构建脚本生成）
+  - id: alert-policy-storage-onemodel
+    name: 告警策略积木·STORAGE@ONEMODEL
+    category: alert-policy
+    files:
+      - conditions/告警条件_SVC监控套件.txt
+      - conditions/告警条件_存储设备SNMP监控-存储模型.txt
+    version: "1.0.0"
+    history:
+      - {ver: "1.0.0", date: '2026-12-31', change: '初版：告警 Excel 模板退役、套件包内不再放 alertRule，告警内容改为积木。告警条件 2 段'}
+    scenario: 模型 STORAGE@ONEMODEL 的告警策略积木（告警条件 2 段）；套件：SVC监控套件、存储设备SNMP监控-存储模型。导入后在「告警规则」编辑页绑定到该模型的规则上
+    notes: "共 2 个积木文件、2 段积木。告警条件由构建脚本生成（条件在脚本里定义一次，不要手改积木文件）。用导入工具「预览」核对后再导入；告警的实际触发没有在平台上验证。"
+    added: '2026-12-31'
+    #   conditions/告警条件_SVC监控套件.txt  →  告警条件「SVC监控套件-常规阈值」（11 个条件，构建脚本生成）
+    #   conditions/告警条件_存储设备SNMP监控-存储模型.txt  →  告警条件「存储设备SNMP监控-常规阈值」（4 个条件，存量迁移）
+  - id: alert-policy-switch-onemodel
+    name: 告警策略积木·SWITCH@ONEMODEL
+    category: alert-policy
+    files:
+      - conditions/告警条件_交换机监控.txt
+    version: "1.0.0"
+    history:
+      - {ver: "1.0.0", date: '2026-12-31', change: '初版：告警 Excel 模板退役、套件包内不再放 alertRule，告警内容改为积木。告警条件 2 段'}
+    scenario: 模型 SWITCH@ONEMODEL 的告警策略积木（告警条件 2 段）；套件：交换机监控。导入后在「告警规则」编辑页绑定到该模型的规则上
+    notes: "共 1 个积木文件、2 段积木。告警条件由构建脚本生成（条件在脚本里定义一次，不要手改积木文件）。用导入工具「预览」核对后再导入；告警的实际触发没有在平台上验证。"
+    added: '2026-12-31'
+    #   conditions/告警条件_交换机监控.txt  →  告警条件「交换机监控-常规阈值」（17 个条件，构建脚本生成）
+    #   conditions/告警条件_交换机监控.txt  →  告警条件「交换机监控-端口状态」（2 个条件，构建脚本生成）

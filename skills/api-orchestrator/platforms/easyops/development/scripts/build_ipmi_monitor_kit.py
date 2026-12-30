@@ -1,6 +1,38 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""离线构建物理服务器 IPMI 套件；依赖源码须事先下载并验证官方 SHA256。"""
+u"""离线构建物理服务器 IPMI 套件「物理服务器IPMI监控」0.1.5；依赖源码须事先下载并验证官方 SHA256。
+
+做什么：
+  1. 在 --output 下生成套件目录 物理服务器IPMI监控/：plugin.yaml、package.conf.yaml、指标三件套（由本脚本的指标目录生成）、
+     readme、src/ipmi_monitor.{orig,py}、third-party/（依赖锁与补丁）、vendor/<架构>/dependencies.zip（纯 Python 依赖）；
+  2. 告警条件积木：条件只在 ALERT_CONDITIONS 定义一次（五条「值变化即报」的 diff 条件：会话可用、传感器可用、
+     传感器健康、本轮完整采集、机箱开机状态），包成一段策略「物理服务器IPMI监控-常规阈值」（条件关系「或」），
+     经 development/scripts/alert_pieces.py 写到 hub/alert-policy/conditions/告警条件_物理服务器IPMI监控.txt
+     （内容相同不写盘）。套件包里不再放告警内容，也不再配套告警规则模板；
+  3. 把套件目录打成 监控套件_物理服务器IPMI监控_0.1.5.zip（--output 下）。
+
+用法：
+  python3 build_ipmi_monitor_kit.py --cache <源码缓存目录> --output <新构建目录>
+  python3 build_ipmi_monitor_kit.py --cache <源码缓存目录> --output <新构建目录> --skip-zip   # 只生成套件目录与积木，不打包
+
+参数：
+  --cache    包含锁定版本源码 tar.gz 的目录（文件名、sha256 见 monitor-kits/physical-ipmi-monitoring/build-support/
+             dependencies.lock.json：pyghmi 1.5.61、pyaes 1.6.1、six 1.17.0）；无默认值，构建前逐个校验 sha256
+  --output   全新的构建目录（已存在套件子目录时拒绝，防止混入旧文件）；无默认值
+  --skip-zip 不打 ZIP，只生成套件目录与积木文件
+  --version  打印脚本版本
+  -h, --help 显示本说明
+
+示例：
+  # 日常发版（源码缓存按 AGENTS.md 放在项目目录内，例如 <仓库根>/tmp/ipmi-cache/）
+  python3 scripts/build_ipmi_monitor_kit.py --cache ../../tmp/ipmi-cache --output ../../tmp/ipmi-build-0.1.5
+  # 产物
+  tmp/ipmi-build-0.1.5/监控套件_物理服务器IPMI监控_0.1.5.zip
+  hub/alert-policy/conditions/告警条件_物理服务器IPMI监控.txt
+
+退出码：0 成功；非 0 失败（源码校验不过、补丁片段不唯一、输出目录已有套件子目录、缺少文件等，异常原文直接抛出）。
+不联网、不操作平台；只写 --output 目录和积木文件。
+"""
 import argparse
 import difflib
 import hashlib
@@ -13,18 +45,73 @@ import tarfile
 import zipfile
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))      # 让构建脚本能 import 同目录的 dim_display_names
+sys.path.insert(0, str(Path(__file__).resolve().parent))      # 让构建脚本能 import 同目录的 alert_pieces、dim_display_names
+import alert_pieces  # noqa: E402
+import alert_status_and  # noqa: E402
 import dim_display_names  # noqa: E402
 
 VERSION = "0.1.5"
 NAME = "物理服务器IPMI监控"
+OBJECT_ID = "PHYSICAL_SERVER@ONEMODEL"
+SOURCE = "build_ipmi_monitor_kit.py"
+PIECE_NAME = "物理服务器IPMI监控-常规阈值"
+PIECE_NOTES = [
+    u"告警策略积木：%s（%s）" % (NAME, OBJECT_ID),
+    u"来源：套件「%s」%s；由 development/scripts/%s 生成，不要手改——改条件请改构建脚本后重新构建。" % (NAME, VERSION, SOURCE),
+    u"导入：平台工具「告警策略积木导入」，操作类型先选「预览」看计划、再选「导入」，把本文件内容整段粘贴到「积木文本」。",
+    u"组合：导入后到「告警规则」编辑页 → 添加策略 → 绑定已有策略 → 按名称选择。",
+    u"字段与写法：formats/alert-kit/alert-policy-pieces.yaml",
+]
+PIECE_DESCRIPTION = "覆盖 BMC 会话可用、传感器可用/健康、采集完整性和机箱电源状态变化；不包含持续阈值判断。"   # 原模板 M 列的策略描述，原文照抄
 BASE = Path(__file__).resolve().parents[1]
-SOURCE = BASE / "monitor-kits" / "physical-ipmi-monitoring"
+SOURCE_DIR = BASE / "monitor-kits" / "physical-ipmi-monitoring"
 PARAMS = ("ip", "bmc_ip", "username", "password", "kg", "port", "timeout", "login_timeout", "privilege")
 PACKAGES = (("pyghmi", "1.5.61"), ("pyaes", "1.6.1"), ("six", "1.17.0"))
 PYGHMI_MODULES = ("__init__.py", "constants.py", "exceptions.py", "ipmi/__init__.py",
                   "ipmi/sdr.py", "ipmi/private/__init__.py", "ipmi/private/session.py",
                   "ipmi/private/util.py", "ipmi/private/constants.py")
+
+
+# ---------------------------------------------------------------------------
+# 告警条件（单一事实源）：五个状态类指标各一条「值变化即报」的 diff 条件，逐字段照抄自套件原有的告警规则模板
+# （物理服务器IPMI告警规则模板.xlsx 第 3 行 R 列）。与其它套件的 diff 条件不同：不带 offset / window 参数、recoverCount=1 自动恢复。
+# ---------------------------------------------------------------------------
+ALERT_METRICS = ("physical_ipmi_available", "physical_ipmi_sensor_available", "physical_ipmi_sensor_health",
+                 "physical_ipmi_collect_complete", "physical_ipmi_power_on")
+
+
+def state_change(metric):
+    return {
+        "metricName": metric, "mode": "static", "type": "diff", "threshold": [None, None],
+        "alertCount": 1, "recoverCount": 1, "detectWindow": 1,
+        "comparators": [{"level": "warning", "threshold": [None, None], "displayThreshold": [None, None], "type": "diff", "tolerance": 0}],
+    }
+
+
+ALERT_CONDITIONS = tuple(state_change(metric) for metric in ALERT_METRICS)
+
+
+def alert_conditions():
+    return json.loads(json.dumps(ALERT_CONDITIONS))
+
+
+def condition_strategy():
+    """告警条件积木对应的条件策略（关系为或）。生效时间全周全天、告警收敛 60 分钟、不升级——与套件原有规则一致。"""
+    return {
+        "name": PIECE_NAME, "objectId": OBJECT_ID, "conditionType": "metricThreshold", "conditionsOperator": "or",
+        "alertInterval": alert_status_and.ALERT_INTERVAL,
+        "effectiveTime": json.loads(json.dumps(alert_status_and.EFFECTIVE_TIME)),
+        "eventFilterQuery": json.loads(json.dumps(alert_status_and.EVENT_FILTER)),
+        "upgradeCondition": {"enable": False},
+        "description": PIECE_DESCRIPTION,
+        "multiConditions": alert_conditions(),
+    }
+
+
+def write_alert_pieces():
+    """写出积木文件 hub/alert-policy/conditions/告警条件_物理服务器IPMI监控.txt（整体重写，内容相同不写盘）。返回 (路径, 是否改动)。"""
+    piece = alert_pieces.condition_piece(condition_strategy(), kit=NAME, kit_version=VERSION, name=PIECE_NAME, source=SOURCE)
+    return alert_pieces.write_pieces("condition", NAME, [piece], PIECE_NOTES)
 
 
 def dump(path, data):
@@ -120,7 +207,7 @@ def dependencies(cache, build, root):
     licenses = common / "LICENSES"
     licenses.mkdir(exist_ok=True)
     lock = []
-    pinned = json.loads((SOURCE / "build-support/dependencies.lock.json").read_text())
+    pinned = json.loads((SOURCE_DIR / "build-support/dependencies.lock.json").read_text())
     for name, version in PACKAGES:
         metadata = next(item for item in pinned if item["name"] == name and item["version"] == version)
         source = cache / metadata["filename"]
@@ -152,7 +239,7 @@ def dependencies(cache, build, root):
     (root / "third-party").mkdir(exist_ok=True)
     (root / "third-party/pyghmi-pureaes.patch").write_text("".join(difflib.unified_diff(
         original.splitlines(True), patched.splitlines(True), "upstream/session.py", "patched/session.py")))
-    shutil.copyfile(SOURCE / "build-support/pureaes.py.in", common / "pyghmi/ipmi/private/pureaes.py")
+    shutil.copyfile(SOURCE_DIR / "build-support/pureaes.py.in", common / "pyghmi/ipmi/private/pureaes.py")
     dump(root / "third-party/dependencies.lock.json", lock)
     for architecture in ("x86_64", "arm64"):
         directory = root / "vendor" / architecture
@@ -222,30 +309,43 @@ def metadata(root):
     dump(root / "origin_metric.json", origins)
     dump(root / "alias_metric.json", aliases)
     dump(root / "metric_set.json", [{"name": "物理机IPMI-基础"}, {"name": "物理机IPMI-传感器"}])
-    shutil.copyfile(SOURCE / "物理服务器IPMI告警规则模板.xlsx", root / "物理服务器IPMI告警规则模板.xlsx")
 
-def build(cache, output):
+
+def build(cache, output, skip_zip=False):
     root = output / NAME
     if root.exists():
         raise ValueError("[build] 输出目录已存在，请使用新的构建目录，防止混入旧文件")
     (root / "src").mkdir(parents=True)
     metadata(root)
-    original = (SOURCE / "src/ipmi_monitor.orig").read_text(encoding="utf-8")
+    original = (SOURCE_DIR / "src/ipmi_monitor.orig").read_text(encoding="utf-8")
     header, encoding, body = original.split("\n", 2)
     prefix = "import os\n" + "".join('%s = os.environ.get("EASYOPS_COLLECTOR_%s")\n' % (key, key) for key in PARAMS)
     (root / "src/ipmi_monitor.py").write_text(header + "\n" + encoding + "\n" + prefix + body, encoding="utf-8")
     (root / "src/ipmi_monitor.orig").write_text(original, encoding="utf-8")
-    shutil.copyfile(SOURCE / "readme", root / "readme")
+    shutil.copyfile(SOURCE_DIR / "readme", root / "readme")
     dependencies(cache, output, root)
-    archive = output / ("监控套件_物理服务器IPMI监控_" + VERSION + ".zip")
+    pieces_path, changed = write_alert_pieces()
+    print(u"告警: 积木 %s（%s；%s「或」%d 条）" % (pieces_path, u"已更新" if changed else u"内容未变", PIECE_NAME, len(ALERT_CONDITIONS)))
+    if skip_zip:
+        print(u"套件目录: %s（未打包）" % root)
+        return root
+    archive = output / ("监控套件_" + NAME + "_" + VERSION + ".zip")
     zip_tree(root, archive, NAME, compression=zipfile.ZIP_STORED)
+    (output / (archive.name + ".sha256")).write_text(
+        "%s  %s\n" % (hashlib.sha256(archive.read_bytes()).hexdigest(), archive.name), encoding="utf-8")
     print(archive)
+    return archive
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__, epilog="示例：python3 build_ipmi_monitor_kit.py --cache <源码缓存> --output <新构建目录>；不联网，不操作平台。失败退出非0。")
-    parser.add_argument("--version", action="version", version=VERSION)
-    parser.add_argument("--cache", type=Path, required=True, help="包含锁定版本源码tar.gz的目录；无默认值")
-    parser.add_argument("--output", type=Path, required=True, help="全新构建目录；禁止复用旧套件子目录，无默认值")
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog=u"退出码: 0 成功; 非 0 失败（源码校验不过、补丁片段不唯一、输出目录已有套件子目录、缺少文件）\n"
+               u"安全: 不联网、不操作平台；只写 --output 目录和积木文件 hub/alert-policy/conditions/")
+    parser.add_argument("--version", action="version", version="%(prog)s " + VERSION)
+    parser.add_argument("--cache", type=Path, required=True,
+                        help="包含锁定版本源码 tar.gz 的目录（pyghmi / pyaes / six，见 build-support/dependencies.lock.json）；无默认值")
+    parser.add_argument("--output", type=Path, required=True, help="全新的构建目录；已有套件子目录时拒绝复用，无默认值")
+    parser.add_argument("--skip-zip", action="store_true", help="只生成套件目录与积木文件，不打 ZIP（默认：打 ZIP）")
     args = parser.parse_args()
-    build(args.cache, args.output)
+    build(args.cache, args.output, skip_zip=args.skip_zip)

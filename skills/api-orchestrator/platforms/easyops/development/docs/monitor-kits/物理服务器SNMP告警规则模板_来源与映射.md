@@ -1,5 +1,7 @@
 # 物理服务器 SNMP 告警规则模板
 
+> 2026-12-31 更新：xlsx 模板退役，本文的阈值内容已在积木 `hub/alert-policy/conditions/告警条件_物理服务器SNMP监控.txt`（由成品包内 alertRule 迁出，CPU / 内存 / 磁盘 / 温度 4 个数值条件逐条未变，由 `development/scripts/migrate_alert_xlsx_to_pieces.py` 生成并 `check` 对账）；本文记录阈值的来源与映射，仍然有效。
+
 ## 来源
 
 基于 `apps/zabbix-template-export/zabbix54_20261104_104150_596000/alert-rules.json` 中 Zabbix 5.4.5 服务器模板的触发器和触发器原型整理，覆盖 Dell iDRAC、Lenovo XCC、Huawei PCServer、Inspur BMC、IBM IMM、H3C HDM 及黄河候选模板中的通用硬件告警思路。

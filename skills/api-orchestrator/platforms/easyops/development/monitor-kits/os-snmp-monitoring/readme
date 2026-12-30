@@ -76,7 +76,7 @@ Restart-Service SNMP
 
 ## 指标 ID 约束
 
-本套件的指标存储 ID 统一使用下划线格式（例如 `os_cpu_util`、`os_fs_pused`），不使用 `os.cpu.util`、`os.fs.pused` 这类多级点号形式。指标 ID 必须在采集脚本输出、`origin_metric.json`、`alias_metric.json`、告警 JSON 和告警模板 XLSX 中保持完全一致；点号仅用于说明文字，不用于指标存储。这样可避免 OLAP 查询把点号解析为字段路径。
+本套件的指标存储 ID 统一使用下划线格式（例如 `os_cpu_util`、`os_fs_pused`），不使用 `os.cpu.util`、`os.fs.pused` 这类多级点号形式。指标 ID 必须在采集脚本输出、`origin_metric.json`、`alias_metric.json` 和告警积木（`hub/alert-policy/conditions/告警条件_操作系统SNMP监控.txt`）中保持完全一致；点号仅用于说明文字，不用于指标存储。这样可避免 OLAP 查询把点号解析为字段路径。
 
 ## 指标与告警
 
@@ -86,6 +86,7 @@ Restart-Service SNMP
 - 分区：总容量、已用容量、使用率；仅保留 HOST-RESOURCES-MIB `hrStorageFixedDisk`，Linux 显示挂载点，Windows 显示盘符，默认排除 `/boot` 和 `/boot/efi`。
 - 网络：接口速率、运行状态、入/出流量和错误计数。
 - 默认告警：SNMP 不可用、CPU 80%/95%、内存 80%/90%、分区 80%/90%、接口状态异常。
+- 告警内容以积木交付：`hub/alert-policy/conditions/告警条件_操作系统SNMP监控.txt`（积木「操作系统SNMP监控-常规阈值」，5 个条件）。2026-12-31 由 hub 的告警规则模板 xlsx 0.1.12 迁出，内容逐条未变（与本目录原 alertRule JSON 的条件相同）；开发目录不再带 alertRule/ 与告警模板 xlsx，套件包内不含 alertRule JSON、激活不会自动生成规则。导入与绑定见 hub/alert-policy/README.md。
 
 Windows SNMP 通常不提供 Linux UCD-SNMP-MIB 的 load average；缺失指标会跳过，不伪造为零。单项 OID 不支持不影响其他指标采集；`sysDescr` 和系统 OID 均无法读取时判定 SNMP 不可用。
 

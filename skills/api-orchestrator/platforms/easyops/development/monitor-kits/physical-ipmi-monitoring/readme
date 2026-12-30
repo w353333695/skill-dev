@@ -56,10 +56,16 @@ sensor_health保留pyghmi健康位掩码：0正常、1Warning、2Critical、4Fai
 不可用/未知指标不填0，不支持的复合单位不强行换算。若BMC未提供某种SDR，该类指标无数据属于能力边界。
 
 六、告警
-物理服务器IPMI告警规则模板.xlsx采用Hub统一告警规则模板格式，包含会话可用、采集完整性、传感器可用性/健康、机箱电源的diff状态变化规则。
+告警内容以「告警策略积木」交付，不在套件包里：hub/alert-policy/conditions/告警条件_物理服务器IPMI监控.txt（由 development/scripts/build_ipmi_monitor_kit.py 生成）。
+积木「物理服务器IPMI监控-常规阈值」：模型 PHYSICAL_SERVER@ONEMODEL，条件关系「或」，5 条 diff（状态变化）条件——会话可用 physical_ipmi_available、
+传感器读数可用 physical_ipmi_sensor_available、传感器健康位 physical_ipmi_sensor_health、本轮完整采集 physical_ipmi_collect_complete、
+机箱开机状态 physical_ipmi_power_on，任一值变化即报（连续 1 点命中、1 点恢复），级别 warning。
+导入：平台工具「告警策略积木导入」，操作类型先选「预览」看计划、再选「导入」，把积木文件内容整段粘贴到「积木文本」。
+绑定：事件中心 → 告警规则 → 编辑 PHYSICAL_SERVER 模型的规则 → 添加策略 → 绑定已有策略 → 选「物理服务器IPMI监控-常规阈值」。
+前提：本套件已导入并激活（积木引用的指标已存在于模型上），否则条件不会触发。
 状态变化可能包含故障及恢复，不等于持续故障告警；首次采样已故障不保证触发，不以此替代缺失数据/心跳检测。
 不预置跨型号通用温度/风扇/电压阈值，避免误报；需结合传感器类型及厂商额定范围配置数值阈值。
-没有收到采集数据时，请单独配置平台的无数据策略；告警模板本身不覆盖Agent退出或网络中断造成的无样本。
+没有收到采集数据时，请单独配置平台的无数据策略；这组条件本身不覆盖Agent退出或网络中断造成的无样本。
 
 七、验证范围与风险
 离线验证覆盖Python2.7/Python3、AES-CBC标准向量、模拟SDR/传感器、错误/超时/脱敏及ZIP元数据。

@@ -1,0 +1,138 @@
+# 告警策略积木：光纤交换机监控（FIBERCHANNEL_SWITCH@ONEMODEL）
+# 来源：套件「光纤交换机监控」1.0.24；由 development/scripts/build_fc_switch_monitor_kit.py 生成，不要手改——改条件请改构建脚本后重新构建。
+# 导入：平台工具「告警策略积木导入」，操作类型先选「预览」看计划、再选「导入」，把本文件内容整段粘贴到「积木文本」。
+# 组合：导入后到「告警规则」编辑页 → 添加策略 → 绑定已有策略 → 按名称选择。
+# 字段与写法：formats/alert-kit/alert-policy-pieces.yaml
+
+#==== 告警条件：光纤交换机监控-常规阈值
+type: condition
+name: 光纤交换机监控-常规阈值
+object_id: FIBERCHANNEL_SWITCH@ONEMODEL
+kit: 光纤交换机监控
+kit_version: 1.0.24
+source: build_fc_switch_monitor_kit.py
+description: 光纤交换机监控常规阈值策略（条件关系：或，任一条件命中即报；不含FC端口与IF-MIB接口的运行状态）。阈值对齐Zabbix现网：Ping连续3次不可达Critical、丢包率>20%、平均时延>800ms，SNMP不可达，设备重启（运行时长<600秒），传感器状态=2 Critical、≠4 Warning，传感器温度>65/75℃及<5℃，带宽利用率>90%、错误率>2个/秒、速率变化。FC端口运行状态与IF-MIB光纤通道接口运行状态是另外两段积木「光纤交换机监控-FC端口状态」「光纤交换机监控-接口状态」（条件关系：且）。传感器状态取Brocade swSensorStatus真实值（4=正常、2=故障），1.0.18起修正列号。
+effective_time: all
+operator: or
+conditions:
+  - metric: m_cpu_usage
+    comparator: bigger_than
+    thresholds: [info=60, warning=70, critical=90]
+    recover: 0
+  - metric: m_mem_usage
+    comparator: bigger_than
+    thresholds: [info=70, warning=80, critical=90]
+    recover: 0
+  - metric: m_oper_status
+    comparator: unequal
+    thresholds: [critical=1]
+    recover: 0
+  - metric: m_sensor_status
+    comparator: equal
+    thresholds: [critical=2]
+    window: 1
+    count: 1
+  - metric: m_sensor_status
+    comparator: unequal
+    thresholds: [warning=4]
+    window: 1
+    count: 1
+  - metric: m_sfp_temperature
+    comparator: bigger_than
+    thresholds: [warning=70, critical=80]
+    recover: 0
+  - metric: m_sfp_rx_power
+    comparator: smaller_than
+    thresholds: [warning=-100, critical=-150]
+    recover: 0
+  - metric: ping_available
+    comparator: equal
+    thresholds: [critical=0]
+    recover: 0
+  - metric: ping_packet_loss_pct
+    comparator: bigger_than
+    thresholds: [warning=20]
+  - metric: ping_rtt_avg_ms
+    comparator: bigger_than
+    thresholds: [warning=800]
+  - metric: m_snmp_available
+    comparator: equal
+    thresholds: [warning=0]
+  - metric: m_sys_uptime
+    comparator: smaller_than
+    thresholds: [warning=600]
+  - metric: m_sensor_temperature
+    comparator: bigger_than
+    thresholds: [warning=65, critical=75]
+  - metric: m_sensor_temperature
+    comparator: smaller_than
+    thresholds: [warning=5]
+  - metric: m_if_in_utilization
+    comparator: bigger_than
+    thresholds: [warning=90]
+  - metric: m_if_out_utilization
+    comparator: bigger_than
+    thresholds: [warning=90]
+  - metric: m_if_in_errors_rate
+    comparator: bigger_than
+    thresholds: [warning=2]
+  - metric: m_if_out_errors_rate
+    comparator: bigger_than
+    thresholds: [warning=2]
+  - metric: m_if_speed
+    comparator: diff
+    thresholds: [warning=[null, null]]
+    window: 1
+    count: 1
+    recover: 0
+    params:
+      offset: 0
+      window: 8
+
+---
+
+#==== 告警条件：光纤交换机监控-FC端口状态
+type: condition
+name: 光纤交换机监控-FC端口状态
+object_id: FIBERCHANNEL_SWITCH@ONEMODEL
+kit: 光纤交换机监控
+kit_version: 1.0.24
+source: build_fc_switch_monitor_kit.py
+description: 光纤交换机FC 端口状态告警（条件关系：且）：FC 端口运行状态码（m_port_oper_status）发生变化（突增突降），且 实际状态（m_port_oper_state，文本）不等于 online 时告警。只在变成非正常状态时报；一直不正常的端口不报，恢复正常也不报。连续 1 点命中 1 点触发；不自动恢复，须人工确认关闭。级别 critical。
+effective_time: all
+operator: and
+window: 1
+count: 1
+recover: 0
+granularity: 0
+conditions:
+  - metric: m_port_oper_status
+    comparator: diff
+    thresholds: [critical=[null, null]]
+  - metric: m_port_oper_state
+    comparator: unequal
+    thresholds: [critical=online]
+
+---
+
+#==== 告警条件：光纤交换机监控-接口状态
+type: condition
+name: 光纤交换机监控-接口状态
+object_id: FIBERCHANNEL_SWITCH@ONEMODEL
+kit: 光纤交换机监控
+kit_version: 1.0.24
+source: build_fc_switch_monitor_kit.py
+description: 光纤交换机IF-MIB 光纤通道接口状态告警（条件关系：且）：IF-MIB 光纤通道接口运行状态码（m_if_oper_status）发生变化（突增突降），且 实际状态（m_if_oper_state，文本）不等于 up 时告警。只在变成非正常状态时报；一直不正常的端口不报，恢复正常也不报。连续 1 点命中 1 点触发；不自动恢复，须人工确认关闭。级别 warning。
+effective_time: all
+operator: and
+window: 1
+count: 1
+recover: 0
+granularity: 0
+conditions:
+  - metric: m_if_oper_status
+    comparator: diff
+    thresholds: [warning=[null, null]]
+  - metric: m_if_oper_state
+    comparator: unequal
+    thresholds: [warning=up]

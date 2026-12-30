@@ -40,7 +40,7 @@ package_structure:
         │   ├── <脚本名>.py
         │   └── <脚本名>.orig        # 原始脚本（不含环境变量注入，改名时用）
         ├── dashboard/              # 仪表盘 JSON（可选，多文件，自动导入）
-        ├── alertRule/              # 告警规则 JSON（可选，多文件，自动导入）
+        ├── alertRule/              # 告警规则 JSON（平台支持、可选、自动导入；2026-12-31 起新套件不再放，告警内容用积木 hub/alert-policy/）
         ├── deploy/                 # 部署脚本（exporter 类型必填）
         │   ├── start_script.sh
         │   ├── stop_script.sh
@@ -87,7 +87,7 @@ package_structure:
     resource_discovery_define.json: "资源发现配置数组；CMDB采集虽然后端允许缺失，但前端使用必填，详见本文件cmdb_collection_requirements"
     readme: "升级时从包内 readme 文件读 readme 文本（无扩展名，imexport_service.go:633）"
     dashboard/: "目录有 JSON 文件→自动导入（ParsePluginMetadata 的 dashboards key）"
-    alertRule/: "自动导入（ParsePluginMetadata 的 alertRules key，过 checkAlertRules 严格校验）"
+    alertRule/: "自动导入（ParsePluginMetadata 的 alertRules key，过 checkAlertRules 严格校验）。2026-12-31 起新流程的套件包不再带 alertRule/，告警内容以积木交付（hub/alert-policy/，写法与导入见 formats/alert-kit/alert-policy-pieces.yaml）；2026-12-31 之前的存量成品包里仍带，激活时会自动生成一条不启用的规则，用积木时不要再启用它"
     source: "imexport_service.go:754-817 importOther"
 
 # -----------------------------------------------------------------------------
@@ -161,7 +161,7 @@ packaging_format_conflict:
     - ".DS_Store（macOS 元数据）"
     - "*.zip（已有的 zip 包本身）"
     - ".version（版本管理文件，不进包）"
-    source: "upload.md:29"
+    # source: "upload.md:29"（exclusion_rules 是列表，来源只能记在注释里：这个键下面再写 source 会让整份文件无法用 YAML 解析器读取）
 
   utf8_filename_warning:
     rule: "中文文件名（如 src/动环监控.py）在 zip 内的编码处理是激活成败关键"
@@ -265,7 +265,7 @@ export_api:
     - "关联 metric（AttachMetrics）"
     - "关联资源定义（AttachPluginRelateResource）"
     - "readme（从 _COLLECTOR_EASYOPS_PLUGIN 实例 readme 字段）"
-    source: "imexport_service.go:218-308"
+    # source: "imexport_service.go:218-308"（includes 是列表，来源只能记在注释里）
 
   api_cli_limitation:
     rule: "响应是 application/zip 二进制流，api-cli 无法存盘"

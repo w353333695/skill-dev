@@ -1,0 +1,48 @@
+# 告警策略积木：操作系统SNMP监控（HOST）
+# 来源：套件「操作系统SNMP监控」0.1.14；2026-12-31 由原来的 告警规则模板 xlsx hub/monitor-kits/操作系统SNMP监控_告警规则模板_0.1.12.xlsx（已退役删除） 迁出，内容逐条未变。之后直接维护本文件。
+# 模板版本 0.1.12 落后于套件 0.1.14（hub/INDEX.yaml 0.1.14 的 history 写明告警模板没变）：模板引用的 5 个指标都在套件 0.1.14 的别名指标里，没有引用套件没有的指标。
+# 开发目录 os-snmp-monitoring/alertRule/操作系统SNMP告警.json 与本模板的条件逐字段相同（只是没有 description），以 hub 成品的 xlsx 为准。
+# 本文件 1 段：操作系统SNMP监控-常规阈值（任一条件命中即告警，5 个条件）。
+# 指标核对：5 个条件引用的 5 个指标都在套件 0.1.14 的别名指标里。
+# 成品包 监控套件_操作系统SNMP监控_0.1.14.zip 内不带 alertRule，激活套件不会自动生成规则。
+# 导入：平台工具「告警策略积木导入」，操作类型先选「预览」看计划、再选「导入」，把本文件内容整段粘贴到「积木文本」。
+# 组合：导入后到「告警规则」编辑页 → 添加策略 → 绑定已有策略 → 按名称选择。
+# 字段与写法：formats/alert-kit/alert-policy-pieces.yaml
+
+#==== 告警条件：操作系统SNMP监控-常规阈值
+type: condition
+name: 操作系统SNMP监控-常规阈值
+object_id: HOST
+kit: 操作系统SNMP监控
+kit_version: 0.1.14
+description: 操作系统 Linux/Windows 带内 SNMP 通用告警；状态类采用 diff，阈值类按连续采样触发。
+effective_time: all
+operator: or
+conditions:
+  - metric: os_snmp_available
+    comparator: diff
+    thresholds: [warning=[null, null]]
+    window: 1
+    count: 1
+    recover: 0
+    params:
+      offset: 0
+      window: 8
+  - metric: os_cpu_util
+    comparator: bigger_than
+    thresholds: [warning=80, critical=95]
+  - metric: os_mem_pused
+    comparator: bigger_than
+    thresholds: [warning=80, critical=90]
+  - metric: os_fs_pused
+    comparator: bigger_than
+    thresholds: [warning=80, critical=90]
+  - metric: os_if_oper_status
+    comparator: diff
+    thresholds: [warning=[null, null]]
+    window: 1
+    count: 1
+    recover: 0
+    params:
+      offset: 0
+      window: 8
