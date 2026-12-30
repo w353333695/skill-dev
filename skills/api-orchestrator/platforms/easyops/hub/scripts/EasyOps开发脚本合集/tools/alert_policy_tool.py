@@ -309,7 +309,7 @@ OPTIONAL_KEYS = {
     'target': ('description', 'app_system_id', 'service_set_id'),
     'condition': ('description', 'effective_time',),
     'fill': ('description',),
-    'notify': ('description', 'effective_time', 'subject', 'content', 'recover_subject', 'recover_content'),
+    'notify': ('description', 'effective_time', 'subject_template', 'content_template', 'recover_subject_template', 'recover_content_template'),
     'rule': ('description', 'priority', 'enabled'),
 }
 # 各类型的键与输出顺序（kit / kit_version / source 是离线标记，排在最前）
@@ -968,7 +968,7 @@ CONDITION_DEFAULTS = (('dims', []), ('mode', 'static'), ('params', OrderedDict()
 def _strip_meta(piece):
     u"""比较与渲染用的业务字段（去掉离线标记与内部键）。"""
     return OrderedDict([(key, value) for key, value in piece.items()
-                        if key not in ('kind', 'type', 'name', 'object_id') + OFFLINE_KEYS])
+                        if key not in ('kind', 'type', 'name', 'object_id', 'index') + OFFLINE_KEYS and not key.startswith('_')])
 
 
 def _effective_time(doc, where):
@@ -1243,9 +1243,6 @@ def _normalize_fill(doc, piece, where):
 def _normalize_notify(doc, piece, where):
     piece['interval'] = _int_field(doc, 'interval', 0, where)
     piece['event_filter'] = _choice_field(doc, 'event_filter', 'all', EVENT_FILTER_TYPES, where)
-    for key in ('subject', 'content', 'recover_subject', 'recover_content'):
-        if key in piece:
-            piece[key] = piece[key]
     configs = []
     for item in (_list_field(doc, 'configs', where, required=True) or []):
         if not isinstance(item, dict):
@@ -1264,7 +1261,7 @@ def _normalize_notify(doc, piece, where):
             piece['_warnings'].extend(_check_template(piece[key], label, TEMPLATE_VARS, where))
     if not any(row['methods'] for row in configs):
         piece['_warnings'].append(u'通知策略没有写任何通知方式（methods），平台上不会发出通知')
-    if not piece.get('content') and not piece.get('recover_content'):
+    if not piece.get('content_template') and not piece.get('recover_content_template'):
         piece['_warnings'].append(u'通知策略没有写告警 / 解除内容模板，通知内容会是空的')
 
 
@@ -1514,10 +1511,10 @@ def build_body(piece, existing, group_ids):
                                             ('receiverRelations', list(config['relations'])), ('receivers', list(config['users'])),
                                             ('receiverGroups', list(config['user_groups']))]) for config in piece['configs']]),
             ('templates', OrderedDict([
-                ('subjectTemplate', piece.get('subject', old_tpl.get('subjectTemplate') or u'')),
-                ('contentTemplate', piece.get('content', old_tpl.get('contentTemplate') or u'')),
-                ('recoverySubjectTemplate', piece.get('recover_subject', old_tpl.get('recoverySubjectTemplate') or u'')),
-                ('recoveryContentTemplate', piece.get('recover_content', old_tpl.get('recoveryContentTemplate') or u''))]))]))
+                ('subjectTemplate', piece.get('subject_template', old_tpl.get('subjectTemplate') or u'')),
+                ('contentTemplate', piece.get('content_template', old_tpl.get('contentTemplate') or u'')),
+                ('recoverySubjectTemplate', piece.get('recover_subject_template', old_tpl.get('recoverySubjectTemplate') or u'')),
+                ('recoveryContentTemplate', piece.get('recover_content_template', old_tpl.get('recoveryContentTemplate') or u''))]))]))
     elif kind == 'notify_group':
         old_paths = ex.get('receiverPathList') or []
         body.update(OrderedDict([
@@ -1589,11 +1586,11 @@ def extract_piece(kind, obj, names):
             value = obj.get('priority')
         elif key == 'enabled':
             value = obj.get('enabled')
-        elif key in ('subject', 'content', 'recover_subject', 'recover_content'):
+        elif key in ('subject_template', 'content_template', 'recover_subject_template', 'recover_content_template'):
             templates = obj.get('templates') or {}
-            value = templates.get({'subject': 'subjectTemplate', 'content': 'contentTemplate',
-                                   'recover_subject': 'recoverySubjectTemplate',
-                                   'recover_content': 'recoveryContentTemplate'}[key]) or None
+            value = templates.get({'subject_template': 'subjectTemplate', 'content_template': 'contentTemplate',
+                                   'recover_subject_template': 'recoverySubjectTemplate',
+                                   'recover_content_template': 'recoveryContentTemplate'}[key]) or None
         if value is not None:
             piece[key] = value
     if kind == 'target':
@@ -1732,6 +1729,11 @@ def piece_diffs(new, old):
 
 def diff_list(left, right, path, limit):
     u"""两份结构的差异清单（第一层起，最多 limit 条）。"""
+    # 平台保存模板等文本时会去掉结尾换行：比较时两边都不看结尾换行
+    if isinstance(left, _STRING_TYPES):
+        left = left.rstrip(u'\n')
+    if isinstance(right, _STRING_TYPES):
+        right = right.rstrip(u'\n')
     out = []
     if isinstance(left, dict) and isinstance(right, dict):
         for key in list(left.keys()) + [key for key in right.keys() if key not in left]:
@@ -1902,6 +1904,7 @@ def _names(platform):
     for kind, rows in platform.items():
         for row in rows:
             names[(kind, _text(row.get(u'instanceId')))] = _text(row.get(u'name'))
+            names[(None, _text(row.get(u'instanceId')))] = _text(row.get(u'name'))
     return names
 
 
