@@ -126,6 +126,8 @@ run.sh env —— 查看 / 核对当前环境，管理默认环境
                                                         API_CLI_PLATFORMS_DIR / API_CLI_DEPLOYMENT_ROOT
   scripts/run.sh env --use <环境>                     把 <环境> 设为默认环境（写 <部署根>/env.d/current）
   scripts/run.sh env --spec <清单路径>                额外列出：清单引用了、但当前环境没配置的变量
+                                                      （只算 base_url / 请求头 / 证书路径这些配置位置上的 ${VAR}；
+                                                       行内注释和 description 文字里的 ${…} 不算）
   scripts/run.sh env -h                               本说明
 
 不走 run.sh 的脚本（直接调后端、起浏览器等）要取环境配置时，读 --exports 的这几个值，不要自己拼
@@ -248,7 +250,10 @@ _apiorch_env_cmd() {
     if [ -n "$_ec_spec" ]; then
         if [ -f "$_ec_spec" ]; then
             _ec_missing=""
-            for _ec_n in $(grep -oE '\$\{[A-Za-z_][A-Za-z0-9_]*\}' "$_ec_spec" | tr -d '${}' | sort -u); do
+            # 只认配置位置上的 ${VAR}：先去掉整行注释和行内注释，再从 description 起截掉——
+            # 说明文字里的 ${…}（如通知模板变量 ${process_instance_id}）不是环境变量。
+            for _ec_n in $(sed -e 's/^[[:space:]]*#.*$//' -e 's/[[:space:]]#.*$//' -e 's/description.*$//' "$_ec_spec" \
+                           | grep -oE '\$\{[A-Za-z_][A-Za-z0-9_]*\}' | tr -d '${}' | sort -u); do
                 [ -n "${!_ec_n:-}" ] || _ec_missing="$_ec_missing $_ec_n"
             done
             if [ -n "$_ec_missing" ]; then

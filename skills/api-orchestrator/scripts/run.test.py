@@ -50,6 +50,11 @@ resources:
       list:
         method: GET
         path: /widgets
+        description: "列表；正文模板支持 ${TEMPLATE_VAR}（说明文字里的占位符，不是环境变量）"
+        params:
+          q: { type: string, description: "过滤；可写 ${TEMPLATE_VAR_IN_DESC}" }
+          limit: { type: integer }   # 行内注释里的 ${VAR_IN_COMMENT_INLINE} 不算
+# 顶格的整行注释里提到的 ${VAR_IN_COMMENT_TOP} 也不算（真实清单的文件头注释就是这种）
 """
 
 fails = []
@@ -289,6 +294,8 @@ def main():
         rc, out, err = run(["env", "--spec", "s.yaml"], env={"API_CLI_ENV": "a", "API_CLI_USER": "alice"}, cwd=work)
         check("--spec 列出清单引用但没配置的变量", rc == 0 and "EASYOPS_MISSING" in out, out)
         check("--spec 不把已配置的变量算进去", "EASYOPS_URL" not in out.split("清单引用")[1].splitlines()[0], out)
+        check("--spec 不把 description 文字和注释里的占位符当成环境变量",
+              rc == 0 and "TEMPLATE_VAR" not in out and "VAR_IN_COMMENT" not in out, out)
         rc, out, err = run(["env", "--spec", "nope.yaml"], cwd=work)
         check("--spec 文件不存在 → 报告里指出来", "清单不存在" in out, out)
 

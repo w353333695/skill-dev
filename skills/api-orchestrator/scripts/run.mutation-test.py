@@ -40,6 +40,15 @@ MUTATIONS = [
     ("--use 不校验环境是否存在",
      'if [ ! -f "$_APIORCH_ROOT/env.d/$_ec_want.env" ]; then',
      'if [ -f "$_APIORCH_ROOT/env.d/$_ec_want.env.nonexistent" ]; then'),
+    ("--spec 把 description 文字里的占位符也当成环境变量",
+     """sed -e 's/^[[:space:]]*#.*$//' -e 's/[[:space:]]#.*$//' -e 's/description.*$//' "$_ec_spec" \\""",
+     """sed -e 's/^[[:space:]]*#.*$//' -e 's/[[:space:]]#.*$//' "$_ec_spec" \\"""),
+    ("--spec 把行内注释里的占位符也当成环境变量",
+     """sed -e 's/^[[:space:]]*#.*$//' -e 's/[[:space:]]#.*$//' -e 's/description.*$//' "$_ec_spec" \\""",
+     """sed -e 's/^[[:space:]]*#.*$//' -e 's/description.*$//' "$_ec_spec" \\"""),
+    ("--spec 把整行注释里的占位符也当成环境变量",
+     """sed -e 's/^[[:space:]]*#.*$//' -e 's/[[:space:]]#.*$//' -e 's/description.*$//' "$_ec_spec" \\""",
+     """sed -e 's/[[:space:]]#.*$//' -e 's/description.*$//' "$_ec_spec" \\"""),
 ]
 
 
