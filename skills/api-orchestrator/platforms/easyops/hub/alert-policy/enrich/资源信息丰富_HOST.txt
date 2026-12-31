@@ -1,0 +1,26 @@
+# 告警策略积木：主机（HOST）的资源信息丰富
+# 来源：手写（2026-12-31）。这是模型级积木：同一个模型上的套件共用，跟着资源模型走、不跟套件走；之后直接维护本文件。
+# 作用：给主机上的每条告警带出两个维度，告警详情里直接可见，通知内容模板里用 {{alertDims|mvalue:'<ID>'|join:','}} 取。
+#   · osSystem    操作系统类型 = 主机实例自己的属性 osSystem（平台内置模型 HOST 的属性，取值如 Linux / Windows）
+#   · systemName  所属系统 = 主机.服务集.系统.名称，路径 serviceSets.system.name：
+#                 HOST.serviceSets（服务集）→ SERVICE_SET@ONEMODEL.system（应用系统）→ APP_SYSTEM@ONEMODEL.name（系统名称）。
+#                 2026-12-31 在 232（172.30.0.232）读 GET /object/<模型> 的 relation_list 逐段核对；换环境导入前以目标环境模型上的关系为准。
+# 机制（告警通道源码 alert_channel internal/event/action/fillinstance/fillinstance.go、repository/resource_monitor/config_repository.go）：
+#   每个字段 = 维度 ID + 取值路径（点分）。取告警实例时把这些路径当作检索字段一次取回，再按路径取字符串值放进告警维度，
+#   所以路径既可以是关系路径，也可以是实例自身的属性；一个字段有多个值时是排好序的列表。主机没有挂服务集时 systemName 为空。
+# 导入：平台工具「告警策略积木导入」，操作类型先选「预览」看计划、再选「导入」，把本文件内容整段粘贴到「积木文本」。
+# 组合：导入后到「告警规则」编辑页 → 添加策略 → 绑定已有策略 → 按名称选择。
+# 字段与写法：formats/alert-kit/alert-policy-pieces.yaml
+
+#==== 资源信息丰富：主机-操作系统与所属系统
+type: resource
+name: 主机-操作系统与所属系统
+object_id: HOST
+description: 给主机的告警带出操作系统类型（主机属性 osSystem）和所属系统名称（主机.服务集.系统.名称）
+fields:
+  - id: osSystem
+    path: osSystem
+    label: 操作系统类型
+  - id: systemName
+    path: serviceSets.system.name
+    label: 所属系统

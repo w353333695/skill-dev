@@ -1,0 +1,126 @@
+# 告警策略积木：System（平台内置的主机采集插件，「System默认采集任务」）的告警条件
+# 来源：手写（2026-12-31）。套件级积木：引用的都是 System 插件输出的指标，换环境前确认这个模型上激活的是 System 采集任务。
+# 指标（2026-12-31 在 172.30.0.232 的 _COLLECTOR_ALIAS_METRIC 里核对，objectId=HOST）：
+#   system_cpu_total_norm_pct           CPU使用率            unit=percent(1)   无维度
+#   system_memory_actual_used_pct       实际内存使用百分比    unit=percent(1)   无维度
+#   system_memory_total                 总内存                unit=bibytes
+#   system_memory_actual_used_bytes     实际已使用的内存      unit=bibytes
+#   system_memory_actual_free           实际空闲内存          unit=bibytes
+#   system_filesystem_used_pct          文件系统使用百分比    unit=percent(1)   维度：system_filesystem_mount_point 等 3 个
+#   system_filesystem_total             文件系统大小          unit=bytes        同上
+#   system_filesystem_used_bytes        文件系统使用量        unit=bytes        同上
+#   system_filesystem_free              文件系统空闲容量      unit=bytes        同上
+# 阈值写指标自身单位的值：百分比类指标单位是 percent(1)，页面上显示 1% 对应 0.01，所以 80% 写 0.8。
+# 三段积木的设计：
+#   · System-CPU使用率：条件关系「或」，单指标，任一采集点连续命中即告警。通用的阈值告警写法。
+#   · System-内存使用率 / System-文件系统使用率：条件关系「且」。真正做判断的只有使用率一个指标；总量、已使用、剩余三个指标
+#     的阈值写成恒成立的 bigger_than -1，只为在同一组条件里带上它们——「且」策略的事件信息模板能取到同组每个指标的值，
+#     这样告警列表里一条告警就能看全「使用率 + 总量 / 已使用 / 剩余」，不用再点开详情或靠指标丰富。
+#     （232 上原有的「内存故意触发告警」「磁盘故意触发告警」就是这么配的。）要单独带出更多指标时另配指标丰富积木。
+# 模板：「且」策略的上下文只有 metrics（按指标显示名取），告警时每项带 value / direction / threshold；解除时 threshold 是空的（232 实测），
+#   所以解除模板不要引用阈值。「或」策略的解除方向词会自动变成「不大于」（CPU 那段就是这么写的）。
+# 时间参数（交付值）：阈值类连续 3 个采集点命中才告警、连续 1 个点不命中解除，告警收敛 60 分钟；「且」的判断窗口 3、
+#   连续命中 3、连续 3 个点不命中解除、判断间隔 60 秒。System 默认采集任务 5 分钟一个点，所以约 15 分钟确认告警。
+# 导入：平台工具「告警策略积木导入」，操作类型先选「预览」看计划、再选「导入」，把本文件内容整段粘贴到「积木文本」。
+# 组合：rules/告警规则_主机基础资源告警.txt 把这三段与监控目标、资源信息丰富、通知策略组合成一条规则；也可以在页面上手动绑定。
+# 字段与写法：formats/alert-kit/alert-policy-pieces.yaml；模板变量：formats/alert-kit/template-variables.yaml
+
+#==== 告警条件：System-CPU使用率
+type: condition
+name: System-CPU使用率
+object_id: HOST
+kit: System
+description: 主机 CPU 使用率阈值告警（System 默认采集任务，指标 system_cpu_total_norm_pct）。连续 3 个采集点超过阈值告警，回到阈值内 1 个点解除。
+operator: or
+interval: 60
+event_template: |
+  CPU 使用率 {{metricValue}}，{{metricDirection}}告警阈值 {{metricThreshold}}
+recover_template: |
+  CPU 使用率 {{metricValue}}，{{metricDirection}}告警阈值 {{metricThreshold}}，已恢复
+suggestion: |
+  1. 登录主机执行 top（按 P 键），找出占用 CPU 最高的进程
+  2. 核对是否有定时任务、备份、扫描等集中执行
+  3. 持续偏高时评估扩容，或把业务迁到其它主机
+conditions:
+  - metric: system_cpu_total_norm_pct
+    comparator: bigger_than
+    thresholds: [warning=0.8, critical=0.9]
+    window: 3
+    count: 3
+    recover: 1
+
+---
+
+#==== 告警条件：System-内存使用率
+type: condition
+name: System-内存使用率
+object_id: HOST
+kit: System
+description: 主机内存使用率阈值告警（System 默认采集任务）。使用率连续 3 个采集点超过阈值告警；同组带出内存总量、已使用、剩余。
+operator: and
+interval: 60
+window: 3
+count: 3
+recover: 3
+granularity: 60
+event_template: |
+  内存使用率 {{ metrics|mvalue:'实际内存使用百分比'|mvalue:'value' }}，{{ metrics|mvalue:'实际内存使用百分比'|mvalue:'direction' }}阈值 {{ metrics|mvalue:'实际内存使用百分比'|mvalue:'threshold' }}
+  内存总量 {{ metrics|mvalue:'总内存'|mvalue:'value' }}，已使用 {{ metrics|mvalue:'实际已使用的内存'|mvalue:'value' }}，剩余 {{ metrics|mvalue:'实际空闲内存'|mvalue:'value' }}
+recover_template: |
+  内存使用率 {{ metrics|mvalue:'实际内存使用百分比'|mvalue:'value' }}，已回落到告警阈值以内
+  内存总量 {{ metrics|mvalue:'总内存'|mvalue:'value' }}，已使用 {{ metrics|mvalue:'实际已使用的内存'|mvalue:'value' }}，剩余 {{ metrics|mvalue:'实际空闲内存'|mvalue:'value' }}
+suggestion: |
+  1. 登录主机执行 free -h，确认可用内存与 swap 使用情况
+  2. 执行 ps aux --sort=-rss | head，找出占用内存最多的进程
+  3. 确认是否有内存泄漏或缓存未释放；必要时重启相关服务或扩容
+conditions:
+  - metric: system_memory_actual_used_pct
+    comparator: bigger_than
+    thresholds: [warning=0.85, critical=0.9]
+  - metric: system_memory_total
+    comparator: bigger_than
+    thresholds: [warning=-1, critical=-1]
+  - metric: system_memory_actual_used_bytes
+    comparator: bigger_than
+    thresholds: [warning=-1, critical=-1]
+  - metric: system_memory_actual_free
+    comparator: bigger_than
+    thresholds: [warning=-1, critical=-1]
+
+---
+
+#==== 告警条件：System-文件系统使用率
+type: condition
+name: System-文件系统使用率
+object_id: HOST
+kit: System
+description: 主机文件系统使用率阈值告警（System 默认采集任务），按挂载点逐个判断。使用率连续 3 个采集点超过阈值告警；同组带出挂载点、文件系统总量、已使用、剩余。
+operator: and
+interval: 60
+window: 3
+count: 3
+recover: 3
+granularity: 60
+event_template: |
+  文件系统使用率 {{ metrics|mvalue:'文件系统使用百分比'|mvalue:'value' }}，{{ metrics|mvalue:'文件系统使用百分比'|mvalue:'direction' }}阈值 {{ metrics|mvalue:'文件系统使用百分比'|mvalue:'threshold' }}
+  挂载点 {{ metrics|mvalue:'文件系统使用百分比'|mvalue:'dims'|mvalue:'system_filesystem_mount_point' }}：总量 {{ metrics|mvalue:'文件系统大小'|mvalue:'value' }}，已使用 {{ metrics|mvalue:'文件系统使用量'|mvalue:'value' }}，剩余 {{ metrics|mvalue:'文件系统空闲容量'|mvalue:'value' }}
+recover_template: |
+  文件系统使用率 {{ metrics|mvalue:'文件系统使用百分比'|mvalue:'value' }}，已回落到告警阈值以内
+  挂载点 {{ metrics|mvalue:'文件系统使用百分比'|mvalue:'dims'|mvalue:'system_filesystem_mount_point' }}：总量 {{ metrics|mvalue:'文件系统大小'|mvalue:'value' }}，已使用 {{ metrics|mvalue:'文件系统使用量'|mvalue:'value' }}，剩余 {{ metrics|mvalue:'文件系统空闲容量'|mvalue:'value' }}
+suggestion: |
+  1. 登录主机执行 df -h，确认告警的挂载点还剩多少空间
+  2. 执行 du -xh --max-depth=1 <挂载点> | sort -h | tail，找出占空间的目录；优先清理日志、临时文件、已结束任务的产物
+  3. 清理后仍不足时评估扩容或把数据迁到别的挂载点；小文件多的挂载点同时看 inode（df -i）
+conditions:
+  - metric: system_filesystem_used_pct
+    comparator: bigger_than
+    thresholds: [warning=0.85, critical=0.92]
+  - metric: system_filesystem_total
+    comparator: bigger_than
+    thresholds: [warning=-1, critical=-1]
+  - metric: system_filesystem_used_bytes
+    comparator: bigger_than
+    thresholds: [warning=-1, critical=-1]
+  - metric: system_filesystem_free
+    comparator: bigger_than
+    thresholds: [warning=-1, critical=-1]

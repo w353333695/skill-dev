@@ -432,12 +432,14 @@ def cmd_migrate(kits):
 
 
 def _first_diff(expected, actual):
-    u"""期望积木（来自来源）与文件读回的积木的第一处不同；相同返回空串。"""
+    u"""期望积木（来自来源）与文件读回的积木的第一处不同；相同返回空串。
+    可选键（事件模板 / 解除模板 / 处理建议 / 生效时间…）两边都是空算相同：来源迁出来时写成空串，渲染成文本时被省略，文件读回就没有这个键。"""
+    optional = set([key for keys in alert_pieces.load_tool().OPTIONAL_KEYS.values() for key in keys])
     if len(expected) != len(actual):
         return u'积木段数 %d ≠ 来源 %d' % (len(actual), len(expected))
     for i, (a, b) in enumerate(zip(expected, actual)):
         for key in sorted(set(a) | set(b)):
-            if a.get(key) == b.get(key):
+            if a.get(key) == b.get(key) or (key in optional and not a.get(key) and not b.get(key)):
                 continue
             if key == u'conditions' and len(a[key]) == len(b[key]):
                 for j, (ca, cb) in enumerate(zip(a[key], b[key])):

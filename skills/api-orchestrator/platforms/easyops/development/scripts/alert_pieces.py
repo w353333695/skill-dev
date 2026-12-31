@@ -224,13 +224,15 @@ def show(path):
 
 def _origin(path, piece):
     u"""这段积木是怎么来的（清单的最后一列）。"""
-    if piece[u'kind'] in (u'target', u'notify', u'notify_group'):
+    model_level = piece[u'kind'] in (u'target', u'notify', u'notify_group', u'rule') or (
+        piece[u'kind'] == u'fill' and piece[u'type'] == u'resource' and not piece.get(u'kit'))     # 资源信息丰富跟模型走，不跟套件
+    if model_level:
         return u'手写（模型级）'
     if piece.get(u'source'):
         return u'构建脚本 `%s` 生成' % piece[u'source']
     if u'迁出' in _read(path):
         return u'存量迁移（migrate_alert_xlsx_to_pieces.py）'
-    return u'—'
+    return u'手写（套件级）' if piece.get(u'kit') else u'—'
 
 
 def _what_size(piece):
@@ -248,7 +250,7 @@ def _what_size(piece):
         return u'通知策略', u'%d 档通知' % len(piece[u'configs'])
     if kind == u'notify_group':
         return u'通知组', (u'self_fields %s' % (piece[u'self_fields'] or u'[]')) if piece[u'self_fields'] else u''
-    return u'告警规则', u''
+    return u'告警规则', u'%d 组条件' % len(piece[u'conditions'])
 
 
 def table(root=PIECES_ROOT):

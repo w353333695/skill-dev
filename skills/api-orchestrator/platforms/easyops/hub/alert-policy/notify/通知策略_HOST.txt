@@ -1,9 +1,19 @@
 # 告警策略积木：主机（HOST）的通知组与通知策略
 # 来源：手写（2026-12-31）。这是模型级积木：同一个模型上的套件共用，跟着资源模型走、不跟套件走；之后直接维护本文件。
-# 「主机-通知系统运维负责人」：232 现网的主机通知策略就是这么配的（ALERT_NOTIFY_STRATEGY 实例 663daa8ba6d7d「host」：info / warning / critical
-#   三档的 receiverRelations 都是 serviceSets.system.owner，emergency 档没配，repeatInterval 0，事件过滤 all）。路径 2026-12-31 在 232 上逐段
-#   核对过（GET /object/<模型> 的 relation_list）：HOST.serviceSets（服务集）→ SERVICE_SET@ONEMODEL.system（应用系统）→
-#   APP_SYSTEM@ONEMODEL.owner（运维负责人）→ USER。换环境导入前以目标环境模型上的关系为准。
+# 「主机-通知系统运维负责人」：照 232 上原有的主机通知策略写的（ALERT_NOTIFY_STRATEGY 实例 663daa8ba6d7d「host」，2026-12-31 取回样例，
+#   当天晚些时候这条策略连同它所在的规则已被删除：info / warning / critical 三档的 receiverRelations 都是 serviceSets.system.owner，
+#   emergency 档没配，repeatInterval 0，事件过滤 all）。路径 2026-12-31 在 232 上逐段核对过（GET /object/<模型> 的 relation_list）：
+#   HOST.serviceSets（服务集）→ SERVICE_SET@ONEMODEL.system（应用系统）→ APP_SYSTEM@ONEMODEL.owner（运维负责人）→ USER。
+#   换环境导入前以目标环境模型上的关系为准。
+# 「主机-通知系统与主机负责人」：同时通知两类人——所属系统的运维负责人（serviceSets.system.owner）和主机自身的运维负责人
+#   （HOST.owner，232 上核对过）。warning / critical 两档通知，info 档不通知。标题与内容模板都自己写了，内容里带所属系统、操作系统
+#   （要绑定 enrich/资源信息丰富_HOST.txt 才有，没绑定时这两行为空）、告警内容、首次发生时间与已持续时长、事件详情链接。
+#   规则积木 rules/告警规则_主机基础资源告警.txt 用的就是它。
+#   等级显示名以目标环境实际渲染为准（{{levelName}}）：232 上 2026-12-31 真实告警实测 warning 档显示「警告」、critical 档显示「紧急」
+#   （资料里按源码推断的「错误 / 严重」在 232 上不是这样，见 formats/alert-kit/template-variables.yaml 的 level_display_names）。
+#   标题不引用规则名（ruleName 在阈值告警的模板里渲染为空）和指标名（「且」策略取到的是同组别的指标）：【等级】告警对象。
+#   2026-12-31 在 232 上真实触发验证过：告警通知（warning / critical 两档）与解除通知都发到了系统负责人和主机负责人，
+#   验证方法 development/tests/tools/e2e_alert_firing.py，记录见本目录 README 的「八、验证记录」。
 # 通知方式：232 上启用的只有站内信 easyops_site_message（GET :8095 /api/v1/message_sender/method，2026-12-31），积木按它写；换环境导入前以
 #   目标环境「通知方式」里启用的为准（预览报告只提醒、不校验取值）。告警内容模板取平台内置通知模板的前三行（不带事件 / 规则详情链接）。
 # 「主机负责人」通知组：self_fields: [owner] = 告警实例自身的 HOST.owner（运维负责人 → USER，232 上核对过）；需要通知主机自己的负责人时，
@@ -38,3 +48,38 @@ content_template: |
   {{time|ts2str:'%H:%M'}}发生{{levelName}}告警
   告警资源：{{target}}
   告警信息：{{originContent}}
+
+---
+
+#==== 通知策略：主机-通知系统与主机负责人
+type: notify
+name: 主机-通知系统与主机负责人
+object_id: HOST
+description: 告警通知给所属系统的运维负责人（主机.服务集.系统.运维负责人）和主机自身的运维负责人（主机.运维负责人）；warning / critical 两档
+configs:
+  - level: warning
+    methods: [easyops_site_message]
+    relations: [serviceSets.system.owner, owner]
+  - level: critical
+    methods: [easyops_site_message]
+    relations: [serviceSets.system.owner, owner]
+subject_template: |
+  【{{levelName}}】{{target}}
+recover_subject_template: |
+  【恢复】{{target}}
+content_template: |
+  {{time|ts2str:'%Y-%m-%d %H:%M:%S'}} {{target}} 发生{{levelName}}告警
+  所属系统：{{alertDims|mvalue:'systemName'|join:','}}
+  操作系统：{{alertDims|mvalue:'osSystem'|join:','}}
+  告警内容：
+  {{originContent}}
+  首次发生 {{startTime|ts2str:'%Y-%m-%d %H:%M:%S'}}，已持续 {{duration|duration_format:'zh'}}
+  处理建议与指标趋势见事件详情：http://{{easyops_ip}}/next/events/{{eventId}}/detail
+recover_content_template: |
+  {{time|ts2str:'%Y-%m-%d %H:%M:%S'}} {{target}} {{levelName}}告警已恢复
+  所属系统：{{alertDims|mvalue:'systemName'|join:','}}
+  操作系统：{{alertDims|mvalue:'osSystem'|join:','}}
+  解除信息：
+  {{originContent}}
+  首次发生 {{startTime|ts2str:'%Y-%m-%d %H:%M:%S'}}，持续 {{duration|duration_format:'zh'}}
+  事件详情：http://{{easyops_ip}}/next/events/{{eventId}}/detail
