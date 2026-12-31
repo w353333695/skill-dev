@@ -1,5 +1,6 @@
 import importlib.util
 import json
+import os
 import shutil
 import stat
 import subprocess
@@ -142,6 +143,101 @@ class MonitorKitValidatorTests(unittest.TestCase):
             with self.assertRaises(module.ValidationError) as context:
                 module.validate_dir(root)
             self.assertIn("主机侧DEBUG日志文件", str(context.exception))
+
+    # ---- .py 比 .orig 多一段「参数注入段」（构建脚本拼在文件头之后；物理服务器IPMI监控的做法，2026-12-31 用户确认允许）----
+
+    HEADER = "#!/usr/bin/env python\n"
+    CODING = "# -*- coding: utf-8 -*-\n"
+    BODY = 'import json\nprint(json.dumps({"ok": 1}))\n'
+    INJECTION = 'import os\nip = os.environ.get("EASYOPS_COLLECTOR_ip")\n'
+
+    def write_script_kit(self, root, py_text, orig_text, params="ip"):
+        """一个最小套件：plugin.yaml 里按行内写法定义 params（逗号分隔），src/collector.py 与 .orig 用给定的内容，其余文件合法。"""
+        (root / "plugin.yaml").write_text("\n".join(
+            ["name: test-kit", "version: 1.0.0", "paramDefine:"]
+            + ['    - {name: %s, valueType: string, defaultValue: ""}' % name for name in params.split(",") if name]) + "\n", encoding="utf-8")
+        (root / "origin_metric.json").write_text(json.dumps([{"key": "m", "labels": []}]), encoding="utf-8")
+        (root / "metric_set.json").write_text(json.dumps([{"name": "s"}]), encoding="utf-8")
+        (root / "alias_metric.json").write_text(json.dumps([
+            {"name": "m", "objectId": "HOST", "dataType": "double", "type": "normal", "displayName": "运行状态",
+             "dims": [], "metricSet": ["s"], "originalMetrics": ["m"]}]), encoding="utf-8")
+        source = root / "src/collector.py"
+        source.parent.mkdir()
+        source.write_text(py_text, encoding="utf-8")
+        source.with_suffix(".orig").write_text(orig_text, encoding="utf-8")
+
+    def injected_kit(self, temporary, py_text, orig_text, params="ip"):
+        root = Path(temporary) / "kit"
+        root.mkdir()
+        self.write_script_kit(root, py_text, orig_text, params)
+        return root
+
+    def test_python_source_with_param_injection_after_header_passes(self):
+        """.py = .orig 的文件头 + 「import os + name = os.environ.get("EASYOPS_COLLECTOR_name")」+ .orig 正文：算同一版本源码。"""
+        module = validator()
+        with tempfile.TemporaryDirectory(dir=WORKTREE_ROOT / ".local") as temporary:
+            root = self.injected_kit(temporary, self.HEADER + self.CODING + self.INJECTION + self.BODY, self.HEADER + self.CODING + self.BODY)
+            self.assertIn("目录校验通过", module.validate_dir(root))
+
+    def test_injected_source_with_any_other_change_is_rejected(self):
+        module = validator()
+        with tempfile.TemporaryDirectory(dir=WORKTREE_ROOT / ".local") as temporary:
+            root = self.injected_kit(temporary, self.HEADER + self.CODING + self.INJECTION + self.BODY.replace('"ok": 1', '"ok": 2'),
+                                     self.HEADER + self.CODING + self.BODY)
+            with self.assertRaises(module.ValidationError) as context:
+                module.validate_dir(root)
+            self.assertIn("内容不一致", str(context.exception))
+
+    def test_param_injection_before_coding_line_is_rejected(self):
+        """注入段插在编码声明之前：Python 2 的编码声明必须在前两行，不算合规的注入形态。"""
+        module = validator()
+        with tempfile.TemporaryDirectory(dir=WORKTREE_ROOT / ".local") as temporary:
+            root = self.injected_kit(temporary, self.HEADER + self.INJECTION + self.CODING + self.BODY,
+                                     self.HEADER + self.CODING + self.BODY)
+            with self.assertRaises(module.ValidationError) as context:
+                module.validate_dir(root)
+            self.assertIn("内容不一致", str(context.exception))
+
+    def test_param_injection_without_import_os_is_rejected(self):
+        module = validator()
+        with tempfile.TemporaryDirectory(dir=WORKTREE_ROOT / ".local") as temporary:
+            root = self.injected_kit(temporary, self.HEADER + self.CODING + self.INJECTION.replace("import os\n", "") + self.BODY,
+                                     self.HEADER + self.CODING + self.BODY)
+            with self.assertRaises(module.ValidationError) as context:
+                module.validate_dir(root)
+            self.assertIn("内容不一致", str(context.exception))
+
+    def test_param_injection_must_read_a_defined_param(self):
+        module = validator()
+        with tempfile.TemporaryDirectory(dir=WORKTREE_ROOT / ".local") as temporary:
+            root = self.injected_kit(temporary, self.HEADER + self.CODING + self.INJECTION + self.BODY,
+                                     self.HEADER + self.CODING + self.BODY, params="port")
+            with self.assertRaises(module.ValidationError) as context:
+                module.validate_dir(root)
+            self.assertIn("没有定义的参数 ['ip']", str(context.exception))
+
+    def test_param_injection_line_must_read_its_own_name(self):
+        module = validator()
+        with tempfile.TemporaryDirectory(dir=WORKTREE_ROOT / ".local") as temporary:
+            root = self.injected_kit(temporary, self.HEADER + self.CODING
+                                     + 'import os\nip = os.environ.get("EASYOPS_COLLECTOR_port")\n' + self.BODY,
+                                     self.HEADER + self.CODING + self.BODY, params="ip,port")
+            with self.assertRaises(module.ValidationError) as context:
+                module.validate_dir(root)
+            self.assertIn("内容不一致", str(context.exception))
+
+    def test_hub_ipmi_kit_passes_with_param_injection(self):
+        """hub 里的物理服务器IPMI监控成品：.py 由 .orig 加参数注入段生成，要通过校验。"""
+        module = validator()
+        packages = sorted((PLATFORM / "hub/monitor-kits").glob("监控套件_物理服务器IPMI监控_*.zip"))
+        self.assertTrue(packages, "hub 里找不到物理服务器IPMI监控的成品包")
+        with tempfile.TemporaryDirectory(dir=WORKTREE_ROOT / ".local") as temporary:
+            cwd = os.getcwd()
+            os.chdir(temporary)                 # validate_zip 会在当前目录建临时目录
+            try:
+                self.assertIn("目录校验通过", module.validate_zip(packages[-1]))
+            finally:
+                os.chdir(cwd)
 
     def test_alias_dimensions_must_match_origin_labels(self):
         module = validator()
@@ -489,6 +585,95 @@ class DisplayNameChineseTests(unittest.TestCase):
                         problems.append("%s 的维度 %s 显示名 %r" % (row.get("name"), dim.get("dimName"), dim.get("dimDisplayName")))
             self.assertEqual(problems, [], package.name)
         self.assertGreater(checked, 10)
+
+
+EXPANDED_PARAMS = u"""name: svc-kit
+version: 1.0.7
+paramDefine:
+- name: ip
+  valueType: string
+  defaultValue: $.ip
+  isFromSecret: false
+  isEncrypt: false
+  extraArgs: null
+- name: password
+  valueType: password
+  defaultValue: ""
+  isFromSecret: true
+  isEncrypt: true
+metricDefine:
+- name: not_a_param
+  isEncrypt: true
+"""
+
+
+class ParamDefineParsingTests(unittest.TestCase):
+    """paramDefine 的两种写法都要认：平台导出的包多是展开写法，开发目录手写的多是行内写法。
+    2026-12-31 之前校验器只认行内写法——19 个存量成品包里 9 个是展开写法，它们的凭证口径检查一直没跑到
+    （补上之后当场拦出 SVC监控套件 的 password 缺配套 secretName）。"""
+
+    def test_expanded_params_are_parsed(self):
+        module = validator()
+        params = module.parse_params(EXPANDED_PARAMS)
+        self.assertEqual([param["name"] for param in params], ["ip", "password"])
+        self.assertEqual(params[0]["defaultValue"], "$.ip")
+        self.assertFalse(params[0]["isFromSecret"])
+        self.assertEqual(params[1]["defaultValue"], "")
+        self.assertTrue(params[1]["isFromSecret"])
+        self.assertTrue(params[1]["isEncrypt"])
+
+    def test_inline_params_are_parsed(self):
+        module = validator()
+        params = module.parse_params(
+            'paramDefine:\n  - {name: ip, valueType: string, defaultValue: "$.ip", isFromSecret: false, isEncrypt: false}\n'
+            '  - {name: password, valueType: string, defaultValue: "", isFromSecret: true, isEncrypt: true}\n')
+        self.assertEqual([param["name"] for param in params], ["ip", "password"])
+        self.assertEqual(params[0]["defaultValue"], "$.ip")
+        self.assertTrue(params[1]["isFromSecret"] and params[1]["isEncrypt"])
+
+    def test_missing_param_define_means_no_params(self):
+        self.assertEqual(validator().parse_params("name: x\nversion: 1.0.0\n"), [])
+
+    def _kit(self, temporary, plugin_text):
+        root = Path(temporary) / "kit"
+        root.mkdir()
+        (root / "plugin.yaml").write_text(plugin_text, encoding="utf-8")
+        (root / "origin_metric.json").write_text(json.dumps([{"key": "m", "labels": []}]), encoding="utf-8")
+        (root / "metric_set.json").write_text(json.dumps([{"name": "s"}]), encoding="utf-8")
+        (root / "alias_metric.json").write_text(json.dumps([
+            {"name": "m", "objectId": "HOST", "dataType": "double", "type": "normal", "displayName": "运行状态",
+             "dims": [], "metricSet": ["s"], "originalMetrics": ["m"]}]), encoding="utf-8")
+        return root
+
+    def test_expanded_secret_param_without_secret_name_is_rejected(self):
+        module = validator()
+        with tempfile.TemporaryDirectory(dir=WORKTREE_ROOT / ".local") as temporary:
+            root = self._kit(temporary, EXPANDED_PARAMS)
+            with self.assertRaises(module.ValidationError) as context:
+                module.validate_dir(root)
+            self.assertIn("缺少配套secretName参数", str(context.exception))
+
+    def test_expanded_secret_param_with_secret_name_passes(self):
+        module = validator()
+        text = EXPANDED_PARAMS.replace("metricDefine:", u'- name: secretName\n  valueType: string\n  defaultValue: ""\n  display: false\n'
+                                       u'  use: collectorParams\n  optional: true\n  isFromSecret: false\n  isEncrypt: false\nmetricDefine:')
+        with tempfile.TemporaryDirectory(dir=WORKTREE_ROOT / ".local") as temporary:
+            root = self._kit(temporary, text)
+            self.assertIn("目录校验通过", module.validate_dir(root))
+
+    def test_expanded_dynamic_value_with_encrypt_flag_is_rejected(self):
+        module = validator()
+        text = EXPANDED_PARAMS.replace('  valueType: string\n  defaultValue: $.ip\n  isFromSecret: false\n  isEncrypt: false\n',
+                                       '  valueType: string\n  defaultValue: $.ip\n  isFromSecret: false\n  isEncrypt: true\n')
+        with tempfile.TemporaryDirectory(dir=WORKTREE_ROOT / ".local") as temporary:
+            root = self._kit(temporary, text)
+            with self.assertRaises(module.ValidationError) as context:
+                module.validate_dir(root)
+            self.assertIn("必须为false", str(context.exception))
+
+    def test_names_outside_param_define_are_not_params(self):
+        # metricDefine 里的 - name: … 不是参数：既不算参数名，也不参与凭证口径检查
+        self.assertEqual([param["name"] for param in validator().parse_params(EXPANDED_PARAMS)], ["ip", "password"])
 
 
 if __name__ == "__main__":

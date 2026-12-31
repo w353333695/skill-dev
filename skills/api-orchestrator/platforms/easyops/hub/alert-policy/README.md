@@ -150,8 +150,7 @@ python3 hub/scripts/EasyOps开发脚本合集/tools/alert_policy_tool.py --actio
 - 迁移来的积木：指标引用已核对都在套件里，但各套件在目标环境是否已导入并激活、别名指标是否同名，导入前自查。
 - Oracle 的「Zabbix 指标阈值比对表」：`hub/monitor-kits/Oracle监控_Zabbix指标阈值比对表_0.1.6.xlsx` 是保留下来的旧成品，构建脚本不再生成 xlsx 版，
   改成 `python3 development/scripts/build_oracle_monitor_kit.py --compare` 打印文本比对；下次升版时 hub 里那份不会自动更新。
-- 物理服务器IPMI监控的套件过不了 `validate_monitor_kit.py`（「.py 与 .orig 内容不一致」：构建脚本故意在 .py 前注入了参数读取头），
-  改造前存量成品就是这样；校验器这条规则和 IPMI 的构建方式都没动，要定哪边让步。
+- 物理服务器IPMI监控的 `.py` 由 `.orig` 加一段参数注入段生成（构建脚本的做法）。2026-12-31 用户确认允许这种构建方式，`validate_monitor_kit.py` 1.2.0 起把它算作同一版本源码、校验通过；规则见 `development/docs/monitor-kits/README.md`「.py 与 .orig」一节。
 
 已经关闭的旧疑点：
 

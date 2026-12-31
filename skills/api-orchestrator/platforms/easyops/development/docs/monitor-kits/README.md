@@ -70,6 +70,19 @@ Oracle 监控 0.1.0–0.1.4 的 SQL 全部没有语句结束符，SQL*Plus 在�
 见 `物理服务器SNMP_Zabbix品牌映射.md`：品牌来源、协议边界、温度/容量/风扇单位、实机验收边界及证据文件。
 
 
+## `.py` 与 `.orig`：允许一段参数注入（2026-12-31 用户确认）
+
+打包规范要求 `src/<脚本>.py` 与同名 `.orig` 是同一版本源码。两种形态都算（`validate_monitor_kit.py` 1.2.0 起）：
+
+- **逐字节相同**：脚本自己读 `EASYOPS_COLLECTOR_<参数>`，构建时把 `.orig` 同步成 `.py`（多数套件的做法）。
+- **`.py` 比 `.orig` 多一段参数注入段**：物理服务器IPMI监控的构建脚本把 `import os` 加若干行「`<参数> = os.environ.get("EASYOPS_COLLECTOR_<参数>")`」拼在 `.orig` 的文件头（shebang、编码声明）之后生成 `.py`。
+  条件很严：注入段紧跟文件头（不能插在编码声明之前）、以 `import os` 开头、每行读的就是自己的参数名、参数都在 `plugin.yaml` 的 paramDefine 里定义过；
+  除此以外多一行、少一行、改一个字符都按「内容不一致」拦。
+
+同一次把 paramDefine 的参数解析补成行内写法（`- {name: …}`）和展开写法（`- name: …`）都认。此前只认行内写法：19 个存量成品包里 9 个是展开写法
+（平台导出的包多是这种），它们的凭证口径检查一直没跑到；补上后当场拦出 SVC监控套件 的 password 启用 isFromSecret 却没有配套 secretName。
+回归：`development/tests/monitor-kits/test_monitor_kit_validator.py`（注入形态的正反样本、两种写法的解析、展开写法的凭证检查）。
+
 ## metric_sampler 失败输出与退出码
 
 监控前端依赖采集脚本的 stdout 展示错误，不能用非零退出码代替错误正文。simple-script + `metric_sampler` 统一使用以下入口：

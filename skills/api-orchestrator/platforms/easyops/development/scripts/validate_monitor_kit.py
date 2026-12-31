@@ -4,7 +4,8 @@ u"""校验 EasyOps 监控套件的包结构与附属资源契约（套件目录�
 
 查什么（遇到第一个问题就停，退出码 1）：
   · plugin.yaml 的 name / version；参数定义里动态取值与加密标志的搭配（凭证参数口径）；
-  · src/*.py 与同名 .orig 逐字节一致，且不含 ensure_ascii=False、from __future__ import、主机侧 DEBUG 日志文件；
+  · src/*.py 与同名 .orig 是同一版本源码（逐字节相同，或 .py 只比 .orig 多一段文件头之后的参数注入段，见 same_source），
+    且不含 ensure_ascii=False、from __future__ import、主机侧 DEBUG 日志文件；
   · 包内不含 __pycache__ / .pyc；
   · origin_metric.json / alias_metric.json / metric_set.json：结构、引用闭合、指标集、维度、显示名必须是中文；
   · resource_discovery_define.json：顶层数组，每项有 objectId / category / type；
@@ -33,7 +34,11 @@ import sys
 import zipfile
 from pathlib import Path
 
-VERSION = "1.1.0"
+VERSION = "1.2.0"
+# 参数注入段里的一行：<参数名> = os.environ.get("EASYOPS_COLLECTOR_<参数名>")。构建脚本可以把这段拼在 .orig 的文件头之后生成 .py
+# （物理服务器IPMI监控的做法；2026-12-31 用户确认允许这种构建方式）。
+INJECTED_PARAM_LINE = re.compile(r'^([A-Za-z_][A-Za-z0-9_]*) = os\.environ\.get\("EASYOPS_COLLECTOR_\1"\)$')
+CODING_LINE = re.compile(r"coding[:=]\s*[-\w.]+")
 # 校验通过但包里仍带 alertRule/ 时的提醒（存量成品包还带；新流程的套件包不再随包带告警规则）
 ALERT_RULE_REMINDER = ("提醒：包内带有 alertRule——新流程的套件包不再随包带告警规则，告警内容以积木交付"
                        "（formats/alert-kit/alert-policy-pieces.yaml）；存量套件下次升版时去掉。")
@@ -52,6 +57,97 @@ _CHINESE = re.compile("[一-鿿]")              # CJK 统一表意文字
 def has_chinese(text):
     """显示名里有没有汉字。None、空串、纯英文或数字都算没有。"""
     return bool(text) and bool(_CHINESE.search(text))
+
+
+def param_injection(source_text, orig_text):
+    u""".py 比 .orig 多出来的「参数注入段」→ [(行号, 参数名)]；不是「只多了参数注入段」时返回 None。
+
+    认可的形态（打包规范《监控套件 Python 源码与 .orig 配套文件》：.py 仅增加环境变量注入段，除注入段外正文应与 .orig 一致）：
+      .orig 的前 k 行（k ≤ 2，shebang / 编码声明）原样 → 「import os」+ 若干行
+      「<参数名> = os.environ.get("EASYOPS_COLLECTOR_<参数名>")」→ .orig 其余各行原样。
+    注入段必须紧跟文件头：不能插在编码声明之前（Python 2 的编码声明必须在第一或第二行），也不能插在正文中间；
+    多一行别的代码、少一行、改一个字符都算不一致。
+    """
+    py_lines, orig_lines = source_text.split("\n"), orig_text.split("\n")
+    for k in range(0, min(2, len(orig_lines)) + 1):
+        if py_lines[:k] != orig_lines[:k]:
+            continue
+        if any(CODING_LINE.search(line) for line in orig_lines[k:min(2, len(orig_lines))]):
+            continue                      # 注入点落在编码声明之前
+        j = k
+        if j >= len(py_lines) or py_lines[j].strip() != "import os":   # 注入段以 import os 开头（否则 os 未定义，脚本跑不起来）
+            continue
+        j += 1
+        names = []
+        while j < len(py_lines) and INJECTED_PARAM_LINE.match(py_lines[j].strip()):
+            names.append(INJECTED_PARAM_LINE.match(py_lines[j].strip()).group(1))
+            j += 1
+        if names and py_lines[j:] == orig_lines[k:]:
+            return [(k, name) for name in names]
+    return None
+
+
+def same_source(source_text, orig_text, param_names):
+    u""".py 与 .orig 是否算「同一版本源码」：逐字节相同；或 .py 只比 .orig 多一段参数注入段，且注入的参数都在 plugin.yaml 里定义过。
+    返回 None 表示一致，否则返回给用户看的原因。"""
+    if source_text == orig_text:
+        return None
+    injected = param_injection(source_text, orig_text)
+    if injected is None:
+        return "与对应 .orig 内容不一致（既不是逐字节相同，也不只是多了文件头之后的参数注入段）"
+    unknown = sorted(set(name for _, name in injected) - set(param_names))
+    if unknown:
+        return "的参数注入段读了 plugin.yaml 里没有定义的参数 %s" % unknown
+    return None
+
+
+def parse_params(text):
+    u"""plugin.yaml 的 paramDefine → [{name, defaultValue, isFromSecret, isEncrypt}]。
+
+    两种写法都认（平台导出的包多是展开写法，开发目录手写的多是行内写法）：
+        行内：- {name: password, valueType: string, defaultValue: "", isFromSecret: true, isEncrypt: true}
+        展开：- name: password
+                valueType: string
+                defaultValue: ""
+                isFromSecret: true
+    只看 paramDefine: 这一块（到下一个顶层键为止），别的列表里的 name 不算参数。
+    2026-12-31 之前只认行内写法：19 个存量成品包里 9 个是展开写法，它们的凭证口径检查一直没跑到。
+    """
+    block_start = re.search(r"(?m)^paramDefine:[ \t]*(?:#.*)?$", text)
+    if not block_start:
+        return []
+    rest = text[block_start.end():]
+    next_key = re.search(r"(?m)^[A-Za-z_][\w-]*:", rest)
+    block = rest[:next_key.start()] if next_key else rest
+    params, current = [], None
+    for raw in block.splitlines():
+        line = raw.rstrip()
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        inline = re.search(r"\{name:\s*([^,}]+)", line)
+        if inline:
+            default = re.search(r"defaultValue:\s*([^,}]+)", line)
+            params.append({
+                "name": inline.group(1).strip(),
+                "defaultValue": default.group(1).strip().strip("'\"") if default else "",
+                "isFromSecret": bool(re.search(r"isFromSecret:\s*true", line)),
+                "isEncrypt": bool(re.search(r"isEncrypt:\s*true", line)),
+            })
+            current = None
+            continue
+        expanded = re.match(r"^\s*-\s*name\s*:\s*(.+?)\s*$", line)
+        if expanded:
+            current = {"name": expanded.group(1).strip().strip("'\""), "defaultValue": "", "isFromSecret": False, "isEncrypt": False}
+            params.append(current)
+            continue
+        field = re.match(r"^\s+([A-Za-z_]\w*)\s*:\s*(.*)$", line)
+        if current is not None and field and field.group(1) in ("defaultValue", "isFromSecret", "isEncrypt"):
+            value = field.group(2).split(" #", 1)[0].strip().strip("'\"")
+            if field.group(1) == "defaultValue":
+                current["defaultValue"] = value
+            else:
+                current[field.group(1)] = value.lower() == "true"
+    return params
 
 
 def load_json(path, label):
@@ -158,6 +254,8 @@ def validate_dir(root, require_name_match=False):
         raise ValidationError("plugin.yaml 缺少 version")
     if require_name_match and root.name != name.group(1).strip():
         raise ValidationError("ZIP/目录名 %s 与 plugin.yaml.name %s 不一致" % (root.name, name.group(1).strip()))
+    params = parse_params(text)                  # paramDefine 的行内写法、展开写法都认
+    param_names = set(param["name"] for param in params)
     source_files = list((root / "src").glob("*.py")) if (root / "src").exists() else []
     for source in source_files:
         orig = source.with_suffix(".orig")
@@ -171,24 +269,15 @@ def validate_dir(root, require_name_match=False):
             raise ValidationError("%s 或对应 .orig 使用 from __future__ import；平台注入参数后 future 导入可能不在文件开头，请在 Python 2 语法下显式实现除法/输出" % source.name)
         if any(token in source_text or token in orig_text for token in ("debugLogPath", ".debug.log", "logging.FileHandler")):
             raise ValidationError("%s 或对应 .orig 配置主机侧DEBUG日志文件；监控诊断必须内存缓冲后经stdout前端协议输出" % source.name)
-        if source_text != orig_text:
-            raise ValidationError("%s 与对应 .orig 内容不一致" % source.name)
+        mismatch = same_source(source_text, orig_text, param_names)
+        if mismatch:
+            raise ValidationError("%s %s" % (source.name, mismatch))
     for forbidden in root.rglob("*"):
         if forbidden.is_file() and ("__pycache__" in forbidden.parts or forbidden.suffix == ".pyc"):
             raise ValidationError("ZIP/目录禁止包含缓存文件: %s" % forbidden.relative_to(root))
-    param_lines = [line.strip() for line in text.splitlines() if line.strip().startswith("- {name:")]
-    param_names = set()
-    for line in param_lines:
-        name_match = re.search(r"\{name:\s*([^,}]+)", line)
-        if name_match:
-            param_names.add(name_match.group(1).strip())
-    for line in param_lines:
-        name_match = re.search(r"\{name:\s*([^,}]+)", line)
-        param_name = name_match.group(1).strip() if name_match else "<unknown>"
-        default_match = re.search(r"defaultValue:\s*([^,}]+)", line)
-        default = default_match.group(1).strip().strip("'\"") if default_match else ""
-        from_secret = bool(re.search(r"isFromSecret:\s*true", line))
-        encrypt = bool(re.search(r"isEncrypt:\s*true", line))
+    for param in params:
+        param_name, default = param["name"], param["defaultValue"]
+        from_secret, encrypt = param["isFromSecret"], param["isEncrypt"]
         if default.startswith("$.") and (from_secret or encrypt):
             raise ValidationError("paramDefine.%s 使用$.动态取值时 isFromSecret/isEncrypt 必须为false" % param_name)
         # 凭证参数口径（2026-11-20 按 DM监控套件 65dc3d3488b19 线上实证修正）：
