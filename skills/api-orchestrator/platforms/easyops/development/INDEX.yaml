@@ -5,7 +5,7 @@ items:
     name: Oracle监控套件源码与离线回放
     category: monitor-kits
     files: [monitor-kits/oracle-monitoring, scripts/build_oracle_monitor_kit.py, tests/monitor-kits/test_oracle_monitor.py, tests/monitor-kits/fixtures/oracle, docs/monitor-kits/Oracle监控_sqlplus多实例_2026-12-11.md]
-    version: "0.1.6"
+    version: "0.1.7"
     history:
       - {ver: "0.1.5", date: "2026-12-14", change: "SQL 语句补结束符（0.1.4 及以前在真库上一条查询都没执行过）；回放桩按 SQL*Plus 执行语义重写并加守住桩的用例；sqlplus stderr 并入输出、报错归到具体的段；没授权时给出可直接执行的授权语句；表空间拆成永久/临时主查询/临时备用查询三条；主查询超时保留已返回的段"}
       - {ver: "0.1.4", date: "2026-12-14", change: "数据库指标不再依赖进程列表里有没有本地监听器：ASM / SCAN 监听器那一轮回退到本机承担数据库实例的监听器，轮间按实例去重（失败也复用）"}
@@ -15,6 +15,7 @@ items:
       - {ver: "0.1.0", date: "2026-12-11", change: "初版：sqlplus 连接 Oracle（本地/远端），按 CMDB 实例 processList 逐进程取实例名/执行用户/端口；120 指标/17 指标集，告警 55 条逐条对齐 Zabbix 导出的 6 个 Oracle 模板；兼容基线 Oracle 19.0；仅 Linux；DEBUG 输出 VERDICT/DIAGNOSIS 逐步骤诊断；63 项离线回放"}
       - {ver: "0.1.6", date: "2026-12-24", change: "0.1.6：别名指标的维度显示名改成中文（对照表 scripts/dim_display_names.py），构建脚本的 dim_rows 改为查表；86 项回归通过，含真实 Python 2.7"}
       - {ver: "0.1.6", date: "2026-12-31", change: "告警内容改为积木 hub/alert-policy/conditions/告警条件_Oracle监控.txt（55 个条件，迁移前后逐条对账相同），开发目录里的告警模板 xlsx 与 Zabbix 比对表 xlsx 删除；构建脚本不再生成 xlsx，比对表改成 --compare 打印文本；不再默认写 hub/monitor-kits（--output-dir 指定产物目录，--install 才写入），补 --check / --version；存量成品包不重打"}
+      - {ver: "0.1.7", date: "2026-12-31", change: "包内只改了 readme（补本次更新说明）和版本号。积木 hub/alert-policy/conditions/告警条件_Oracle监控.txt 按最佳实践整形：Oracle监控-可用性（或，10 个条件）；Oracle监控-状态（或，10 个条件）；Oracle监控-资源使用率（或，9 个条件）；Oracle监控-性能与容量（或，7 个条件）；Oracle监控-硬件状态（或，1 个条件）；Oracle监控-变更（或，4 个条件）；Oracle监控-日志与错误（或，10 个条件）；开发目录的版本号（plugin.yaml、package.conf.yaml、采集脚本的 VERSION 常量）与 readme 的「本次更新」小节同步；测试同步到新结构"}
     scenario: Oracle 数据库 sqlplus 监控，多监听器/多实例自动发现，Zabbix 指标阈值迁移
     notes: "成品包查 ../hub/INDEX.yaml；回放桩在 tests/monitor-kits/fixtures/oracle；尚未在真实 Oracle 19c 实例上采集"
     added: "2026-12-11"
@@ -44,10 +45,12 @@ items:
     name: 存储SNMP华为校准源码与回归
     category: monitor-kits
     files: [monitor-kits/storage-snmp-monitoring, tests/monitor-kits/test_storage_snmp_huawei.py, docs/monitor-kits/华为存储SNMP校准_2026-11-11.md]
+    version: "0.1.12"
     history:
       - {date: "2026-11-11", change: "0.1.7；2011.2.91识别、类型解析、复合索引、MiB换算与硬件采集；6项回归、导入及重新导出验证通过"}
       - {date: "2026-12-24", change: "0.1.11；别名指标的维度显示名改成中文（ip、resourceIndex、resourceName、resourceType、vendor），在 0.1.10 成品上原位改写，源码目录同步；告警模板改名 0.1.11、内容不变"}
       - {date: "2026-12-31", change: 告警内容改为积木 hub/alert-policy/conditions/告警条件_存储设备SNMP监控-存储模型.txt（由成品包内 alertRule 迁出，内容逐条未变）；开发目录的 alertRule/ 与告警规则模板 xlsx 已删除}
+      - {ver: "0.1.12", date: "2026-12-31", change: "去掉包内 alertRule 和旧告警模板 xlsx；采集脚本的 JSON 输出改用默认的 ASCII 转义（去掉 ensure_ascii=False）；readme 补本次更新说明。开发目录：采集脚本去掉 ensure_ascii=False。积木 hub/alert-policy/conditions/告警条件_存储设备SNMP监控-存储模型.txt 按最佳实践整形：存储设备SNMP监控-存储模型-可用性（或，1 个条件）；存储设备SNMP监控-存储模型-资源使用率（或，1 个条件）；存储设备SNMP监控-存储模型-硬件状态（或，1 个条件）；存储设备SNMP监控-存储模型-变更（或，1 个条件）；开发目录的版本号（plugin.yaml、package.conf.yaml、采集脚本的 VERSION 常量）与 readme 的「本次更新」小节同步；测试同步到新结构"}
     scenario: 华为OceanStor身份树和数据树分离、容量单位和复合索引排障
     notes: "配置环境instanceId=65fd44441db01；完整walk回放通过不等于真机采集或激活验收"
     added: "2026-11-11"
@@ -56,40 +59,47 @@ items:
     name: 主机部署实例监控源码与离线回归
     category: monitor-kits
     files: [monitor-kits/host-deploy-instance-monitoring, tests/monitor-kits/test_host_deploy_instance_monitor.py, docs/monitor-kits/主机部署实例监控_数据结构与离线交付_2026-11-12.md]
+    version: "0.1.25"
     history:
       - {date: "2026-11-12", change: "0.1.1；成品包仅保留XLSX告警模板，避免重复告警定义；8项离线回归与导入回读通过"}
       - {date: "2026-11-12", change: "0.1.0初版开发；新增isMonitor字段并标记3个测试实例"}
       - {date: "2026-12-24", change: "0.1.24；别名指标的维度显示名改成中文（cmdline、deployInstanceId、hostInstanceId、installPath、port），采集脚本与 package.conf 版本号同步；31 项回归通过"}
       - {date: "2026-12-31", change: 告警内容改为积木 hub/alert-policy/conditions/告警条件_主机部署实例监控.txt（由 hub 的告警规则模板 xlsx 0.1.24 迁出，内容逐条未变）；开发目录的 alertRule/ 与 xlsx 已删除}
+      - {ver: "0.1.25", date: "2026-12-31", change: "去掉包内的旧告警模板 xlsx；readme 补本次更新说明；采集脚本版本号跟随。积木 hub/alert-policy/conditions/告警条件_主机部署实例监控.txt 按最佳实践整形：主机部署实例监控-可用性（或，4 个条件）；主机部署实例监控-资源使用率（或，3 个条件）；主机部署实例监控-性能与容量（或，1 个条件）；开发目录的版本号（plugin.yaml、package.conf.yaml、采集脚本的 VERSION 常量）与 readme 的「本次更新」小节同步；测试同步到新结构"}
     scenario: HOST模型关联ARTIFACT_INST@ONEMODEL部署实例的本机监控套件开发
-    notes: "成品在../hub/monitor-kits/监控套件_主机部署实例监控_0.1.1.zip；套件已导入为66010484e0751并回读available；OpenAPI真实调用和真机采集待验收。"
+    notes: "成品在 ../hub/monitor-kits/监控套件_主机部署实例监控_0.1.25.zip（查 ../hub/INDEX.yaml）；2026-12-31 已在 172.30.0.232 上导入、激活并升级到 0.1.25（不建采集任务）；OpenAPI真实调用和真机采集待验收。"
     added: "2026-11-12"
   - id: ping-monitor-source
     name: 主机Ping监控源码与离线回归
     category: monitor-kits
-    files: [monitor-kits/ping-monitoring/plugin.yaml, monitor-kits/ping-monitoring/src/ping_monitor.py, monitor-kits/ping-monitoring/src/ping_monitor.orig]
+    files: [monitor-kits/ping-monitoring/plugin.yaml, monitor-kits/ping-monitoring/src/ping_monitor.py, monitor-kits/ping-monitoring/src/ping_monitor.orig, monitor-kits/ping-monitoring/alias_metric.json, monitor-kits/ping-monitoring/package.conf.yaml]
+    version: "0.1.1"
     history:
       - {date: "2026-11-10", change: "初版开发；5项离线回归通过，包含无网络模拟、参数校验和成品包结构校验"}
       - {date: "2026-12-31", change: 告警内容改为积木 hub/alert-policy/conditions/告警条件_主机Ping监控.txt（由成品包内 alertRule 迁出，内容逐条未变）；开发目录的 alertRule/ 已删除}
+      - {ver: "0.1.1", date: "2026-12-31", change: "去掉包内 alertRule；别名指标补齐 type / dims / expression / unit，维度 ip 的显示名「设备IP」；采集脚本版本号跟随；readme 补本次更新说明。开发目录：别名指标 alias_metric.json 补齐 type / dims / expression / unit（维度 ip 的显示名「设备IP」）；采集脚本去掉对 Python 2 不必要的 future 导入。积木 hub/alert-policy/conditions/告警条件_主机Ping监控.txt 按最佳实践整形：主机Ping监控-可用性（或，1 个条件）；主机Ping监控-性能与容量（或，1 个条件）；开发目录的版本号（plugin.yaml、package.conf.yaml、采集脚本的 VERSION 常量）与 readme 的「本次更新」小节同步；测试同步到新结构"}
     scenario: HOST模型ICMP Ping监控套件开发
-    notes: "成品在../hub/monitor-kits/监控套件_主机Ping监控_0.1.0.zip；未导入配置环境、未执行真实设备Ping。"
+    notes: "成品在 ../hub/monitor-kits/监控套件_主机Ping监控_0.1.1.zip（查 ../hub/INDEX.yaml）；2026-12-31 已在 172.30.0.232 上导入、激活并升级到 0.1.1（不建采集任务），未执行真实设备 Ping。"
     added: "2026-11-10"
   - id: port-probe-monitor-source
     name: 应用服务端口拨测源码与离线回归
     category: monitor-kits
     files: [monitor-kits/port-probe-monitoring, tests/monitor-kits/test_port_probe_monitor.py, scripts/build_port_probe_monitor_kit.py, docs/monitor-kits/应用服务端口拨测_端口状态指标_2026-12-18.md]
+    version: "1.1.2"
     history:
       - {date: "2026-12-18", change: "1.1.0；在 1.0.0 导出包上加端口状态文本指标，重写连接结果判定；37 项离线回归通过，含真实 Python 2.7 回放"}
       - {date: "2026-12-24", change: "1.1.1；别名指标的维度显示名改成中文（socket_addr→拨测地址），采集脚本版本号同步；37 项回归通过，含真实 Python 2.7"}
       - {date: "2026-12-31", change: "本套件从 1.0.0 起没有任何告警条件（包里的 alertRule/ 是空目录，也没有过告警模板），没有积木文件；构建脚本把空目录从包清单里去掉"}
+      - {ver: "1.1.2", date: "2026-12-31", change: "包内只改了 readme（补本次更新说明）和版本号；开发目录的版本号（plugin.yaml、package.conf.yaml、采集脚本的 VERSION 常量）与 readme 的「本次更新」小节同步；测试同步到新结构"}
     scenario: SERVICE 模型 TCP 端口拨测套件开发，端口状态文本指标说明不通的原因
-    notes: "成品在../hub/monitor-kits/监控套件_应用服务端口拨测_1.1.0.zip；未导入配置环境，未在平台上查看文本值。"
+    notes: "成品在 ../hub/monitor-kits/监控套件_应用服务端口拨测_1.1.2.zip（查 ../hub/INDEX.yaml）；2026-12-31 已在 172.30.0.232 上导入、激活并升级到 1.1.2（不建采集任务），未在平台上查看文本值。"
     added: "2026-12-18"
 
   - id: fc-switch-monitor-source
     name: 光纤交换机监控源码与离线回归
     category: monitor-kits
     files: [fc-switch-monitoring/plugin.yaml, fc-switch-monitoring/src/光纤交换机监控.py, fc-switch-monitoring/src/光纤交换机监控.orig, scripts/alert_status_and.py, scripts/optical_state.py, tests/monitor-kits/test_fc_sfp_power_state.py]
+    version: "1.0.25"
     history:
       - {date: "2026-11-09", change: "交付1.0.17；21项运行时测试、3项包验收测试通过；配置环境导入并导出核验"}
       - {date: "2026-12-11", change: "交付1.0.18；对齐Zabbix新增18指标与13条告警，修正Brocade传感器列号；构建脚本 scripts/build_fc_switch_monitor_kit.py（告警条件单一事实源，幂等）；43项测试通过（含真实Python 2.7回放）；配置环境升级并导出核验"}
@@ -101,6 +111,7 @@ items:
       - {date: "2026-12-15", change: "交付1.0.21；运行状态拆成状态码与实际状态两个文本指标：FC端口 m_port_oper_state、IF-MIB接口 m_if_oper_state（dataType=string，port_state_text 按各MIB枚举换算，与状态数值同行输出）；47项测试通过（含真实Python 2.7回放）；未真机采集，未导入配置环境"}
       - {date: "2026-12-18", change: "交付1.0.24：用户要求数值和状态都分接收、发送：新增两个文本指标 m_sfp_rxpower_state「接收光功率状态」、m_sfp_txpower_state「发射光功率状态」（指标 53 → 55，指标集「SFP光模块」，维度 设备IP + 端口名称），由 Brocade 分支 SFP 表的接收、发射光功率各算各的；原值单位 0.1 dBm（沿用套件原有定义：别名说明「dBm x10」、告警条件 -100/-150；未在真机核实），换算成 dBm 后分档；门限另立一组以对齐包内原有的「SFP 接收光功率」告警条件（原值 < -100 提示、< -150 严重）：低于 -15 过低、-15 到 -10 偏低、-10 到 +3 正常、+3 到 +5 偏高、高于 +5 过高（scripts/optical_state.py 的 FC_THRESHOLDS；高侧与长距模块的接收门限没有实测依据）；只对在线端口输出，哪个方向有读数就输出哪个方向的状态；只在 Brocade 分支计算——Cisco MDS 分支光功率读数的单位没有验证，不算状态，未输出原因里会说明；指标定义由构建脚本的 sync_sfp_state_metrics() 写进 origin/alias（插在 m_sfp_rx_power 之后，幂等）；DEBUG 的 [DIAGNOSIS]（[WARN] SFP_POWER_ABNORMAL）与 [VERDICT] 写接收、发射各档的端口数；告警模板内容与 1.0.23 相同（文件版本号跟随）；新增 tests/monitor-kits/test_fc_sfp_power_state.py 7 项，原有 49 项通过（含真实 Python 2.7 回放）；未导入配置环境"}
       - {date: "2026-12-31", change: 告警规则模板 xlsx 退役：去掉 alertRule JSON 与 xlsx 底版的登记（文件随之删除）；告警内容改为积木 hub/alert-policy/conditions/告警条件_光纤交换机监控.txt}
+      - {ver: "1.0.25", date: "2026-12-31", change: "去掉包内 alertRule 和 FIBERCHANNEL_SWITCH@ONEMODEL.json（光纤交换机是平台已有模型，导入时会被包里的定义改写）；readme 补本次更新说明；采集脚本版本号跟随。开发目录：开发目录删除 FIBERCHANNEL_SWITCH@ONEMODEL.json；构建脚本的打包清单去掉模型文件。积木 hub/alert-policy/conditions/告警条件_光纤交换机监控.txt 按最佳实践整形：光纤交换机监控-可用性（或，4 个条件）；光纤交换机监控-资源使用率（或，4 个条件）；光纤交换机监控-性能与容量（或，5 个条件）；光纤交换机监控-硬件状态（或，5 个条件）；光纤交换机监控-变更（或，1 个条件）；光纤交换机监控-FC端口状态（且，2 个条件）；光纤交换机监控-接口状态（且，2 个条件）；开发目录的版本号（plugin.yaml、package.conf.yaml、采集脚本的 VERSION 常量）与 readme 的「本次更新」小节同步；测试同步到新结构"}
     scenario: 光纤交换机监控参数、SNMP认证和异常处理维护
     notes: "成品在Hub；1.0.17的修复验收见docs/monitor-kits/光纤交换机监控修复验收_2026-11-09.md，1.0.18的改动见docs/monitor-kits/网络设备监控对齐Zabbix_2026-12-11.md，1.0.19见docs/monitor-kits/网络设备监控_端口状态告警改diff与现网告警分析_2026-12-14.md；离线测试不代表设备恢复。 1.0.24 新增 SFP 接收、发射光功率状态两个文本指标（只在 Brocade 分支），说明见 docs/monitor-kits/网络设备监控_端口光功率状态_2026-12-17.md。"
 
@@ -108,6 +119,7 @@ items:
     name: 通用交换机监控源码与回归
     category: monitor-kits
     files: [generic-switch-monitoring/plugin.yaml, generic-switch-monitoring/config.template.yaml, generic-switch-monitoring/origin_metric.json, generic-switch-monitoring/alias_metric.json, scripts/build_generic_switch_monitor_kit.py]
+    version: "1.2.7"
     history:
       - {date: "2026-11-09", change: "从环境1.1.8导出为可复现构建源，修复$.ip和null端口，交付1.1.9；增加57项Go模板渲染场景与2项光交故障复现"}
       - {date: "2026-12-11", change: "交付1.2.0；对齐Zabbix新增10指标与17条告警模板；构建脚本 scripts/build_generic_switch_monitor_kit.py；Go模板测试、18项包测试、13项校验器测试通过；配置环境升级并导出核验"}
@@ -117,6 +129,7 @@ items:
       - {date: "2026-12-16", change: "交付1.2.4；告警合回一个两行模板（一条规则两组条件策略）；端口状态这组「且」条件改成两个指标：端口link状态码突增突降 且 端口link实际状态（Python版交换机监控的文本指标）不等于up；23项包测试通过；「且」条件的实际触发与多行xlsx导入未实测，未导入配置环境"}
       - {date: "2026-12-16", change: "交付1.2.5；不再产出告警模板，构建脚本只打ZIP（告警条件的定义搬到 build_switch_monitor_kit.py）；readme说明交换机模型的告警规则改由Python版「交换机监控」交付；14项测试通过；未导入配置环境"}
       - {date: "2026-12-24", change: "1.2.6；别名指标的维度显示名由空改成中文（snmp_netware_* 的索引与名称、接口名称），readme 补说明；14 项回归通过"}
+      - {ver: "1.2.7", date: "2026-12-31", change: "去掉 SWITCH@ONEMODEL.json（交换机是平台已有模型，导入时会被包里的定义改写）；readme 补本次更新说明。开发目录：开发目录删除 SWITCH@ONEMODEL.json；构建脚本的打包清单去掉模型文件；开发目录的版本号（plugin.yaml、package.conf.yaml、采集脚本的 VERSION 常量）与 readme 的「本次更新」小节同步；测试同步到新结构"}
     scenario: 通用交换机监控维护与光纤交换机监控离线诊断
     notes: "1.1.9见 docs/monitor-kits/交换机与光纤交换机监控_2026-11-09.md，1.2.0见 docs/monitor-kits/网络设备监控对齐Zabbix_2026-12-11.md，1.2.1见 docs/monitor-kits/网络设备监控_端口状态告警改diff与现网告警分析_2026-12-14.md；测试位于 tests/monitor-kits/，成品在Hub。metricbeat 型做不了数值到文本的映射，端口实际状态另做了 Python 实现版「交换机监控」（见下一条）。"
 
@@ -124,6 +137,7 @@ items:
     name: 交换机监控(Python实现)源码与离线回归
     category: monitor-kits
     files: [switch-monitoring/plugin.yaml, switch-monitoring/src/交换机监控.py, switch-monitoring/src/交换机监控.orig, switch-monitoring/alias_metric.json, switch-monitoring/origin_metric.json, scripts/build_switch_monitor_kit.py, scripts/optical_state.py, tests/monitor-kits/fixtures/switch/huawei_s5755h_vrp5.json, tests/monitor-kits/fixtures/switch/h3c_s10506_comware7.json]
+    version: "0.1.8"
     history:
       - {date: "2026-12-15", change: "首版0.1.0：通用交换机SNMP监控的Python脚本实现，34个别名指标从 metricbeat 型「通用交换机监控」的开发目录原样复用（构建脚本 build_switch_monitor_kit.py 生成定义），新增端口link实际状态（文本）与SNMP可达；品牌按sysDescr判断（设备优先于brand参数）、华为新旧OID树自动回退、速率二次采样、32位计数回退；65项测试通过（含真实Python 2.7回放）；未导入、未激活、未真机采集"}
       - {date: "2026-12-16", change: "交付0.1.1：带交换机模型的告警规则（包内alertRule/交换机监控.json，一条规则两组条件策略：常规阈值「或」17条（0.1.2 起含 SNMP可达 = 0）+ 端口状态「且」两个指标各一个条件）和两行告警模板；告警条件的定义从通用交换机监控的构建脚本搬到这里，只定义一次；73项测试通过（含真实Python 2.7回放）；已导入配置环境192.168.110.24并激活（instanceId=662bcc38d9199，totalStatus=success），生成的告警规则662bcca507889默认未启用"}
@@ -134,6 +148,7 @@ items:
       - {date: "2026-12-21", change: "交付0.1.6（采集慢与 run timeout，起因与取舍见 交换机监控_Python实现_2026-12-15.md）：用户反馈「交换机采集很多 run timeout」并提供 H3C S10506 的真机 DEBUG 日志（脚本 0.1.5 逐行 snmpwalk：一次采集 172.7 秒，18/32 条命令耗时是 6 秒的整数倍多，按耗时估算 21 次超时重传、等待 126 秒）。SnmpClient.walk() 改为 v2c / v3 优先 snmpbulkwalk（-Cr10，BULK_ROWS），三种自动回退：命令不存在、报错或超时（超时或连续两次报错后停用批量）、还没取到过数据时遇到没有数据的表就用 snmpwalk 复核；有没有数据按「键带索引的行数」判断（net-snmp 对缺失的表回一行 No Such Object，输出并不为空——对着真机日志核对才发现，回放桩的格式和真机不同）。新增 SnmpClient.commands / stats()、report_snmp()、snmp_delay_diagnosis()（SNMP_RETRANSMIT，排在诊断最前面）；光功率占位值过滤 optical_reading_valid()（华为 -1、H3C 2147483647、|原值| ≥ 100 万一律无效）；missing_metrics() 把 H3C 新旧两组光功率 OID 按二选一处理，[SUMMARY] 的已输出项数同步；缺光功率的原因由 _optical_missing_reason() 生成并补占位值说明。新增真机样例 fixtures/switch/h3c_s10506_comware7.json（由日志的命令原文块解析，不含设备 IP 与团体名）；回放桩 fixtures/router/snmpstub.py 新增 ROUTER_STUB_SLEEP / BULK_FAIL / BULK_ERROR / BULK_EMPTY（不设置时行为不变，路由器测试不受影响）；新增 18 项用例。脚本测试 79 项、包测试 24 项通过（含真实 Python 2.7 回放）；批量遍历没有在真机上跑过；未导入配置环境"}
       - {date: "2026-12-24", change: "0.1.7；别名指标的维度显示名由空改成中文，构建脚本改为查对照表（不再留空），采集脚本版本号同步、readme 补说明；103 项回归通过，含真实 Python 2.7"}
       - {date: "2026-12-31", change: 告警规则模板 xlsx 退役：去掉 alertRule JSON 与 xlsx 模板的登记（文件随之删除）；告警内容改为积木 hub/alert-policy/conditions/告警条件_交换机监控.txt}
+      - {ver: "0.1.8", date: "2026-12-31", change: "去掉包内 alertRule（告警内容以积木交付）；readme 补本次更新说明；采集脚本版本号跟随。积木 hub/alert-policy/conditions/告警条件_交换机监控.txt 按最佳实践整形：交换机监控-可用性（或，2 个条件）；交换机监控-资源使用率（或，4 个条件）；交换机监控-性能与容量（或，6 个条件）；交换机监控-硬件状态（或，2 个条件）；交换机监控-变更（或，3 个条件）；交换机监控-端口状态（且，2 个条件）；开发目录的版本号（plugin.yaml、package.conf.yaml、采集脚本的 VERSION 常量）与 readme 的「本次更新」小节同步；测试同步到新结构"}
     scenario: 交换机监控（Python实现，SWITCH@ONEMODEL，品牌自适应SNMP）源码、指标定义与离线回归维护
     notes: "成品在Hub；设计取舍（为什么复用同名别名、为什么告警规则挂在本套件、为什么不带模型文件）见 docs/monitor-kits/交换机监控_Python实现_2026-12-15.md；设备级OID全部是完整的列OID常量，测试会拿 metricbeat 型套件的采集模板逐个核对。 0.1.5 起光功率状态是接收、发送两个文本指标（0.1.4 合在一起的那个已被取代），说明见 docs/monitor-kits/网络设备监控_端口光功率状态_2026-12-17.md。 0.1.6 起遍历用 snmpbulkwalk、DEBUG 里有超时重传统计，见同一篇文档「采集慢与 run timeout」。"
 
@@ -141,6 +156,7 @@ items:
     name: 路由器监控源码与离线回归
     category: monitor-kits
     files: [router-monitoring/plugin.yaml, router-monitoring/src/路由器监控.py, router-monitoring/src/路由器监控.orig, scripts/build_router_monitor_kit.py, scripts/alert_status_and.py, scripts/optical_state.py]
+    version: "1.4.8"
     history:
       - {date: "2026-12-11", change: "建立开发目录（取自Hub旧包，补.orig与单根目录）；交付1.4.0：对齐Zabbix新增16指标与12条告警，DEBUG升级为VERDICT/DIAGNOSIS/TRACE/OUTPUT/SUMMARY协议；构建脚本 scripts/build_router_monitor_kit.py；62项测试通过（含真实Python 2.7回放，1.3.3基线夹具在tests/monitor-kits/fixtures/router/）；配置环境升级并导出核验"}
       - {date: "2026-12-14", change: "交付1.4.1；端口双工与收/发光功率只对link up端口输出（collect_interface_extra 按 m_port_oper_status=1 过滤，DEBUG 与 [SUMMARY] 说明未输出原因）；65项测试通过（含真实Python 2.7回放）；未真机采集，未导入配置环境"}
@@ -152,6 +168,7 @@ items:
       - {date: "2026-12-18", change: "交付1.4.6：用户要求数值和状态都分接收、发送：光功率状态由 1.4.5 合在一起的 m_port_power_state「端口光功率状态」（取两个方向里最差的一档；1.4.5 没有部署）改为两个文本指标 m_port_rxpower_state「端口接收光功率状态」、m_port_txpower_state「端口发送光功率状态」，各由同一行的接收、发送光功率算出、互不影响；档位与门限不变，与交换机监控 0.1.5 相同（共用的参考定义 scripts/optical_state.py）；别名 34 → 35；1.4.5 的两处配套改动随本版发布：按端口实体编号的光功率表经实体名对应到接口、华为表里 -1 的读数不输出；修正构建脚本——从 METRICS 删掉的指标不会自动清出定义文件（第一次重建时 m_port_power_state 残留、指标数 36），新增 RETIRED_METRIC_KEYS，重建用例断言旧指标不残留；顺带删掉上一轮测试文件里重复定义的 RouterOpticalStateTest；告警模板内容不变（文件版本号跟随）；脚本测试 58 项、包测试 23 项通过（含真实 Python 2.7 回放）；未导入配置环境"}
       - {date: "2026-12-24", change: "1.4.7；别名指标的维度显示名由空改成中文，采集脚本版本号同步、readme 补说明；81 项回归通过，含真实 Python 2.7"}
       - {date: "2026-12-31", change: 告警规则模板 xlsx 退役：去掉 alertRule JSON 与 xlsx 底版的登记（文件随之删除）；告警内容改为积木 hub/alert-policy/conditions/告警条件_路由器监控.txt}
+      - {ver: "1.4.8", date: "2026-12-31", change: "去掉包内 alertRule 和 ROUTER@ONEMODEL.json（路由器是平台已有模型，导入时会被包里的定义改写：加属性和关系、覆盖视图显示）；readme 补本次更新说明；采集脚本版本号跟随。开发目录：开发目录删除 ROUTER@ONEMODEL.json；构建脚本的打包清单去掉模型文件。积木 hub/alert-policy/conditions/告警条件_路由器监控.txt 按最佳实践整形：路由器监控-可用性（或，3 个条件）；路由器监控-资源使用率（或，4 个条件）；路由器监控-性能与容量（或，6 个条件）；路由器监控-硬件状态（或，2 个条件）；路由器监控-变更（或，2 个条件）；路由器监控-端口状态（且，2 个条件）；开发目录的版本号（plugin.yaml、package.conf.yaml、采集脚本的 VERSION 常量）与 readme 的「本次更新」小节同步；测试同步到新结构"}
     scenario: 路由器监控（ROUTER@ONEMODEL，品牌自适应SNMP）源码、告警积木与离线回归维护
     notes: "成品在Hub；改动说明见docs/monitor-kits/网络设备监控对齐Zabbix_2026-12-11.md；未真机采集，仅支持Linux执行节点。 1.4.6 起光功率状态是接收、发送两个文本指标（1.4.5 合在一起的那个未部署、已被取代），说明见 docs/monitor-kits/网络设备监控_端口光功率状态_2026-12-17.md。"
 
@@ -422,7 +439,7 @@ items:
     name: 操作系统SNMP监控套件源码
     category: monitor-kits
     files: [monitor-kits/os-snmp-monitoring]
-    version: "0.1.14"
+    version: "0.1.15"
     history:
       - {ver: "0.1.12", date: "2026-11-19", change: "内存使用率改为去除Shared/Buffer/Cache的有效口径并新增已用与共享内存指标；分区仅采集固定磁盘，规范Linux挂载点和Windows盘符，默认排除/boot与/boot/efi"}
       - {ver: "0.1.11", date: "2026-11-06", change: "指标存储ID保持下划线格式；别名displayName和description改为带操作系统SNMP前缀的中文；补充别名本地化知识"}
@@ -439,6 +456,7 @@ items:
       - {ver: "0.1.0", date: "2026-11-04", change: "新增Linux/Windows带内SNMP监控，基于HOST-RESOURCES-MIB、IF-MIB、UCD-SNMP-MIB；与物理服务器BMC套件分离"}
       - {ver: "0.1.14", date: "2026-12-24", change: "0.1.14：别名指标的维度显示名改成中文（ip、osType、resourceIndex、resourceName、resourceType）；在 0.1.13 成品上原位改写，源码目录同步"}
       - {ver: "0.1.14", date: "2026-12-31", change: 告警内容改为积木 hub/alert-policy/conditions/告警条件_操作系统SNMP监控.txt（由 hub 的告警规则模板 xlsx 0.1.12 迁出，内容逐条未变，与开发目录 alertRule JSON 的条件相同）；开发目录的 alertRule/ 已删除}
+      - {ver: "0.1.15", date: "2026-12-31", change: "包内只改了 readme（补本次更新说明）和版本号。积木 hub/alert-policy/conditions/告警条件_操作系统SNMP监控.txt 按最佳实践整形：操作系统SNMP监控-可用性（或，1 个条件）；操作系统SNMP监控-资源使用率（或，3 个条件）；操作系统SNMP监控-变更（或，1 个条件）；开发目录的版本号（plugin.yaml、package.conf.yaml、采集脚本的 VERSION 常量）与 readme 的「本次更新」小节同步；测试同步到新结构"}
     scenario: Linux/Windows操作系统带内SNMP监控采集器、指标、告警和配置说明
     notes: "不采集iDRAC/iLO/XCC/iBMC及风扇、电源、温度等BMC硬件指标"
     added: "2026-11-04"
@@ -458,9 +476,11 @@ items:
   - id: monitor-kit-preflight-validator
     name: 监控套件契约校验器
     category: scripts
-    files: [scripts/validate_monitor_kit.py]
+    version: "1.2.0"
+    files: [scripts/validate_monitor_kit.py, tests/monitor-kits/test_monitor_kit_validator.py]
     history:
       - {date: "2026-11-06", change: "新增监控套件目录/ZIP preflight：校验告警策略数组契约、资源发现数组契约、指标引用、ZIP 顶层目录和版本"}
+      - {ver: "1.2.0", date: "2026-12-31", change: "1.2.0：.py 允许比 .orig 多一段参数注入（import os 加上 os.environ.get 取参数的行，紧跟文件头，参数须在 plugin.yaml 里定义）；paramDefine 的行内与展开两种写法都能解析；凭证口径的检查对两种写法都生效；46 项测试通过。用它重装 19 个成品包时逐层暴露并修掉的存量问题，见 ../hub/INDEX.yaml 各套件 2026-12-31 的历史"}
     scenario: EasyOps 监控套件打包前离线契约校验，拦截 importOther 的数组/对象结构错误
     notes: "仅依赖 Python 标准库；当前环境导入仍需按 monitor-kits README 做真实 API 和附属资源验收"
     added: "2026-11-06"
@@ -553,22 +573,24 @@ items:
     name: SVC监控套件源码与离线回归
     category: monitor-kits
     files: [monitor-kits/svc-monitoring, tests/monitor-kits/test_svc_monitor.py, tests/monitor-kits/fixtures/svc, scripts/build_svc_monitor_kit.py, docs/monitor-kits/SVC监控_存储池实际状态指标_2026-12-24.md]
-    version: "1.0.14"
+    version: "1.0.15"
     history:
       - {ver: "1.0.12", date: "2026-12-24", change: "在 Hub 的 1.0.11 成品包上建立源码目录；新增存储池实际状态文本指标并按公共打包规范整理；34 项离线回归通过，含真实 Python 2.7 回放"}
       - {ver: "1.0.13", date: "2026-12-24", change: "1.0.13：别名指标的维度显示名改成中文（ip、node_name、pool_name、port_name）；34 项回归通过，含真实 Python 2.7"}
       - {ver: "1.0.14", date: "2026-12-25", change: "1.0.14：清掉告警规则里 12 条引用未定义指标的条件，构建脚本去掉放行逻辑（校验器必须完全通过）；测试改为断言留下的 11 条条件与 hub 模板一致；36 项回归通过，含真实 Python 2.7"}
       - {ver: "1.0.14", date: "2026-12-31", change: "告警内容改为积木 hub/alert-policy/conditions/告警条件_SVC监控套件.txt（11 个条件，迁移前后逐条对账相同），开发目录里的 alertRule JSON 删除；构建脚本不再产出 xlsx，包清单去掉 alertRule；存量成品包不重打，--check 会报与重新打包的结果不一致，升版时重新 --install"}
+      - {ver: "1.0.15", date: "2026-12-31", change: "去掉包内 alertRule 和 STORAGE@ONEMODEL.json（存储设备是平台已有模型，导入时会被包里的定义改名、去掉保护）；plugin.yaml 给 password 补上配套参数 secretName；readme 补本次更新说明。开发目录：开发目录删除 STORAGE@ONEMODEL.json；plugin.yaml 的 params 与 paramDefine 加 secretName。积木 hub/alert-policy/conditions/告警条件_SVC监控套件.txt 按最佳实践整形：SVC监控套件-可用性（或，3 个条件）；SVC监控套件-状态（或，2 个条件）；SVC监控套件-资源使用率（或，3 个条件）；SVC监控套件-性能与容量（或，2 个条件）；SVC监控套件-硬件状态（或，1 个条件）；开发目录的版本号（plugin.yaml、package.conf.yaml、采集脚本的 VERSION 常量）与 readme 的「本次更新」小节同步；测试同步到新结构"}
     scenario: IBM SVC / Spectrum Virtualize 存储监控脚本型套件开发，存储池状态码与实际状态两个指标
-    notes: "成品在../hub/monitor-kits/监控套件_SVC监控_1.0.12.zip；未导入配置环境（环境里没有这个套件），未真机采集；validate_monitor_kit 仍报 1 项存量问题（告警规则引用 12 个未定义指标）。"
+    notes: "成品在 ../hub/monitor-kits/监控套件_SVC监控_1.0.15.zip（查 ../hub/INDEX.yaml）；2026-12-31 已在 172.30.0.232 上导入、激活并升级到 1.0.15（不建采集任务），未真机采集；1.0.15 起校验器完全通过。"
     added: "2026-12-24"
   - id: dim-display-names-rule
     name: 监控套件指标与维度显示名用中文（规定、对照表与工具）
     category: monitor-kits
     files: [scripts/dim_display_names.py, scripts/translate_dim_display_names.py, scripts/validate_monitor_kit.py, tests/monitor-kits/test_monitor_kit_validator.py, docs/monitor-kits/指标与维度显示名用中文_2026-12-24.md]
-    version: "1.0.0"
+    version: "1.0.1"
     history:
       - {ver: "1.0.0", date: "2026-12-24", change: "初版：用户立规——别名指标的显示名、维度的显示名都要是中文。共用的对照表 dim_display_names.py（按维度名查）；translate_dim_display_names.py 的 check / apply / set-version / rezip / repack；validate_monitor_kit.py 阻断显示名不是中文的包（专有名词白名单只有 Domain ID）。12 个存量套件同日按此翻译并各升一个版本"}
+      - {ver: "1.0.1", date: "2026-12-31", change: "对照表补 device_id 设备ID、device_type 设备类型、state 运行状态、status_threshold 状态阈值；主机 Ping 的别名指标补维度声明（ip 设备IP）与单位；物理服务器 Redfish 的 4 个维度显示名补成中文"}
     scenario: 新增或修改监控套件的别名指标、维度时查译名；给存量套件补中文显示名；校验包里的显示名
     notes: "译名只登记在 scripts/dim_display_names.py 一处：同一个维度名在所有套件里用同一个显示名。维度显示名为什么必须中文、各套件改了什么，见 docs/monitor-kits/指标与维度显示名用中文_2026-12-24.md"
     added: "2026-12-24"
@@ -576,12 +598,13 @@ items:
   - id: migrate-alert-xlsx-to-pieces
     name: 存量告警迁成积木（迁移脚本）
     category: scripts
-    files: [scripts/migrate_alert_xlsx_to_pieces.py]
-    version: "1.0.0"
+    files: [scripts/migrate_alert_xlsx_to_pieces.py, tests/monitor-kits/fixtures/retired_alert_rules]
+    version: "1.1.0"
     history:
       - {ver: "1.0.0", date: "2026-12-31", change: "初版：十个没有构建脚本的存量套件的告警内容（7 个来自成品包内 alertRule JSON、3 个来自告警规则模板 xlsx）迁成 hub/alert-policy/conditions/ 下的积木；子命令 migrate / check / list / snapshot；十个套件对账全部通过"}
-    scenario: 存量套件的告警内容迁成积木后做对账；hub 里还有告警规则模板 xlsx 时重新生成来源快照
-    notes: "只写 hub/alert-policy/conditions/ 下自己的十个文件，不连接任何环境。xlsx 来源按 hub 文件 → 成品包内副本 → 脚本内置快照的顺序取（vCenter监控、操作系统SNMP监控 的 xlsx 已删除且成品包内没有副本，靠内置快照对账，快照记了原文件的 sha256 与所在提交）。积木文件本身登记在 ../hub/INDEX.yaml 的 alert-policy 类目。用法见脚本 --help。"
+      - {ver: "1.1.0", date: "2026-12-31", change: "1.1.0：7 个「包内规则」来源改为读测试夹具 tests/monitor-kits/fixtures/retired_alert_rules（旧成品包已重打、不再带 alertRule；11 份退役规则的原件存在这里）；积木写出前经 alert_best_practice.shape_conditions 整形，对账比对的是「来源经整形后」的结果（监控什么、阈值取多少逐条相同）；xlsx 来源的三个套件靠内置快照对账；对账 10 个套件全部通过"}
+    scenario: 十个没有构建脚本的套件的告警内容生成积木并对账（migrate / check / list / snapshot）；改了退役规则夹具或内置快照后重新生成
+    notes: "只写 hub/alert-policy/conditions/ 下自己的十个文件，不连接任何环境。写出的积木先按最佳实践整形（按问题类型分成几段），对账比的是整形后的结果；7 个包内规则来源读测试夹具 fixtures/retired_alert_rules。xlsx 来源按 hub 文件 → 成品包内副本 → 脚本内置快照的顺序取（vCenter监控、操作系统SNMP监控 的 xlsx 已删除且成品包内没有副本，靠内置快照对账，快照记了原文件的 sha256 与所在提交）。积木文件本身登记在 ../hub/INDEX.yaml 的 alert-policy 类目。用法见脚本 --help。"
     added: "2026-12-31"
   - id: alert-policy-tool-source
     name: 告警策略积木导入工具（打包脚本、导入说明、字段覆盖检查、端到端、沙箱真跑、Python 2 模拟执行）
@@ -606,6 +629,8 @@ items:
     name: 告警策略积木（约定、生成与核对模块、配置知识、接口清单）
     category: monitor-kits
     files:
+      - scripts/alert_best_practice.py
+      - tests/monitor-kits/test_alert_best_practice.py
       - scripts/alert_pieces.py
       - ../formats/alert-kit/alert-policy-pieces.yaml
       - ../formats/alert-kit/alert-rule-template.yaml
@@ -613,10 +638,11 @@ items:
       - docs/alert-policy/README.md
       - ../easyops-event-center.yaml
       - ../flows/configure-alert-policy.yaml
-    version: "1.1.0"
+    version: "2.0.0"
     history:
       - {ver: "1.0.0", date: "2026-12-31", change: "初版：告警 Excel 模板退役、套件包内不再放 alertRule，告警内容改成积木在 hub/alert-policy 统一存储。约定（目录、命名、文本语法、各类型能写的键、导入与组合）；alert_pieces.py（构建脚本与迁移脚本共用：套件包格式的策略转积木、写文件、读回核对，show / check / list）；告警规则结构与模板变量两个格式文件按平台源码重写；告警策略配置知识；事件中心接口清单与编排流程"}
       - {ver: "1.1.0", date: '2026-12-31', change: '按 232 上真实触发的结果更新：新增 import_firing_check（导入后怎么验证真的会告警、等不到告警先分清是没触发还是没被处理）；目录加 rules/ 与模型级的资源信息丰富；条件的事件模板 / 解除模板 / 处理建议改成可选键（不写保留平台现状）；规则自动带适用资源对象；granularity 写 0 能触发；已验证 / 未验证两节重写'}
+      - {ver: "2.0.0", date: '2026-12-31', change: '积木写出前统一整形（alert_best_practice.py）：按问题类型分组、每组一段（可用性 / 状态 / 资源使用率 / 性能与容量 / 硬件状态 / 变更 / 流量突变 / 日志与错误），等级只用 warning / critical，触发与解除按类型统一（1/1/1、3/3/1、1/1/0），每段带事件信息、解除信息模板与处理建议，模板里列出关键维度；哪个指标进哪一段、比较器与阈值怎么调整登记在 KIT_DESIGN；资源信息丰富积木按 ENRICH_DESIGN 生成（设备类带出机房、机柜、U 位，部署实例类带出所属系统）；17 个套件 68 段 + 资源信息丰富 11 段；测试 17 项'}
     scenario: 给监控套件写告警条件、给模型设计监控范围与通知策略、排障「告警规则怎么配」时读；改积木的写法或导入工具的字段时从这里找权威位置
     notes: "积木本体在 ../hub/alert-policy（登记见 ../hub/INDEX.yaml 的 alert-policy 条目）。改约定先改 ../formats/alert-kit/alert-policy-pieces.yaml，再同步 alert_policy_tool.py 的校验（两边的字段清单要一致）。打包前跑 python3 development/scripts/alert_pieces.py check。平台事实来自 /workspace/resources/platform 下的源码与 172.30.0.232 的真实配置（2026-12-31）；源码不在本地时到环境里只读实测，结论写进这些文件。"
     added: "2026-12-31"

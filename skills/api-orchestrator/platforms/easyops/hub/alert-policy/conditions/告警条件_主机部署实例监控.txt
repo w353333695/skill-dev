@@ -18,11 +18,11 @@ object_id: HOST
 kit: 主机部署实例监控
 kit_version: 0.1.25
 description: |
-  可用性——可达、采集成功、进程与服务在线、重启。1 个采集点命中即告警，恢复后自动解除。事件信息带出进程。告警收敛 60 分钟。
+  可用性——可达、采集成功、进程与服务在线、重启。1 个采集点命中即告警，恢复后自动解除。事件信息里带出进程的值（指标有这个维度时才显示）。告警收敛 60 分钟。
 event_template: |
-  {{metricName}} {{alertDims|mvalue:'cmdline'|join:','}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}
+  {{metricName}}{% if alertDims|mvalue:'cmdline' %}（进程 {{alertDims|mvalue:'cmdline'|join:','}}）{% endif %} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}
 recover_template: |
-  {{metricName}} {{alertDims|mvalue:'cmdline'|join:','}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}，已恢复
+  {{metricName}}{% if alertDims|mvalue:'cmdline' %}（进程 {{alertDims|mvalue:'cmdline'|join:','}}）{% endif %} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}，已恢复
 suggestion: |
   1. 登录主机查看进程是否存在、端口是否监听（ps、ss -lnt）
   2. 进程不在时查看应用日志并重启
@@ -59,11 +59,11 @@ object_id: HOST
 kit: 主机部署实例监控
 kit_version: 0.1.25
 description: |
-  资源使用率——CPU、内存、磁盘、空间等使用率。连续 3 个采集点命中才告警，回落 1 个采集点后自动解除。事件信息带出进程。告警收敛 60 分钟。
+  资源使用率——CPU、内存、磁盘、空间等使用率。连续 3 个采集点命中才告警，回落 1 个采集点后自动解除。事件信息里带出进程的值（指标有这个维度时才显示）。告警收敛 60 分钟。
 event_template: |
-  {{metricName}} {{alertDims|mvalue:'cmdline'|join:','}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}
+  {{metricName}}{% if alertDims|mvalue:'cmdline' %}（进程 {{alertDims|mvalue:'cmdline'|join:','}}）{% endif %} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}
 recover_template: |
-  {{metricName}} {{alertDims|mvalue:'cmdline'|join:','}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}，已恢复
+  {{metricName}}{% if alertDims|mvalue:'cmdline' %}（进程 {{alertDims|mvalue:'cmdline'|join:','}}）{% endif %} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}，已恢复
 suggestion: |
   1. 登录主机查看进程的 CPU、内存和句柄占用（top、ps、ls /proc/<pid>/fd）
   2. 句柄占用高时检查是否有连接或文件泄漏
@@ -89,11 +89,11 @@ object_id: HOST
 kit: 主机部署实例监控
 kit_version: 0.1.25
 description: |
-  性能与容量——延迟、队列深度、连接数、丢包、错误与光功率。1 个采集点命中即告警，恢复后自动解除。事件信息带出进程。告警收敛 60 分钟。
+  性能与容量——延迟、队列深度、连接数、丢包、错误与光功率。1 个采集点命中即告警，恢复后自动解除。事件信息里带出进程的值（指标有这个维度时才显示）。告警收敛 60 分钟。
 event_template: |
-  {{metricName}} {{alertDims|mvalue:'cmdline'|join:','}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}
+  {{metricName}}{% if alertDims|mvalue:'cmdline' %}（进程 {{alertDims|mvalue:'cmdline'|join:','}}）{% endif %} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}
 recover_template: |
-  {{metricName}} {{alertDims|mvalue:'cmdline'|join:','}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}，已恢复
+  {{metricName}}{% if alertDims|mvalue:'cmdline' %}（进程 {{alertDims|mvalue:'cmdline'|join:','}}）{% endif %} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}，已恢复
 suggestion: |
   1. 查看僵尸进程的父进程（ps -o ppid= -p <pid>）
   2. 重启或通知应用方修复

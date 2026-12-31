@@ -46,11 +46,11 @@ kit: 交换机监控
 kit_version: 0.1.8
 source: build_switch_monitor_kit.py
 description: |
-  资源使用率——CPU、内存、磁盘、空间等使用率。连续 3 个采集点命中才告警，回落 1 个采集点后自动解除。事件信息带出端口。告警收敛 60 分钟。
+  资源使用率——CPU、内存、磁盘、空间等使用率。连续 3 个采集点命中才告警，回落 1 个采集点后自动解除。事件信息里带出端口的值（指标有这个维度时才显示）。告警收敛 60 分钟。
 event_template: |
-  {{metricName}} {{alertDims|mvalue:'snmp_netware_device_ifname'|join:','}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}
+  {{metricName}}{% if alertDims|mvalue:'snmp_netware_device_ifname' %}（端口 {{alertDims|mvalue:'snmp_netware_device_ifname'|join:','}}）{% endif %} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}
 recover_template: |
-  {{metricName}} {{alertDims|mvalue:'snmp_netware_device_ifname'|join:','}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}，已恢复
+  {{metricName}}{% if alertDims|mvalue:'snmp_netware_device_ifname' %}（端口 {{alertDims|mvalue:'snmp_netware_device_ifname'|join:','}}）{% endif %} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}，已恢复
 suggestion: |
   1. 登录设备查看资源占用（华为 / H3C：display cpu-usage、display memory-usage；Cisco：show processes cpu、show processes memory）
   2. 持续偏高时排查环路、广播风暴和异常进程
@@ -80,11 +80,11 @@ kit: 交换机监控
 kit_version: 0.1.8
 source: build_switch_monitor_kit.py
 description: |
-  性能与容量——延迟、队列深度、连接数、丢包、错误与光功率。连续 3 个采集点命中才告警，回落 1 个采集点后自动解除。事件信息带出端口。告警收敛 60 分钟。
+  性能与容量——延迟、队列深度、连接数、丢包、错误与光功率。连续 3 个采集点命中才告警，回落 1 个采集点后自动解除。事件信息里带出端口的值（指标有这个维度时才显示）。告警收敛 60 分钟。
 event_template: |
-  {{metricName}} {{alertDims|mvalue:'snmp_netware_device_ifname'|join:','}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}
+  {{metricName}}{% if alertDims|mvalue:'snmp_netware_device_ifname' %}（端口 {{alertDims|mvalue:'snmp_netware_device_ifname'|join:','}}）{% endif %} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}
 recover_template: |
-  {{metricName}} {{alertDims|mvalue:'snmp_netware_device_ifname'|join:','}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}，已恢复
+  {{metricName}}{% if alertDims|mvalue:'snmp_netware_device_ifname' %}（端口 {{alertDims|mvalue:'snmp_netware_device_ifname'|join:','}}）{% endif %} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}，已恢复
 suggestion: |
   1. 光功率偏低或错误包增多：登录设备查看端口详情（display interface / show interface），清洁或更换光模块、光纤
   2. 丢包与时延偏高：检查链路质量和上联端口
@@ -120,11 +120,11 @@ kit: 交换机监控
 kit_version: 0.1.8
 source: build_switch_monitor_kit.py
 description: |
-  硬件状态——风扇、电源、磁盘、传感器等部件状态。1 个条件1 个采集点命中即告警，不自动解除，处理后须人工确认关闭；1 个条件连续 3 个采集点命中才告警，回落 1 个采集点后自动解除。事件信息带出端口、温度传感器。告警收敛 60 分钟。
+  硬件状态——风扇、电源、磁盘、传感器等部件状态。1 个条件1 个采集点命中即告警，不自动解除，处理后须人工确认关闭；1 个条件连续 3 个采集点命中才告警，回落 1 个采集点后自动解除。事件信息里带出端口、温度传感器的值（指标有这个维度时才显示）。告警收敛 60 分钟。
 event_template: |
-  {{metricName}} {{alertDims|mvalue:'snmp_netware_device_ifname'|join:','}} {{alertDims|mvalue:'snmp_netware_temperature_name'|join:','}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}
+  {{metricName}}{% if alertDims|mvalue:'snmp_netware_device_ifname' %}（端口 {{alertDims|mvalue:'snmp_netware_device_ifname'|join:','}}）{% endif %}{% if alertDims|mvalue:'snmp_netware_temperature_name' %}（温度传感器 {{alertDims|mvalue:'snmp_netware_temperature_name'|join:','}}）{% endif %} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}
 recover_template: |
-  {{metricName}} {{alertDims|mvalue:'snmp_netware_device_ifname'|join:','}} {{alertDims|mvalue:'snmp_netware_temperature_name'|join:','}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}，已恢复
+  {{metricName}}{% if alertDims|mvalue:'snmp_netware_device_ifname' %}（端口 {{alertDims|mvalue:'snmp_netware_device_ifname'|join:','}}）{% endif %}{% if alertDims|mvalue:'snmp_netware_temperature_name' %}（温度传感器 {{alertDims|mvalue:'snmp_netware_temperature_name'|join:','}}）{% endif %} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}，已恢复
 suggestion: |
   1. 登录设备查看温度与端口双工状态（display environment、display interface）
   2. 温度偏高时检查机房环境和风扇；端口半双工时核对两端速率双工配置
@@ -151,11 +151,11 @@ kit: 交换机监控
 kit_version: 0.1.8
 source: build_switch_monitor_kit.py
 description: |
-  变更——状态或角色发生变化。1 个采集点命中即告警，不自动解除，处理后须人工确认关闭。事件信息带出端口、风扇、电源。告警收敛 60 分钟。
+  变更——状态或角色发生变化。1 个采集点命中即告警，不自动解除，处理后须人工确认关闭。事件信息里带出端口、风扇、电源的值（指标有这个维度时才显示）。告警收敛 60 分钟。
 event_template: |
-  {{metricName}} {{alertDims|mvalue:'snmp_netware_device_ifname'|join:','}} {{alertDims|mvalue:'snmp_netware_fan_name'|join:','}} {{alertDims|mvalue:'snmp_netware_power_name'|join:','}} 当前 {{metricValue}}，{{metricDirection}} 平均值 {{metricAverageValue}}，变化率 {{diffRate}} 超过 {{diffRateThreshold}}
+  {{metricName}}{% if alertDims|mvalue:'snmp_netware_device_ifname' %}（端口 {{alertDims|mvalue:'snmp_netware_device_ifname'|join:','}}）{% endif %}{% if alertDims|mvalue:'snmp_netware_fan_name' %}（风扇 {{alertDims|mvalue:'snmp_netware_fan_name'|join:','}}）{% endif %}{% if alertDims|mvalue:'snmp_netware_power_name' %}（电源 {{alertDims|mvalue:'snmp_netware_power_name'|join:','}}）{% endif %} 当前 {{metricValue}}，{{metricDirection}} 平均值 {{metricAverageValue}}，变化率 {{diffRate}} 超过 {{diffRateThreshold}}
 recover_template: |
-  {{metricName}} {{alertDims|mvalue:'snmp_netware_device_ifname'|join:','}} {{alertDims|mvalue:'snmp_netware_fan_name'|join:','}} {{alertDims|mvalue:'snmp_netware_power_name'|join:','}} 当前 {{metricValue}}，变化率已回落到阈值以内
+  {{metricName}}{% if alertDims|mvalue:'snmp_netware_device_ifname' %}（端口 {{alertDims|mvalue:'snmp_netware_device_ifname'|join:','}}）{% endif %}{% if alertDims|mvalue:'snmp_netware_fan_name' %}（风扇 {{alertDims|mvalue:'snmp_netware_fan_name'|join:','}}）{% endif %}{% if alertDims|mvalue:'snmp_netware_power_name' %}（电源 {{alertDims|mvalue:'snmp_netware_power_name'|join:','}}）{% endif %} 当前 {{metricValue}}，变化率已回落到阈值以内
 suggestion: |
   1. 风扇、电源状态变化：登录设备查看部件状态和告警日志（display device、display alarm、display logbuffer）
   2. 核对是否有人为操作
@@ -201,6 +201,8 @@ kit_version: 0.1.8
 source: build_switch_monitor_kit.py
 description: 交换机端口状态告警策略（条件关系：且）：端口 link 状态码（snmp_netware_device_ifoperstatus）发生变化（突增突降），且 端口 link 实际状态（snmp_netware_device_ifoperstate）不等于 up 时告警。只在端口变成非正常状态时报；一直 down 的端口不报，端口恢复 up 也不报。连续 1 点命中 1 点触发；不自动恢复，须人工确认关闭。级别 warning。
 effective_time: all
+event_template: "端口link实际状态 {{ metrics|mvalue:'端口link实际状态'|mvalue:'value' }}，端口link状态 {{ metrics|mvalue:'端口link状态'|mvalue:'value' }}"
+recover_template: "端口link实际状态 {{ metrics|mvalue:'端口link实际状态'|mvalue:'value' }}，端口link状态 {{ metrics|mvalue:'端口link状态'|mvalue:'value' }}"
 suggestion: |-
   1. 登录设备查看端口实际状态和最近日志（display interface / show interfaces、display logbuffer）
   2. 核对线缆、对端端口和配置是否有人为变更

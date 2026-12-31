@@ -48,11 +48,11 @@ object_id: LOADBALANCER@ONEMODEL
 kit: 深信服AD负载均衡器监控
 kit_version: 1.0.5
 description: |
-  状态——组件与配置状态。1 个采集点命中即告警，恢复后自动解除。事件信息带出端口、存储池、节点、虚拟服务、链路。告警收敛 60 分钟。
+  状态——组件与配置状态。1 个采集点命中即告警，恢复后自动解除。事件信息里带出端口、存储池、节点、虚拟服务、链路的值（指标有这个维度时才显示）。告警收敛 60 分钟。
 event_template: |
-  {{metricName}} {{alertDims|mvalue:'if_name'|join:','}} {{alertDims|mvalue:'pool_name'|join:','}} {{alertDims|mvalue:'node_name'|join:','}} {{alertDims|mvalue:'vs_name'|join:','}} {{alertDims|mvalue:'link_name'|join:','}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}
+  {{metricName}}{% if alertDims|mvalue:'if_name' %}（端口 {{alertDims|mvalue:'if_name'|join:','}}）{% endif %}{% if alertDims|mvalue:'pool_name' %}（存储池 {{alertDims|mvalue:'pool_name'|join:','}}）{% endif %}{% if alertDims|mvalue:'node_name' %}（节点 {{alertDims|mvalue:'node_name'|join:','}}）{% endif %}{% if alertDims|mvalue:'vs_name' %}（虚拟服务 {{alertDims|mvalue:'vs_name'|join:','}}）{% endif %}{% if alertDims|mvalue:'link_name' %}（链路 {{alertDims|mvalue:'link_name'|join:','}}）{% endif %} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}
 recover_template: |
-  {{metricName}} {{alertDims|mvalue:'if_name'|join:','}} {{alertDims|mvalue:'pool_name'|join:','}} {{alertDims|mvalue:'node_name'|join:','}} {{alertDims|mvalue:'vs_name'|join:','}} {{alertDims|mvalue:'link_name'|join:','}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}，已恢复
+  {{metricName}}{% if alertDims|mvalue:'if_name' %}（端口 {{alertDims|mvalue:'if_name'|join:','}}）{% endif %}{% if alertDims|mvalue:'pool_name' %}（存储池 {{alertDims|mvalue:'pool_name'|join:','}}）{% endif %}{% if alertDims|mvalue:'node_name' %}（节点 {{alertDims|mvalue:'node_name'|join:','}}）{% endif %}{% if alertDims|mvalue:'vs_name' %}（虚拟服务 {{alertDims|mvalue:'vs_name'|join:','}}）{% endif %}{% if alertDims|mvalue:'link_name' %}（链路 {{alertDims|mvalue:'link_name'|join:','}}）{% endif %} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}，已恢复
 suggestion: |
   1. 在 AD 管理界面查看虚拟服务、节点池、节点和链路的健康状态
   2. 后端节点离线时检查节点服务和网络
@@ -129,11 +129,11 @@ object_id: LOADBALANCER@ONEMODEL
 kit: 深信服AD负载均衡器监控
 kit_version: 1.0.5
 description: |
-  性能与容量——延迟、队列深度、连接数、丢包、错误与光功率。连续 3 个采集点命中才告警，回落 1 个采集点后自动解除。事件信息带出存储池、节点、虚拟服务。告警收敛 60 分钟。
+  性能与容量——延迟、队列深度、连接数、丢包、错误与光功率。连续 3 个采集点命中才告警，回落 1 个采集点后自动解除。事件信息里带出存储池、节点、虚拟服务的值（指标有这个维度时才显示）。告警收敛 60 分钟。
 event_template: |
-  {{metricName}} {{alertDims|mvalue:'pool_name'|join:','}} {{alertDims|mvalue:'node_name'|join:','}} {{alertDims|mvalue:'vs_name'|join:','}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}
+  {{metricName}}{% if alertDims|mvalue:'pool_name' %}（存储池 {{alertDims|mvalue:'pool_name'|join:','}}）{% endif %}{% if alertDims|mvalue:'node_name' %}（节点 {{alertDims|mvalue:'node_name'|join:','}}）{% endif %}{% if alertDims|mvalue:'vs_name' %}（虚拟服务 {{alertDims|mvalue:'vs_name'|join:','}}）{% endif %} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}
 recover_template: |
-  {{metricName}} {{alertDims|mvalue:'pool_name'|join:','}} {{alertDims|mvalue:'node_name'|join:','}} {{alertDims|mvalue:'vs_name'|join:','}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}，已恢复
+  {{metricName}}{% if alertDims|mvalue:'pool_name' %}（存储池 {{alertDims|mvalue:'pool_name'|join:','}}）{% endif %}{% if alertDims|mvalue:'node_name' %}（节点 {{alertDims|mvalue:'node_name'|join:','}}）{% endif %}{% if alertDims|mvalue:'vs_name' %}（虚拟服务 {{alertDims|mvalue:'vs_name'|join:','}}）{% endif %} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}，已恢复
 suggestion: |
   1. 查看连接数趋势，确认是否有突发访问
   2. 检查后端节点健康状态和会话保持配置
@@ -162,11 +162,11 @@ object_id: LOADBALANCER@ONEMODEL
 kit: 深信服AD负载均衡器监控
 kit_version: 1.0.5
 description: |
-  变更——状态或角色发生变化。1 个采集点命中即告警，不自动解除，处理后须人工确认关闭。事件信息带出虚拟服务。告警收敛 60 分钟。
+  变更——状态或角色发生变化。1 个采集点命中即告警，不自动解除，处理后须人工确认关闭。事件信息里带出虚拟服务的值（指标有这个维度时才显示）。告警收敛 60 分钟。
 event_template: |
-  {{metricName}} {{alertDims|mvalue:'vs_name'|join:','}} 当前 {{metricValue}}，{{metricDirection}} 平均值 {{metricAverageValue}}，变化率 {{diffRate}} 超过 {{diffRateThreshold}}
+  {{metricName}}{% if alertDims|mvalue:'vs_name' %}（虚拟服务 {{alertDims|mvalue:'vs_name'|join:','}}）{% endif %} 当前 {{metricValue}}，{{metricDirection}} 平均值 {{metricAverageValue}}，变化率 {{diffRate}} 超过 {{diffRateThreshold}}
 recover_template: |
-  {{metricName}} {{alertDims|mvalue:'vs_name'|join:','}} 当前 {{metricValue}}，变化率已回落到阈值以内
+  {{metricName}}{% if alertDims|mvalue:'vs_name' %}（虚拟服务 {{alertDims|mvalue:'vs_name'|join:','}}）{% endif %} 当前 {{metricValue}}，变化率已回落到阈值以内
 suggestion: |
   1. 虚拟服务被启用或禁用：核对是否有人为操作
   2. 非预期的变更按故障处理
@@ -189,11 +189,11 @@ object_id: LOADBALANCER@ONEMODEL
 kit: 深信服AD负载均衡器监控
 kit_version: 1.0.5
 description: |
-  流量突变——流量、连接、请求速率突增突降。1 个采集点命中即告警，恢复后自动解除。事件信息带出虚拟服务。告警收敛 60 分钟。
+  流量突变——流量、连接、请求速率突增突降。1 个采集点命中即告警，恢复后自动解除。事件信息里带出虚拟服务的值（指标有这个维度时才显示）。告警收敛 60 分钟。
 event_template: |
-  {{metricName}} {{alertDims|mvalue:'vs_name'|join:','}} 当前 {{metricValue}}，{{metricDirection}} 平均值 {{metricAverageValue}}，变化率 {{diffRate}} 超过 {{diffRateThreshold}}
+  {{metricName}}{% if alertDims|mvalue:'vs_name' %}（虚拟服务 {{alertDims|mvalue:'vs_name'|join:','}}）{% endif %} 当前 {{metricValue}}，{{metricDirection}} 平均值 {{metricAverageValue}}，变化率 {{diffRate}} 超过 {{diffRateThreshold}}
 recover_template: |
-  {{metricName}} {{alertDims|mvalue:'vs_name'|join:','}} 当前 {{metricValue}}，变化率已回落到阈值以内
+  {{metricName}}{% if alertDims|mvalue:'vs_name' %}（虚拟服务 {{alertDims|mvalue:'vs_name'|join:','}}）{% endif %} 当前 {{metricValue}}，变化率已回落到阈值以内
 suggestion: |
   1. 查看虚拟服务的流量和请求趋势，确认是否有活动、攻击或后端异常
   2. 关联查看节点池健康状态和后端服务日志

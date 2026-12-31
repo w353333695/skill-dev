@@ -14,11 +14,11 @@ kit: 物理服务器IPMI监控
 kit_version: 0.1.6
 source: build_ipmi_monitor_kit.py
 description: |
-  可用性——可达、采集成功、进程与服务在线、重启。1 个采集点命中即告警，恢复后自动解除。事件信息带出传感器。告警收敛 60 分钟。
+  可用性——可达、采集成功、进程与服务在线、重启。1 个采集点命中即告警，恢复后自动解除。事件信息里带出传感器的值（指标有这个维度时才显示）。告警收敛 60 分钟。
 event_template: |
-  {{metricName}} {{alertDims|mvalue:'sensor_name'|join:','}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}
+  {{metricName}}{% if alertDims|mvalue:'sensor_name' %}（传感器 {{alertDims|mvalue:'sensor_name'|join:','}}）{% endif %} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}
 recover_template: |
-  {{metricName}} {{alertDims|mvalue:'sensor_name'|join:','}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}，已恢复
+  {{metricName}}{% if alertDims|mvalue:'sensor_name' %}（传感器 {{alertDims|mvalue:'sensor_name'|join:','}}）{% endif %} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}，已恢复
 suggestion: |
   1. 从执行节点用 ipmitool -H <BMC地址> -U <用户> -P <密码> sdr elist 测试 BMC 会话
   2. 核对 CMDB 实例的 bmc_ip、IPMI 用户名密码
@@ -51,11 +51,11 @@ kit: 物理服务器IPMI监控
 kit_version: 0.1.6
 source: build_ipmi_monitor_kit.py
 description: |
-  硬件状态——风扇、电源、磁盘、传感器等部件状态。1 个采集点命中即告警，不自动解除，处理后须人工确认关闭。事件信息带出传感器。告警收敛 60 分钟。
+  硬件状态——风扇、电源、磁盘、传感器等部件状态。1 个采集点命中即告警，不自动解除，处理后须人工确认关闭。事件信息里带出传感器的值（指标有这个维度时才显示）。告警收敛 60 分钟。
 event_template: |
-  {{metricName}} {{alertDims|mvalue:'sensor_name'|join:','}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}
+  {{metricName}}{% if alertDims|mvalue:'sensor_name' %}（传感器 {{alertDims|mvalue:'sensor_name'|join:','}}）{% endif %} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}
 recover_template: |
-  {{metricName}} {{alertDims|mvalue:'sensor_name'|join:','}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}，已恢复
+  {{metricName}}{% if alertDims|mvalue:'sensor_name' %}（传感器 {{alertDims|mvalue:'sensor_name'|join:','}}）{% endif %} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}，已恢复
 suggestion: |
   1. 用 ipmitool sdr elist 查看各传感器的状态和读数
   2. 传感器异常不自动解除：更换或修复后人工确认关闭

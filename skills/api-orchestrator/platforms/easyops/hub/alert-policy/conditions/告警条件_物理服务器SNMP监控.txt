@@ -16,11 +16,11 @@ object_id: PHYSICAL_SERVER@ONEMODEL
 kit: 物理服务器SNMP监控
 kit_version: 0.1.15
 description: |
-  资源使用率——CPU、内存、磁盘、空间等使用率。连续 3 个采集点命中才告警，回落 1 个采集点后自动解除。事件信息带出磁盘。告警收敛 60 分钟。
+  资源使用率——CPU、内存、磁盘、空间等使用率。连续 3 个采集点命中才告警，回落 1 个采集点后自动解除。事件信息里带出磁盘的值（指标有这个维度时才显示）。告警收敛 60 分钟。
 event_template: |
-  {{metricName}} {{alertDims|mvalue:'snmp_server_disk_name'|join:','}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}
+  {{metricName}}{% if alertDims|mvalue:'snmp_server_disk_name' %}（磁盘 {{alertDims|mvalue:'snmp_server_disk_name'|join:','}}）{% endif %} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}
 recover_template: |
-  {{metricName}} {{alertDims|mvalue:'snmp_server_disk_name'|join:','}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}，已恢复
+  {{metricName}}{% if alertDims|mvalue:'snmp_server_disk_name' %}（磁盘 {{alertDims|mvalue:'snmp_server_disk_name'|join:','}}）{% endif %} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}，已恢复
 suggestion: |
   1. 登录服务器带外管理界面查看资源使用情况
   2. 确认是否有异常任务占用资源
@@ -46,11 +46,11 @@ object_id: PHYSICAL_SERVER@ONEMODEL
 kit: 物理服务器SNMP监控
 kit_version: 0.1.15
 description: |
-  硬件状态——风扇、电源、磁盘、传感器等部件状态。连续 3 个采集点命中才告警，回落 1 个采集点后自动解除。事件信息带出温度传感器。告警收敛 60 分钟。
+  硬件状态——风扇、电源、磁盘、传感器等部件状态。连续 3 个采集点命中才告警，回落 1 个采集点后自动解除。事件信息里带出温度传感器的值（指标有这个维度时才显示）。告警收敛 60 分钟。
 event_template: |
-  {{metricName}} {{alertDims|mvalue:'snmp_server_temperature_name'|join:','}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}
+  {{metricName}}{% if alertDims|mvalue:'snmp_server_temperature_name' %}（温度传感器 {{alertDims|mvalue:'snmp_server_temperature_name'|join:','}}）{% endif %} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}
 recover_template: |
-  {{metricName}} {{alertDims|mvalue:'snmp_server_temperature_name'|join:','}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}，已恢复
+  {{metricName}}{% if alertDims|mvalue:'snmp_server_temperature_name' %}（温度传感器 {{alertDims|mvalue:'snmp_server_temperature_name'|join:','}}）{% endif %} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}，已恢复
 suggestion: |
   1. 查看服务器温度和散热（风扇、机房环境）
   2. 温度回落后告警自动解除；风扇或电源有问题的更换后人工确认

@@ -46,11 +46,11 @@ object_id: STORAGE@ONEMODEL
 kit: 存储设备SNMP监控-存储模型
 kit_version: 0.1.12
 description: |
-  资源使用率——CPU、内存、磁盘、空间等使用率。连续 3 个采集点命中才告警，回落 1 个采集点后自动解除。事件信息带出资源。告警收敛 60 分钟。
+  资源使用率——CPU、内存、磁盘、空间等使用率。连续 3 个采集点命中才告警，回落 1 个采集点后自动解除。事件信息里带出资源的值（指标有这个维度时才显示）。告警收敛 60 分钟。
 event_template: |
-  {{metricName}} {{alertDims|mvalue:'resourceName'|join:','}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}
+  {{metricName}}{% if alertDims|mvalue:'resourceName' %}（资源 {{alertDims|mvalue:'resourceName'|join:','}}）{% endif %} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}
 recover_template: |
-  {{metricName}} {{alertDims|mvalue:'resourceName'|join:','}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}，已恢复
+  {{metricName}}{% if alertDims|mvalue:'resourceName' %}（资源 {{alertDims|mvalue:'resourceName'|join:','}}）{% endif %} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}，已恢复
 suggestion: |
   1. 登录存储管理界面查看各资源（卷、池）的使用率
   2. 清理快照或无用的卷，或扩容
@@ -70,11 +70,11 @@ object_id: STORAGE@ONEMODEL
 kit: 存储设备SNMP监控-存储模型
 kit_version: 0.1.12
 description: |
-  硬件状态——风扇、电源、磁盘、传感器等部件状态。1 个采集点命中即告警，不自动解除，处理后须人工确认关闭。事件信息带出资源。告警收敛 60 分钟。
+  硬件状态——风扇、电源、磁盘、传感器等部件状态。1 个采集点命中即告警，不自动解除，处理后须人工确认关闭。事件信息里带出资源的值（指标有这个维度时才显示）。告警收敛 60 分钟。
 event_template: |
-  {{metricName}} {{alertDims|mvalue:'resourceName'|join:','}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}
+  {{metricName}}{% if alertDims|mvalue:'resourceName' %}（资源 {{alertDims|mvalue:'resourceName'|join:','}}）{% endif %} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}
 recover_template: |
-  {{metricName}} {{alertDims|mvalue:'resourceName'|join:','}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}，已恢复
+  {{metricName}}{% if alertDims|mvalue:'resourceName' %}（资源 {{alertDims|mvalue:'resourceName'|join:','}}）{% endif %} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}，已恢复
 suggestion: |
   1. 登录存储管理界面查看故障磁盘和告警
   2. 更换故障盘并确认重建完成
@@ -97,11 +97,11 @@ object_id: STORAGE@ONEMODEL
 kit: 存储设备SNMP监控-存储模型
 kit_version: 0.1.12
 description: |
-  变更——状态或角色发生变化。1 个采集点命中即告警，不自动解除，处理后须人工确认关闭。事件信息带出资源。告警收敛 60 分钟。
+  变更——状态或角色发生变化。1 个采集点命中即告警，不自动解除，处理后须人工确认关闭。事件信息里带出资源的值（指标有这个维度时才显示）。告警收敛 60 分钟。
 event_template: |
-  {{metricName}} {{alertDims|mvalue:'resourceName'|join:','}} 当前 {{metricValue}}，{{metricDirection}} 平均值 {{metricAverageValue}}，变化率 {{diffRate}} 超过 {{diffRateThreshold}}
+  {{metricName}}{% if alertDims|mvalue:'resourceName' %}（资源 {{alertDims|mvalue:'resourceName'|join:','}}）{% endif %} 当前 {{metricValue}}，{{metricDirection}} 平均值 {{metricAverageValue}}，变化率 {{diffRate}} 超过 {{diffRateThreshold}}
 recover_template: |
-  {{metricName}} {{alertDims|mvalue:'resourceName'|join:','}} 当前 {{metricValue}}，变化率已回落到阈值以内
+  {{metricName}}{% if alertDims|mvalue:'resourceName' %}（资源 {{alertDims|mvalue:'resourceName'|join:','}}）{% endif %} 当前 {{metricValue}}，变化率已回落到阈值以内
 suggestion: |
   1. 存储状态变化：登录存储管理界面查看事件日志
   2. 核对是否有人为操作

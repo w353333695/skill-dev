@@ -16,7 +16,8 @@ u"""告警积木的最佳实践设计口径：把「监控什么、阈值多少�
         资源使用率、性能与容量      连续 3 点触发、1 点解除（3/3/1）
         硬件状态、变更              1 点触发、不自动解除（1/1/0）——状态抖动不等于修好，须人工确认关闭
       硬件状态里的温度、光功率这类数值阈值仍按 3/3/1。
-  · 每段都写事件信息模板、解除信息模板、处理建议；模板按类型取（阈值类 / diff 类），多维度指标带出关键维度。
+  · 每段都写事件信息模板、解除信息模板、处理建议；模板按类型取（阈值类 / diff 类），多维度指标带出关键维度——
+    每个维度单独用 {% if %} 判断，指标有这个维度才显示「（端口 值,值）」；「且」策略按指标显示名取同组指标的值。
   · 旧模板里的坏写法在这里改掉：可用性指标用 diff（一开始就不通反而不报、恢复倒报一条）改成按值判断；
     同一指标在一个组里写两条的合并；没有实际意义的条件直接去掉（KIT_DESIGN 里登记为 None）。
 
@@ -58,19 +59,22 @@ THRESHOLD = (3, 3, 1)         # 连续 3 点命中触发、连续 1 点不命中
 INSTANT = (1, 1, 1)           # 1 点触发、恢复即解除
 MANUAL = (1, 1, 0)            # 1 点触发、不自动解除（人工确认关闭）
 
-# 事件信息模板。阈值类是 232 上真实告警验证过的写法；带维度的那种按源码（或策略渲染时上下文里放了事件的 alertDims，
-# metricthreshold.go:938）——通知调试接口不造维度数据，调试里是空的，没有在真实告警里验证过。
-# diff 类的变量来自源码（metricthreshold.go:318-352）。「或」策略解除时方向词自动取反（大于 → 不大于）。
+# 事件信息模板。阈值类是 232 上真实告警验证过的写法。「或」策略解除时方向词自动取反（大于 → 不大于）。
+# diff 类的变量来自源码（metricthreshold.go:318-352）。
+# 带维度：同一段里的指标维度可以不同（CPU 没有端口维度，端口带宽利用率有），所以每个关键维度单独用 {% if %} 判断——
+# 指标有这个维度才显示「（端口 值,值）」，没有就什么都不出。232 上用通知调试实测（2026-12-31）：维度不存在时渲染为空、不留空格；
+# 「维度存在时」的那一半调试接口造不出数据（这些指标在调试里维度是空的），没有在真实告警里验证过。
 def dim_expr(dim_names):
-    u"""模板里取关键维度的片段：每个维度一行 {{alertDims|mvalue:'维度'|join:','}}，维度之间空一格。
-    某个指标没有这个维度时取到空串，所以模板里可以列多个维度，哪个指标有哪个维度就显示哪个。"""
-    return u" ".join(u"{{alertDims|mvalue:'%s'|join:','}}" % name for name in dim_names)
+    u"""模板里取关键维度的片段：每个维度一个条件块 {% if alertDims|mvalue:'维度' %}（维度名 值,值）{% endif %}，紧跟在指标名后面。"""
+    titles = dict(PRIMARY_DIMS)
+    return u"".join(u"{%% if alertDims|mvalue:'%s' %%}（%s {{alertDims|mvalue:'%s'|join:','}}）{%% endif %%}" % (name, titles.get(name, name), name)
+                    for name in dim_names)
 
 
 def templates(kind, dim_names):
     u"""(事件信息模板, 解除信息模板)。kind 是 compare（按值比较）或 diff（突增突降）；dim_names 是这组条件涉及的关键维度。
     「或」策略解除时方向词自动取反（大于 → 不大于），所以解除模板沿用同一段文字再加「，已恢复」。"""
-    lead = u"{{metricName}}" if not dim_names else u"{{metricName}} " + dim_expr(dim_names)
+    lead = u"{{metricName}}" + (dim_expr(dim_names) if dim_names else u"")
     if kind == u"diff":
         return (lead + u" 当前 {{metricValue}}，{{metricDirection}} 平均值 {{metricAverageValue}}，变化率 {{diffRate}} 超过 {{diffRateThreshold}}",
                 lead + u" 当前 {{metricValue}}，变化率已回落到阈值以内")
@@ -794,7 +798,7 @@ def shape_conditions(pieces, metrics=None):
                                    for t in timings)
         description = u'%s——%s。%s。' % (group, info[u'desc'], timing_text)
         if dim_titles:
-            description += u'事件信息带出%s。' % u'、'.join(dim_titles)
+            description += u'事件信息里带出%s的值（指标有这个维度时才显示）。' % u'、'.join(dim_titles)
         description += u'告警收敛 %d 分钟。' % INTERVAL
         rows = [u"type: condition", u"name: %s" % name, u"object_id: %s" % object_id, u"kit: %s" % kit]
         if kit_version:
@@ -815,7 +819,26 @@ def shape_conditions(pieces, metrics=None):
             for suffixes, text in AND_SUGGESTIONS.items():
                 if any(piece[u'name'].endswith(suffix) for suffix in suffixes):
                     piece[u'suggestion'] = text
+        if not piece.get(u'event_template'):                  # 「且」也带事件 / 解除信息（原来没写的补上；写了的不动）
+            made = and_templates(piece, metrics)
+            if made:
+                piece[u'event_template'], piece[u'recover_template'] = made
     return shaped + kept
+
+
+def and_templates(piece, metrics):
+    u"""「且」策略的 (事件信息模板, 解除信息模板)；有指标的显示名取不到时返回 None（宁可不写，也不写一个取不到值的模板）。
+    「且」的渲染上下文里只有 metrics（按指标显示名取的 map），写法是 232 上真实告警验证过的 {{ metrics|mvalue:'显示名'|mvalue:'value' }}。
+    文本型指标（实际状态）排在最前，其余按条件顺序；解除信息不引用阈值（「且」解除时阈值为空）。"""
+    rows = []
+    for cond in piece[u'conditions']:
+        meta = metrics.get(cond[u'metric']) or {}
+        if not meta.get(u'displayName') or u"'" in meta[u'displayName']:
+            return None
+        rows.append(((meta.get(u'dataType') or u'') == u'string', meta[u'displayName']))
+    rows.sort(key=lambda row: not row[0])                     # sorted 是稳定排序：同类型之间保持条件顺序
+    text = u'，'.join(u"%s {{ metrics|mvalue:'%s'|mvalue:'value' }}" % (title, title) for _is_text, title in rows)
+    return text, text
 
 
 def condition_notes(pieces):

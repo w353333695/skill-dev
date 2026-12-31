@@ -56,11 +56,11 @@ kit: 光纤交换机监控
 kit_version: 1.0.25
 source: build_fc_switch_monitor_kit.py
 description: |
-  资源使用率——CPU、内存、磁盘、空间等使用率。连续 3 个采集点命中才告警，回落 1 个采集点后自动解除。事件信息带出端口。告警收敛 60 分钟。
+  资源使用率——CPU、内存、磁盘、空间等使用率。连续 3 个采集点命中才告警，回落 1 个采集点后自动解除。事件信息里带出端口的值（指标有这个维度时才显示）。告警收敛 60 分钟。
 event_template: |
-  {{metricName}} {{alertDims|mvalue:'if_name'|join:','}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}
+  {{metricName}}{% if alertDims|mvalue:'if_name' %}（端口 {{alertDims|mvalue:'if_name'|join:','}}）{% endif %} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}
 recover_template: |
-  {{metricName}} {{alertDims|mvalue:'if_name'|join:','}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}，已恢复
+  {{metricName}}{% if alertDims|mvalue:'if_name' %}（端口 {{alertDims|mvalue:'if_name'|join:','}}）{% endif %} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}，已恢复
 suggestion: |
   1. 登录交换机查看 CPU、内存和端口利用率（cpushow、memshow、portperfshow）
   2. 持续偏高时排查广播、环路和异常端口流量
@@ -90,11 +90,11 @@ kit: 光纤交换机监控
 kit_version: 1.0.25
 source: build_fc_switch_monitor_kit.py
 description: |
-  性能与容量——延迟、队列深度、连接数、丢包、错误与光功率。连续 3 个采集点命中才告警，回落 1 个采集点后自动解除。事件信息带出端口、端口。告警收敛 60 分钟。
+  性能与容量——延迟、队列深度、连接数、丢包、错误与光功率。连续 3 个采集点命中才告警，回落 1 个采集点后自动解除。事件信息里带出端口、端口的值（指标有这个维度时才显示）。告警收敛 60 分钟。
 event_template: |
-  {{metricName}} {{alertDims|mvalue:'port_name'|join:','}} {{alertDims|mvalue:'if_name'|join:','}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}
+  {{metricName}}{% if alertDims|mvalue:'port_name' %}（端口 {{alertDims|mvalue:'port_name'|join:','}}）{% endif %}{% if alertDims|mvalue:'if_name' %}（端口 {{alertDims|mvalue:'if_name'|join:','}}）{% endif %} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}
 recover_template: |
-  {{metricName}} {{alertDims|mvalue:'port_name'|join:','}} {{alertDims|mvalue:'if_name'|join:','}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}，已恢复
+  {{metricName}}{% if alertDims|mvalue:'port_name' %}（端口 {{alertDims|mvalue:'port_name'|join:','}}）{% endif %}{% if alertDims|mvalue:'if_name' %}（端口 {{alertDims|mvalue:'if_name'|join:','}}）{% endif %} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}，已恢复
 suggestion: |
   1. 端口错误增多或光功率异常：查看端口统计（portstatsshow）和 SFP 信息（sfpshow），清洁或更换光模块、光纤
   2. 丢包与时延偏高时检查链路质量
@@ -127,11 +127,11 @@ kit: 光纤交换机监控
 kit_version: 1.0.25
 source: build_fc_switch_monitor_kit.py
 description: |
-  硬件状态——风扇、电源、磁盘、传感器等部件状态。2 个条件1 个采集点命中即告警，不自动解除，处理后须人工确认关闭；3 个条件连续 3 个采集点命中才告警，回落 1 个采集点后自动解除。事件信息带出端口、传感器。告警收敛 60 分钟。
+  硬件状态——风扇、电源、磁盘、传感器等部件状态。2 个条件1 个采集点命中即告警，不自动解除，处理后须人工确认关闭；3 个条件连续 3 个采集点命中才告警，回落 1 个采集点后自动解除。事件信息里带出端口、传感器的值（指标有这个维度时才显示）。告警收敛 60 分钟。
 event_template: |
-  {{metricName}} {{alertDims|mvalue:'port_name'|join:','}} {{alertDims|mvalue:'sensor_name'|join:','}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}
+  {{metricName}}{% if alertDims|mvalue:'port_name' %}（端口 {{alertDims|mvalue:'port_name'|join:','}}）{% endif %}{% if alertDims|mvalue:'sensor_name' %}（传感器 {{alertDims|mvalue:'sensor_name'|join:','}}）{% endif %} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}
 recover_template: |
-  {{metricName}} {{alertDims|mvalue:'port_name'|join:','}} {{alertDims|mvalue:'sensor_name'|join:','}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}，已恢复
+  {{metricName}}{% if alertDims|mvalue:'port_name' %}（端口 {{alertDims|mvalue:'port_name'|join:','}}）{% endif %}{% if alertDims|mvalue:'sensor_name' %}（传感器 {{alertDims|mvalue:'sensor_name'|join:','}}）{% endif %} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}，已恢复
 suggestion: |
   1. 登录交换机查看传感器状态与温度（sensordump、tempshow）
   2. 温度偏高时检查机房环境和风扇
@@ -170,11 +170,11 @@ kit: 光纤交换机监控
 kit_version: 1.0.25
 source: build_fc_switch_monitor_kit.py
 description: |
-  变更——状态或角色发生变化。1 个采集点命中即告警，不自动解除，处理后须人工确认关闭。事件信息带出端口。告警收敛 60 分钟。
+  变更——状态或角色发生变化。1 个采集点命中即告警，不自动解除，处理后须人工确认关闭。事件信息里带出端口的值（指标有这个维度时才显示）。告警收敛 60 分钟。
 event_template: |
-  {{metricName}} {{alertDims|mvalue:'if_name'|join:','}} 当前 {{metricValue}}，{{metricDirection}} 平均值 {{metricAverageValue}}，变化率 {{diffRate}} 超过 {{diffRateThreshold}}
+  {{metricName}}{% if alertDims|mvalue:'if_name' %}（端口 {{alertDims|mvalue:'if_name'|join:','}}）{% endif %} 当前 {{metricValue}}，{{metricDirection}} 平均值 {{metricAverageValue}}，变化率 {{diffRate}} 超过 {{diffRateThreshold}}
 recover_template: |
-  {{metricName}} {{alertDims|mvalue:'if_name'|join:','}} 当前 {{metricValue}}，变化率已回落到阈值以内
+  {{metricName}}{% if alertDims|mvalue:'if_name' %}（端口 {{alertDims|mvalue:'if_name'|join:','}}）{% endif %} 当前 {{metricValue}}，变化率已回落到阈值以内
 suggestion: |
   1. 接口速率变化：登录交换机查看端口状态和日志（portshow、errdump）
   2. 核对是否有人为调整
@@ -202,6 +202,8 @@ kit_version: 1.0.25
 source: build_fc_switch_monitor_kit.py
 description: 光纤交换机FC 端口状态告警（条件关系：且）：FC 端口运行状态码（m_port_oper_status）发生变化（突增突降），且 实际状态（m_port_oper_state，文本）不等于 online 时告警。只在变成非正常状态时报；一直不正常的端口不报，恢复正常也不报。连续 1 点命中 1 点触发；不自动恢复，须人工确认关闭。级别 critical。
 effective_time: all
+event_template: "端口实际状态 {{ metrics|mvalue:'端口实际状态'|mvalue:'value' }}，端口运行状态 {{ metrics|mvalue:'端口运行状态'|mvalue:'value' }}"
+recover_template: "端口实际状态 {{ metrics|mvalue:'端口实际状态'|mvalue:'value' }}，端口运行状态 {{ metrics|mvalue:'端口运行状态'|mvalue:'value' }}"
 suggestion: |-
   1. 登录设备查看端口实际状态和最近日志（display interface / show interfaces、display logbuffer）
   2. 核对线缆、对端端口和配置是否有人为变更
@@ -230,6 +232,8 @@ kit_version: 1.0.25
 source: build_fc_switch_monitor_kit.py
 description: 光纤交换机IF-MIB 光纤通道接口状态告警（条件关系：且）：IF-MIB 光纤通道接口运行状态码（m_if_oper_status）发生变化（突增突降），且 实际状态（m_if_oper_state，文本）不等于 up 时告警。只在变成非正常状态时报；一直不正常的端口不报，恢复正常也不报。连续 1 点命中 1 点触发；不自动恢复，须人工确认关闭。级别 warning。
 effective_time: all
+event_template: "接口实际状态 {{ metrics|mvalue:'接口实际状态'|mvalue:'value' }}，接口运行状态 {{ metrics|mvalue:'接口运行状态'|mvalue:'value' }}"
+recover_template: "接口实际状态 {{ metrics|mvalue:'接口实际状态'|mvalue:'value' }}，接口运行状态 {{ metrics|mvalue:'接口运行状态'|mvalue:'value' }}"
 suggestion: |-
   1. 登录设备查看端口实际状态和最近日志（display interface / show interfaces、display logbuffer）
   2. 核对线缆、对端端口和配置是否有人为变更

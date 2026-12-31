@@ -14,11 +14,11 @@ kit: IBM MQ监控
 kit_version: 0.4.20
 source: build_ibmmq_monitor_kit.py
 description: |
-  可用性——可达、采集成功、进程与服务在线、重启。1 个采集点命中即告警，恢复后自动解除。事件信息带出监听器、通道、进程、队列管理器。告警收敛 60 分钟。
+  可用性——可达、采集成功、进程与服务在线、重启。1 个采集点命中即告警，恢复后自动解除。事件信息里带出监听器、通道、进程、队列管理器的值（指标有这个维度时才显示）。告警收敛 60 分钟。
 event_template: |
-  {{metricName}} {{alertDims|mvalue:'listenerName'|join:','}} {{alertDims|mvalue:'channelName'|join:','}} {{alertDims|mvalue:'cmdline'|join:','}} {{alertDims|mvalue:'qmgrName'|join:','}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}
+  {{metricName}}{% if alertDims|mvalue:'listenerName' %}（监听器 {{alertDims|mvalue:'listenerName'|join:','}}）{% endif %}{% if alertDims|mvalue:'channelName' %}（通道 {{alertDims|mvalue:'channelName'|join:','}}）{% endif %}{% if alertDims|mvalue:'cmdline' %}（进程 {{alertDims|mvalue:'cmdline'|join:','}}）{% endif %}{% if alertDims|mvalue:'qmgrName' %}（队列管理器 {{alertDims|mvalue:'qmgrName'|join:','}}）{% endif %} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}
 recover_template: |
-  {{metricName}} {{alertDims|mvalue:'listenerName'|join:','}} {{alertDims|mvalue:'channelName'|join:','}} {{alertDims|mvalue:'cmdline'|join:','}} {{alertDims|mvalue:'qmgrName'|join:','}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}，已恢复
+  {{metricName}}{% if alertDims|mvalue:'listenerName' %}（监听器 {{alertDims|mvalue:'listenerName'|join:','}}）{% endif %}{% if alertDims|mvalue:'channelName' %}（通道 {{alertDims|mvalue:'channelName'|join:','}}）{% endif %}{% if alertDims|mvalue:'cmdline' %}（进程 {{alertDims|mvalue:'cmdline'|join:','}}）{% endif %}{% if alertDims|mvalue:'qmgrName' %}（队列管理器 {{alertDims|mvalue:'qmgrName'|join:','}}）{% endif %} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}，已恢复
 suggestion: |
   1. 在执行节点运行 dspmq 查看队列管理器状态
   2. 用 runmqsc 查看监听器（DISPLAY LSSTATUS）和通道（DISPLAY CHSTATUS）
@@ -71,11 +71,11 @@ kit: IBM MQ监控
 kit_version: 0.4.20
 source: build_ibmmq_monitor_kit.py
 description: |
-  性能与容量——延迟、队列深度、连接数、丢包、错误与光功率。2 个条件1 个采集点命中即告警，恢复后自动解除；4 个条件连续 3 个采集点命中才告警，回落 1 个采集点后自动解除。事件信息带出队列、队列管理器。告警收敛 60 分钟。
+  性能与容量——延迟、队列深度、连接数、丢包、错误与光功率。2 个条件1 个采集点命中即告警，恢复后自动解除；4 个条件连续 3 个采集点命中才告警，回落 1 个采集点后自动解除。事件信息里带出队列、队列管理器的值（指标有这个维度时才显示）。告警收敛 60 分钟。
 event_template: |
-  {{metricName}} {{alertDims|mvalue:'queueName'|join:','}} {{alertDims|mvalue:'qmgrName'|join:','}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}
+  {{metricName}}{% if alertDims|mvalue:'queueName' %}（队列 {{alertDims|mvalue:'queueName'|join:','}}）{% endif %}{% if alertDims|mvalue:'qmgrName' %}（队列管理器 {{alertDims|mvalue:'qmgrName'|join:','}}）{% endif %} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}
 recover_template: |
-  {{metricName}} {{alertDims|mvalue:'queueName'|join:','}} {{alertDims|mvalue:'qmgrName'|join:','}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}，已恢复
+  {{metricName}}{% if alertDims|mvalue:'queueName' %}（队列 {{alertDims|mvalue:'queueName'|join:','}}）{% endif %}{% if alertDims|mvalue:'qmgrName' %}（队列管理器 {{alertDims|mvalue:'qmgrName'|join:','}}）{% endif %} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}，已恢复
 suggestion: |
   1. 用 runmqsc 执行 DISPLAY QSTATUS 查看队列深度和最老消息年龄
   2. 死信队列有消息时浏览消息头确认来源，转存后清理
@@ -115,11 +115,11 @@ kit: IBM MQ监控
 kit_version: 0.4.20
 source: build_ibmmq_monitor_kit.py
 description: |
-  日志与错误——日志里的错误命中数、错误标志。1 个采集点命中即告警，恢复后自动解除。事件信息带出队列管理器。告警收敛 60 分钟。
+  日志与错误——日志里的错误命中数、错误标志。1 个采集点命中即告警，恢复后自动解除。事件信息里带出队列管理器的值（指标有这个维度时才显示）。告警收敛 60 分钟。
 event_template: |
-  {{metricName}} {{alertDims|mvalue:'qmgrName'|join:','}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}
+  {{metricName}}{% if alertDims|mvalue:'qmgrName' %}（队列管理器 {{alertDims|mvalue:'qmgrName'|join:','}}）{% endif %} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}
 recover_template: |
-  {{metricName}} {{alertDims|mvalue:'qmgrName'|join:','}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}，已恢复
+  {{metricName}}{% if alertDims|mvalue:'qmgrName' %}（队列管理器 {{alertDims|mvalue:'qmgrName'|join:','}}）{% endif %} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}，已恢复
 suggestion: |
   1. 查看队列管理器错误日志（AMQERR01 / AMQERR02）里对应错误码的上下文
   2. 按错误码处理（证书、连接数上限、权限、队列管理器未启动等）

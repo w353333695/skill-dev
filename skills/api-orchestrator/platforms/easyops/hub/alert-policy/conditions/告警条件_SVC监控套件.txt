@@ -14,11 +14,11 @@ kit: SVC监控套件
 kit_version: 1.0.15
 source: build_svc_monitor_kit.py
 description: |
-  可用性——可达、采集成功、进程与服务在线、重启。1 个采集点命中即告警，恢复后自动解除。事件信息带出存储池、节点。告警收敛 60 分钟。
+  可用性——可达、采集成功、进程与服务在线、重启。1 个采集点命中即告警，恢复后自动解除。事件信息里带出存储池、节点的值（指标有这个维度时才显示）。告警收敛 60 分钟。
 event_template: |
-  {{metricName}} {{alertDims|mvalue:'pool_name'|join:','}} {{alertDims|mvalue:'node_name'|join:','}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}
+  {{metricName}}{% if alertDims|mvalue:'pool_name' %}（存储池 {{alertDims|mvalue:'pool_name'|join:','}}）{% endif %}{% if alertDims|mvalue:'node_name' %}（节点 {{alertDims|mvalue:'node_name'|join:','}}）{% endif %} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}
 recover_template: |
-  {{metricName}} {{alertDims|mvalue:'pool_name'|join:','}} {{alertDims|mvalue:'node_name'|join:','}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}，已恢复
+  {{metricName}}{% if alertDims|mvalue:'pool_name' %}（存储池 {{alertDims|mvalue:'pool_name'|join:','}}）{% endif %}{% if alertDims|mvalue:'node_name' %}（节点 {{alertDims|mvalue:'node_name'|join:','}}）{% endif %} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}，已恢复
 suggestion: |
   1. 确认能否登录 SVC 管理界面或 SSH
   2. 用 lssystem、lsnode 查看集群和节点状态
@@ -83,11 +83,11 @@ kit: SVC监控套件
 kit_version: 1.0.15
 source: build_svc_monitor_kit.py
 description: |
-  资源使用率——CPU、内存、磁盘、空间等使用率。连续 3 个采集点命中才告警，回落 1 个采集点后自动解除。事件信息带出存储池、节点。告警收敛 60 分钟。
+  资源使用率——CPU、内存、磁盘、空间等使用率。连续 3 个采集点命中才告警，回落 1 个采集点后自动解除。事件信息里带出存储池、节点的值（指标有这个维度时才显示）。告警收敛 60 分钟。
 event_template: |
-  {{metricName}} {{alertDims|mvalue:'pool_name'|join:','}} {{alertDims|mvalue:'node_name'|join:','}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}
+  {{metricName}}{% if alertDims|mvalue:'pool_name' %}（存储池 {{alertDims|mvalue:'pool_name'|join:','}}）{% endif %}{% if alertDims|mvalue:'node_name' %}（节点 {{alertDims|mvalue:'node_name'|join:','}}）{% endif %} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}
 recover_template: |
-  {{metricName}} {{alertDims|mvalue:'pool_name'|join:','}} {{alertDims|mvalue:'node_name'|join:','}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}，已恢复
+  {{metricName}}{% if alertDims|mvalue:'pool_name' %}（存储池 {{alertDims|mvalue:'pool_name'|join:','}}）{% endif %}{% if alertDims|mvalue:'node_name' %}（节点 {{alertDims|mvalue:'node_name'|join:','}}）{% endif %} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}，已恢复
 suggestion: |
   1. 用 lsnode、lsmdiskgrp 查看 CPU 和存储池超分配情况
   2. 超分配过高时控制新建卷或扩容
@@ -142,11 +142,11 @@ kit: SVC监控套件
 kit_version: 1.0.15
 source: build_svc_monitor_kit.py
 description: |
-  硬件状态——风扇、电源、磁盘、传感器等部件状态。1 个采集点命中即告警，不自动解除，处理后须人工确认关闭。事件信息带出端口。告警收敛 60 分钟。
+  硬件状态——风扇、电源、磁盘、传感器等部件状态。1 个采集点命中即告警，不自动解除，处理后须人工确认关闭。事件信息里带出端口的值（指标有这个维度时才显示）。告警收敛 60 分钟。
 event_template: |
-  {{metricName}} {{alertDims|mvalue:'port_name'|join:','}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}
+  {{metricName}}{% if alertDims|mvalue:'port_name' %}（端口 {{alertDims|mvalue:'port_name'|join:','}}）{% endif %} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}
 recover_template: |
-  {{metricName}} {{alertDims|mvalue:'port_name'|join:','}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}，已恢复
+  {{metricName}}{% if alertDims|mvalue:'port_name' %}（端口 {{alertDims|mvalue:'port_name'|join:','}}）{% endif %} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}，已恢复
 suggestion: |
   1. FC 端口离线：检查光纤、光模块和对端交换机端口
   2. 修复后人工确认关闭告警

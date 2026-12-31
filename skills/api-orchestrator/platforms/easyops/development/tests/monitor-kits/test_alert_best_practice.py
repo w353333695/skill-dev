@@ -11,6 +11,7 @@
 """
 import importlib.util
 import json
+import re
 import sys
 import unittest
 from pathlib import Path
@@ -183,6 +184,50 @@ class DesignInvariants(unittest.TestCase):
                     self.assertTrue(piece[u"suggestion"].strip(), u"%s / %s 缺处理建议" % (kit, piece[u"name"]))
                     names = [c[u"metric"] for c in piece[u"conditions"]]
                     self.assertEqual(len(set(names)), len(names), piece[u"name"])
+
+    def test_every_piece_has_event_and_recover_templates_and_a_suggestion(self):
+        """用户 2026-12-31 要求：事件信息、恢复信息、处理建议都要有——「或」和「且」都一样。"""
+        for kit, path in self.files:
+            for piece, _warnings in alert_pieces.read_pieces(str(path)):
+                for key in (u"event_template", u"recover_template", u"suggestion"):
+                    self.assertTrue((piece.get(key) or u"").strip(), u"%s / %s 缺 %s" % (kit, piece[u"name"], key))
+
+    def test_dimensions_in_templates_are_conditional(self):
+        """模板里的维度必须单独判断：{% if alertDims|mvalue:'维度' %}（维度名 {{alertDims|mvalue:'维度'|join:','}}）{% endif %}。
+        同一段里的指标维度不同（CPU 没有端口维度、端口带宽利用率有），不判断的话没有这个维度的指标会留下一串空格。
+        232 上用通知调试实测过（2026-12-31）：判断不成立时整段不显示、不留空格。列出的维度必须是这段里某个指标的关键维度。"""
+        guarded = re.compile(u"\\{%\\s*if alertDims\\|mvalue:'([\\w.]+)'\\s*%\\}\\s*（[^{}]+?\\{\\{alertDims\\|mvalue:'\\1'\\|join:','\\}\\}）\\{%\\s*endif\\s*%\\}")
+        for kit, path in self.files:
+            metrics = bp.kit_metrics(kit)
+            for piece, _warnings in alert_pieces.read_pieces(str(path)):
+                key_dims = set(dim for c in piece[u"conditions"] for dim in (bp.primary_dim((metrics.get(c[u"metric"]) or {}).get(u"dims")) or []))
+                for key in (u"event_template", u"recover_template"):
+                    text = piece.get(key) or u""
+                    self.assertEqual((text.count(u"%}"), text.count(u"endif") * 2), (text.count(u"{%"), text.count(u"{%")),
+                                     u"%s / %s 的 %s：判断块没写全" % (kit, piece[u"name"], key))
+                    for dim in guarded.findall(text):
+                        self.assertIn(dim, key_dims, u"%s / %s 的 %s 列出了这段指标都没有的维度 %s" % (kit, piece[u"name"], key, dim))
+                    left = guarded.sub(u"", text)
+                    self.assertNotIn(u"alertDims", left, u"%s / %s 的 %s 里有没加判断的维度" % (kit, piece[u"name"], key))
+                    self.assertNotIn(u"{%", left, u"%s / %s 的 %s 里有判断块没写全" % (kit, piece[u"name"], key))
+
+    def test_and_templates_use_display_names_of_their_own_metrics(self):
+        """「且」的渲染上下文里只有 metrics（按指标显示名取），写法是 232 上真实告警验证过的
+        {{ metrics|mvalue:'显示名'|mvalue:'value' }}：模板里的显示名必须正是这一段条件的指标，文本型指标（实际状态）排在最前；
+        解除信息不引用阈值（「且」解除时阈值为空）。"""
+        for kit, path in self.files:
+            metrics = bp.kit_metrics(kit)
+            for piece, _warnings in alert_pieces.read_pieces(str(path)):
+                if piece[u"operator"] != u"and":
+                    continue
+                shown = [metrics[c[u"metric"]][u"displayName"] for c in piece[u"conditions"]]
+                for key in (u"event_template", u"recover_template"):
+                    got = re.findall(u"metrics\\|mvalue:'([^']+)'\\|mvalue:'value'", piece.get(key) or u"")
+                    self.assertEqual(sorted(got), sorted(shown), u"%s / %s 的 %s" % (kit, piece[u"name"], key))
+                text_first = [m for m in shown if (metrics[[c[u"metric"] for c in piece[u"conditions"] if metrics[c[u"metric"]][u"displayName"] == m][0]].get(u"dataType") or u"") == u"string"]
+                if text_first:
+                    self.assertTrue(piece[u"event_template"].startswith(text_first[0] + u" "), piece[u"event_template"])
+                self.assertNotIn(u"Threshold", piece[u"recover_template"], piece[u"name"])
 
     def test_old_single_group_names_are_gone(self):
         for kit, path in self.files:

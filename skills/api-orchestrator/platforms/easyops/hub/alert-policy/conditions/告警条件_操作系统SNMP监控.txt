@@ -47,11 +47,11 @@ object_id: HOST
 kit: 操作系统SNMP监控
 kit_version: 0.1.15
 description: |
-  资源使用率——CPU、内存、磁盘、空间等使用率。连续 3 个采集点命中才告警，回落 1 个采集点后自动解除。事件信息带出资源。告警收敛 60 分钟。
+  资源使用率——CPU、内存、磁盘、空间等使用率。连续 3 个采集点命中才告警，回落 1 个采集点后自动解除。事件信息里带出资源的值（指标有这个维度时才显示）。告警收敛 60 分钟。
 event_template: |
-  {{metricName}} {{alertDims|mvalue:'resourceName'|join:','}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}
+  {{metricName}}{% if alertDims|mvalue:'resourceName' %}（资源 {{alertDims|mvalue:'resourceName'|join:','}}）{% endif %} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}
 recover_template: |
-  {{metricName}} {{alertDims|mvalue:'resourceName'|join:','}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}，已恢复
+  {{metricName}}{% if alertDims|mvalue:'resourceName' %}（资源 {{alertDims|mvalue:'resourceName'|join:','}}）{% endif %} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}，已恢复
 suggestion: |
   1. 登录主机查看 CPU、内存和分区使用情况（top、free、df -h）
   2. 清理空间或评估扩容
@@ -77,11 +77,11 @@ object_id: HOST
 kit: 操作系统SNMP监控
 kit_version: 0.1.15
 description: |
-  变更——状态或角色发生变化。1 个采集点命中即告警，不自动解除，处理后须人工确认关闭。事件信息带出资源。告警收敛 60 分钟。
+  变更——状态或角色发生变化。1 个采集点命中即告警，不自动解除，处理后须人工确认关闭。事件信息里带出资源的值（指标有这个维度时才显示）。告警收敛 60 分钟。
 event_template: |
-  {{metricName}} {{alertDims|mvalue:'resourceName'|join:','}} 当前 {{metricValue}}，{{metricDirection}} 平均值 {{metricAverageValue}}，变化率 {{diffRate}} 超过 {{diffRateThreshold}}
+  {{metricName}}{% if alertDims|mvalue:'resourceName' %}（资源 {{alertDims|mvalue:'resourceName'|join:','}}）{% endif %} 当前 {{metricValue}}，{{metricDirection}} 平均值 {{metricAverageValue}}，变化率 {{diffRate}} 超过 {{diffRateThreshold}}
 recover_template: |
-  {{metricName}} {{alertDims|mvalue:'resourceName'|join:','}} 当前 {{metricValue}}，变化率已回落到阈值以内
+  {{metricName}}{% if alertDims|mvalue:'resourceName' %}（资源 {{alertDims|mvalue:'resourceName'|join:','}}）{% endif %} 当前 {{metricValue}}，变化率已回落到阈值以内
 suggestion: |
   1. 网卡运行状态变化：登录主机查看网卡和链路（ip link、dmesg）
   2. 核对是否有人为操作

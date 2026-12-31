@@ -17,11 +17,11 @@ object_id: CLOUD_PROVIDER@ONEMODEL
 kit: vCenter监控
 kit_version: 0.1.16
 description: |
-  可用性——可达、采集成功、进程与服务在线、重启。1 个采集点命中即告警，恢复后自动解除。事件信息带出宿主机、数据存储。告警收敛 60 分钟。
+  可用性——可达、采集成功、进程与服务在线、重启。1 个采集点命中即告警，恢复后自动解除。事件信息里带出宿主机、数据存储的值（指标有这个维度时才显示）。告警收敛 60 分钟。
 event_template: |
-  {{metricName}} {{alertDims|mvalue:'host'|join:','}} {{alertDims|mvalue:'datastore'|join:','}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}
+  {{metricName}}{% if alertDims|mvalue:'host' %}（宿主机 {{alertDims|mvalue:'host'|join:','}}）{% endif %}{% if alertDims|mvalue:'datastore' %}（数据存储 {{alertDims|mvalue:'datastore'|join:','}}）{% endif %} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}
 recover_template: |
-  {{metricName}} {{alertDims|mvalue:'host'|join:','}} {{alertDims|mvalue:'datastore'|join:','}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}，已恢复
+  {{metricName}}{% if alertDims|mvalue:'host' %}（宿主机 {{alertDims|mvalue:'host'|join:','}}）{% endif %}{% if alertDims|mvalue:'datastore' %}（数据存储 {{alertDims|mvalue:'datastore'|join:','}}）{% endif %} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}，已恢复
 suggestion: |
   1. 用 vSphere Client 确认能登录 vCenter
   2. 宿主机连接异常时检查宿主机网络和管理代理（hostd、vpxa）
@@ -63,11 +63,11 @@ object_id: CLOUD_PROVIDER@ONEMODEL
 kit: vCenter监控
 kit_version: 0.1.16
 description: |
-  状态——组件与配置状态。1 个采集点命中即告警，恢复后自动解除。事件信息带出虚拟机、宿主机。告警收敛 60 分钟。
+  状态——组件与配置状态。1 个采集点命中即告警，恢复后自动解除。事件信息里带出虚拟机、宿主机的值（指标有这个维度时才显示）。告警收敛 60 分钟。
 event_template: |
-  {{metricName}} {{alertDims|mvalue:'vm'|join:','}} {{alertDims|mvalue:'host'|join:','}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}
+  {{metricName}}{% if alertDims|mvalue:'vm' %}（虚拟机 {{alertDims|mvalue:'vm'|join:','}}）{% endif %}{% if alertDims|mvalue:'host' %}（宿主机 {{alertDims|mvalue:'host'|join:','}}）{% endif %} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}
 recover_template: |
-  {{metricName}} {{alertDims|mvalue:'vm'|join:','}} {{alertDims|mvalue:'host'|join:','}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}，已恢复
+  {{metricName}}{% if alertDims|mvalue:'vm' %}（虚拟机 {{alertDims|mvalue:'vm'|join:','}}）{% endif %}{% if alertDims|mvalue:'host' %}（宿主机 {{alertDims|mvalue:'host'|join:','}}）{% endif %} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}，已恢复
 suggestion: |
   1. 在 vSphere Client 查看集群、宿主机的总体状态和触发的告警
   2. 虚拟机 Tools 未运行时安装或启动 VMware Tools
@@ -104,11 +104,11 @@ object_id: CLOUD_PROVIDER@ONEMODEL
 kit: vCenter监控
 kit_version: 0.1.16
 description: |
-  资源使用率——CPU、内存、磁盘、空间等使用率。连续 3 个采集点命中才告警，回落 1 个采集点后自动解除。事件信息带出宿主机、数据存储。告警收敛 60 分钟。
+  资源使用率——CPU、内存、磁盘、空间等使用率。连续 3 个采集点命中才告警，回落 1 个采集点后自动解除。事件信息里带出宿主机、数据存储的值（指标有这个维度时才显示）。告警收敛 60 分钟。
 event_template: |
-  {{metricName}} {{alertDims|mvalue:'host'|join:','}} {{alertDims|mvalue:'datastore'|join:','}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}
+  {{metricName}}{% if alertDims|mvalue:'host' %}（宿主机 {{alertDims|mvalue:'host'|join:','}}）{% endif %}{% if alertDims|mvalue:'datastore' %}（数据存储 {{alertDims|mvalue:'datastore'|join:','}}）{% endif %} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}
 recover_template: |
-  {{metricName}} {{alertDims|mvalue:'host'|join:','}} {{alertDims|mvalue:'datastore'|join:','}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}，已恢复
+  {{metricName}}{% if alertDims|mvalue:'host' %}（宿主机 {{alertDims|mvalue:'host'|join:','}}）{% endif %}{% if alertDims|mvalue:'datastore' %}（数据存储 {{alertDims|mvalue:'datastore'|join:','}}）{% endif %} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}，已恢复
 suggestion: |
   1. 在 vSphere Client 查看数据存储和宿主机的容量与使用率
   2. 清理快照、无用虚拟机或磁盘，或扩容
@@ -137,11 +137,11 @@ object_id: CLOUD_PROVIDER@ONEMODEL
 kit: vCenter监控
 kit_version: 0.1.16
 description: |
-  性能与容量——延迟、队列深度、连接数、丢包、错误与光功率。连续 3 个采集点命中才告警，回落 1 个采集点后自动解除。事件信息带出数据存储。告警收敛 60 分钟。
+  性能与容量——延迟、队列深度、连接数、丢包、错误与光功率。连续 3 个采集点命中才告警，回落 1 个采集点后自动解除。事件信息里带出数据存储的值（指标有这个维度时才显示）。告警收敛 60 分钟。
 event_template: |
-  {{metricName}} {{alertDims|mvalue:'datastore'|join:','}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}
+  {{metricName}}{% if alertDims|mvalue:'datastore' %}（数据存储 {{alertDims|mvalue:'datastore'|join:','}}）{% endif %} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}
 recover_template: |
-  {{metricName}} {{alertDims|mvalue:'datastore'|join:','}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}，已恢复
+  {{metricName}}{% if alertDims|mvalue:'datastore' %}（数据存储 {{alertDims|mvalue:'datastore'|join:','}}）{% endif %} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}，已恢复
 suggestion: |
   1. 数据存储读写延迟偏高：检查后端存储负载和链路
   2. 找出 IO 量大的虚拟机，必要时迁移或限制
@@ -164,11 +164,11 @@ object_id: CLOUD_PROVIDER@ONEMODEL
 kit: vCenter监控
 kit_version: 0.1.16
 description: |
-  变更——状态或角色发生变化。1 个采集点命中即告警，不自动解除，处理后须人工确认关闭。事件信息带出虚拟机。告警收敛 60 分钟。
+  变更——状态或角色发生变化。1 个采集点命中即告警，不自动解除，处理后须人工确认关闭。事件信息里带出虚拟机的值（指标有这个维度时才显示）。告警收敛 60 分钟。
 event_template: |
-  {{metricName}} {{alertDims|mvalue:'vm'|join:','}} 当前 {{metricValue}}，{{metricDirection}} 平均值 {{metricAverageValue}}，变化率 {{diffRate}} 超过 {{diffRateThreshold}}
+  {{metricName}}{% if alertDims|mvalue:'vm' %}（虚拟机 {{alertDims|mvalue:'vm'|join:','}}）{% endif %} 当前 {{metricValue}}，{{metricDirection}} 平均值 {{metricAverageValue}}，变化率 {{diffRate}} 超过 {{diffRateThreshold}}
 recover_template: |
-  {{metricName}} {{alertDims|mvalue:'vm'|join:','}} 当前 {{metricValue}}，变化率已回落到阈值以内
+  {{metricName}}{% if alertDims|mvalue:'vm' %}（虚拟机 {{alertDims|mvalue:'vm'|join:','}}）{% endif %} 当前 {{metricValue}}，变化率已回落到阈值以内
 suggestion: |
   1. 虚拟机电源状态变化：核对是否有人为开关机或 vSphere 里的定时任务
   2. 非预期的关机按故障处理
