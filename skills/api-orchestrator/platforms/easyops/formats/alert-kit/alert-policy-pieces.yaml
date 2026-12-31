@@ -8,8 +8,10 @@
 # 相关工具：
 #   hub/scripts/EasyOps开发脚本合集/tools/alert_policy_tool.py —— 导入 / 预览 / 导出（--help 有全部说明）
 #   development/scripts/alert_pieces.py —— 构建脚本与迁移脚本用它生成积木文件（show / check / list）
+#   development/scripts/alert_best_practice.py —— 套件级告警条件的整形规则、各套件的登记表、资源信息丰富积木的登记与生成（show / write-enrich / list-enrich）
 # 落位：hub/alert-policy/（类目 alert-policy，登记在 hub/INDEX.yaml）
 # 变更记录：2026-12-31 初版。取代监控套件配套的告警规则模板 xlsx（已退役，见 development/docs/monitor-kits/README.md）。
+#           2026-12-31 第二版：套件级告警条件写出前统一整形、按问题类型分段；新增资源信息丰富积木；hub 的 19 个成品包都已重打，去掉「存量套件仍带 alertRule」的说法。
 # =============================================================================
 
 # -----------------------------------------------------------------------------
@@ -59,7 +61,7 @@ layout:
   naming:
     rule: "积木的名称（name）在同一个模型内不能重复（平台按「模型 + 名称」查重），并且在「绑定已有策略」的下拉框里直接显示。"
     pattern:
-      套件级: "<套件名>-<这组条件的名字>，如 路由器监控-常规阈值、路由器监控-端口状态"
+      套件级: "<套件名>-<问题类型>，如 路由器监控-可用性、路由器监控-变更；需要两个指标同时成立的单独一段「且」，如 路由器监控-端口状态。怎么分段见下面 layout.shaping"
       模型级: "<模型中文名>-<范围或对象>，如 主机-agent状态正常、主机-通知系统运维负责人、主机负责人（通知组）"
     limit: "名称不超过 36 个字符（页面表单的上限；接口是否校验未核实）。"
   index: |
@@ -68,9 +70,24 @@ layout:
     scenario 写「哪个模型的告警策略积木：有哪些套件」；history 记每次哪个文件的哪块内容变了。
     开发一个新套件：在该模型那条登记的 files 里加上新的 conditions/告警条件_<套件名>.txt，history 追加一行。
   source_of_truth: |
-    有构建脚本的套件，告警条件只在构建脚本里定义一次，由脚本生成 conditions/ 下的文件——不要手改生成的文件，
-    改构建脚本后重新构建（development/scripts/alert_pieces.py 的 write_pieces，内容相同不写盘）。
-    没有构建脚本的存量套件，积木文件由 development/scripts/migrate_alert_xlsx_to_pieces.py 从旧模板迁出，之后直接维护积木文件。
+    有构建脚本的套件，告警条件只在构建脚本里定义一次（指标、比较器、阈值），写文件前由 alert_best_practice.py 整形、分段——不要手改生成的文件，
+    改构建脚本后重新构建（development/scripts/alert_pieces.py 的 write_pieces 调 shape_conditions，内容相同不写盘）。
+    没有构建脚本的十个套件由 development/scripts/migrate_alert_xlsx_to_pieces.py 生成（对账基线：退役的包内规则夹具与脚本内置的来源快照），同样先整形再写出。
+    资源信息丰富积木由 alert_best_practice.py 的 write-enrich 按 ENRICH_DESIGN 生成；主机的监控目标、通知策略、System 的三组条件、规则积木是手写的。
+  shaping: |
+    套件级告警条件的整形规则（登记在 development/scripts/alert_best_practice.py，守住它的是 development/tests/monitor-kits/test_alert_best_practice.py）：
+      · 分组：按问题类型一组一段「或」策略——可用性、状态、资源使用率、性能与容量、硬件状态、变更（diff）、流量突变（diff）、日志与错误；
+        名称 <套件名>-<组名>。要两个指标同时成立的（端口状态码变化 且 实际状态不等于正常）是单独的「且」策略，放在同一个文件里。
+      · 等级：只用 warning / critical（info 并入 warning、emergency 并入 critical）；几档阈值相同的只留最高一档。
+      · 触发与解除（判断窗口 / 命中 / 解除）：可用性、状态、日志与错误、流量突变 1/1/1；资源使用率、性能与容量 3/3/1；硬件状态、变更 1/1/0（不自动解除，
+        处理后须人工确认关闭）；硬件状态里的数值阈值（温度、光功率）仍 3/3/1；告警收敛都是 60 分钟。
+      · 每段都写 description、事件信息模板、解除信息模板、处理建议。
+        「或」的模板：{{metricName}}{% if alertDims|mvalue:'维度ID' %}（维度名 {{alertDims|mvalue:'维度ID'|join:','}}）{% endif %} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}
+        ——每个关键维度单独判断，指标有这个维度才显示（同一段里设备级指标和端口级指标可以放在一起）；diff 类用 metricAverageValue / diffRate / diffRateThreshold。
+        「且」的模板按指标显示名取同组指标的值：{{ metrics|mvalue:'显示名'|mvalue:'value' }}，文本型指标（实际状态）在前，解除信息不引用阈值。
+      · 去掉的写法：可用性指标用 diff（一开始就不通反而不报、恢复倒报一条）；同一指标在一个组里写两条；没有实际意义的条件（KIT_DESIGN 里登记为不告警）。
+      · 谁提供条件、谁定分组：构建脚本 / 迁移脚本只给「指标、比较器、阈值」；每个指标进哪一组、比较器与阈值要不要调整在 KIT_DESIGN 里逐套件登记，
+        没登记的走自动分类（show 子命令会把自动分类的标出来）；每组的处理建议在 KIT_SUGGESTIONS。
 
 # -----------------------------------------------------------------------------
 # 三、积木文本怎么写
@@ -97,27 +114,38 @@ syntax:
       _agentStatus: 正常
 
     ---
-    #==== 告警条件：路由器监控套件的常规阈值 ====
+    #==== 告警条件：路由器监控-资源使用率（一个套件一个文件，按问题类型分段；这里只留了两个条件作示例） ====
     type: condition
-    name: 路由器监控-常规阈值
+    name: 路由器监控-资源使用率
     object_id: ROUTER@ONEMODEL
     kit: 路由器监控
-    kit_version: 1.4.7
+    kit_version: 1.4.8
+    source: build_router_monitor_kit.py
+    description: |
+      资源使用率——CPU、内存、磁盘、空间等使用率。连续 3 个采集点命中才告警，回落 1 个采集点后自动解除。事件信息里带出端口的值（指标有这个维度时才显示）。告警收敛 60 分钟。
+    event_template: |
+      {{metricName}}{% if alertDims|mvalue:'port_name' %}（端口 {{alertDims|mvalue:'port_name'|join:','}}）{% endif %} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}
+    recover_template: |
+      {{metricName}}{% if alertDims|mvalue:'port_name' %}（端口 {{alertDims|mvalue:'port_name'|join:','}}）{% endif %} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}，已恢复
+    suggestion: |
+      1. 登录设备查看资源占用（华为 / H3C：display cpu-usage、display memory-usage；Cisco：show processes cpu、show processes memory）
+      2. 持续偏高时排查环路、广播风暴和异常进程
+      3. 端口带宽利用率高时确认业务流量，必要时扩容或限速
     operator: or
     interval: 60
-    event_template: |
-      {{metricName}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}
-    suggestion: |
-      1. 登录设备，查看 CPU 占用最高的进程
     conditions:
       - metric: snmp_netware_cpu_utilization
         comparator: bigger_than
-        thresholds: [info=60, warning=70, critical=90]
-      - metric: snmp_netware_fan_status
-        comparator: diff
-        thresholds: [warning=[null, null], critical=[null, null]]
-        count: 1
-        recover: 0
+        thresholds: [warning=70, critical=90]
+        window: 3
+        count: 3
+        recover: 1
+      - metric: m_port_in_utilization
+        comparator: bigger_than
+        thresholds: [warning=90]
+        window: 3
+        count: 3
+        recover: 1
 
     ---
     #==== 通知策略：主机告警通知给所属系统的运维负责人 ====
@@ -144,7 +172,7 @@ syntax:
     priority: 100
     enabled: false
     targets: [主机-agent状态正常]
-    conditions: [路由器监控-常规阈值]
+    conditions: [路由器监控-资源使用率]
     notifies: [主机-通知系统运维负责人]
 
 # -----------------------------------------------------------------------------
@@ -216,7 +244,7 @@ fields:
     notes: "取的是告警发生前 5 分钟内这些指标的最后一个值，聚合方式固定、时间窗口不可配。"
   resource:
     event_filter: "all（默认）/ query"
-    fields: "必填，列表。每项 id（丰富出来的告警维度 ID，通知里用 alertDims|mvalue:'<id>' 取）、path（从告警实例出发的关系路径，如 serviceSets.system.name）、label（说明）"
+    fields: "必填，列表。每项 id（丰富出来的告警维度 ID，通知里用 alertDims|mvalue:'<id>' 取）、path（从告警实例出发的关系路径，如 serviceSets.system.name）、label（说明）。设备类模型带出机房、机柜、起始 U 位、占用 U 数，部署实例类带出所属系统与部署主机（登记在 development/scripts/alert_best_practice.py 的 ENRICH_DESIGN，由 write-enrich 生成）"
   notify:
     interval: "重复通知间隔（分钟），0 不重复。默认 0"
     event_filter: "all（默认）/ query / group"
@@ -293,7 +321,7 @@ compose:
     steps:
       - "事件中心 → 告警规则 → 新建：填规则名称，选资源对象（模型）。"
       - "「监控目标」处添加策略 → 绑定已有策略 → 选该模型的监控目标积木（如 主机-agent状态正常）。"
-      - "「告警条件」处逐个绑定：这个模型下各套件的告警条件积木（如 交换机监控-常规阈值、交换机监控-端口状态）。"
+      - "「告警条件」处逐个绑定：这个模型下各套件的告警条件积木（如 交换机监控-可用性、交换机监控-端口状态）。"
       - "按需绑定告警丰富（指标丰富 / 资源信息丰富）、通知策略；分组压缩、通知屏蔽、通知抑制在页面上配。"
       - "保存后在列表里启用规则。"
     principle: |
@@ -306,11 +334,11 @@ compose:
 # 七、监控套件开发流程里的位置
 # -----------------------------------------------------------------------------
 workflow:
-  - "新开发的监控套件：包里只放采集与指标定义（plugin.yaml、脚本、origin/alias/metric_set、资源发现），不再放 alertRule/ 目录，也不再配套告警规则模板。"
-  - "告警内容写成积木：有构建脚本的套件在脚本里定义条件，构建时生成 hub/alert-policy/conditions/告警条件_<套件名>.txt（development/scripts/alert_pieces.py）；需要带出其它指标时再生成 enrich/。"
+  - "监控套件的包里只放采集与指标定义（plugin.yaml、脚本、origin/alias/metric_set、资源发现），不放 alertRule/ 目录，也不配套告警规则模板；平台上已有模型的定义文件也不放（导入时会被包里的定义改写），只有平台没有的模型才随包带定义文件。2026-12-31 hub 的 19 个成品包都已按此重打。"
+  - "告警内容写成积木：有构建脚本的套件在脚本里定义条件（指标、比较器、阈值），写出前由 development/scripts/alert_best_practice.py 按问题类型整形、分段，生成 hub/alert-policy/conditions/告警条件_<套件名>.txt；要带出 CMDB 属性与关系时再生成 enrich/资源信息丰富_<模型ID>.txt（write-enrich）。"
   - "打包前跑 python3 development/scripts/alert_pieces.py check（整个 hub/alert-policy 都能解析、同一模型下没有重名）。"
   - "交付物：套件包 + 积木文件。导入说明里写明积木文件路径、每个积木的名称、绑定到哪个模型的规则、未验证项。"
-  - "存量套件（hub 里 2026-12-31 之前的成品包）包里仍带 alertRule，激活时会自动生成一条规则：用积木方式时不要再启用那条自动生成的规则；这些套件下次升版时按新流程去掉包内 alertRule。"
+  - "升级环境里已有的套件：更新导入（plugin_package import_update）后重新激活。新包不带 alertRule 时，旧包激活时自动生成的规则不会被删（232 实测，要人工清理）；更新导入对已有参数的加密标志继承旧实例，包里改了也不生效。"
 
 
 import_firing_check:
@@ -333,11 +361,18 @@ verified:
     - "真实触发（development/tests/tools/e2e_alert_firing.py，主机基础资源告警这套积木）：三组条件（或 ×1、且 ×2）在规则启用后的下一个采集点全部报了；事件信息按模板渲染，且的两组一次带出总量 / 已使用 / 剩余；资源信息丰富带出操作系统与所属系统；通知按两条关系路径找到系统负责人和主机负责人各一人、状态已发送；抬高阈值后下一个采集点三组全部自动解除并发了解除通知。记录见 hub/alert-policy/README.md 的「八、验证记录」。"
     - "导入工具端到端 8 步通过（development/tests/tools/e2e_alert_policy.py，含资源信息丰富积木与「规则在列表页的查询结果里」）：导出已有策略 → 预览 7 个新建 → 导入并回读 → 再预览全部不变 → 改阈值只更新一条 → 平台导出的积木原样导回全部不变 → 规则分段导入（引用平台上已有的策略）→ 错误文本不写入并清理，原有策略一个不少。"
     - "积木字段覆盖检查 101 项通过（development/tests/tools/check_alert_policy_fields.py，离线，Python 3 与 2.7 各一遍）：约定里说能写的每个键，写了都必须让规范化结果和请求体变化；「不写 = 保留平台现状」的键另查。1.0.2 之前的两个缺陷（资源信息丰富导入即出错、规则启用状态不生效）和 1.0.3 的一个（条件不写模板时清空平台上的模板）是靠它查出来的。"
-    - "hub 里 11 个套件包内的 16 组告警条件、232 上 7 个真实策略实例：转成积木再读回，逐字段相同。"
+    - "hub 里 11 个套件包内的 16 组告警条件、232 上 7 个真实策略实例：转成积木再读回，逐字段相同（第一批迁移时的核对；这批积木随后已按最佳实践重新设计）。"
     - "解析结果与标准 YAML 解析器一致（Python 3 + PyYAML）；Python 2.7（PyPy 2.7.18）下解析、渲染、往返都通过。"
     - "平台工具包 1.0.5 导入 232：导入预检 code=0，沙箱（232 的内置 agent，Python 2.7）真跑 10 项通过，按平台注入入参的形态在 PyPy 2.7.18 下模拟执行 10 项通过。"
+    - "按最佳实践重新设计的积木导入 232（第二批，2026-12-31）：17 个套件 68 段告警条件 + 11 段资源信息丰富，用工具「导出」从平台读回逐段比对一致；绑定下拉框用的列表接口里都在、模型正确、无重名。重复导入幂等（再预览全部不变）。"
+    - "模板里带维度判断的写法（{% if alertDims|mvalue:'维度ID' %} … {% endif %}）：232 上用通知调试实测，维度不存在时整段不显示、不留空格（HOST 上 8 段新积木、19 个条件渲染正常）。"
 unverified:
   - "交付参数（连续 3 个点、收敛 60 分钟）下的触发与解除没有单独跑；真实触发验证用的是 1 个点的参数，结构、模板、绑定、通知路径相同。"
   - "只在 232 的一台 Linux 主机上验证过（System 默认采集任务、站内信）。Windows、别的套件、邮件 / 短信、通知组、分组压缩没有真实触发过；站内信没有从用户的消息列表里核对。"
   - "告警通道的处理延迟是环境问题：232 上实测有一次积压约 45 分钟，原因没有查（告警通道的源码在本地，日志不在）。"
   - "接口对名称长度、通知方式取值是否校验（没有试过非法值）。"
+  - "重设计的套件级积木没有真实触发过：232 上这些模型没有实例，也没有采集任务；只做了导入后的读回比对与通知调试渲染。"
+  - "模板里维度存在时的渲染结果没有在真实告警里看过：调试接口里这些指标的维度是空的；只有资源信息丰富出来的「主机.服务集.系统.名称」取到过值。四段「且」的端口状态模板也没有自己真实触发过（写法与真实触发过的主机「且」策略相同）。"
+  - "diff 类模板（metricAverageValue / diffRate / diffRateThreshold）与「变更」「流量突变」两组没有真实触发过；通知调试对 diff 且没有具体阈值的条件造不出样例值。"
+  - "通知调试的取值生成器只认 percent(N) 这种单位写法，单位是 percent 的指标没法用调试预览（告警评估不走这段代码）。"
+  - "资源信息丰富的路径除主机外（设备类的机房、机柜、U 位；部署实例类的所属系统、部署主机）都只是按模型的关系定义写的，没有取到过值。"

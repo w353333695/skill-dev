@@ -18,11 +18,11 @@ key_rule: |
   🔴默认先出积木文件和预览报告，不写平台：自然语言 → 积木文本 → 本地校验 → 预览（不写）→ 用户确认 → 导入。导入是单独的一步。
   🔴交付物是积木（hub/alert-policy/ 下的文本文件），不是 xlsx、不是套件包里的 alertRule（2026-12-31 起两者都退役：
     formats/alert-kit/alert-policy-pieces.yaml 的 workflow 一节）。套件级（告警条件、指标丰富）名称带套件名，模型级（监控目标、通知策略、
-    通知组）跟资源模型走；放哪个目录、怎么命名 → alert-policy-pieces.yaml#layout。
+    通知组）跟资源模型走；套件级的告警条件由构建脚本 / 迁移脚本生成，写出前按问题类型分段（alert-policy-pieces.yaml#layout.shaping）；放哪个目录、怎么命名 → alert-policy-pieces.yaml#layout。
   🔴积木只能表达七类策略里的六类（监控目标 / 告警条件 / 指标丰富 / 资源信息丰富 / 通知组 / 通知策略 / 规则）；分组压缩、通知屏蔽、
     通知抑制导入工具不支持，要配只能在页面上配或走 easyops-event-center.yaml 的接口（这三类的写接口未实测）。
   🔴名称在同一模型内不能重复（平台按「模型 + 名称」查重、按它决定新建还是更新），规则名全局唯一。给一批积木加统一前缀，之后好识别、好回退；
-    套件激活自动生成的规则可能占着名字（如「交换机监控默认告警模板」）——积木里的规则要换名，不要去启用那条自动生成的规则
+    用旧成品包激活过套件的环境里，自动生成的规则可能占着名字（如「交换机监控默认告警模板」）——积木里的规则要换名；那条自动生成的规则不要启用（hub 的成品包 2026-12-31 起不再带规则，环境里已有的那条在升级后也不会被删）
     （systems.yaml#collector_service.runtime.gateway_monitor_lifecycle.activation_readback）。
   🔴导入前先核实三件事（alert-policy-pieces.yaml#import.checks_before_import）：① 引用的指标已在该模型上存在（套件已导入并激活）——
     指标不存在时条件不会触发、导入不报错；② 通知方式、通知组名称、关系路径里的关系 ID 以目标环境为准；③ 模板语法——平台不拦截，

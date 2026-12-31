@@ -636,6 +636,7 @@ items:
       - ../formats/alert-kit/alert-rule-template.yaml
       - ../formats/alert-kit/template-variables.yaml
       - docs/alert-policy/README.md
+      - docs/monitor-kits/告警积木按最佳实践重设计_2026-12-31.md
       - ../easyops-event-center.yaml
       - ../flows/configure-alert-policy.yaml
     version: "2.0.0"

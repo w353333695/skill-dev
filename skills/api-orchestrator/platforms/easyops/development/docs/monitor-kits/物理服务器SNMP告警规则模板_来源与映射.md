@@ -1,5 +1,8 @@
 # 物理服务器 SNMP 告警规则模板
 
+> **状态（2026-12-31）**：告警规则模板已退役。本文的「Zabbix 触发器 → 指标阈值」映射仍是「监控什么、阈值多少」的出处；
+> 告警内容现在在 `hub/alert-policy/conditions/告警条件_物理服务器SNMP监控.txt`（2 段，按问题类型分段），见 [告警积木按最佳实践重设计_2026-12-31.md](告警积木按最佳实践重设计_2026-12-31.md)。
+
 > 2026-12-31 更新：xlsx 模板退役，本文的阈值内容已在积木 `hub/alert-policy/conditions/告警条件_物理服务器SNMP监控.txt`（由成品包内 alertRule 迁出，CPU / 内存 / 磁盘 / 温度 4 个数值条件逐条未变，由 `development/scripts/migrate_alert_xlsx_to_pieces.py` 生成并 `check` 对账）；本文记录阈值的来源与映射，仍然有效。
 
 ## 来源

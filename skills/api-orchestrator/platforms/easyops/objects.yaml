@@ -2804,7 +2804,7 @@ objects:
       - op: alert_rule.search
         rule: "CMDB 检索透传（POST /api/v1/alert-rule/alert-rule/search，body page / pageSize / query / fields），可按 instanceId / name / objectId / enabled / priority 过滤（2026-12-16 配置环境实测）。"
     constraints:
-      - "名称全局唯一：跨模型也不能重名；套件激活自动生成的规则名（如「交换机监控默认告警模板」）占着名字时，积木里的规则要换名。"
+      - "名称全局唯一：跨模型也不能重名；环境里由旧版套件包激活时自动生成的规则名（如「交换机监控默认告警模板」；hub 的成品包 2026-12-31 起不再带规则）占着名字时，积木里的规则要换名。"
       - "权限点：写 monitor:configuration_manage、读 monitor:configuration_access；规则本体接口另有 ABAC（动作 monitor:alert_rule、资源 ALERT_RULE）。"
       - "一个模型通常只留一条启用的规则、把各套件的条件都绑在它上：多条规则各带一套监控目标和通知策略会重复告警、重复通知（formats/alert-kit/alert-policy-pieces.yaml compose.principle）。"
 

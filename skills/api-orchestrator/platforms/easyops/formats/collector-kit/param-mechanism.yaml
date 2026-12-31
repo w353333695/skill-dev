@@ -24,7 +24,7 @@
 # -----------------------------------------------------------------------------
 dollar_attr_syntax:
   identification:
-    rule: "字符串以 \"\$.\" 开头 = cmdb 动态参数（paramType=cmdb）；否则 const 常量（paramType=const）"
+    rule: "字符串以 \"$.\" 开头 = cmdb 动态参数（paramType=cmdb）；否则 const 常量（paramType=const）"
     source: "param.go:23-28 IsCmdbParam"
 
   forms:
@@ -213,7 +213,7 @@ host_model_fields:
       source: "app_system.go:155 HOST: {instanceId,hostname}; simple-script-guide.md:319,348"
   fields_to_verify:
     desc: "其他字段（agentId/uuid/port 等）e2e 前用 easyops-cli cmdb model get --object_id HOST 查 attrList 确认再引用，避免 $.field 引用不存在字段报错"
-    error_if_missing: "$.类型的参数要来源于cmdb模型且有应用场景（引用 relateObjectId 模型不存在的字段时报此错）"
+    error_if_missing: "$.类型的参数要来源于cmdb模型且有应用场景。平台文档的说法是引用了模型里不存在的字段时报此错；2026-12-31 在 232 实测：参数引用了模型上不存在的字段时（存储设备SNMP监控-存储模型、操作系统SNMP监控、物理服务器SNMP监控的 $.snmp_conf.*，导入前 232 的这三个模型上都没有 snmp_conf），导入套件和激活套件都不报错——这个报错在哪一步出现没有复现；导入成功不等于参数能用，建采集任务前仍要先核对模型上有这些字段"
     source: "create-params.md（$.约束）"
 
   # ⚠️ 通用约束：$.field 的 field 必须是 relateObjectId 模型（含继承链）真实属性

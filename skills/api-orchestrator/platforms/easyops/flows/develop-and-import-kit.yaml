@@ -84,7 +84,7 @@ steps:
         - CMDB采集 → process_sampler（脚本输出 BEGIN/END GATHERING DATA 标记包裹，dims含object_id/pks/upsert）
       参数设计（formats/collector-kit/param-mechanism.yaml）：
         - 设备属性（ip/instanceId/hostname）→ defaultValue: $.field, paramType=cmdb
-          ⚠️$.field 的 field 必须 step 2/3 确认的模型 attrList 里真实存在（否则导入报错『$.类型的参数要来源于cmdb模型且有应用场景』）
+          ⚠️$.field 的 field 必须是 step 2/3 确认的模型 attrList 里真实存在的属性——导入和激活套件不校验这一点（232 实测：引用了不存在的字段也导入、激活成功），字段不存在时这个参数取不到值；详见 param-mechanism.yaml#fields_to_verify
         - 用户填写 → defaultValue: "", paramType=const
         - 密钥 → isFromSecret:true, isEncrypt:true（自动注入 secretName）
         - ⚠️密码/凭证类入参【即使是用户自己手填】（isFromSecret:false）也必须设为密码类型：

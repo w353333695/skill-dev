@@ -555,8 +555,8 @@ kit_package_rule:
     一条规则的 alertConditionStrategy 是数组；每组 conditionsOperator=and 时 andConditions 与 multiConditions 都不能为空，alertInterval、effectiveTime 必填；同一批导入里规则名与各级策略名不能重复。
   status: |
     2026-12-31 的现状（用户决定）：
-      · 存量成品包（hub 里 2026-12-31 之前的 zip）仍然带 alertRule/，激活仍会自动生成一条不启用的规则——用积木方式时不要再启用那条自动生成的规则；这些套件下次升版时按新流程去掉包内 alertRule。
-      · 新流程开发的监控套件不再往包里放 alertRule/，也不再配套告警规则模板 xlsx；告警内容以积木交付（hub/alert-policy/，见 alert-policy-pieces.yaml 的 workflow 段）。
+      · hub 的 19 个监控套件成品包 2026-12-31 已全部重打，都不带 alertRule/；用旧包激活过的环境里，旧包自动生成的那条规则（不启用）在升级后不会被删（232 实测），确认不用后人工删除。
+      · 监控套件包里不放 alertRule/，也不配套告警规则模板 xlsx；告警内容以积木交付（hub/alert-policy/，写法与分段规则见 alert-policy-pieces.yaml）。
       · 回读套件生成的规则：重新导出套件包看 alertRule，或 CMDB GET /object/ALERT_RULE/instance/<规则ID>?ignoreAttrPermission=true 读 alert_condition_strategies（下划线键名）。
 
 # -----------------------------------------------------------------------------

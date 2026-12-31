@@ -56,14 +56,22 @@ Oracle 监控 0.1.0–0.1.4 的 SQL 全部没有语句结束符，SQL*Plus 在�
 
 告警 Excel 模板（`hub/monitor-kits/<套件>_告警规则模板_<版本>.xlsx`，在事件中心用 Excel 导入）已于 2026-12-31 退役：hub 里的模板已删除，套件包也不再放 `alertRule/`。告警内容改成「告警策略积木」——平台上可以独立存在、可以被告警规则反复绑定的策略实例，在 `hub/alert-policy/` 统一存储，由导入工具导到平台上，供人在页面上绑定到告警规则。新流程的做法：
 
-- **放哪、叫什么**：监控目标、通知策略（含通知组）按模型一个文件（`targets/监控目标_<模型ID>.txt`、`notify/通知策略_<模型ID>.txt`）；告警条件、指标丰富按套件一个文件（`conditions/告警条件_<套件名>.txt`、`enrich/指标丰富_<套件名>.txt`，套件名 = plugin.yaml 的 name）。积木名带归属：套件级 `<套件名>-<条件组名>`（如 路由器监控-常规阈值），模型级 `<模型中文名>-<范围>`（如 主机-agent状态正常）。
-- **怎么生成**：有构建脚本的套件在脚本里定义条件，用 `development/scripts/alert_pieces.py` 的 `write_pieces` 在构建时生成（内容相同不写盘；不要手改生成的文件，改脚本重新构建）；没有构建脚本的存量套件由 `development/scripts/migrate_alert_xlsx_to_pieces.py` 从旧模板迁出，之后直接维护积木文件（`check` 子命令对账）。
+- **放哪、叫什么**：监控目标、通知策略（含通知组）按模型一个文件（`targets/监控目标_<模型ID>.txt`、`notify/通知策略_<模型ID>.txt`）；告警条件、指标丰富按套件一个文件（`conditions/告警条件_<套件名>.txt`、`enrich/指标丰富_<套件名>.txt`，套件名 = plugin.yaml 的 name）。积木名带归属：套件级 `<套件名>-<问题类型>`（如 路由器监控-可用性、路由器监控-端口状态），模型级 `<模型中文名>-<范围>`（如 主机-agent状态正常、路由器-机房机柜与U位）。
+- **怎么生成**：有构建脚本的套件在脚本里定义条件（指标、比较器、阈值），写出前由 `development/scripts/alert_best_practice.py` 按问题类型整形、分段
+  （按问题类型一组一段「或」策略，等级只用 warning / critical，触发与解除按类型统一，每段带事件信息、解除信息、处理建议），
+  再用 `development/scripts/alert_pieces.py` 的 `write_pieces` 落成文件（内容相同不写盘；不要手改生成的文件，改脚本重新构建）。
+  没有构建脚本的十个套件由 `development/scripts/migrate_alert_xlsx_to_pieces.py` 生成（对账基线是退役的包内规则夹具
+  `tests/monitor-kits/fixtures/retired_alert_rules/` 与脚本内置的来源快照；`check` 子命令对账），同样先整形再写出。
+  资源信息丰富积木由 `alert_best_practice.py write-enrich` 按 `ENRICH_DESIGN` 生成。哪个指标进哪一段登记在 `KIT_DESIGN`。
 - **怎么导入**：平台工具「告警策略积木导入」（源码 `hub/scripts/EasyOps开发脚本合集/tools/alert_policy_tool.py`），操作类型先选「预览」看计划、再选「导入」，把积木文本整段粘贴进去；开发机上用同一个工具的命令行。
 - **怎么绑定**：导入后到「告警规则」编辑页 → 添加策略 → 绑定已有策略 → 按名称选择。一个模型通常只留一条启用的规则，把该模型各套件的告警条件都绑在上面。
 - **交付前**：`python3 development/scripts/alert_pieces.py check`（整个 hub/alert-policy 能解析、同一模型下不重名）；积木引用的指标必须由该套件输出（拿套件包的 `alias_metric.json` 逐个核对），套件里没有的指标不要写。
-- **存量包**：2026-12-31 之前的成品包里仍带 `alertRule`，激活时会自动生成一条不启用的规则——用积木时不要再启用它；这些套件下次升版时按新流程去掉包内 alertRule。
+- **套件包里不放什么**（2026-12-31 hub 的 19 个成品包已全部重打）：不放 `alertRule/`、不配套告警模板 xlsx；平台上已有模型的定义文件也不放
+  （导入时会被包里的定义改写，见下面「关联模型迁移与动态参数核对」），只有平台没有的模型才随包带定义文件（BCS、BWS）。
+  升级环境里已有的套件用更新导入再重新激活：旧包激活时自动生成的规则不会被删，更新导入对已有参数的加密标志继承旧实例（232 实测，
+  见 `hub/alert-policy/README.md` 的「九」）。
 
-字段、写法、导入与组合的细节以 `formats/alert-kit/alert-policy-pieces.yaml` 为准（不在这里重复），导入说明在 `hub/alert-policy/README.md`；告警策略怎么设计（监控范围、告警条件与模板、告警丰富、通知人）见 [../alert-policy/README.md](../alert-policy/README.md)。条件本身的写法不变：状态类指标通常用 `diff`，阈值类指标按实际业务阈值配置；交付说明里列出积木文件、积木名、资源模型、告警条件和指标清单。
+字段、写法、导入与组合的细节以 `formats/alert-kit/alert-policy-pieces.yaml` 为准（不在这里重复），导入说明在 `hub/alert-policy/README.md`；告警策略怎么设计（监控范围、告警条件与模板、告警丰富、通知人）见 [../alert-policy/README.md](../alert-policy/README.md)。套件级的条件怎么分组、触发与解除怎么取，由 `development/scripts/alert_best_practice.py` 统一整形（分段规则见 [告警积木按最佳实践重设计_2026-12-31.md](告警积木按最佳实践重设计_2026-12-31.md)）；手写的模型级条件：状态类指标通常用 `diff`，阈值类指标按实际业务阈值配置；交付说明里列出积木文件、积木名、资源模型、告警条件和指标清单。
 
 ## 服务器 SNMP 品牌与解析
 
@@ -128,7 +136,8 @@ python3 skills/api-orchestrator/platforms/easyops/development/scripts/validate_m
 
 - 告警 `metricName` 既不是 `origin_metric.json` 的原始指标键，也不是 `alias_metric.json` 的别名指标名，导致规则导入后无法绑定指标。告警绑定的是平台存储的指标名：脚本型套件两者相同；原始键带点的套件（如路由器、metricbeat 型的通用交换机）告警写的是下划线别名。
 - 别名指标的维度与原始指标的维度不一致。原始指标的维度同时认 `labels` 和 `tagDefine[].name`（metricbeat 型套件是平台导出格式，`labels` 为空）；别名维度按 `originDimName` 对应原始标签，没有 `originDimName` 时用 `dimName`。
-- `src/*.py` 缺少同名 `.orig`，或两者内容不一致。
+- `src/*.py` 缺少同名 `.orig`，或两者内容不一致（允许的唯一差别：`.py` 比 `.orig` 多一段参数注入，见下面「.py 与 .orig」；校验器 1.2.0 起按此判定）。
+- `plugin.yaml` 里走加密的参数（`isFromSecret` / `isEncrypt`）缺配套的 `secretName`（平台的解密链路需要；SVC、BCS 的 password 曾因此不通过）。`paramDefine` 的行内写法与展开写法校验器都认。
 - `resource_discovery_define.json` 顶层不是数组，或条目缺少 `objectId`、`category`、`type`。
 - ZIP 顶层目录超过一个、缺少 `plugin.yaml`、版本号为空。
 - Python 采集脚本包含 `ensure_ascii=False`，在 Python 2.7 环境遇到中文字节串时触发 `UnicodeDecodeError`。
@@ -142,7 +151,7 @@ python3 skills/api-orchestrator/platforms/easyops/development/scripts/validate_m
 1. 响应 `code=0`、`data.instanceId`、`agentType`。
 2. `GET /api/v1/plugin/detail/{instanceId}` 返回 `status=available`、套件名称和版本正确。
 3. 查询 `_COLLECTOR_EASYOPS_PLUGIN` 的 `pluginResConfig`，确认资源发现配置实际写入。
-4. 告警内容不随包交付（2026-12-31 起），导入激活后要核对的是积木：`python3 development/scripts/alert_pieces.py check` 通过，再用导入工具「预览」（不写数据）确认每个积木会「新建」、绑定的资源模型与指标名都对得上，然后在页面上绑定到规则并核对策略组数；存量包（包内仍带 alertRule）激活后仍会自动生成一条不启用的规则，核对其资源模型、指标条件，不要启用它。
+4. 告警内容不随包交付（2026-12-31 起），导入激活后要核对的是积木：`python3 development/scripts/alert_pieces.py check` 通过，再用导入工具「预览」（不写数据）确认每个积木会「新建」、绑定的资源模型与指标名都对得上，然后在页面上绑定到规则并核对策略组数。升级环境里已有的套件：用更新导入（`plugin_package import_update`，api-cli 真调可用）后再调一次激活；新包不带 alertRule 时旧包自动生成的规则不会被删，包里不带模型文件时不会再改平台已有模型（2026-12-31 在 172.30.0.232 上 19 个套件实测）
 5. 失败时保留后端原始错误，并修复后递增版本号重新导入；禁止覆盖同版本号包继续重试。
 
 ### 契约真源与变更规则
@@ -194,6 +203,9 @@ python3 skills/api-orchestrator/platforms/easyops/development/scripts/validate_m
 - 三个脚本型 / 模板型套件共用 `development/scripts/validate_monitor_kit.py`，改校验规则要同时更新 `test_monitor_kit_validator.py`。
 
 ## 告警规则：一条规则多组条件策略（2026-12-16）
+> **状态（2026-12-31）**：本文的「常规阈值（或）+ 端口状态（且）」结构和多行 xlsx 模板已被取代——套件级告警条件现在按问题类型分段，以积木交付，
+> 见上面「告警内容以积木交付」和 [告警积木按最佳实践重设计_2026-12-31.md](告警积木按最佳实践重设计_2026-12-31.md)。
+> 本文保留作当时的平台事实记录：一条规则可以有多组条件策略、「且」条件组对同一个指标只保留一个条件、不同指标不能用「且」要求同时变化。
 
 用户要求告警条件配置两个：一个「或」，常规阈值，不包括端口状态；一个「且」，端口状态码突增突降 且 状态不等于正常。三个套件的告警都是一条规则、多组条件策略，采集与指标没有变动。2026-12-16 交付时每个套件一个多行 xlsx 模板；2026-12-31 起告警内容以积木交付（每个套件一个 `hub/alert-policy/conditions/告警条件_<套件名>.txt`，由构建脚本生成，xlsx 模板退役）：
 
