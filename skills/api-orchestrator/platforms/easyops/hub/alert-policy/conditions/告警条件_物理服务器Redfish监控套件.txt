@@ -17,11 +17,11 @@ object_id: PHYSICAL_SERVER@ONEMODEL
 kit: 物理服务器Redfish监控套件
 kit_version: 1.0.18
 effective_time: all
-operator: or
 event_template: |-
   物理服务器{{metricName|cut:"_status"|upper}} 设备【{{alertDims|mvalue:'device_name'}}】健康状态异常，请检查
 recover_template: |-
   物理服务器{{metricName|cut:"_status"|upper}} 设备【{{alertDims|mvalue:'device_name'}}】健康状态已恢复
+operator: or
 conditions:
   - metric: cpu_status
     comparator: unequal
@@ -81,9 +81,9 @@ object_id: PHYSICAL_SERVER@ONEMODEL
 kit: 物理服务器Redfish监控套件
 kit_version: 1.0.18
 effective_time: all
-operator: or
 event_template: "物理服务器{{alertDims|mvalue:'device_type'|upper}}设备【{{alertDims|mvalue:'device_name'}}】温度异常，超过阈值{{alertDims|mvalue:'status_threshold'}}，请检查"
 recover_template: "物理服务器{{alertDims|mvalue:'device_type'|upper}}设备【{{alertDims|mvalue:'device_name'}}】温度已恢复"
+operator: or
 conditions:
   - metric: temperatures_status
     comparator: equal
