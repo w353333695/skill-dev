@@ -33,13 +33,23 @@ ENRICH_DESIGN 按模型登记取值路径（关系 ID 以 172.30.0.232 的模型
   · 云平台账号：所属数据中心 dataCenter.name。
 主机已有的「主机-操作系统与所属系统」是手写文件，不在这里生成。
 
+规则积木（模型级，2026-12-31 用户决定「组合」）
+------------------------------------------------
+RULE_NAMES 给每个有套件级告警条件的模型登记一个规则名；write-rules 读 hub/alert-policy 里现有的积木，按模型归并，
+每个模型生成一段规则积木（rules/告警规则_<规则名>.txt）：
+  · 引用这个模型下各套件的全部告警条件（套件级）和全部资源信息丰富；有监控范围、通知策略的模型（目前只有主机）也带上；
+  · 规则默认不启用（enabled: false）：核对策略与阈值、建好采集任务后再启用；
+  · 手写的模型级条件（主机的 System 三组）和手写的规则积木（主机基础资源告警）不在这里管。
+套件的积木变了（多一段、改名）就重新跑 write-rules；--check 核对 hub 里的规则积木与按现有积木生成的结果是否一致。
+
 命令行：
     python3 alert_best_practice.py show [套件名 …]         读 hub/alert-policy/conditions 现有的条件，打印整形后的分组结果
     python3 alert_best_practice.py write-enrich [--check]  按 ENRICH_DESIGN 生成 / 核对 hub/alert-policy/enrich/资源信息丰富_<模型ID>.txt
     python3 alert_best_practice.py list-enrich             列出登记的资源信息丰富积木
+    python3 alert_best_practice.py write-rules [--check]  按模型生成 / 核对规则积木（rules/告警规则_<规则名>.txt）
     -h, --help                                            显示本说明
-退出码：0 成功（--check 表示与登记一致）；1 不一致或生成失败；2 参数错误。
-不连接任何环境；只写 hub/alert-policy/enrich/ 下自己生成的文件。
+退出码：0 成功（--check 表示与登记 / 现有积木一致）；1 不一致或生成失败；2 参数错误。
+不连接任何环境；只写 hub/alert-policy/enrich/ 与 hub/alert-policy/rules/ 下自己生成的文件。
 """
 from __future__ import print_function
 
@@ -910,6 +920,172 @@ def write_enrich(check_only=False):
     return 1 if failed else 0
 
 
+# ---------------------------------------------------------------- 规则积木（把一个模型下的积木组合成一条规则）
+
+# 规则名全局唯一（不分模型）、不超过 36 个字符。每个有套件级告警条件的模型一段规则积木。
+# 主机另有一条手写的「主机基础资源告警」（rules/告警规则_主机基础资源告警.txt：System 默认采集任务的三组条件，232 上真实触发验证过、启用中）；
+# 这里的「主机套件监控告警」只组合三个套件的条件，两条规则的条件互不重叠。
+RULE_NAMES = OrderedDict([
+    (u'ROUTER@ONEMODEL', u'路由器监控告警'),
+    (u'SWITCH@ONEMODEL', u'交换机监控告警'),
+    (u'FIBERCHANNEL_SWITCH@ONEMODEL', u'光纤交换机监控告警'),
+    (u'LOADBALANCER@ONEMODEL', u'负载均衡器监控告警'),
+    (u'PHYSICAL_SERVER@ONEMODEL', u'物理服务器监控告警'),
+    (u'STORAGE@ONEMODEL', u'存储设备监控告警'),
+    (u'IBMMQ@ONEMODEL', u'IBMMQ实例监控告警'),
+    (u'ORACLE@ONEMODEL', u'Oracle实例监控告警'),
+    (u'BCS@ONEMODEL', u'BES CACHE SERVER实例告警'),
+    (u'BWS@ONEMODEL', u'BES WEB SERVER实例告警'),
+    (u'CLOUD_PROVIDER@ONEMODEL', u'云平台账号监控告警'),
+    (u'HOST', u'主机套件监控告警'),
+])
+MODEL_TITLES = {
+    u'ROUTER@ONEMODEL': u'路由器', u'SWITCH@ONEMODEL': u'交换机', u'FIBERCHANNEL_SWITCH@ONEMODEL': u'光纤交换机',
+    u'LOADBALANCER@ONEMODEL': u'负载均衡器', u'PHYSICAL_SERVER@ONEMODEL': u'物理服务器', u'STORAGE@ONEMODEL': u'存储设备',
+    u'IBMMQ@ONEMODEL': u'IBMMQ实例', u'ORACLE@ONEMODEL': u'Oracle实例', u'BCS@ONEMODEL': u'BES CACHE SERVER实例',
+    u'BWS@ONEMODEL': u'BES WEB SERVER实例', u'CLOUD_PROVIDER@ONEMODEL': u'云平台账号', u'HOST': u'主机',
+}
+# 一个模型上有多个采集套件、一台设备只能由其中一个套件采集的模型：规则里两套条件都带上，另一套件指标上的条件不会触发。
+SHARED_MODELS = {
+    u'SWITCH@ONEMODEL': u'metricbeat 型的「通用交换机监控」与 Python 型的「交换机监控」（规则里的条件是 Python 型的指标）',
+    u'STORAGE@ONEMODEL': u'「SVC监控套件」与「存储设备SNMP监控-存储模型」',
+    u'PHYSICAL_SERVER@ONEMODEL': u'「物理服务器IPMI监控」「物理服务器Redfish监控套件」「物理服务器SNMP监控」',
+    u'HOST': u'主机上的采集任务不止一个；这条规则的条件是「主机Ping监控」「主机部署实例监控」「操作系统SNMP监控」的指标',
+}
+RULE_PRIORITY = 100             # 与手写的「主机基础资源告警」相同
+
+
+def rule_design(root=None):
+    u"""读 hub/alert-policy 里现有的积木，按模型归并 → [(规则积木, 文件头说明行)]。
+    一个模型一段规则积木：引用这个模型下各套件的全部告警条件、全部资源信息丰富。监控范围与通知策略沿用这个模型上手写的规则积木所用的
+    （模型级的积木本来就是给这个模型的规则共用的；模型上没有手写规则时用模型下全部的）。
+    已经被手写的规则积木引用的条件不再组合进来（主机的 System 三组属于「主机基础资源告警」）——同一段条件不挂在两条规则上。规则默认不启用。"""
+    import alert_pieces
+    root = root or alert_pieces.PIECES_ROOT
+    by_model, hand_rules = OrderedDict(), []
+    for path in alert_pieces.iter_files(root):
+        for piece, _warnings in alert_pieces.read_pieces(path):
+            if piece[u'kind'] == u'rule':                      # 本模块生成的规则积木不参与「已经被谁引用」的判断
+                if piece[u'name'] not in RULE_NAMES.values():
+                    hand_rules.append(piece)
+            else:
+                by_model.setdefault(piece[u'object_id'], []).append(piece)
+
+    def joined(rules, key):
+        names = []
+        for rule in rules:
+            for name in (rule.get(key) or []):
+                if name not in names:
+                    names.append(name)
+        return names
+
+    rules = []
+    for model_id, name in RULE_NAMES.items():
+        pieces = by_model.get(model_id, [])
+        own_rules = [r for r in hand_rules if r[u'object_id'] == model_id]
+        taken = set(n for r in hand_rules for n in (r.get(u'conditions') or []))
+        conditions = [p for p in pieces if p[u'kind'] == u'condition' and p.get(u'kit') and p[u'name'] not in taken]
+        if not conditions:
+            raise DesignError(u'模型 %s 下没有可以组合的套件级告警条件积木' % model_id)
+        enrich = [p for p in pieces if p[u'kind'] == u'fill' and p.get(u'type') == u'resource']
+        if own_rules:
+            targets = [p for p in pieces if p[u'kind'] == u'target' and p[u'name'] in joined(own_rules, u'targets')]
+            notifies = [p for p in pieces if p[u'kind'] == u'notify' and p[u'name'] in joined(own_rules, u'notifies')]
+        else:
+            targets = [p for p in pieces if p[u'kind'] == u'target']
+            notifies = [p for p in pieces if p[u'kind'] == u'notify']
+        kits = []
+        for p in conditions:
+            if p[u'kit'] not in kits:
+                kits.append(p[u'kit'])
+        labels = []
+        for p in enrich:
+            for field in p[u'fields']:
+                if field[u'label'] not in labels:
+                    labels.append(field[u'label'])
+        description = u'%s 的告警条件（%d 段）' % (u'、'.join(kits), len(conditions))
+        if labels:
+            description += u'；告警带出%s' % u'、'.join(labels)
+        if notifies:
+            description += u'；通知策略：%s' % u'、'.join(p[u'name'] for p in notifies)
+        piece = OrderedDict([(u'kind', u'rule'), (u'type', u'rule'), (u'name', name), (u'object_id', model_id),
+                             (u'description', description), (u'priority', RULE_PRIORITY), (u'enabled', False)])
+        if targets:
+            piece[u'targets'] = [p[u'name'] for p in targets]
+        piece[u'conditions'] = [p[u'name'] for p in conditions]
+        if enrich:
+            piece[u'enrich'] = [p[u'name'] for p in enrich]
+        if notifies:
+            piece[u'notifies'] = [p[u'name'] for p in notifies]
+        rules.append((alert_pieces.order_piece(piece), rule_notes(piece, kits, labels, conditions, enrich, targets, notifies, own_rules)))
+    return rules
+
+
+def rule_notes(piece, kits, labels, conditions, enrich, targets, notifies, own_rules=()):
+    u"""规则积木文件的说明注释（每一行一条，render_file 会在前面加「# 」）。"""
+    model_id = piece[u'object_id']
+    lines = [
+        u'告警策略积木：%s（%s）的告警规则' % (MODEL_TITLES[model_id], model_id),
+        u'来源：由 development/scripts/alert_best_practice.py 的 write-rules 生成（把这个模型下各套件的积木组合成一条规则），不要手改本文件——'
+        u'这个模型下套件的积木变了就重新生成。',
+        u'「%s」= %d 段告警条件%s%s：' % (piece[u'name'], len(conditions), (u' + %d 段告警丰富' % len(enrich)) if enrich else u"",
+                                      (u' + 监控范围' if targets else u"") + (u' + 通知策略' if notifies else u"")),
+        u'  · 告警条件   %s' % u'；'.join(p[u'name'] for p in conditions),
+    ]
+    if enrich:
+        lines.append(u'  · 告警丰富   %s（%s）' % (u'、'.join(p[u'name'] for p in enrich), u'、'.join(labels)))
+    if targets:
+        lines.append(u'  · 监控范围   %s' % u'、'.join(u'%s（%s）' % (p[u'name'], {u'all': u'全部实例', u'search': u'按条件筛选', u'constant': u'指定实例'}.get(p.get(u'scope'), p.get(u'scope'))) for p in targets))
+    if notifies:
+        lines.append(u'  · 通知策略   %s' % u'、'.join(p[u'name'] for p in notifies))
+    lines.append(u'  条件都来自套件级积木（%s），各自的事件信息、解除信息、处理建议、触发与解除口径见那些文件。' % u'、'.join(kits))
+    if own_rules:
+        lines.append(u'这个模型上手写的规则积木（%s）已经引用的条件不在这条规则里，同一段条件不挂在两条规则上；监控范围与通知策略沿用它所用的。'
+                     % u'、'.join(r[u'name'] for r in own_rules))
+    lines.append(u'优先级 %d：同一个实例同一个指标有多条告警策略时，高优先级覆盖低优先级。这个模型上还有别的规则带着相同指标的条件策略时，'
+                 u'只启用其中一条，或者想清楚由哪条覆盖（formats/alert-kit/alert-policy-pieces.yaml 的 compose.principle）。' % RULE_PRIORITY)
+    if model_id == u'HOST':
+        lines.append(u'主机另有一条手写的「主机基础资源告警」（System 默认采集任务的 CPU、内存、文件系统三组条件），与本规则的条件互不重叠。')
+    if not targets:
+        lines.append(u'这个模型没有监控范围积木：规则对该模型的全部实例生效。')
+    if not notifies:
+        lines.append(u'这个模型没有通知策略积木：规则启用后只产生告警、不发通知；要通知，先在 notify/ 下加通知策略积木，再重新生成本文件。')
+    if model_id in SHARED_MODELS:
+        lines.append(u'这个模型上有多个采集套件：%s。规则里把各套件的条件都带上了，一台设备只由其中一个套件采集，别的套件指标上的条件不会触发。' % SHARED_MODELS[model_id])
+    lines.append(u'导入后规则默认不启用（enabled: false）：核对策略与阈值、建好采集任务之后，在「告警规则」列表里启用。'
+                 u'用积木改已启用的规则时，不写 enabled 就保持启用状态。')
+    lines.append(u'导入：平台工具「告警策略积木导入」，操作类型先选「预览」看计划、再选「导入」。本文件引用的积木要先导入（或平台上已有同名策略），'
+                 u'也可以把它们与本文件拼在一段文本里一起导入（规则段放在最后）。')
+    lines.append(u'字段与写法：formats/alert-kit/alert-policy-pieces.yaml')
+    return lines
+
+
+def write_rules(check_only=False):
+    u"""按 rule_design 生成 / 核对 hub/alert-policy/rules/ 下的规则积木（一个规则一个文件）。手写的规则积木不在这里管。"""
+    import alert_pieces
+    failed, written = 0, []
+    for piece, notes in rule_design():
+        text = alert_pieces.render_file([piece], notes)
+        parsed = alert_pieces.read_text(text)                     # 先用导入工具解析一遍：写出去的必须能导入、没有提醒
+        if len(parsed) != 1 or parsed[0][1]:
+            raise DesignError(u'规则积木「%s」生成后通不过导入工具的检查：%s' % (piece[u'name'], parsed[0][1] if parsed else u"解析不出积木"))
+        path = alert_pieces.piece_path(u'rule', piece[u'name'])
+        if os.path.isfile(path) and alert_pieces._read(path) == text:
+            print(u'= %s（%s）：内容相同' % (piece[u'name'], piece[u'object_id']))
+        elif check_only:
+            print(u'✗ %s（%s）：与按现有积木生成的结果不一致（跑 write-rules 重新生成）' % (piece[u'name'], piece[u'object_id']))
+            failed += 1
+        else:
+            with open(path, "w", encoding="utf-8") as handle:
+                handle.write(text)
+            written.append(path)
+            print(u'✓ %s（%s）：%d 段告警条件，已写出 %s' % (piece[u'name'], piece[u'object_id'], len(piece[u'conditions']),
+                                                    os.path.relpath(path, alert_pieces.PIECES_ROOT)))
+    print(u'%s %d 段规则积木：内容相同 %d，%s %d' % (u'核对' if check_only else u'生成', len(RULE_NAMES),
+                                               len(RULE_NAMES) - failed - len(written), u'不一致' if check_only else u'新写出', failed if check_only else len(written)))
+    return 1 if failed else 0
+
+
 # ---------------------------------------------------------------- 命令行
 
 def show(kits):
@@ -946,6 +1122,8 @@ def main(argv=None):
     two = sub.add_parser(u"write-enrich", help=u"按 ENRICH_DESIGN 生成 / 核对资源信息丰富积木")
     two.add_argument(u"--check", action=u"store_true", help=u"只核对，不写文件")
     sub.add_parser(u"list-enrich", help=u"列出登记的资源信息丰富积木")
+    three = sub.add_parser(u"write-rules", help=u"按模型生成 / 核对规则积木（把这个模型下各套件的告警条件、告警丰富组合成一条规则）")
+    three.add_argument(u"--check", action=u"store_true", help=u"只核对，不写文件")
     args = parser.parse_args(argv)
     if args.command is None:
         parser.print_help()
@@ -954,6 +1132,8 @@ def main(argv=None):
         return show(args.kits)
     if args.command == u"write-enrich":
         return write_enrich(args.check)
+    if args.command == u"write-rules":
+        return write_rules(args.check)
     for model_id, (name, fields) in ENRICH_DESIGN.items():
         print(u'%s\t%s\t%s' % (model_id, name, u"、".join(label for _, _, label in fields)))
     return 0

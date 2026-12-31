@@ -64,7 +64,10 @@ Oracle 监控 0.1.0–0.1.4 的 SQL 全部没有语句结束符，SQL*Plus 在�
   `tests/monitor-kits/fixtures/retired_alert_rules/` 与脚本内置的来源快照；`check` 子命令对账），同样先整形再写出。
   资源信息丰富积木由 `alert_best_practice.py write-enrich` 按 `ENRICH_DESIGN` 生成。哪个指标进哪一段登记在 `KIT_DESIGN`。
 - **怎么导入**：平台工具「告警策略积木导入」（源码 `hub/scripts/EasyOps开发脚本合集/tools/alert_policy_tool.py`），操作类型先选「预览」看计划、再选「导入」，把积木文本整段粘贴进去；开发机上用同一个工具的命令行。
-- **怎么绑定**：导入后到「告警规则」编辑页 → 添加策略 → 绑定已有策略 → 按名称选择。一个模型通常只留一条启用的规则，把该模型各套件的告警条件都绑在上面。
+- **怎么绑定**：不用手工绑——`python3 development/scripts/alert_best_practice.py write-rules` 按模型生成规则积木（`hub/alert-policy/rules/告警规则_<规则名>.txt`），
+  把这个模型下各套件的告警条件和告警丰富组合成一条规则（默认不启用；`--check` 核对与现有积木一致）。导入积木时把规则积木一起导，核对后在页面列表里启用。
+  要自己调整规则，再到「告警规则」编辑页 → 添加策略 → 绑定已有策略。规则要在页面列表里看得到，模型得先在目标环境的监控资源配置里
+  （`hub/alert-policy/README.md` 的「四」）。
 - **交付前**：`python3 development/scripts/alert_pieces.py check`（整个 hub/alert-policy 能解析、同一模型下不重名）；积木引用的指标必须由该套件输出（拿套件包的 `alias_metric.json` 逐个核对），套件里没有的指标不要写。
 - **套件包里不放什么**（2026-12-31 hub 的 19 个成品包已全部重打）：不放 `alertRule/`、不配套告警模板 xlsx；平台上已有模型的定义文件也不放
   （导入时会被包里的定义改写，见下面「关联模型迁移与动态参数核对」），只有平台没有的模型才随包带定义文件（BCS、BWS）。

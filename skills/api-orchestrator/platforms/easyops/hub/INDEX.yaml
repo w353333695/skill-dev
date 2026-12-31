@@ -1226,45 +1226,53 @@ items:
     files:
       - conditions/告警条件_BCS监控.txt
       - enrich/资源信息丰富_BCS@ONEMODEL.txt
-    version: "2.0.0"
+      - rules/告警规则_BES CACHE SERVER实例告警.txt
+    version: "2.1.0"
     history:
       - {ver: "1.0.0", date: '2026-12-31', change: '初版：告警 Excel 模板退役、套件包内不再放 alertRule，告警内容改为积木。告警条件 1 段'}
       - {ver: "2.0.0", date: '2026-12-31', change: '告警条件按最佳实践重新设计：BCS监控 BCS监控-可用性（2 个条件）、BCS监控-资源使用率（1 个条件）、BCS监控-性能与容量（3 个条件）；新增告警丰富 enrich/资源信息丰富_BCS@ONEMODEL.txt：资源信息丰富「BES CACHE SERVER实例-所属系统与部署主机」（2 个字段）（所属系统、部署主机）；2026-12-31 已导入 172.30.0.232 并读回核对一致，实际触发没有验证（232 上这个模型没有实例和采集任务）'}
-    scenario: 模型 BCS@ONEMODEL 的告警策略积木（告警条件 3 段、告警丰富 1 段）；套件：BCS监控。导入后在「告警规则」编辑页绑定到该模型的规则上
-    notes: "共 2 个积木文件、4 段积木。告警条件由 development/scripts/migrate_alert_xlsx_to_pieces.py 生成（对账基线是 tests/monitor-kits/fixtures/retired_alert_rules 里的退役规则），不要手改积木文件。告警丰富积木由 alert_best_practice.py 的 ENRICH_DESIGN 生成。用导入工具「预览」核对后再导入；2026-12-31 已导入 172.30.0.232 并读回核对一致，告警的实际触发没有在平台上验证（232 上这个模型没有实例和采集任务）。"
+      - {ver: "2.1.0", date: '2026-12-31', change: '新增规则积木 rules/告警规则_BES CACHE SERVER实例告警.txt（由 alert_best_practice.py 的 write-rules 生成，默认不启用）：引用本模型各套件的 3 段告警条件、1 段告警丰富（这个模型没有监控范围和通知策略积木：规则启用后只产生告警、不发通知）；2026-12-31 已导入 172.30.0.232 并读回核对一致。'}
+    scenario: 模型 BCS@ONEMODEL 的告警策略积木（告警条件 3 段、告警丰富 1 段）；套件：BCS监控。导入后在「告警规则」编辑页绑定到该模型的规则上；规则「BES CACHE SERVER实例告警」（生成的，默认不启用）
+    notes: "共 3 个积木文件、5 段积木。告警条件由 development/scripts/migrate_alert_xlsx_to_pieces.py 生成（对账基线是 tests/monitor-kits/fixtures/retired_alert_rules 里的退役规则），不要手改积木文件。告警丰富积木由 alert_best_practice.py 的 ENRICH_DESIGN 生成。用导入工具「预览」核对后再导入；2026-12-31 已导入 172.30.0.232 并读回核对一致，告警的实际触发没有在平台上验证（232 上这个模型没有实例和采集任务）。 规则积木 rules/告警规则_BES CACHE SERVER实例告警.txt 由 write-rules 按本模型现有的积木生成（套件的积木变了就重新生成），默认不启用；它引用的条件不会与手写的规则积木重叠。 规则要在告警规则页面的列表里看得到，模型得先登记在监控资源配置（_RES_MONITOR_CONFIG）里（232 实测，见 README 的「九」）。"
     added: '2026-12-31'
     #   conditions/告警条件_BCS监控.txt  →  告警条件「BCS监控-可用性」（2 个条件）
     #   conditions/告警条件_BCS监控.txt  →  告警条件「BCS监控-性能与容量」（3 个条件）
     #   conditions/告警条件_BCS监控.txt  →  告警条件「BCS监控-资源使用率」（1 个条件）
     #   enrich/资源信息丰富_BCS@ONEMODEL.txt  →  资源信息丰富「BES CACHE SERVER实例-所属系统与部署主机」（2 个字段）
+    #   rules/告警规则_BES CACHE SERVER实例告警.txt  →  告警规则「BES CACHE SERVER实例告警」（3 段告警条件、1 段告警丰富；write-rules 生成，默认不启用）
   - id: alert-policy-bws-onemodel
     name: 告警策略积木·BWS@ONEMODEL
     category: alert-policy
     files:
       - conditions/告警条件_BWS监控.txt
       - enrich/资源信息丰富_BWS@ONEMODEL.txt
-    version: "2.0.0"
+      - rules/告警规则_BES WEB SERVER实例告警.txt
+    version: "2.1.0"
     history:
       - {ver: "1.0.0", date: '2026-12-31', change: '初版：告警 Excel 模板退役、套件包内不再放 alertRule，告警内容改为积木。告警条件 1 段'}
       - {ver: "2.0.0", date: '2026-12-31', change: '告警条件按最佳实践重新设计：BWS监控 BWS监控-可用性（2 个条件）、BWS监控-性能与容量（4 个条件）；新增告警丰富 enrich/资源信息丰富_BWS@ONEMODEL.txt：资源信息丰富「BES WEB SERVER实例-所属系统与部署主机」（2 个字段）（所属系统、部署主机）；2026-12-31 已导入 172.30.0.232 并读回核对一致，实际触发没有验证（232 上这个模型没有实例和采集任务）'}
-    scenario: 模型 BWS@ONEMODEL 的告警策略积木（告警条件 2 段、告警丰富 1 段）；套件：BWS监控。导入后在「告警规则」编辑页绑定到该模型的规则上
-    notes: "共 2 个积木文件、3 段积木。告警条件由 development/scripts/migrate_alert_xlsx_to_pieces.py 生成（对账基线是 tests/monitor-kits/fixtures/retired_alert_rules 里的退役规则），不要手改积木文件。告警丰富积木由 alert_best_practice.py 的 ENRICH_DESIGN 生成。用导入工具「预览」核对后再导入；2026-12-31 已导入 172.30.0.232 并读回核对一致，告警的实际触发没有在平台上验证（232 上这个模型没有实例和采集任务）。"
+      - {ver: "2.1.0", date: '2026-12-31', change: '新增规则积木 rules/告警规则_BES WEB SERVER实例告警.txt（由 alert_best_practice.py 的 write-rules 生成，默认不启用）：引用本模型各套件的 2 段告警条件、1 段告警丰富（这个模型没有监控范围和通知策略积木：规则启用后只产生告警、不发通知）；2026-12-31 已导入 172.30.0.232 并读回核对一致。'}
+    scenario: 模型 BWS@ONEMODEL 的告警策略积木（告警条件 2 段、告警丰富 1 段）；套件：BWS监控。导入后在「告警规则」编辑页绑定到该模型的规则上；规则「BES WEB SERVER实例告警」（生成的，默认不启用）
+    notes: "共 3 个积木文件、4 段积木。告警条件由 development/scripts/migrate_alert_xlsx_to_pieces.py 生成（对账基线是 tests/monitor-kits/fixtures/retired_alert_rules 里的退役规则），不要手改积木文件。告警丰富积木由 alert_best_practice.py 的 ENRICH_DESIGN 生成。用导入工具「预览」核对后再导入；2026-12-31 已导入 172.30.0.232 并读回核对一致，告警的实际触发没有在平台上验证（232 上这个模型没有实例和采集任务）。 规则积木 rules/告警规则_BES WEB SERVER实例告警.txt 由 write-rules 按本模型现有的积木生成（套件的积木变了就重新生成），默认不启用；它引用的条件不会与手写的规则积木重叠。 规则要在告警规则页面的列表里看得到，模型得先登记在监控资源配置（_RES_MONITOR_CONFIG）里（232 实测，见 README 的「九」）。"
     added: '2026-12-31'
     #   conditions/告警条件_BWS监控.txt  →  告警条件「BWS监控-可用性」（2 个条件）
     #   conditions/告警条件_BWS监控.txt  →  告警条件「BWS监控-性能与容量」（4 个条件）
     #   enrich/资源信息丰富_BWS@ONEMODEL.txt  →  资源信息丰富「BES WEB SERVER实例-所属系统与部署主机」（2 个字段）
+    #   rules/告警规则_BES WEB SERVER实例告警.txt  →  告警规则「BES WEB SERVER实例告警」（2 段告警条件、1 段告警丰富；write-rules 生成，默认不启用）
   - id: alert-policy-cloud-provider-onemodel
     name: 告警策略积木·CLOUD_PROVIDER@ONEMODEL
     category: alert-policy
     files:
       - conditions/告警条件_vCenter监控.txt
       - enrich/资源信息丰富_CLOUD_PROVIDER@ONEMODEL.txt
-    version: "2.0.0"
+      - rules/告警规则_云平台账号监控告警.txt
+    version: "2.1.0"
     history:
       - {ver: "1.0.0", date: '2026-12-31', change: '初版：告警 Excel 模板退役、套件包内不再放 alertRule，告警内容改为积木。告警条件 1 段'}
       - {ver: "2.0.0", date: '2026-12-31', change: '告警条件按最佳实践重新设计：vCenter监控 vCenter监控-可用性（5 个条件）、vCenter监控-状态（4 个条件）、vCenter监控-资源使用率（4 个条件）、vCenter监控-性能与容量（2 个条件）、vCenter监控-变更（1 个条件）；新增告警丰富 enrich/资源信息丰富_CLOUD_PROVIDER@ONEMODEL.txt：资源信息丰富「云平台账号-所属数据中心」（1 个字段）（数据中心）；2026-12-31 已导入 172.30.0.232 并读回核对一致，实际触发没有验证（232 上这个模型没有实例和采集任务）'}
-    scenario: 模型 CLOUD_PROVIDER@ONEMODEL 的告警策略积木（告警条件 5 段、告警丰富 1 段）；套件：vCenter监控。导入后在「告警规则」编辑页绑定到该模型的规则上
-    notes: "共 2 个积木文件、6 段积木。告警条件按最佳实践整形生成（按问题类型分组、每组一段；监控什么、阈值取多少沿用原定义；哪个指标进哪一段、比较器与阈值怎么调整登记在 development/scripts/alert_best_practice.py 的 KIT_DESIGN），不要手改积木文件。告警丰富积木由 alert_best_practice.py 的 ENRICH_DESIGN 生成。用导入工具「预览」核对后再导入；2026-12-31 已导入 172.30.0.232 并读回核对一致，告警的实际触发没有在平台上验证（232 上这个模型没有实例和采集任务）。"
+      - {ver: "2.1.0", date: '2026-12-31', change: '新增规则积木 rules/告警规则_云平台账号监控告警.txt（由 alert_best_practice.py 的 write-rules 生成，默认不启用）：引用本模型各套件的 5 段告警条件、1 段告警丰富（这个模型没有监控范围和通知策略积木：规则启用后只产生告警、不发通知）；2026-12-31 已导入 172.30.0.232 并读回核对一致。'}
+    scenario: 模型 CLOUD_PROVIDER@ONEMODEL 的告警策略积木（告警条件 5 段、告警丰富 1 段）；套件：vCenter监控。导入后在「告警规则」编辑页绑定到该模型的规则上；规则「云平台账号监控告警」（生成的，默认不启用）
+    notes: "共 3 个积木文件、7 段积木。告警条件按最佳实践整形生成（按问题类型分组、每组一段；监控什么、阈值取多少沿用原定义；哪个指标进哪一段、比较器与阈值怎么调整登记在 development/scripts/alert_best_practice.py 的 KIT_DESIGN），不要手改积木文件。告警丰富积木由 alert_best_practice.py 的 ENRICH_DESIGN 生成。用导入工具「预览」核对后再导入；2026-12-31 已导入 172.30.0.232 并读回核对一致，告警的实际触发没有在平台上验证（232 上这个模型没有实例和采集任务）。 规则积木 rules/告警规则_云平台账号监控告警.txt 由 write-rules 按本模型现有的积木生成（套件的积木变了就重新生成），默认不启用；它引用的条件不会与手写的规则积木重叠。 规则要在告警规则页面的列表里看得到，模型得先登记在监控资源配置（_RES_MONITOR_CONFIG）里（232 实测，见 README 的「九」）。"
     added: '2026-12-31'
     #   conditions/告警条件_vCenter监控.txt  →  告警条件「vCenter监控-变更」（1 个条件）
     #   conditions/告警条件_vCenter监控.txt  →  告警条件「vCenter监控-可用性」（5 个条件）
@@ -1272,18 +1280,21 @@ items:
     #   conditions/告警条件_vCenter监控.txt  →  告警条件「vCenter监控-状态」（4 个条件）
     #   conditions/告警条件_vCenter监控.txt  →  告警条件「vCenter监控-资源使用率」（4 个条件）
     #   enrich/资源信息丰富_CLOUD_PROVIDER@ONEMODEL.txt  →  资源信息丰富「云平台账号-所属数据中心」（1 个字段）
+    #   rules/告警规则_云平台账号监控告警.txt  →  告警规则「云平台账号监控告警」（5 段告警条件、1 段告警丰富；write-rules 生成，默认不启用）
   - id: alert-policy-fiberchannel-switch-onemodel
     name: 告警策略积木·FIBERCHANNEL_SWITCH@ONEMODEL
     category: alert-policy
     files:
       - conditions/告警条件_光纤交换机监控.txt
       - enrich/资源信息丰富_FIBERCHANNEL_SWITCH@ONEMODEL.txt
-    version: "2.0.0"
+      - rules/告警规则_光纤交换机监控告警.txt
+    version: "2.1.0"
     history:
       - {ver: "1.0.0", date: '2026-12-31', change: '初版：告警 Excel 模板退役、套件包内不再放 alertRule，告警内容改为积木。告警条件 3 段'}
       - {ver: "2.0.0", date: '2026-12-31', change: '告警条件按最佳实践重新设计：光纤交换机监控 光纤交换机监控-可用性（4 个条件）、光纤交换机监控-资源使用率（4 个条件）、光纤交换机监控-性能与容量（5 个条件）、光纤交换机监控-硬件状态（5 个条件）、光纤交换机监控-变更（1 个条件）、光纤交换机监控-FC端口状态（2 个条件）、光纤交换机监控-接口状态（2 个条件）；新增告警丰富 enrich/资源信息丰富_FIBERCHANNEL_SWITCH@ONEMODEL.txt：资源信息丰富「光纤交换机-机房机柜与U位」（4 个字段）（机房、机柜、起始U位、占用U数）；2026-12-31 已导入 172.30.0.232 并读回核对一致，实际触发没有验证（232 上这个模型没有实例和采集任务）'}
-    scenario: 模型 FIBERCHANNEL_SWITCH@ONEMODEL 的告警策略积木（告警条件 7 段、告警丰富 1 段）；套件：光纤交换机监控。导入后在「告警规则」编辑页绑定到该模型的规则上
-    notes: "共 2 个积木文件、8 段积木。告警条件按最佳实践整形生成（按问题类型分组、每组一段；监控什么、阈值取多少沿用原定义；哪个指标进哪一段、比较器与阈值怎么调整登记在 development/scripts/alert_best_practice.py 的 KIT_DESIGN），不要手改积木文件。告警丰富积木由 alert_best_practice.py 的 ENRICH_DESIGN 生成。用导入工具「预览」核对后再导入；2026-12-31 已导入 172.30.0.232 并读回核对一致，告警的实际触发没有在平台上验证（232 上这个模型没有实例和采集任务）。"
+      - {ver: "2.1.0", date: '2026-12-31', change: '新增规则积木 rules/告警规则_光纤交换机监控告警.txt（由 alert_best_practice.py 的 write-rules 生成，默认不启用）：引用本模型各套件的 7 段告警条件、1 段告警丰富（这个模型没有监控范围和通知策略积木：规则启用后只产生告警、不发通知）；2026-12-31 已导入 172.30.0.232 并读回核对一致。'}
+    scenario: 模型 FIBERCHANNEL_SWITCH@ONEMODEL 的告警策略积木（告警条件 7 段、告警丰富 1 段）；套件：光纤交换机监控。导入后在「告警规则」编辑页绑定到该模型的规则上；规则「光纤交换机监控告警」（生成的，默认不启用）
+    notes: "共 3 个积木文件、9 段积木。告警条件按最佳实践整形生成（按问题类型分组、每组一段；监控什么、阈值取多少沿用原定义；哪个指标进哪一段、比较器与阈值怎么调整登记在 development/scripts/alert_best_practice.py 的 KIT_DESIGN），不要手改积木文件。告警丰富积木由 alert_best_practice.py 的 ENRICH_DESIGN 生成。用导入工具「预览」核对后再导入；2026-12-31 已导入 172.30.0.232 并读回核对一致，告警的实际触发没有在平台上验证（232 上这个模型没有实例和采集任务）。 规则积木 rules/告警规则_光纤交换机监控告警.txt 由 write-rules 按本模型现有的积木生成（套件的积木变了就重新生成），默认不启用；它引用的条件不会与手写的规则积木重叠。 规则要在告警规则页面的列表里看得到，模型得先登记在监控资源配置（_RES_MONITOR_CONFIG）里（232 实测，见 README 的「九」）。"
     added: '2026-12-31'
     #   conditions/告警条件_光纤交换机监控.txt  →  告警条件「光纤交换机监控-FC端口状态」（2 个条件）
     #   conditions/告警条件_光纤交换机监控.txt  →  告警条件「光纤交换机监控-变更」（1 个条件）
@@ -1293,6 +1304,7 @@ items:
     #   conditions/告警条件_光纤交换机监控.txt  →  告警条件「光纤交换机监控-硬件状态」（5 个条件）
     #   conditions/告警条件_光纤交换机监控.txt  →  告警条件「光纤交换机监控-资源使用率」（4 个条件）
     #   enrich/资源信息丰富_FIBERCHANNEL_SWITCH@ONEMODEL.txt  →  资源信息丰富「光纤交换机-机房机柜与U位」（4 个字段）
+    #   rules/告警规则_光纤交换机监控告警.txt  →  告警规则「光纤交换机监控告警」（7 段告警条件、1 段告警丰富；write-rules 生成，默认不启用）
   - id: alert-policy-host
     name: 告警策略积木·HOST
     category: alert-policy
@@ -1305,13 +1317,15 @@ items:
       - conditions/告警条件_System.txt
       - enrich/资源信息丰富_HOST.txt
       - rules/告警规则_主机基础资源告警.txt
-    version: "1.2.0"
+      - rules/告警规则_主机套件监控告警.txt
+    version: "1.3.0"
     history:
       - {ver: "1.0.0", date: '2026-12-31', change: '初版：告警 Excel 模板退役、套件包内不再放 alertRule，告警内容改为积木。告警条件 3 段、通知组 1 段、通知策略 1 段、监控目标 1 段'}
       - {ver: "1.1.0", date: '2026-12-31', change: '新增 System 的三组告警条件（CPU 使用率；内存使用率、文件系统使用率两组「且」同组带出总量 / 已使用 / 剩余）、资源信息丰富「主机-操作系统与所属系统」、通知策略「主机-通知系统与主机负责人」、规则「主机基础资源告警」。232 上真实触发验证通过：三组条件都报了、通知到了系统负责人和主机负责人、抬高阈值后自动解除；修了两处模板（「且」的解除信息不引用阈值——解除时为空；通知标题不引用规则名和指标名——前者渲染为空、后者对「且」不准）'}
       - {ver: "1.2.0", date: '2026-12-31', change: '三个套件的条件积木按最佳实践重新设计（主机Ping监控 2 段、主机部署实例监控 3 段、操作系统SNMP监控 3 段）；2026-12-31 已导入 172.30.0.232 并读回核对一致，实际触发没有验证'}
-    scenario: 模型 HOST 的告警策略积木：主机基础资源告警一整套（监控范围 + CPU / 内存 / 文件系统三组条件 + 操作系统与所属系统丰富 + 通知系统与主机负责人 + 规则），外加主机Ping监控、主机部署实例监控、操作系统SNMP监控三个套件的告警条件（8 段）；共 8 个文件、20 段
-    notes: "共 8 个积木文件、20 段积木。模型级（手写）：监控目标「主机-agent状态正常」、资源信息丰富「主机-操作系统与所属系统」（操作系统类型 + 主机.服务集.系统.名称）、通知组「主机负责人」、通知策略「主机-通知系统运维负责人」「主机-通知系统与主机负责人」（系统运维负责人 + 主机运维负责人，带标题与内容模板）、规则「主机基础资源告警」（把它们组合成一条规则，导入后不启用）。套件级：System（平台内置的主机采集插件，「System默认采集任务」）的三组告警条件——CPU 使用率（或，单指标）、内存使用率、文件系统使用率（且，同组带出总量 / 已使用 / 剩余）；主机Ping监控、主机部署实例监控、操作系统SNMP监控三个套件的条件积木共 8 段，按最佳实践整形生成。2026-12-31 在 172.30.0.232 上真实触发验证过（三组条件触发、通知到系统与主机负责人、自动解除），记录见 README 的「八、验证记录」。通知方式按 232 上启用的站内信写；阈值是常见值（CPU 80/90、内存 85/90、文件系统 85/92，连续 3 个点），换环境按实际情况改。"
+      - {ver: "1.3.0", date: '2026-12-31', change: '新增规则积木 rules/告警规则_主机套件监控告警.txt（由 alert_best_practice.py 的 write-rules 生成，默认不启用）：引用本模型各套件的 8 段告警条件、1 段告警丰富、监控范围与通知策略（沿用手写规则所用的）；2026-12-31 已导入 172.30.0.232 并读回核对一致。'}
+    scenario: 模型 HOST 的告警策略积木：主机基础资源告警一整套（监控范围 + CPU / 内存 / 文件系统三组条件 + 操作系统与所属系统丰富 + 通知系统与主机负责人 + 规则），外加主机Ping监控、主机部署实例监控、操作系统SNMP监控三个套件的告警条件（8 段）；共 8 个文件、20 段；规则「主机套件监控告警」（生成的，默认不启用）
+    notes: "共 9 个积木文件、21 段积木。模型级（手写）：监控目标「主机-agent状态正常」、资源信息丰富「主机-操作系统与所属系统」（操作系统类型 + 主机.服务集.系统.名称）、通知组「主机负责人」、通知策略「主机-通知系统运维负责人」「主机-通知系统与主机负责人」（系统运维负责人 + 主机运维负责人，带标题与内容模板）、规则「主机基础资源告警」（把它们组合成一条规则，导入后不启用）。套件级：System（平台内置的主机采集插件，「System默认采集任务」）的三组告警条件——CPU 使用率（或，单指标）、内存使用率、文件系统使用率（且，同组带出总量 / 已使用 / 剩余）；主机Ping监控、主机部署实例监控、操作系统SNMP监控三个套件的条件积木共 8 段，按最佳实践整形生成。2026-12-31 在 172.30.0.232 上真实触发验证过（三组条件触发、通知到系统与主机负责人、自动解除），记录见 README 的「八、验证记录」。通知方式按 232 上启用的站内信写；阈值是常见值（CPU 80/90、内存 85/90、文件系统 85/92，连续 3 个点），换环境按实际情况改。 规则积木 rules/告警规则_主机套件监控告警.txt 由 write-rules 按本模型现有的积木生成（套件的积木变了就重新生成），默认不启用；它引用的条件不会与手写的规则积木重叠。 规则要在告警规则页面的列表里看得到，模型得先登记在监控资源配置（_RES_MONITOR_CONFIG）里（232 实测，见 README 的「九」）。"
     added: '2026-12-31'
     #   notify/通知策略_HOST.txt  →  通知组「主机负责人」
     #   notify/通知策略_HOST.txt  →  通知策略「主机-通知系统运维负责人」（3 档通知，手写）
@@ -1328,35 +1342,41 @@ items:
     #   conditions/告警条件_操作系统SNMP监控.txt  →  告警条件「操作系统SNMP监控-可用性」（1 个条件）
     #   conditions/告警条件_操作系统SNMP监控.txt  →  告警条件「操作系统SNMP监控-资源使用率」（3 个条件）
     #   conditions/告警条件_操作系统SNMP监控.txt  →  告警条件「操作系统SNMP监控-变更」（1 个条件）
+    #   rules/告警规则_主机套件监控告警.txt  →  告警规则「主机套件监控告警」（8 段告警条件、1 段告警丰富；write-rules 生成，默认不启用）
   - id: alert-policy-ibmmq-onemodel
     name: 告警策略积木·IBMMQ@ONEMODEL
     category: alert-policy
     files:
       - conditions/告警条件_IBM MQ监控.txt
       - enrich/资源信息丰富_IBMMQ@ONEMODEL.txt
-    version: "2.0.0"
+      - rules/告警规则_IBMMQ实例监控告警.txt
+    version: "2.1.0"
     history:
       - {ver: "1.0.0", date: '2026-12-31', change: '初版：告警 Excel 模板退役、套件包内不再放 alertRule，告警内容改为积木。告警条件 1 段'}
       - {ver: "2.0.0", date: '2026-12-31', change: '告警条件按最佳实践重新设计：IBM MQ监控 IBM MQ监控-可用性（7 个条件）、IBM MQ监控-性能与容量（6 个条件）、IBM MQ监控-日志与错误（6 个条件）；新增告警丰富 enrich/资源信息丰富_IBMMQ@ONEMODEL.txt：资源信息丰富「IBMMQ实例-所属系统与部署主机」（2 个字段）（所属系统、部署主机）；2026-12-31 已导入 172.30.0.232 并读回核对一致，实际触发没有验证（232 上这个模型没有实例和采集任务）'}
-    scenario: 模型 IBMMQ@ONEMODEL 的告警策略积木（告警条件 3 段、告警丰富 1 段）；套件：IBM MQ监控。导入后在「告警规则」编辑页绑定到该模型的规则上
-    notes: "共 2 个积木文件、4 段积木。告警条件按最佳实践整形生成（按问题类型分组、每组一段；监控什么、阈值取多少沿用原定义；哪个指标进哪一段、比较器与阈值怎么调整登记在 development/scripts/alert_best_practice.py 的 KIT_DESIGN），不要手改积木文件。告警丰富积木由 alert_best_practice.py 的 ENRICH_DESIGN 生成。用导入工具「预览」核对后再导入；2026-12-31 已导入 172.30.0.232 并读回核对一致，告警的实际触发没有在平台上验证（232 上这个模型没有实例和采集任务）。"
+      - {ver: "2.1.0", date: '2026-12-31', change: '新增规则积木 rules/告警规则_IBMMQ实例监控告警.txt（由 alert_best_practice.py 的 write-rules 生成，默认不启用）：引用本模型各套件的 3 段告警条件、1 段告警丰富（这个模型没有监控范围和通知策略积木：规则启用后只产生告警、不发通知）；2026-12-31 已导入 172.30.0.232 并读回核对一致。'}
+    scenario: 模型 IBMMQ@ONEMODEL 的告警策略积木（告警条件 3 段、告警丰富 1 段）；套件：IBM MQ监控。导入后在「告警规则」编辑页绑定到该模型的规则上；规则「IBMMQ实例监控告警」（生成的，默认不启用）
+    notes: "共 3 个积木文件、5 段积木。告警条件按最佳实践整形生成（按问题类型分组、每组一段；监控什么、阈值取多少沿用原定义；哪个指标进哪一段、比较器与阈值怎么调整登记在 development/scripts/alert_best_practice.py 的 KIT_DESIGN），不要手改积木文件。告警丰富积木由 alert_best_practice.py 的 ENRICH_DESIGN 生成。用导入工具「预览」核对后再导入；2026-12-31 已导入 172.30.0.232 并读回核对一致，告警的实际触发没有在平台上验证（232 上这个模型没有实例和采集任务）。 规则积木 rules/告警规则_IBMMQ实例监控告警.txt 由 write-rules 按本模型现有的积木生成（套件的积木变了就重新生成），默认不启用；它引用的条件不会与手写的规则积木重叠。 规则要在告警规则页面的列表里看得到，模型得先登记在监控资源配置（_RES_MONITOR_CONFIG）里（232 实测，见 README 的「九」）。"
     added: '2026-12-31'
     #   conditions/告警条件_IBM MQ监控.txt  →  告警条件「IBM MQ监控-可用性」（7 个条件）
     #   conditions/告警条件_IBM MQ监控.txt  →  告警条件「IBM MQ监控-性能与容量」（6 个条件）
     #   conditions/告警条件_IBM MQ监控.txt  →  告警条件「IBM MQ监控-日志与错误」（6 个条件）
     #   enrich/资源信息丰富_IBMMQ@ONEMODEL.txt  →  资源信息丰富「IBMMQ实例-所属系统与部署主机」（2 个字段）
+    #   rules/告警规则_IBMMQ实例监控告警.txt  →  告警规则「IBMMQ实例监控告警」（3 段告警条件、1 段告警丰富；write-rules 生成，默认不启用）
   - id: alert-policy-loadbalancer-onemodel
     name: 告警策略积木·LOADBALANCER@ONEMODEL
     category: alert-policy
     files:
       - conditions/告警条件_深信服AD负载均衡器监控.txt
       - enrich/资源信息丰富_LOADBALANCER@ONEMODEL.txt
-    version: "2.0.0"
+      - rules/告警规则_负载均衡器监控告警.txt
+    version: "2.1.0"
     history:
       - {ver: "1.0.0", date: '2026-12-31', change: '初版：告警 Excel 模板退役、套件包内不再放 alertRule，告警内容改为积木。告警条件 1 段'}
       - {ver: "2.0.0", date: '2026-12-31', change: '告警条件按最佳实践重新设计：深信服AD负载均衡器监控 深信服AD负载均衡器监控-可用性（2 个条件）、深信服AD负载均衡器监控-状态（6 个条件）、深信服AD负载均衡器监控-资源使用率（3 个条件）、深信服AD负载均衡器监控-性能与容量（4 个条件）、深信服AD负载均衡器监控-变更（1 个条件）、深信服AD负载均衡器监控-流量突变（7 个条件）；新增告警丰富 enrich/资源信息丰富_LOADBALANCER@ONEMODEL.txt：资源信息丰富「负载均衡器-机房机柜与U位」（4 个字段）（机房、机柜、起始U位、占用U数）；2026-12-31 已导入 172.30.0.232 并读回核对一致，实际触发没有验证（232 上这个模型没有实例和采集任务）'}
-    scenario: 模型 LOADBALANCER@ONEMODEL 的告警策略积木（告警条件 6 段、告警丰富 1 段）；套件：深信服AD负载均衡器监控。导入后在「告警规则」编辑页绑定到该模型的规则上
-    notes: "共 2 个积木文件、7 段积木。告警条件按最佳实践整形生成（按问题类型分组、每组一段；监控什么、阈值取多少沿用原定义；哪个指标进哪一段、比较器与阈值怎么调整登记在 development/scripts/alert_best_practice.py 的 KIT_DESIGN），不要手改积木文件。告警丰富积木由 alert_best_practice.py 的 ENRICH_DESIGN 生成。用导入工具「预览」核对后再导入；2026-12-31 已导入 172.30.0.232 并读回核对一致，告警的实际触发没有在平台上验证（232 上这个模型没有实例和采集任务）。"
+      - {ver: "2.1.0", date: '2026-12-31', change: '新增规则积木 rules/告警规则_负载均衡器监控告警.txt（由 alert_best_practice.py 的 write-rules 生成，默认不启用）：引用本模型各套件的 6 段告警条件、1 段告警丰富（这个模型没有监控范围和通知策略积木：规则启用后只产生告警、不发通知）；2026-12-31 已导入 172.30.0.232 并读回核对一致。'}
+    scenario: 模型 LOADBALANCER@ONEMODEL 的告警策略积木（告警条件 6 段、告警丰富 1 段）；套件：深信服AD负载均衡器监控。导入后在「告警规则」编辑页绑定到该模型的规则上；规则「负载均衡器监控告警」（生成的，默认不启用）
+    notes: "共 3 个积木文件、8 段积木。告警条件按最佳实践整形生成（按问题类型分组、每组一段；监控什么、阈值取多少沿用原定义；哪个指标进哪一段、比较器与阈值怎么调整登记在 development/scripts/alert_best_practice.py 的 KIT_DESIGN），不要手改积木文件。告警丰富积木由 alert_best_practice.py 的 ENRICH_DESIGN 生成。用导入工具「预览」核对后再导入；2026-12-31 已导入 172.30.0.232 并读回核对一致，告警的实际触发没有在平台上验证（232 上这个模型没有实例和采集任务）。 规则积木 rules/告警规则_负载均衡器监控告警.txt 由 write-rules 按本模型现有的积木生成（套件的积木变了就重新生成），默认不启用；它引用的条件不会与手写的规则积木重叠。 规则要在告警规则页面的列表里看得到，模型得先登记在监控资源配置（_RES_MONITOR_CONFIG）里（232 实测，见 README 的「九」）。"
     added: '2026-12-31'
     #   conditions/告警条件_深信服AD负载均衡器监控.txt  →  告警条件「深信服AD负载均衡器监控-变更」（1 个条件）
     #   conditions/告警条件_深信服AD负载均衡器监控.txt  →  告警条件「深信服AD负载均衡器监控-可用性」（2 个条件）
@@ -1365,18 +1385,21 @@ items:
     #   conditions/告警条件_深信服AD负载均衡器监控.txt  →  告警条件「深信服AD负载均衡器监控-状态」（6 个条件）
     #   conditions/告警条件_深信服AD负载均衡器监控.txt  →  告警条件「深信服AD负载均衡器监控-资源使用率」（3 个条件）
     #   enrich/资源信息丰富_LOADBALANCER@ONEMODEL.txt  →  资源信息丰富「负载均衡器-机房机柜与U位」（4 个字段）
+    #   rules/告警规则_负载均衡器监控告警.txt  →  告警规则「负载均衡器监控告警」（6 段告警条件、1 段告警丰富；write-rules 生成，默认不启用）
   - id: alert-policy-oracle-onemodel
     name: 告警策略积木·ORACLE@ONEMODEL
     category: alert-policy
     files:
       - conditions/告警条件_Oracle监控.txt
       - enrich/资源信息丰富_ORACLE@ONEMODEL.txt
-    version: "2.0.0"
+      - rules/告警规则_Oracle实例监控告警.txt
+    version: "2.1.0"
     history:
       - {ver: "1.0.0", date: '2026-12-31', change: '初版：告警 Excel 模板退役、套件包内不再放 alertRule，告警内容改为积木。告警条件 1 段'}
       - {ver: "2.0.0", date: '2026-12-31', change: '告警条件按最佳实践重新设计：Oracle监控 Oracle监控-可用性（10 个条件）、Oracle监控-状态（10 个条件）、Oracle监控-资源使用率（9 个条件）、Oracle监控-性能与容量（7 个条件）、Oracle监控-硬件状态（1 个条件）、Oracle监控-变更（4 个条件）、Oracle监控-日志与错误（10 个条件）；新增告警丰富 enrich/资源信息丰富_ORACLE@ONEMODEL.txt：资源信息丰富「Oracle实例-所属系统与部署主机」（2 个字段）（所属系统、部署主机）；2026-12-31 已导入 172.30.0.232 并读回核对一致，实际触发没有验证（232 上这个模型没有实例和采集任务）'}
-    scenario: 模型 ORACLE@ONEMODEL 的告警策略积木（告警条件 7 段、告警丰富 1 段）；套件：Oracle监控。导入后在「告警规则」编辑页绑定到该模型的规则上
-    notes: "共 2 个积木文件、8 段积木。告警条件按最佳实践整形生成（按问题类型分组、每组一段；监控什么、阈值取多少沿用原定义；哪个指标进哪一段、比较器与阈值怎么调整登记在 development/scripts/alert_best_practice.py 的 KIT_DESIGN），不要手改积木文件。告警丰富积木由 alert_best_practice.py 的 ENRICH_DESIGN 生成。用导入工具「预览」核对后再导入；2026-12-31 已导入 172.30.0.232 并读回核对一致，告警的实际触发没有在平台上验证（232 上这个模型没有实例和采集任务）。"
+      - {ver: "2.1.0", date: '2026-12-31', change: '新增规则积木 rules/告警规则_Oracle实例监控告警.txt（由 alert_best_practice.py 的 write-rules 生成，默认不启用）：引用本模型各套件的 7 段告警条件、1 段告警丰富（这个模型没有监控范围和通知策略积木：规则启用后只产生告警、不发通知）；2026-12-31 已导入 172.30.0.232 并读回核对一致。'}
+    scenario: 模型 ORACLE@ONEMODEL 的告警策略积木（告警条件 7 段、告警丰富 1 段）；套件：Oracle监控。导入后在「告警规则」编辑页绑定到该模型的规则上；规则「Oracle实例监控告警」（生成的，默认不启用）
+    notes: "共 3 个积木文件、9 段积木。告警条件按最佳实践整形生成（按问题类型分组、每组一段；监控什么、阈值取多少沿用原定义；哪个指标进哪一段、比较器与阈值怎么调整登记在 development/scripts/alert_best_practice.py 的 KIT_DESIGN），不要手改积木文件。告警丰富积木由 alert_best_practice.py 的 ENRICH_DESIGN 生成。用导入工具「预览」核对后再导入；2026-12-31 已导入 172.30.0.232 并读回核对一致，告警的实际触发没有在平台上验证（232 上这个模型没有实例和采集任务）。 规则积木 rules/告警规则_Oracle实例监控告警.txt 由 write-rules 按本模型现有的积木生成（套件的积木变了就重新生成），默认不启用；它引用的条件不会与手写的规则积木重叠。 规则要在告警规则页面的列表里看得到，模型得先登记在监控资源配置（_RES_MONITOR_CONFIG）里（232 实测，见 README 的「九」）。"
     added: '2026-12-31'
     #   conditions/告警条件_Oracle监控.txt  →  告警条件「Oracle监控-变更」（4 个条件）
     #   conditions/告警条件_Oracle监控.txt  →  告警条件「Oracle监控-可用性」（10 个条件）
@@ -1386,6 +1409,7 @@ items:
     #   conditions/告警条件_Oracle监控.txt  →  告警条件「Oracle监控-硬件状态」（1 个条件）
     #   conditions/告警条件_Oracle监控.txt  →  告警条件「Oracle监控-资源使用率」（9 个条件）
     #   enrich/资源信息丰富_ORACLE@ONEMODEL.txt  →  资源信息丰富「Oracle实例-所属系统与部署主机」（2 个字段）
+    #   rules/告警规则_Oracle实例监控告警.txt  →  告警规则「Oracle实例监控告警」（7 段告警条件、1 段告警丰富；write-rules 生成，默认不启用）
   - id: alert-policy-physical-server-onemodel
     name: 告警策略积木·PHYSICAL_SERVER@ONEMODEL
     category: alert-policy
@@ -1394,12 +1418,14 @@ items:
       - conditions/告警条件_物理服务器SNMP监控.txt
       - conditions/告警条件_物理服务器Redfish监控套件.txt
       - enrich/资源信息丰富_PHYSICAL_SERVER@ONEMODEL.txt
-    version: "2.0.0"
+      - rules/告警规则_物理服务器监控告警.txt
+    version: "2.1.0"
     history:
       - {ver: "1.0.0", date: '2026-12-31', change: '初版：告警 Excel 模板退役、套件包内不再放 alertRule，告警内容改为积木。告警条件 4 段'}
       - {ver: "2.0.0", date: '2026-12-31', change: '告警条件按最佳实践重新设计：物理服务器IPMI监控 物理服务器IPMI监控-可用性（3 个条件）、物理服务器IPMI监控-硬件状态（1 个条件）、物理服务器IPMI监控-变更（1 个条件）；物理服务器Redfish监控套件 物理服务器Redfish监控套件-硬件状态（7 个条件）；物理服务器SNMP监控 物理服务器SNMP监控-资源使用率（3 个条件）、物理服务器SNMP监控-硬件状态（1 个条件）；新增告警丰富 enrich/资源信息丰富_PHYSICAL_SERVER@ONEMODEL.txt：资源信息丰富「物理服务器-机房机柜与U位」（4 个字段）（机房、机柜、起始U位、占用U数）；2026-12-31 已导入 172.30.0.232 并读回核对一致，实际触发没有验证（232 上这个模型没有实例和采集任务）'}
-    scenario: 模型 PHYSICAL_SERVER@ONEMODEL 的告警策略积木（告警条件 6 段、告警丰富 1 段）；套件：物理服务器IPMI监控、物理服务器Redfish监控套件、物理服务器SNMP监控。导入后在「告警规则」编辑页绑定到该模型的规则上
-    notes: "共 4 个积木文件、7 段积木。告警条件按最佳实践整形生成（按问题类型分组、每组一段；监控什么、阈值取多少沿用原定义；哪个指标进哪一段、比较器与阈值怎么调整登记在 development/scripts/alert_best_practice.py 的 KIT_DESIGN），不要手改积木文件。告警丰富积木由 alert_best_practice.py 的 ENRICH_DESIGN 生成。用导入工具「预览」核对后再导入；2026-12-31 已导入 172.30.0.232 并读回核对一致，告警的实际触发没有在平台上验证（232 上这个模型没有实例和采集任务）。"
+      - {ver: "2.1.0", date: '2026-12-31', change: '新增规则积木 rules/告警规则_物理服务器监控告警.txt（由 alert_best_practice.py 的 write-rules 生成，默认不启用）：引用本模型各套件的 6 段告警条件、1 段告警丰富（这个模型没有监控范围和通知策略积木：规则启用后只产生告警、不发通知）；2026-12-31 已导入 172.30.0.232 并读回核对一致。'}
+    scenario: 模型 PHYSICAL_SERVER@ONEMODEL 的告警策略积木（告警条件 6 段、告警丰富 1 段）；套件：物理服务器IPMI监控、物理服务器Redfish监控套件、物理服务器SNMP监控。导入后在「告警规则」编辑页绑定到该模型的规则上；规则「物理服务器监控告警」（生成的，默认不启用）
+    notes: "共 5 个积木文件、8 段积木。告警条件按最佳实践整形生成（按问题类型分组、每组一段；监控什么、阈值取多少沿用原定义；哪个指标进哪一段、比较器与阈值怎么调整登记在 development/scripts/alert_best_practice.py 的 KIT_DESIGN），不要手改积木文件。告警丰富积木由 alert_best_practice.py 的 ENRICH_DESIGN 生成。用导入工具「预览」核对后再导入；2026-12-31 已导入 172.30.0.232 并读回核对一致，告警的实际触发没有在平台上验证（232 上这个模型没有实例和采集任务）。 规则积木 rules/告警规则_物理服务器监控告警.txt 由 write-rules 按本模型现有的积木生成（套件的积木变了就重新生成），默认不启用；它引用的条件不会与手写的规则积木重叠。 规则要在告警规则页面的列表里看得到，模型得先登记在监控资源配置（_RES_MONITOR_CONFIG）里（232 实测，见 README 的「九」）。"
     added: '2026-12-31'
     #   conditions/告警条件_物理服务器IPMI监控.txt  →  告警条件「物理服务器IPMI监控-变更」（1 个条件）
     #   conditions/告警条件_物理服务器IPMI监控.txt  →  告警条件「物理服务器IPMI监控-可用性」（3 个条件）
@@ -1408,18 +1434,21 @@ items:
     #   conditions/告警条件_物理服务器SNMP监控.txt  →  告警条件「物理服务器SNMP监控-硬件状态」（1 个条件）
     #   conditions/告警条件_物理服务器SNMP监控.txt  →  告警条件「物理服务器SNMP监控-资源使用率」（3 个条件）
     #   enrich/资源信息丰富_PHYSICAL_SERVER@ONEMODEL.txt  →  资源信息丰富「物理服务器-机房机柜与U位」（4 个字段）
+    #   rules/告警规则_物理服务器监控告警.txt  →  告警规则「物理服务器监控告警」（6 段告警条件、1 段告警丰富；write-rules 生成，默认不启用）
   - id: alert-policy-router-onemodel
     name: 告警策略积木·ROUTER@ONEMODEL
     category: alert-policy
     files:
       - conditions/告警条件_路由器监控.txt
       - enrich/资源信息丰富_ROUTER@ONEMODEL.txt
-    version: "2.0.0"
+      - rules/告警规则_路由器监控告警.txt
+    version: "2.1.0"
     history:
       - {ver: "1.0.0", date: '2026-12-31', change: '初版：告警 Excel 模板退役、套件包内不再放 alertRule，告警内容改为积木。告警条件 2 段'}
       - {ver: "2.0.0", date: '2026-12-31', change: '告警条件按最佳实践重新设计：路由器监控 路由器监控-可用性（3 个条件）、路由器监控-资源使用率（4 个条件）、路由器监控-性能与容量（6 个条件）、路由器监控-硬件状态（2 个条件）、路由器监控-变更（2 个条件）、路由器监控-端口状态（2 个条件）；新增告警丰富 enrich/资源信息丰富_ROUTER@ONEMODEL.txt：资源信息丰富「路由器-机房机柜与U位」（4 个字段）（机房、机柜、起始U位、占用U数）；2026-12-31 已导入 172.30.0.232 并读回核对一致，实际触发没有验证（232 上这个模型没有实例和采集任务）'}
-    scenario: 模型 ROUTER@ONEMODEL 的告警策略积木（告警条件 6 段、告警丰富 1 段）；套件：路由器监控。导入后在「告警规则」编辑页绑定到该模型的规则上
-    notes: "共 2 个积木文件、7 段积木。告警条件按最佳实践整形生成（按问题类型分组、每组一段；监控什么、阈值取多少沿用原定义；哪个指标进哪一段、比较器与阈值怎么调整登记在 development/scripts/alert_best_practice.py 的 KIT_DESIGN），不要手改积木文件。告警丰富积木由 alert_best_practice.py 的 ENRICH_DESIGN 生成。用导入工具「预览」核对后再导入；2026-12-31 已导入 172.30.0.232 并读回核对一致，告警的实际触发没有在平台上验证（232 上这个模型没有实例和采集任务）。"
+      - {ver: "2.1.0", date: '2026-12-31', change: '新增规则积木 rules/告警规则_路由器监控告警.txt（由 alert_best_practice.py 的 write-rules 生成，默认不启用）：引用本模型各套件的 6 段告警条件、1 段告警丰富（这个模型没有监控范围和通知策略积木：规则启用后只产生告警、不发通知）；2026-12-31 已导入 172.30.0.232 并读回核对一致。'}
+    scenario: 模型 ROUTER@ONEMODEL 的告警策略积木（告警条件 6 段、告警丰富 1 段）；套件：路由器监控。导入后在「告警规则」编辑页绑定到该模型的规则上；规则「路由器监控告警」（生成的，默认不启用）
+    notes: "共 3 个积木文件、8 段积木。告警条件按最佳实践整形生成（按问题类型分组、每组一段；监控什么、阈值取多少沿用原定义；哪个指标进哪一段、比较器与阈值怎么调整登记在 development/scripts/alert_best_practice.py 的 KIT_DESIGN），不要手改积木文件。告警丰富积木由 alert_best_practice.py 的 ENRICH_DESIGN 生成。用导入工具「预览」核对后再导入；2026-12-31 已导入 172.30.0.232 并读回核对一致，告警的实际触发没有在平台上验证（232 上这个模型没有实例和采集任务）。 规则积木 rules/告警规则_路由器监控告警.txt 由 write-rules 按本模型现有的积木生成（套件的积木变了就重新生成），默认不启用；它引用的条件不会与手写的规则积木重叠。 规则要在告警规则页面的列表里看得到，模型得先登记在监控资源配置（_RES_MONITOR_CONFIG）里（232 实测，见 README 的「九」）。"
     added: '2026-12-31'
     #   conditions/告警条件_路由器监控.txt  →  告警条件「路由器监控-变更」（2 个条件）
     #   conditions/告警条件_路由器监控.txt  →  告警条件「路由器监控-可用性」（3 个条件）
@@ -1428,6 +1457,7 @@ items:
     #   conditions/告警条件_路由器监控.txt  →  告警条件「路由器监控-端口状态」（2 个条件）
     #   conditions/告警条件_路由器监控.txt  →  告警条件「路由器监控-资源使用率」（4 个条件）
     #   enrich/资源信息丰富_ROUTER@ONEMODEL.txt  →  资源信息丰富「路由器-机房机柜与U位」（4 个字段）
+    #   rules/告警规则_路由器监控告警.txt  →  告警规则「路由器监控告警」（6 段告警条件、1 段告警丰富；write-rules 生成，默认不启用）
   - id: alert-policy-storage-onemodel
     name: 告警策略积木·STORAGE@ONEMODEL
     category: alert-policy
@@ -1435,12 +1465,14 @@ items:
       - conditions/告警条件_存储设备SNMP监控-存储模型.txt
       - conditions/告警条件_SVC监控套件.txt
       - enrich/资源信息丰富_STORAGE@ONEMODEL.txt
-    version: "2.0.0"
+      - rules/告警规则_存储设备监控告警.txt
+    version: "2.1.0"
     history:
       - {ver: "1.0.0", date: '2026-12-31', change: '初版：告警 Excel 模板退役、套件包内不再放 alertRule，告警内容改为积木。告警条件 2 段'}
       - {ver: "2.0.0", date: '2026-12-31', change: '告警条件按最佳实践重新设计：SVC监控套件 SVC监控套件-可用性（3 个条件）、SVC监控套件-状态（2 个条件）、SVC监控套件-资源使用率（3 个条件）、SVC监控套件-性能与容量（2 个条件）、SVC监控套件-硬件状态（1 个条件）；存储设备SNMP监控-存储模型 存储设备SNMP监控-存储模型-可用性（1 个条件）、存储设备SNMP监控-存储模型-资源使用率（1 个条件）、存储设备SNMP监控-存储模型-硬件状态（1 个条件）、存储设备SNMP监控-存储模型-变更（1 个条件）；新增告警丰富 enrich/资源信息丰富_STORAGE@ONEMODEL.txt：资源信息丰富「存储设备-机房机柜与U位」（4 个字段）（机房、机柜、起始U位、占用U数）；2026-12-31 已导入 172.30.0.232 并读回核对一致，实际触发没有验证（232 上这个模型没有实例和采集任务）'}
-    scenario: 模型 STORAGE@ONEMODEL 的告警策略积木（告警条件 9 段、告警丰富 1 段）；套件：SVC监控套件、存储设备SNMP监控-存储模型。导入后在「告警规则」编辑页绑定到该模型的规则上
-    notes: "共 3 个积木文件、10 段积木。告警条件按最佳实践整形生成（按问题类型分组、每组一段；监控什么、阈值取多少沿用原定义；哪个指标进哪一段、比较器与阈值怎么调整登记在 development/scripts/alert_best_practice.py 的 KIT_DESIGN），不要手改积木文件。告警丰富积木由 alert_best_practice.py 的 ENRICH_DESIGN 生成。用导入工具「预览」核对后再导入；2026-12-31 已导入 172.30.0.232 并读回核对一致，告警的实际触发没有在平台上验证（232 上这个模型没有实例和采集任务）。"
+      - {ver: "2.1.0", date: '2026-12-31', change: '新增规则积木 rules/告警规则_存储设备监控告警.txt（由 alert_best_practice.py 的 write-rules 生成，默认不启用）：引用本模型各套件的 9 段告警条件、1 段告警丰富（这个模型没有监控范围和通知策略积木：规则启用后只产生告警、不发通知）；2026-12-31 已导入 172.30.0.232 并读回核对一致。'}
+    scenario: 模型 STORAGE@ONEMODEL 的告警策略积木（告警条件 9 段、告警丰富 1 段）；套件：SVC监控套件、存储设备SNMP监控-存储模型。导入后在「告警规则」编辑页绑定到该模型的规则上；规则「存储设备监控告警」（生成的，默认不启用）
+    notes: "共 4 个积木文件、11 段积木。告警条件按最佳实践整形生成（按问题类型分组、每组一段；监控什么、阈值取多少沿用原定义；哪个指标进哪一段、比较器与阈值怎么调整登记在 development/scripts/alert_best_practice.py 的 KIT_DESIGN），不要手改积木文件。告警丰富积木由 alert_best_practice.py 的 ENRICH_DESIGN 生成。用导入工具「预览」核对后再导入；2026-12-31 已导入 172.30.0.232 并读回核对一致，告警的实际触发没有在平台上验证（232 上这个模型没有实例和采集任务）。 规则积木 rules/告警规则_存储设备监控告警.txt 由 write-rules 按本模型现有的积木生成（套件的积木变了就重新生成），默认不启用；它引用的条件不会与手写的规则积木重叠。 规则要在告警规则页面的列表里看得到，模型得先登记在监控资源配置（_RES_MONITOR_CONFIG）里（232 实测，见 README 的「九」）。"
     added: '2026-12-31'
     #   conditions/告警条件_SVC监控套件.txt  →  告警条件「SVC监控套件-可用性」（3 个条件）
     #   conditions/告警条件_SVC监控套件.txt  →  告警条件「SVC监控套件-性能与容量」（2 个条件）
@@ -1452,18 +1484,21 @@ items:
     #   conditions/告警条件_存储设备SNMP监控-存储模型.txt  →  告警条件「存储设备SNMP监控-存储模型-硬件状态」（1 个条件）
     #   conditions/告警条件_存储设备SNMP监控-存储模型.txt  →  告警条件「存储设备SNMP监控-存储模型-资源使用率」（1 个条件）
     #   enrich/资源信息丰富_STORAGE@ONEMODEL.txt  →  资源信息丰富「存储设备-机房机柜与U位」（4 个字段）
+    #   rules/告警规则_存储设备监控告警.txt  →  告警规则「存储设备监控告警」（9 段告警条件、1 段告警丰富；write-rules 生成，默认不启用）
   - id: alert-policy-switch-onemodel
     name: 告警策略积木·SWITCH@ONEMODEL
     category: alert-policy
     files:
       - conditions/告警条件_交换机监控.txt
       - enrich/资源信息丰富_SWITCH@ONEMODEL.txt
-    version: "2.0.0"
+      - rules/告警规则_交换机监控告警.txt
+    version: "2.1.0"
     history:
       - {ver: "1.0.0", date: '2026-12-31', change: '初版：告警 Excel 模板退役、套件包内不再放 alertRule，告警内容改为积木。告警条件 2 段'}
       - {ver: "2.0.0", date: '2026-12-31', change: '告警条件按最佳实践重新设计：交换机监控 交换机监控-可用性（2 个条件）、交换机监控-资源使用率（4 个条件）、交换机监控-性能与容量（6 个条件）、交换机监控-硬件状态（2 个条件）、交换机监控-变更（3 个条件）、交换机监控-端口状态（2 个条件）；新增告警丰富 enrich/资源信息丰富_SWITCH@ONEMODEL.txt：资源信息丰富「交换机-机房机柜与U位」（4 个字段）（机房、机柜、起始U位、占用U数）；2026-12-31 已导入 172.30.0.232 并读回核对一致，实际触发没有验证（232 上这个模型没有实例和采集任务）'}
-    scenario: 模型 SWITCH@ONEMODEL 的告警策略积木（告警条件 6 段、告警丰富 1 段）；套件：交换机监控。导入后在「告警规则」编辑页绑定到该模型的规则上
-    notes: "共 2 个积木文件、7 段积木。告警条件按最佳实践整形生成（按问题类型分组、每组一段；监控什么、阈值取多少沿用原定义；哪个指标进哪一段、比较器与阈值怎么调整登记在 development/scripts/alert_best_practice.py 的 KIT_DESIGN），不要手改积木文件。告警丰富积木由 alert_best_practice.py 的 ENRICH_DESIGN 生成。用导入工具「预览」核对后再导入；2026-12-31 已导入 172.30.0.232 并读回核对一致，告警的实际触发没有在平台上验证（232 上这个模型没有实例和采集任务）。"
+      - {ver: "2.1.0", date: '2026-12-31', change: '新增规则积木 rules/告警规则_交换机监控告警.txt（由 alert_best_practice.py 的 write-rules 生成，默认不启用）：引用本模型各套件的 6 段告警条件、1 段告警丰富（这个模型没有监控范围和通知策略积木：规则启用后只产生告警、不发通知）；2026-12-31 已导入 172.30.0.232 并读回核对一致。'}
+    scenario: 模型 SWITCH@ONEMODEL 的告警策略积木（告警条件 6 段、告警丰富 1 段）；套件：交换机监控。导入后在「告警规则」编辑页绑定到该模型的规则上；规则「交换机监控告警」（生成的，默认不启用）
+    notes: "共 3 个积木文件、8 段积木。告警条件按最佳实践整形生成（按问题类型分组、每组一段；监控什么、阈值取多少沿用原定义；哪个指标进哪一段、比较器与阈值怎么调整登记在 development/scripts/alert_best_practice.py 的 KIT_DESIGN），不要手改积木文件。告警丰富积木由 alert_best_practice.py 的 ENRICH_DESIGN 生成。用导入工具「预览」核对后再导入；2026-12-31 已导入 172.30.0.232 并读回核对一致，告警的实际触发没有在平台上验证（232 上这个模型没有实例和采集任务）。 规则积木 rules/告警规则_交换机监控告警.txt 由 write-rules 按本模型现有的积木生成（套件的积木变了就重新生成），默认不启用；它引用的条件不会与手写的规则积木重叠。 规则要在告警规则页面的列表里看得到，模型得先登记在监控资源配置（_RES_MONITOR_CONFIG）里（232 实测，见 README 的「九」）。"
     added: '2026-12-31'
     #   conditions/告警条件_交换机监控.txt  →  告警条件「交换机监控-变更」（3 个条件）
     #   conditions/告警条件_交换机监控.txt  →  告警条件「交换机监控-可用性」（2 个条件）
@@ -1472,3 +1507,4 @@ items:
     #   conditions/告警条件_交换机监控.txt  →  告警条件「交换机监控-端口状态」（2 个条件）
     #   conditions/告警条件_交换机监控.txt  →  告警条件「交换机监控-资源使用率」（4 个条件）
     #   enrich/资源信息丰富_SWITCH@ONEMODEL.txt  →  资源信息丰富「交换机-机房机柜与U位」（4 个字段）
+    #   rules/告警规则_交换机监控告警.txt  →  告警规则「交换机监控告警」（6 段告警条件、1 段告警丰富；write-rules 生成，默认不启用）

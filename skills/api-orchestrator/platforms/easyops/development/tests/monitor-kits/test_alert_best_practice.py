@@ -5,14 +5,18 @@
   1. 每个套件的条件积木都符合设计口径：按问题类型分组、等级只用 warning / critical、触发与解除按类型统一、
      每段都有事件信息 / 解除信息 / 处理建议、模板只用平台认识的变量和过滤器、条件引用的指标都由套件输出；
   2. 有构建脚本的套件：hub 里的积木文件 = 构建脚本的条件定义经整形后的结果（逐段相同）；
-  3. 资源信息丰富积木与 ENRICH_DESIGN 登记一致，字段 ID 在各自模型内不重复。
+  3. 资源信息丰富积木与 ENRICH_DESIGN 登记一致，字段 ID 在各自模型内不重复；
+  4. 规则积木：每个有套件级告警条件的模型一段，引用的积木都在、都是同一个模型的，每段告警条件恰好挂在一条规则上，
+     生成的规则默认不启用，hub 里的文件 = 按现有积木生成的结果。
 
 运行：python3 -m pytest development/tests/monitor-kits/test_alert_best_practice.py（离线，不连环境）。
 """
 import importlib.util
+import io
 import json
 import re
 import sys
+from collections import Counter
 import unittest
 from pathlib import Path
 
@@ -241,6 +245,82 @@ class DesignInvariants(unittest.TestCase):
             again = alert_pieces.shape_conditions(pieces)
             self.assertEqual([(p[u"name"], p[u"conditions"], p[u"suggestion"]) for p in pieces],
                              [(p[u"name"], p[u"conditions"], p[u"suggestion"]) for p in again], kit)
+
+
+class RulePieces(unittest.TestCase):
+    """规则积木（rules/）：每个有套件级告警条件的模型一段，把这个模型下各套件的条件和告警丰富组合成一条规则。
+    由 alert_best_practice.py 的 write-rules 生成，不手改；手写的「主机基础资源告警」不受影响。"""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.design = bp.rule_design()                      # [(按现有积木生成的规则积木, 文件头说明行)]
+        cls.pieces = {}                                     # 名称 → 积木，hub 里除规则以外的全部积木
+        cls.by_kind = {}                                   # (内部类型, 是否套件级) → [积木]
+        for path in alert_pieces.iter_files(str(HUB / "alert-policy")):
+            for piece, _warnings in alert_pieces.read_pieces(str(path)):
+                if piece[u"kind"] != u"rule":
+                    cls.pieces[piece[u"name"]] = piece
+                    cls.by_kind.setdefault((piece[u"kind"], piece.get(u"type")), []).append(piece)
+        cls.rules = {}                                      # 规则名 → 规则积木（从 hub 的规则文件读回）
+        for path in sorted((HUB / "alert-policy" / "rules").glob(u"告警规则_*.txt")):
+            for piece, _warnings in alert_pieces.read_pieces(str(path)):
+                cls.rules[piece[u"name"]] = piece
+
+    def test_every_model_with_kit_conditions_has_exactly_one_generated_rule(self):
+        models = set(p[u"object_id"] for p in self.pieces.values() if p[u"kind"] == u"condition" and p.get(u"kit"))
+        self.assertEqual(sorted(bp.RULE_NAMES), sorted(models))
+        self.assertEqual(sorted(bp.RULE_NAMES.values()), sorted(rule[u"name"] for rule in self.rules.values() if rule[u"name"] in bp.RULE_NAMES.values()))
+        self.assertIn(u"主机基础资源告警", self.rules)                      # 手写的规则积木还在
+        self.assertEqual(len(self.rules), len(bp.RULE_NAMES) + 1)
+
+    def test_references_resolve_to_pieces_of_the_same_model(self):
+        for rule in self.rules.values():
+            for key, kind, typ in ((u"conditions", u"condition", None), (u"enrich", u"fill", u"resource"), (u"targets", u"target", None), (u"notifies", u"notify", None)):
+                for name in rule.get(key) or []:
+                    piece = self.pieces.get(name)
+                    self.assertIsNotNone(piece, u"%s 引用的 %s「%s」在 hub 里找不到" % (rule[u"name"], key, name))
+                    self.assertEqual((piece[u"kind"], piece.get(u"type") if typ else None), (kind, typ),
+                                     u"%s 的 %s 引用的「%s」不是这一类积木" % (rule[u"name"], key, name))
+                    self.assertEqual(piece[u"object_id"], rule[u"object_id"], u"%s 引用了别的模型的积木「%s」" % (rule[u"name"], name))
+
+    def test_every_condition_piece_is_bound_by_exactly_one_rule(self):
+        """每段告警条件恰好挂在一条规则上：套件级的挂在生成的规则里，手写的模型级条件（System 三组）只挂在手写的主机基础资源告警上。"""
+        counts = Counter(name for rule in self.rules.values() for name in rule[u"conditions"])
+        for piece in self.by_kind.get((u"condition", u"condition"), []):
+            name = piece[u"name"]
+            self.assertEqual(counts.get(name, 0), 1, u"%s 被 %d 条规则引用" % (name, counts.get(name, 0)))
+        self.assertEqual(sorted(self.rules[u"主机基础资源告警"][u"conditions"]), sorted(u"System-%s" % x for x in (u"CPU使用率", u"内存使用率", u"文件系统使用率")))
+        for name in self.rules[u"主机基础资源告警"][u"conditions"]:
+            self.assertNotIn(name, self.rules[u"主机套件监控告警"][u"conditions"], name)
+
+    def test_generated_rules_are_disabled_with_the_standard_priority(self):
+        for rule in self.rules.values():
+            self.assertEqual(rule[u"priority"], bp.RULE_PRIORITY, rule[u"name"])
+            if rule[u"name"] in bp.RULE_NAMES.values():
+                self.assertFalse(rule[u"enabled"], u"%s 生成的规则不该默认启用" % rule[u"name"])
+
+    def test_rule_names_are_unique_and_short_enough(self):
+        names = [rule[u"name"] for rule in self.rules.values()]
+        self.assertEqual(len(set(names)), len(names))
+        for name in names:
+            self.assertTrue(len(name) <= 36, name)
+
+    def test_every_resource_piece_is_used_by_a_rule_of_its_model(self):
+        """模型级的告警丰富可以被同一个模型的多条规则共用（主机的两条规则都带「主机-操作系统与所属系统」），所以只要求「被自己模型的规则用到"""
+        for piece in self.by_kind.get((u"fill", u"resource"), []):
+            name = piece[u"name"]
+            used = [rule for rule in self.rules.values() if name in (rule.get(u"enrich") or [])]
+            self.assertTrue(used, u"%s 没有被任何规则引用" % name)
+            self.assertTrue(all(rule[u"object_id"] == piece[u"object_id"] for rule in used), name)
+
+    def test_generated_files_equal_the_design_and_pass_the_import_tool_check(self):
+        self.assertEqual(sorted(piece[u"name"] for piece, _notes in self.design), sorted(bp.RULE_NAMES.values()))
+        for piece, notes in self.design:
+            path = alert_pieces.piece_path(u"rule", piece[u"name"])
+            self.assertEqual(io.open(str(path), encoding="utf-8").read(), alert_pieces.render_file([piece], notes), piece[u"name"])
+        for path in sorted((HUB / "alert-policy" / "rules").glob(u"告警规则_*.txt")):
+            for _piece, warnings in alert_pieces.read_pieces(str(path)):
+                self.assertEqual(warnings, [], path.name)
 
 
 class EnrichPieces(unittest.TestCase):

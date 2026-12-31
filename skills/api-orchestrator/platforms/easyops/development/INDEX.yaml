@@ -639,11 +639,12 @@ items:
       - docs/monitor-kits/告警积木按最佳实践重设计_2026-12-31.md
       - ../easyops-event-center.yaml
       - ../flows/configure-alert-policy.yaml
-    version: "2.0.0"
+    version: "2.1.0"
     history:
       - {ver: "1.0.0", date: "2026-12-31", change: "初版：告警 Excel 模板退役、套件包内不再放 alertRule，告警内容改成积木在 hub/alert-policy 统一存储。约定（目录、命名、文本语法、各类型能写的键、导入与组合）；alert_pieces.py（构建脚本与迁移脚本共用：套件包格式的策略转积木、写文件、读回核对，show / check / list）；告警规则结构与模板变量两个格式文件按平台源码重写；告警策略配置知识；事件中心接口清单与编排流程"}
       - {ver: "1.1.0", date: '2026-12-31', change: '按 232 上真实触发的结果更新：新增 import_firing_check（导入后怎么验证真的会告警、等不到告警先分清是没触发还是没被处理）；目录加 rules/ 与模型级的资源信息丰富；条件的事件模板 / 解除模板 / 处理建议改成可选键（不写保留平台现状）；规则自动带适用资源对象；granularity 写 0 能触发；已验证 / 未验证两节重写'}
       - {ver: "2.0.0", date: '2026-12-31', change: '积木写出前统一整形（alert_best_practice.py）：按问题类型分组、每组一段（可用性 / 状态 / 资源使用率 / 性能与容量 / 硬件状态 / 变更 / 流量突变 / 日志与错误），等级只用 warning / critical，触发与解除按类型统一（1/1/1、3/3/1、1/1/0），每段带事件信息、解除信息模板与处理建议，模板里列出关键维度；哪个指标进哪一段、比较器与阈值怎么调整登记在 KIT_DESIGN；资源信息丰富积木按 ENRICH_DESIGN 生成（设备类带出机房、机柜、U 位，部署实例类带出所属系统）；17 个套件 68 段 + 资源信息丰富 11 段；测试 17 项'}
+      - {ver: "2.1.0", date: "2026-12-31", change: "新增规则积木的生成（alert_best_practice.py 的 write-rules：每个有套件级告警条件的模型一段，引用该模型下各套件的告警条件和告警丰富，默认不启用；RULE_NAMES、规则积木测试 7 项）；记录「告警规则页面的列表接口只返回模型登记在监控资源配置里的规则」（232 实测，写在 easyops-event-center.yaml 的 search_v2 与 compose.page_visibility）"}
     scenario: 给监控套件写告警条件、给模型设计监控范围与通知策略、排障「告警规则怎么配」时读；改积木的写法或导入工具的字段时从这里找权威位置
     notes: "积木本体在 ../hub/alert-policy（登记见 ../hub/INDEX.yaml 的 alert-policy 条目）。改约定先改 ../formats/alert-kit/alert-policy-pieces.yaml，再同步 alert_policy_tool.py 的校验（两边的字段清单要一致）。打包前跑 python3 development/scripts/alert_pieces.py check。平台事实来自 /workspace/resources/platform 下的源码与 172.30.0.232 的真实配置（2026-12-31）；源码不在本地时到环境里只读实测，结论写进这些文件。"
     added: "2026-12-31"

@@ -27,6 +27,8 @@ u"""监控套件的告警内容 → 告警策略积木文本（hub/alert-policy/
                                                         用来核对 Hub 索引里登记的文件与实际一致
     python3 alert_pieces.py table                      打印「模型 → 套件 → 积木文件 → 积木 → 怎么来的」清单
                                                         （hub/alert-policy/README.md 结尾那张表；改动积木后用它的输出整段替换）
+    规则积木（rules/告警规则_<规则名>.txt）不由本模块的命令行生成：
+        python3 alert_best_practice.py write-rules [--check]   按模型把 hub 里现有的告警条件、告警丰富组合成一条规则（见该脚本的 --help）
     -h, --help                                         显示本说明
 
 退出码（check）：0 全部通过；1 有文件解析失败或名称重复；2 参数错误。
@@ -43,10 +45,11 @@ HERE = os.path.dirname(os.path.abspath(__file__))                       # develo
 PLATFORMS_DIR = os.path.abspath(os.path.join(HERE, '..', '..'))          # platforms/easyops
 TOOL_PATH = os.path.join(PLATFORMS_DIR, 'hub', 'scripts', u'EasyOps开发脚本合集', 'tools', 'alert_policy_tool.py')
 PIECES_ROOT = os.path.join(PLATFORMS_DIR, 'hub', 'alert-policy')
-# 积木类型 → 子目录 / 文件名前缀。告警条件、指标丰富按套件一个文件；监控目标、通知策略（含通知组）按模型一个文件。
-SUBDIR = OrderedDict([(u'condition', u'conditions'), (u'enrich', u'enrich'), (u'target', u'targets'), (u'notify', u'notify')])
+# 积木类型 → 子目录 / 文件名前缀。告警条件、指标丰富按套件一个文件；监控目标、通知策略（含通知组）按模型一个文件；
+# 告警规则一个规则一个文件（规则名全局唯一），由 alert_best_practice.py 的 write-rules 按模型生成，手写的规则积木也在这个目录。
+SUBDIR = OrderedDict([(u'condition', u'conditions'), (u'enrich', u'enrich'), (u'target', u'targets'), (u'notify', u'notify'), (u'rule', u'rules')])
 PREFIX = {u'condition': u'告警条件_', u'enrich': u'指标丰富_', u'target': u'监控目标_',
-          u'notify': u'通知策略_', u'notify_group': u'通知策略_'}
+          u'notify': u'通知策略_', u'notify_group': u'通知策略_', u'rule': u'告警规则_'}
 META_ORDER = ('kind', 'type', 'name', 'object_id', 'kit', 'kit_version', 'source', 'description')
 _TOOL = [None]
 
@@ -72,12 +75,13 @@ def _text(value):
 
 
 def piece_path(kind, owner):
-    u"""积木文件路径：kind 是 condition / enrich（owner = 套件名）、target / notify（owner = 模型 ID；通知组与通知策略放同一个文件）。"""
+    u"""积木文件路径：kind 是 condition / enrich（owner = 套件名）、target / notify（owner = 模型 ID；通知组与通知策略放同一个文件）、
+    rule（owner = 规则名）。资源信息丰富积木的文件名前缀是「资源信息丰富_」，由 alert_best_practice.write_enrich 自己拼，不走这里。"""
     owner = _text(owner).strip()
     if not owner:
-        raise ValueError(u'积木文件的归属（套件名或模型 ID）不能为空')
+        raise ValueError(u'积木文件的归属（套件名、模型 ID 或规则名）不能为空')
     if kind not in SUBDIR:
-        raise ValueError(u'不认识的积木类型：%s（只能是 condition / enrich / target / notify）' % _text(kind))
+        raise ValueError(u'不认识的积木类型：%s（只能是 condition / enrich / target / notify / rule）' % _text(kind))
     return os.path.join(PIECES_ROOT, SUBDIR[kind], PREFIX[kind] + owner + u'.txt')
 
 

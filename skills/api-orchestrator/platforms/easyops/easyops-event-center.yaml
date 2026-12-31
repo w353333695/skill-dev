@@ -131,8 +131,15 @@ resources:
             {"query":{"alertRuleType":{"$ne":"abnormal"}},"sort":[{"key":"ctime","order":-1}],"monitorResourceName":"HOST",
              "enabled":<启用状态筛选，不筛就不给>,"name":<关键字>,"page":1,"pageSize":20,
              "fields":["name","cmdb_instances_strategies","alert_condition_strategies","alert_notify_strategies","priority","enabled","instanceId","ctime","appSystemId","serviceSetId"]}
-          不带任何条件（body 只有 page / pageSize）时返回全部规则的全文。实测 2026-12-31（172.30.0.232）：页面的请求体 + monitorResourceName=HOST
-          → total 2（页面上建的一条、积木导入的一条）；monitorResourceName 为空的积木规则在被补上之前不在返回里。
+          实测 2026-12-31（172.30.0.232）：页面的请求体 + monitorResourceName=HOST → total 2（页面上建的一条、积木导入的一条）；
+          monitorResourceName 为空的积木规则在被补上之前不在返回里。
+          🔴返回结果还按「监控资源配置」（CMDB 模型 _RES_MONITOR_CONFIG）过滤：只有模型登记在这份配置里的规则才在返回里。
+          同日第二批实测：导入 12 条生成的规则后平台上共 13 条，body 只给 page / pageSize 时返回 7 条——所在的 6 个模型 HOST、IBMMQ@ONEMODEL、SWITCH@ONEMODEL、
+          STORAGE@ONEMODEL、PHYSICAL_SERVER@ONEMODEL、ROUTER@ONEMODEL 全在配置里；BES 两个实例模型、ORACLE@ONEMODEL、CLOUD_PROVIDER@ONEMODEL、
+          FIBERCHANNEL_SWITCH@ONEMODEL、LOADBALANCER@ONEMODEL 不在，它们的 6 条规则不在返回里。旧接口 search 13 条都在；规则详情、策略绑定都正常。
+          事件中心后端源码不在本地，「按这份配置过滤」是与配置逐个对出来的结论。
+          查配置：object_instance search _RES_MONITOR_CONFIG（字段只要 instanceId / objectId / relatedObjects / isOtherResourceMonitor；多要 name、enable 这类不存在的属性会被接口拒掉）。
+          请求体的 fields 里不要 isSystemRule（不是 ALERT_RULE 的属性，带了返回 500）。
         method: POST
         path: /api/v2/alert-rule/alert-rule/search
         params:
