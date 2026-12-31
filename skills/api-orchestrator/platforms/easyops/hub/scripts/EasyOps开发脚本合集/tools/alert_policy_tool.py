@@ -36,8 +36,8 @@ u"""EasyOps 工具：告警策略积木导入。
         interval: 60             # 告警收敛（分钟），0 不收敛
         event_template: |        # 事件信息模板；不写 = 平台默认「指标名: 值 方向 阈值」
           {{metricName}} 为 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}
-        recover_template: |      # 告警解除信息模板
-          {{metricName}} 为 {{metricValue}}，不{{metricDirection}} 阈值 {{metricThreshold}}
+        recover_template: |      # 告警解除信息模板：写法与事件信息模板相同——解除时方向词自动变成「不大于 / 不小于」
+          {{metricName}} 为 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}，已恢复
         suggestion: |            # 告警处理建议（纯文本，显示在事件详情里）
           1. 登录设备，查看 CPU 占用最高的进程
         conditions:
@@ -64,6 +64,19 @@ u"""EasyOps 工具：告警策略积木导入。
             comparator: eq
             value: system_memory_actual_used_pct
         metrics: [system_memory_total, system_memory_actual_used_bytes]
+
+        ---
+        #==== 资源信息丰富：告警带出操作系统类型与所属系统名称 ====
+        type: resource
+        name: 主机-操作系统与所属系统
+        object_id: HOST          # 模型级：同一个模型上的套件共用
+        fields:                  # 每项 = id（丰富出来的告警维度 ID，通知模板里 alertDims|mvalue:'<id>' 取）+ path（取值路径）
+          - id: osSystem
+            path: osSystem      # 实例自身的属性
+            label: 操作系统类型
+          - id: systemName
+            path: serviceSets.system.name   # 关系路径：主机.服务集.系统.名称
+            label: 所属系统
 
         ---
         #==== 通知策略：主机告警通知给所属系统的运维负责人 ====
@@ -194,7 +207,7 @@ else:
         pass
 
 TOOL_NAME = u'告警策略积木导入'
-TOOL_VERSION = '1.0.1'
+TOOL_VERSION = '1.0.5'
 HOST_HEADER = 'admin.easyops.local'
 PORTS = {'cmdb': 8079, 'event': 12006, 'alert': 8131}
 CONTRACT_PREFIX = 'easyops.api.event_center.alert_rule.'
@@ -270,7 +283,7 @@ TYPE_ALIASES = OrderedDict([
     ('target', 'target'), (u'监控目标', 'target'),
     ('condition', 'condition'), (u'告警条件', 'condition'),
     ('enrich', 'fill'), (u'指标丰富', 'fill'),
-    ('resource', 'resource'), (u'resource_fill', 'resource'), (u'资源信息丰富', 'resource'),
+    ('resource', 'fill'), (u'resource_fill', 'fill'), (u'资源信息丰富', 'fill'),
     ('notify', 'notify'), (u'通知策略', 'notify'),
     ('notify_group', 'notify_group'), (u'通知组', 'notify_group'),
     ('rule', 'rule'), (u'规则', 'rule'), (u'告警规则', 'rule'),
@@ -307,7 +320,7 @@ DIFF_PARAMS = OrderedDict([('offset', 0), ('window', 8)])      # 突增突降 / 
 OPTIONAL_KEYS = {
     'notify_group': ('description',),
     'target': ('description', 'app_system_id', 'service_set_id'),
-    'condition': ('description', 'effective_time',),
+    'condition': ('description', 'effective_time', 'event_template', 'recover_template', 'suggestion'),   # 后三个：不写时新建用平台默认、更新保留平台现状
     'fill': ('description',),
     'notify': ('description', 'effective_time', 'subject_template', 'content_template', 'recover_subject_template', 'recover_content_template'),
     'rule': ('description', 'priority', 'enabled'),
@@ -1185,8 +1198,10 @@ def _normalize_condition(doc, piece, where):
     if piece['event_filter'] == 'query' and not piece['event_filter_conditions']:
         raise PieceError(u'event_filter 是 query 时要写过滤条件', where, u'写 filter 列表：- key: metricName')
     for key, label in (('event_template', u'事件信息模板'), ('recover_template', u'告警解除信息模板')):
-        piece[key] = _text_field(doc, key, where)
-    piece['suggestion'] = _text_field(doc, 'suggestion', where)
+        if doc.get(key) is not None:          # 可选键：不写时新建用平台默认、更新保留平台现状（1.0.2 及之前不写会把平台上的模板清空）
+            piece[key] = _text_field(doc, key, where)
+    if doc.get('suggestion') is not None:
+        piece['suggestion'] = _text_field(doc, 'suggestion', where)
     raw = _list_field(doc, 'conditions', where, required=True) or []
     piece['conditions'] = [_condition(item, piece['operator'], where) for item in raw]
     if not piece['conditions']:
@@ -1200,7 +1215,7 @@ def _normalize_condition(doc, piece, where):
             raise PieceError(u'and 条件里各条件的告警等级不一致', where, u'and 的每个等级要求全部条件同时成立，各条件要写相同的等级')
     piece['_warnings'] = []
     for key, label in (('event_template', u'事件信息模板'), ('recover_template', u'告警解除信息模板')):
-        piece['_warnings'].extend(_check_template(piece[key], label, EVENT_TEMPLATE_VARS, where))
+        piece['_warnings'].extend(_check_template(piece.get(key) or u'', label, EVENT_TEMPLATE_VARS, where))
     blank = [u'%s 的 %s' % (item['metric'], t['level']) for item in piece['conditions'] for t in item['thresholds']
               if t['value'] is None and item['comparator'] not in EMPTY_COMPARATORS]
     if blank:
@@ -1344,16 +1359,20 @@ def normalize_piece(index, title, line0, doc):
             continue
         if key == 'effective_time':
             piece[key] = _effective_time(doc, where)
-        elif key in ('priority', 'enabled'):
-            continue                      # 规则的这两个键在 _normalize_rule 里按类型读
+        elif key == 'priority':
+            continue                      # 规则的 priority 在 _normalize_rule 里按数字读
+        elif kind == 'condition' and key in ('event_template', 'recover_template', 'suggestion'):
+            continue                      # 多行文本，_normalize_condition 原样读（这里读会去掉首尾空白）
         else:
-            piece[key] = _plain(_pyvalue(doc[key]))
+            piece[key] = _plain(_pyvalue(doc[key]))     # enabled 在这里读成 true / false，_normalize_rule 再校验类型
     NORMALIZERS[kind](doc, piece, where)
     ordered = OrderedDict([(u'kind', kind)] + [(key, piece[key]) for key in piece.keys() if key in META_KEYS])
+    order_keys = RESOURCE_FIELDS if (kind == u'fill' and piece['type'] == u'resource') else FIELD_ORDER[kind]
     for key in OPTIONAL_KEYS[kind]:
-        if key in piece and key not in ordered:
+        # 不在 order_keys 里的可选键（说明、生效时间…）排在前面；同时在 order_keys 里的（如条件的事件模板）按 order_keys 的顺序放
+        if key in piece and key not in ordered and key not in order_keys:
             ordered[key] = piece[key]
-    for key in (RESOURCE_FIELDS if kind == u'fill' and piece['type'] == u'resource' else FIELD_ORDER[kind]):
+    for key in order_keys:
         if key not in piece:
             continue
         ordered[key] = piece[key]
@@ -1368,7 +1387,7 @@ def fields_for_render(piece):
     kind = piece['kind']
     fields = OrderedDict()
     for key, value in piece.items():
-        if key in ('kind', '_warnings', '_notes', 'index') or (key in OFFLINE_KEYS and not value):
+        if key.startswith('_') or key in ('kind', '_warnings', '_notes', 'index') or (key in OFFLINE_KEYS and not value):
             continue
         if key in RENDER_DEFAULTS[kind] and value == RENDER_DEFAULTS[kind][key]:
             continue
@@ -1453,7 +1472,8 @@ def build_body(piece, existing, group_ids):
                                                             ('values', [OrderedDict([('value', value), ('display_value', _text(value))])
                                                                         for value in dim['values']])]) for dim in cond['dims']]),
                                 ('detectWindow', 0), ('alertCount', 0), ('recoverCount', 0), ('comparators', []),
-                                ('type', cond['comparator'])])
+                                # 「且」策略页面上提交时条件项不带 type（比较器写在 andConditions 里）；「或」策略每项带
+                                ('type', None if is_and else cond['comparator'])])
             if not is_and:
                 item['detectWindow'], item['alertCount'], item['recoverCount'] = cond['window'], cond['count'], cond['recover']
                 item['comparators'] = [OrderedDict([('level', t['level']), ('type', cond['comparator']), ('threshold', t['value']),
@@ -1464,9 +1484,12 @@ def build_body(piece, existing, group_ids):
             multi.append(item)
         and_conditions = []
         if is_and:
+            # 每项带 _id =「模式__指标名」：页面上配「且」策略时提交前会给每项生成它（TplAlertRuleConditionStrategyFormV2.yaml:815），
+            # 这里照页面的结构写，和页面上配出来的策略保持一致
             for level in [t['level'] for t in piece['conditions'][0]['thresholds']]:
                 and_conditions.append(OrderedDict([('level', level), ('metrics', [
-                    OrderedDict([('name', cond['metric']), ('comparator', cond['comparator']), ('threshold', t['value']),
+                    OrderedDict([('_id', u'%s__%s' % (cond['mode'], cond['metric'])), ('name', cond['metric']), ('comparator', cond['comparator']),
+                                 ('threshold', t['value']),
                                  ('displayThreshold', t['value']), ('displayUnit', u''), ('unit', cond.get('unit') or u''),
                                  ('mode', u'static'), ('tolerance', 0), ('params', _params_list(cond['params']))])
                     for cond in piece['conditions'] for t in cond['thresholds'] if t['level'] == level])]))
@@ -1476,13 +1499,15 @@ def build_body(piece, existing, group_ids):
             ('conditionsOperator', piece['operator']), ('source', ex.get('source') or u''),
             ('eventFilterType', piece['event_filter']), ('eventFilterQuery', _keep_filters(piece, ex)),
             ('granularity', piece.get('granularity') if is_and else None),
-            ('templates', OrderedDict([('originContentTemplate', piece['event_template']),
-                                       ('originContentRecoverTemplate', piece['recover_template'])])),
+            ('templates', OrderedDict([('originContentTemplate', piece.get('event_template') if piece.get('event_template') is not None
+                                        else ((ex.get('templates') or {}).get('originContentTemplate') or u'')),
+                                       ('originContentRecoverTemplate', piece.get('recover_template') if piece.get('recover_template') is not None
+                                        else ((ex.get('templates') or {}).get('originContentRecoverTemplate') or u''))])),
             ('upgradeCondition', ex.get('upgradeCondition') or {'enable': False}),
             ('effectiveTime', _effective_body(piece, ex)), ('multiConditions', multi),
             ('alertCount', piece.get('count', 0)),
             ('detectWindow', piece.get('window', 0)), ('recoverCount', piece.get('recover', 0)),
-            ('andConditions', and_conditions), ('suggestion', piece['suggestion']),
+            ('andConditions', and_conditions), ('suggestion', piece['suggestion'] if piece.get('suggestion') is not None else (ex.get('suggestion') or u'')),
             ('blockTime', ex.get('blockTime') or {})]))
     elif kind == 'fill':
         body.update(OrderedDict([('description', description), ('eventFilterType', piece['event_filter']),
@@ -1531,7 +1556,9 @@ def build_body(piece, existing, group_ids):
     elif kind == 'rule':
         refs = piece.get('_refs') or []
         body = OrderedDict([('name', name), ('objectId', object_id),
-                            ('monitorResourceName', ex.get('monitorResourceName') or u''),
+                            # 「适用资源对象」：页面表单里是必填项，值就是模型 ID。告警规则列表按它筛选——为空的规则在列表页看不到
+                            # （1.0.3 及之前用积木新建的规则就是空的），所以新建时写模型 ID，更新时保留平台上已有的值
+                            ('monitorResourceName', ex.get('monitorResourceName') or object_id),
                             ('enabled', piece['enabled'] if piece.get('enabled') is not None else bool(ex.get('enabled'))),
                             ('priority', piece.get('priority') if piece.get('priority') is not None else (ex.get('priority') if ex else -1)),
                             ('description', description if description is not None else (ex.get('description') or u'')),
@@ -1683,6 +1710,7 @@ def extract_piece(kind, obj, names):
         piece['users'] = [_text(x) for x in (obj.get('extendReceivers') or [])]
         piece['groups'] = [_text(x) for x in (obj.get('extendReceiverGroups') or [])]
     elif kind == 'rule':
+        piece['_monitor_resource_name'] = obj.get('monitorResourceName') or u''     # 内部键：比较时用（见 piece_diffs），不渲染
         for relation, key, ref_kind in RULE_RELATIONS:
             if key is None:
                 continue
@@ -1717,11 +1745,21 @@ def piece_title(piece):
 
 def piece_diffs(new, old):
     u"""新积木（文本）与平台上同名积木的差异（最多列 8 条）。只比新积木写了的内容。"""
+    if new['kind'] == 'rule' and (old.get('_monitor_resource_name') or u'') != new['object_id']:
+        # 平台上的「适用资源对象」与模型不一致或是空的：算差异（积木不表达这个键，但列表页按它筛选，导入时要补上）
+        return [u'monitorResourceName（适用资源对象）：%s → %s（告警规则列表按它筛选，为空时这条规则在列表页看不到）'
+                % (_brief(old.get('_monitor_resource_name')) , new['object_id'])]
     left = _strip_meta(new)
     right = _strip_meta(old)
     for key in OPTIONAL_KEYS[new['kind']]:
         if key not in left and key in right:
             del right[key]
+    if new['kind'] == 'condition':
+        # 条件项的 unit 只用于回显：积木里没写时更新会保留平台上的单位，比较时也不要算差异（否则每次导入都多一次没有实际变化的「更新」）
+        old_items = right.get('conditions') or []
+        for index, item in enumerate(left.get('conditions') or []):
+            if not item.get('unit') and index < len(old_items):
+                old_items[index]['unit'] = u''
     # 规则里绑定的策略、通知配置里的通知人：按集合比（平台存储的顺序没有意义）
     if new['kind'] == 'rule':
         for key in ('targets', 'conditions', 'enrich', 'notifies'):

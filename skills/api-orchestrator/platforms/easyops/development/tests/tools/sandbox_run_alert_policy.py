@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 u"""平台真跑：在目标环境的 agent 沙箱（Python 2.7）里执行已导入的「告警策略积木导入」工具。
 
-流程：预览（E2E_ 前缀的 6 个积木）→ 导入 → 再预览（应当全部不变）→ 导出（HOST）→ 文本有错（退出码 2，不写入）
+流程：预览（E2E_ 前缀的 7 个积木，含指标丰富与资源信息丰富各一个）→ 导入 → 再预览（应当全部不变）→ 导出（HOST）→ 文本有错（退出码 2，不写入）
 → 从开发机把 E2E_ 对象删干净并回读确认。
 沙箱里的地址与组织号由工具自己从 agent 配置文件里取（这正是要验证的）；清理走开发机直连。
 
@@ -102,18 +102,18 @@ def main():
 
     status, code, out = run_tool(u'沙箱预览', {'action': u'预览', 'policies': e2e.PIECES, 'object_id': u'', 'overwrite': u'是'})
     check(u'沙箱预览：执行成功、退出码 0', status == 'success' and code == 0, (status, code))
-    check(u'沙箱预览：6 个都是新建', u'将新建 6' in out.get('summary', u'') and u'错误 0' in out.get('summary', u''), out.get('summary'))
+    check(u'沙箱预览：7 个都是新建', u'将新建 7' in out.get('summary', u'') and u'错误 0' in out.get('summary', u''), out.get('summary'))
 
     status, code, out = run_tool(u'沙箱导入', {'action': u'导入', 'policies': e2e.PIECES, 'object_id': u'', 'overwrite': u'是'})
     check(u'沙箱导入：执行成功、退出码 0', status == 'success' and code == 0, (status, code))
-    check(u'沙箱导入：6 个新建', u'新建 6' in out.get('summary', u'') and u'不变 0' in out.get('summary', u''), out.get('summary'))
+    check(u'沙箱导入：7 个新建', u'新建 7' in out.get('summary', u'') and u'不变 0' in out.get('summary', u''), out.get('summary'))
 
     status, code, out = run_tool(u'沙箱再预览', {'action': u'预览', 'policies': e2e.PIECES, 'object_id': u'', 'overwrite': u'是'})
-    check(u'沙箱再预览：全部不变（幂等）', status == 'success' and u'不变 6' in out.get('summary', u'') and u'更新 0' in out.get('summary', u''), out.get('summary'))
+    check(u'沙箱再预览：全部不变（幂等）', status == 'success' and u'不变 7' in out.get('summary', u'') and u'更新 0' in out.get('summary', u''), out.get('summary'))
 
     status, code, out = run_tool(u'沙箱导出', {'action': u'导出', 'policies': u'', 'object_id': u'HOST', 'overwrite': u'是'})
     check(u'沙箱导出（HOST）：执行成功', status == 'success' and code == 0, (status, code))
-    check(u'沙箱导出：导出的积木里有 E2E 的 6 个', out.get('exported', u'').count(u'name: E2E_') == 6, out.get('summary'))
+    check(u'沙箱导出：导出的积木里有 E2E 的 7 个', out.get('exported', u'').count(u'name: E2E_') == 7, out.get('summary'))
 
     status, code, out = run_tool(u'沙箱预览（文本有错）', {'action': u'预览', 'policies': e2e.PIECES + u'\n---\ntype: condition\nname: 坏的\nobject_id: HOST\nconditions:\n  - metric: a\n    comparator: bigger\n    thresholds: [info=60]\n', 'object_id': u'', 'overwrite': u'是'})
     check(u'沙箱预览（文本有错）：退出码 2，不写入，给出位置与改法', code == 2 and u'没有写入任何数据' in out.get('summary', u'') and u'取值不对' in out.get('report', u''), (status, code, out.get('summary')))

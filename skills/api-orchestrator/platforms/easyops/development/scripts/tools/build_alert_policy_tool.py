@@ -2,11 +2,11 @@
 u"""构建「告警策略积木导入」工具的离线导入包（.tool.tar.gz）。
 
 用法:
-  python3 build_alert_policy_tool.py [--version 1.0.1] [--version-id <32位hex>] [--stamp 时间戳] [--output <包路径>]
+  python3 build_alert_policy_tool.py [--version <版本名>] [--version-id <32位hex>] [--stamp 时间戳] [--output <包路径>]
   python3 build_alert_policy_tool.py --check-only [--output <包路径>]     # 只自检已有包，不构建
 
 选项:
-  --version       版本名（写入 config.vName），默认 1.0.1；须与脚本里的 TOOL_VERSION 一致
+  --version       版本名（写入 config.vName），不传 = 工具源码里的 TOOL_VERSION；两者必须一致
   --version-id    32 位小写 hex 的版本 ID；不传则按 md5(用途-版本-时间戳) 生成
   --stamp         构建时间戳（dat.version.name 与 tar 成员时间）；不传取当前时间。同一组 --version-id / --stamp 重建逐字节相同
   --output        输出包路径，默认 hub/tools/工具_告警策略积木导入_<版本>.tool.tar.gz
@@ -53,7 +53,18 @@ TOOL_NAME = u'告警策略积木导入'
 TOOL_ID = hashlib.md5(b'alert-policy-pieces-import-tool').hexdigest()   # 工具的 toolId（= packageId），首次导入后不可变
 TOOL_CATEGORY = 'CMDB.监控'               # 工具分类，与「批量关闭告警」「消息订阅通知」同组；分类不存在时平台会新建
 MEMBERS = ['._easyPackageConfig.dat', 'config', 'script']
-DEFAULT_VERSION = '1.0.1'
+
+
+def source_version():
+    u"""版本名以工具源码里的 TOOL_VERSION 为准（只在那里维护一份）。"""
+    with io.open(SOURCE, encoding='utf-8') as stream:
+        found = re.search(r"^TOOL_VERSION = '([^']+)'", stream.read(), re.M)
+    if not found:
+        raise SystemExit(u'工具源码里没有 TOOL_VERSION：%s' % SOURCE)
+    return found.group(1)
+
+
+DEFAULT_VERSION = source_version()
 INPUT_NAMES = ['action', 'policies', 'object_id', 'overwrite']
 
 # 包元信息骨架（字段与平台导出的工具包一致）。memo / version.name / version.versionId 在构建时填。
@@ -82,6 +93,14 @@ PACKAGE_MEMO = (
     u'并可按名称把它们组合成告警规则。先选「预览」看每个积木会新建 / 不变 / 更新，再选「导入」；'
     u'按「模型 + 名称」去重，重复导入不会产生重复策略；不删除任何策略。沙箱运行。')
 DEFAULT_VDESC = (
+    u'1.0.5：「且」策略的结构与页面上配出来的一致（每个指标带 _id、条件项不带 type）；积木里没写指标单位时不再把平台上的单位算成差异'
+    u'（原来每次导入都会多一次没有实际变化的「更新」）。'
+    u'1.0.4：用积木新建的规则补上「适用资源对象」（= 模型 ID）。告警规则列表页按它筛选，1.0.3 及之前新建的规则这个字段是空的，'
+    u'在列表页看不到（编辑页按 ID 能打开）；重新导入一次即可补上。'
+    u'1.0.3：规则积木里写 enabled: true / false 现在生效了（原来写了不生效：新建的规则总是不启用、已启用的停不掉）；'
+    u'告警条件积木不写事件模板 / 解除模板 / 处理建议时，更新已有策略不再把平台上的这三样清空（和生效时间一样保留平台现状）。'
+    u'1.0.2：资源信息丰富积木（type: resource / 资源信息丰富）可以导入了——原来这类积木一导入就出错（内部类型名映射写错）；'
+    u'帮助里的解除信息模板示例改成正确写法，并补了资源信息丰富的写法示例。'
     u'1.0.1：文本有错时「报告」指向出错的那一段（原来没有块头的一段会沿用上一段的标题）；去掉 Python 2 下的一条 UnicodeWarning。'
     u'1.0.0：积木文本直接粘贴（可粘多段，用 --- 分隔），不需要上传文件。预览不写数据；导入走事件中心与告警服务自己的接口，'
     u'新建的规则不启用；更新已有策略时只改积木写了的内容。阈值写指标自身单位的值。')

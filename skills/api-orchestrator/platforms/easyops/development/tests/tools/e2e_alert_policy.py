@@ -4,14 +4,14 @@
 
 做什么（按顺序，全部走工具的真实入口）：
   1. 导出：把目标环境里资源模型为 HOST 的已有策略导出成积木文本（只读）；
-  2. 预览：一段带 E2E_ 前缀的积木（通知组 / 监控目标 / 告警条件 / 指标丰富 / 通知策略 / 规则各一个），断言全部是「新建」、退出码 0；
-  3. 导入：断言 6 个全部新建；回读平台，核对实例存在与关键字段；
+  2. 预览：一段带 E2E_ 前缀的积木（通知组 / 监控目标 / 告警条件 / 指标丰富 / 资源信息丰富 / 通知策略 / 规则各一个），断言全部是「新建」、退出码 0；
+  3. 导入：断言 7 个全部新建；回读平台，核对实例存在与关键字段；
   4. 再预览：全部「不变」（幂等）；
   5. 改阈值再导入：只有告警条件是「更新」，回读阈值已变；
   6. 把 E2E 的积木从平台导出，再预览：全部「不变」（导出的文本可以原样导回去）；
   7. 清理：删除 E2E 建的规则、策略、通知组，回读确认已不存在，原有的策略实例一个不少。
 
-会写入目标环境：6 个带 E2E_ 前缀的对象（新建的规则不启用），验证完删除。
+会写入目标环境：7 个带 E2E_ 前缀的对象（新建的规则不启用），验证完删除。
 不会碰：任何不带 E2E_ 前缀的对象。
 
 用法：
@@ -85,6 +85,19 @@ filter:
 metrics: [system_memory_total, system_memory_actual_used_bytes]
 
 ---
+#==== 资源信息丰富：E2E 告警带出操作系统类型与所属系统 ====
+type: resource
+name: E2E_丰富-主机系统
+object_id: HOST
+fields:
+  - id: osSystem
+    path: osSystem
+    label: 操作系统类型
+  - id: systemName
+    path: serviceSets.system.name
+    label: 所属系统
+
+---
 #==== 通知策略：E2E 通知系统运维负责人 ====
 type: notify
 name: E2E_通知-系统运维负责人
@@ -111,7 +124,7 @@ priority: 50
 enabled: false
 targets: [E2E_监控目标-HOST agent正常]
 conditions: [E2E_条件-内存使用率]
-enrich: [E2E_丰富-内存告警]
+enrich: [E2E_丰富-内存告警, E2E_丰富-主机系统]
 notifies: [E2E_通知-系统运维负责人]
 '''
 CONDITION_NAME = u'E2E_条件-内存使用率'
@@ -167,6 +180,15 @@ class E2E(object):
         assert len(rows) == 1, u'%s 里名为「%s」的有 %d 个' % (kind, name, len(rows))
         return rows[0]
 
+    def rule_page_query(self, monitor_resource_name):
+        u"""照列表页的请求体调列表接口（SearchAlertRulesV2），返回列表里的规则名。"""
+        body = {'query': {'alertRuleType': {'$ne': 'abnormal'}}, 'sort': [{'key': 'ctime', 'order': -1}],
+                'monitorResourceName': monitor_resource_name, 'name': None, 'metric': None, 'dimFilter': '', 'effectiveTimeFilter': None,
+                'instanceId': None, 'page': 1, 'pageSize': 50,
+                'fields': ['name', 'instanceId', 'enabled']}
+        data = self.tool._http('event', 'POST', '/api/v2/alert-rule/alert-rule/search', body, 'SearchAlertRulesV2')      # 工具的 _http 会自动加上 easyops.api.event_center.alert_rule. 前缀
+        return [self.tool._text(row.get('name')) for row in ((data.get('data') or {}).get('list') or [])]
+
     def clean(self):
         for row in self.rows('rule'):
             self.tool._http('event', 'DELETE', '/api/v1/alert-rule/alert-rule/' + row['instanceId'], None, 'DeleteAlertRule')
@@ -200,19 +222,23 @@ def main():
     def s1():
         code, summary, _report, exported = e2e.run('导出', '', '--object-id', 'HOST')
         assert code == 0, summary
-        assert u'#==== 告警规则：' in exported and u'type: target' in exported, exported[:600]
         io.open(os.path.join(WORK, 'exported-HOST.txt'), 'w', encoding='utf-8').write(exported)
-        CHECKS.append(u'导出（%s）' % summary.split(u'（', 1)[1].rstrip(u'）'))
+        if exported.strip():                      # 目标环境里这个模型有策略：导出的文本里有监控目标，各段带块头
+            assert u'#==== 告警规则：' in exported and u'type: target' in exported, exported[:600]
+            CHECKS.append(u'导出（%s）' % summary.split(u'（', 1)[1].rstrip(u'）'))
+        else:                                     # 目标环境里这个模型没有任何策略：导出为空，也是对的
+            assert u'没有模型' in summary, summary
+            CHECKS.append(u'导出：目标环境里 HOST 还没有策略，导出为空')
 
     def s2():
         left = sum([len(e2e.rows(kind)) for kind in e2e.KINDS])
         assert left == 0, u'目标环境里已经有 %d 个 %s 开头的对象，先清理再跑' % (left, PREFIX)
         code, summary, report, _ = e2e.run('预览', PIECES)
-        assert code == 0 and u'错误 0' in summary and u'将新建 6' in summary, summary + u'\n' + report
+        assert code == 0 and u'错误 0' in summary and u'将新建 7' in summary, summary + u'\n' + report
 
     def s3():
         code, summary, report, _ = e2e.run('导入', PIECES)
-        assert code == 0 and u'新建 6' in summary and u'不变 0' in summary, summary + u'\n' + report
+        assert code == 0 and u'新建 7' in summary and u'不变 0' in summary, summary + u'\n' + report
         target = e2e.one('target', u'E2E_监控目标-HOST agent正常')
         assert target['instances']['type'] == 'search' and target['instances']['query'] == {'_agentStatus': u'正常'}, target['instances']
         condition = e2e.one('condition', CONDITION_NAME)
@@ -225,6 +251,10 @@ def main():
         fill = e2e.one('fill', u'E2E_丰富-内存告警')
         assert fill['fillType'] == 'metric' and [m['metricName'] for m in fill['metrics']] == ['system_memory_total', 'system_memory_actual_used_bytes']
         assert fill['match']['filter']['conditionGroup'][0]['conditionList'][0]['value'] == 'system_memory_actual_used_pct'
+        resource = e2e.one('fill', u'E2E_丰富-主机系统')
+        assert resource['fillType'] == 'resourceInfo' and resource.get('metrics') in (None, []), dict((k, resource.get(k)) for k in ('fillType', 'metrics', 'fields'))
+        assert [(f['id'], f['key'], f['label']) for f in resource['fields']] == [
+            ('osSystem', 'osSystem', u'操作系统类型'), ('systemName', 'serviceSets.system.name', u'所属系统')], resource.get('fields')
         group = e2e.one('notify_group', u'E2E_通知组-主机负责人')
         assert group['receiverFields'] == ['owner'] and group['objectId'] == 'HOST'
         notify = e2e.one('notify', u'E2E_通知-系统运维负责人')
@@ -234,22 +264,29 @@ def main():
         assert notify['templates']['contentTemplate'].startswith(u'{{time|'), notify['templates']
         rule = e2e.one('rule', u'E2E_规则-主机告警')
         assert rule['enabled'] is False and rule['priority'] == 50
+        # 「适用资源对象」= 模型 ID：告警规则列表页按它筛选，为空的规则在列表里看不到（1.0.3 及之前用积木新建的规则就是空的）
+        assert rule.get('monitorResourceName') == 'HOST', dict((k, rule.get(k)) for k in ('monitorResourceName', 'objectId'))
+        # 用列表页的原始查询条件（前端 Pages/AlertRule/AlertRule/AlertRule/route.yaml 表格数据源）查一次：这条规则要出现在列表里
+        listed = e2e.rule_page_query('HOST')
+        assert u'E2E_规则-主机告警' in listed, listed
         ids = dict((kind, e2e.one(kind, name)['instanceId']) for kind, name in (
-            ('target', u'E2E_监控目标-HOST agent正常'), ('condition', CONDITION_NAME), ('fill', u'E2E_丰富-内存告警'),
-            ('notify', u'E2E_通知-系统运维负责人')))
+            ('target', u'E2E_监控目标-HOST agent正常'), ('condition', CONDITION_NAME), ('notify', u'E2E_通知-系统运维负责人')))
         for relation, kind in (('cmdb_instances_strategies', 'target'), ('alert_condition_strategies', 'condition'),
-                               ('alert_metric_fill_strategies', 'fill'), ('alert_notify_strategies', 'notify')):
+                               ('alert_notify_strategies', 'notify')):
             assert [x['instanceId'] for x in rule[relation]] == [ids[kind]], (relation, rule[relation])
-        CHECKS.append(u'导入后回读：监控目标 / 告警条件 / 指标丰富 / 通知组 / 通知策略 / 规则的绑定关系都对')
+        # 规则上绑了两个丰富策略（指标丰富、资源信息丰富），顺序与积木里写的一致
+        fill_ids = [e2e.one('fill', name)['instanceId'] for name in (u'E2E_丰富-内存告警', u'E2E_丰富-主机系统')]
+        assert [x['instanceId'] for x in rule['alert_metric_fill_strategies']] == fill_ids, rule.get('alert_metric_fill_strategies')
+        CHECKS.append(u'导入后回读：监控目标 / 告警条件 / 指标丰富 / 资源信息丰富 / 通知组 / 通知策略 / 规则的绑定关系都对')
 
     def s4():
         code, summary, report, _ = e2e.run('预览', PIECES)
-        assert code == 0 and u'将新建 0、更新 0、不变 6' in summary, summary + u'\n' + report
+        assert code == 0 and u'将新建 0、更新 0、不变 7' in summary, summary + u'\n' + report
 
     def s5():
         changed = PIECES.replace(u'thresholds: [info=0.6, warning=0.7, critical=0.9]', u'thresholds: [info=0.6, warning=0.75, critical=0.9]')
         code, summary, report, _ = e2e.run('导入', changed)
-        assert code == 0 and u'新建 0、更新 1、不变 5' in summary and (CONDITION_NAME in report), summary + u'\n' + report
+        assert code == 0 and u'新建 0、更新 1、不变 6' in summary and (CONDITION_NAME in report), summary + u'\n' + report
         comparators = dict([(c['level'], c['threshold']) for c in e2e.one('condition', CONDITION_NAME)['multiConditions'][0]['comparators']])
         assert comparators['warning'] == 0.75, comparators
         code, summary, _report, _ = e2e.run('预览', PIECES)
@@ -262,10 +299,10 @@ def main():
         assert code == 0
         blocks = [u'#==== ' + block for block in exported.split(u'#==== ')[1:] if u'name: ' + PREFIX in block]
         mine = u''.join([block if block.endswith(u'\n') else block + u'\n' for block in blocks])
-        assert mine.count(u'#====') == 6, mine[:400]
+        assert mine.count(u'#====') == 7, mine[:400]
         io.open(os.path.join(WORK, 'exported-E2E.txt'), 'w', encoding='utf-8').write(mine)
         code, summary, report, _ = e2e.run('预览', mine)
-        assert code == 0 and u'不变 6' in summary and u'更新 0' in summary, summary + u'\n' + report
+        assert code == 0 and u'不变 7' in summary and u'更新 0' in summary, summary + u'\n' + report
 
     def s6b():
         u"""积木分几个文件导入：先导策略，再单独导一段规则——规则引用的是平台上已有的策略，不在这一段文本里。"""
@@ -288,14 +325,14 @@ def main():
         code, summary, report, _ = e2e.run('预览', u'type: notify\nname: x\nobject_id: HOST\nconfigs:\n  - level: warning\n    methods: [email]\n    groups: [不存在的通知组]\n')
         assert code == 2 and u'错误 1' in summary and u'不存在' in report, summary + u'\n' + report
         before = e2e.snapshot()
-        assert sum([len(e2e.rows(kind)) for kind in e2e.KINDS]) == 6
+        assert sum([len(e2e.rows(kind)) for kind in e2e.KINDS]) == 7
         if not args.keep:
             e2e.clean()
         after = e2e.snapshot()
         assert before == after, u'清理前后的原有对象不一致'
 
     step('1. 导出目标环境已有的策略（只读）', s1)
-    step('2. 预览：6 个积木全部是新建', s2)
+    step('2. 预览：7 个积木全部是新建', s2)
     step('3. 导入并回读', s3)
     step('4. 再预览：全部不变', s4)
     step('5. 改阈值再导入：只更新告警条件', s5)
