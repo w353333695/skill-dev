@@ -120,6 +120,62 @@ resources:
           size_param: pageSize
           size: 1
 
+      # ---------- 列表（POST /api/v2/alert-rule/alert-rule/search）—— 页面「告警规则」列表表格的数据源 ----------
+      search_v2:
+        description: |-
+          告警规则列表（第二版）。前端告警规则列表页的表格用的就是它（Pages/AlertRule/AlertRule/AlertRule/route.yaml 的表格数据源，
+          SearchAlertRulesV2），每项是规则实例原样再加统计字段（alertCompressionRatio、alertEventCount…）。
+          🔴左侧「资源对象」菜单靠请求体的 monitorResourceName 筛选：规则上这个字段为空时在列表页看不到（编辑页按 ID 能打开）。
+          用积木新建的规则要确认「页面上看得到」时，按下面「页面的请求体」调一次（导入工具的端到端就这么验）。
+          页面的请求体（2026-12-31 照前端源码抄，232 实测返回与页面一致）：
+            {"query":{"alertRuleType":{"$ne":"abnormal"}},"sort":[{"key":"ctime","order":-1}],"monitorResourceName":"HOST",
+             "enabled":<启用状态筛选，不筛就不给>,"name":<关键字>,"page":1,"pageSize":20,
+             "fields":["name","cmdb_instances_strategies","alert_condition_strategies","alert_notify_strategies","priority","enabled","instanceId","ctime","appSystemId","serviceSetId"]}
+          不带任何条件（body 只有 page / pageSize）时返回全部规则的全文。实测 2026-12-31（172.30.0.232）：页面的请求体 + monitorResourceName=HOST
+          → total 2（页面上建的一条、积木导入的一条）；monitorResourceName 为空的积木规则在被补上之前不在返回里。
+        method: POST
+        path: /api/v2/alert-rule/alert-rule/search
+        params:
+          giraffe-contract-name: { in: header, type: string, required: true, description: "契约名：easyops.api.event_center.alert_rule.SearchAlertRulesV2（点号连接、不带版本；页面请求的是 @1.0.14，契约头里不带版本号）" }
+        body:
+          type: object
+          required: [page, pageSize]
+          description: "列表请求；除分页外都是可选的筛选条件，不给 = 不筛"
+          properties:
+            page:                 { type: integer, description: "页码，从 1 起（必填）" }
+            pageSize:             { type: integer, description: "每页条数（必填；页面用 20）" }
+            monitorResourceName:  { type: string, description: "资源对象（模型 ID，如 HOST）——左侧菜单选中的那一项；规则上这个字段为空的不匹配" }
+            enabled:              { type: boolean, description: "启用状态筛选；不给 = 全部" }
+            name:                 { type: string, description: "规则名称关键字" }
+            query:                { type: object, additional_properties: true, description: "附加条件；页面固定带 {\"alertRuleType\":{\"$ne\":\"abnormal\"}}（排除异常类规则）" }
+            sort:                 { type: array, items: { type: object, additional_properties: true }, description: "排序，页面用 [{key: ctime, order: -1}]" }
+            fields:               { type: array, items: { type: string }, description: "返回字段；页面只要名称、三类策略的绑定、优先级、启用状态等轻量字段" }
+            metric:               { type: string, description: "按指标筛选（页面的指标入口用）；未实测" }
+            dimFilter:            { type: string, description: "按告警维度筛选，形如 维度名:维度值；未实测" }
+            effectiveTimeFilter:  { type: string, description: "\"expired\" = 只看生效时间已过期的；未实测" }
+            instanceId:           { type: string, description: "只看这一条规则；未实测" }
+        response:
+          type: object
+          description: "{ code, codeExplain, error, data: { page, pageSize, total, list: [规则实例 + 统计字段] } }"
+          properties:
+            code: { type: integer, description: "0=成功" }
+            data:
+              type: object
+              properties:
+                total:    { type: integer, description: "符合条件的规则总数" }
+                page:     { type: integer, description: "页码（不带条件时可能没有这个键）" }
+                pageSize: { type: integer, description: "每页条数（驼峰）" }
+                list:
+                  type: array
+                  items: { type: object, additional_properties: true }
+        pagination:
+          type: offset
+          page_in: body
+          items_path: data.list
+          page_param: page
+          size_param: pageSize
+          size: 1
+
       # ---------- 详情（GET /api/v1/alert-rule/alert-rule/:instanceId）----------
       get:
         description: |-

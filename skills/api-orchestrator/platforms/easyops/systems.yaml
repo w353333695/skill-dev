@@ -1493,6 +1493,11 @@ systems:
         · alertDims.<key>: <值> → alertDimIndex.keyValue: "<key>=<值>"；appIds / serviceIds / clusterTypes /
           appSystemIds / businessIds 这五个例外，直接改成顶层同名字段；
         · metrics.name / metrics → metricNames。
+      processing_delay: |
+        当前告警（search_not_recover）里只有告警通道已经处理过的事件；评估引擎报出来的事件到入库、发通知之间可能有一段延迟。
+        2026-12-31 在 172.30.0.232 实测有一次积压约 45 分钟（11:24–12:04 产生的 12 条事件到 12:09 才集中处理；积压超过约 30 分钟的事件补处理时不再发通知），
+        原因没有查。判断办法：历史告警（monitor_event.search）里事件的 time 与 insertTime / processTime 差得很远就是积压。
+        验证「策略导入后会不会真的告警」时要把它和「没触发」分开，见 objects.yaml#api_behavior.alert_policy_firing_verification。
       filter_semantics: "服务端固定追加的过滤（isRecover / time / hasOrder）与各请求字段的行为全文见 objects.yaml#monitor_event_active.api_behavior，此处不复述。"
       gateway_paths: |
         用户抓包的前端网关路径（仅存档，未用 api-cli 验证）：
@@ -1603,8 +1608,9 @@ systems:
     capabilities:                            # resource.verb → 用途（编排挡据此判意图可达性）
       alert_rule:
         search:   "规则列表（POST 只读；body 的 page / pageSize 必填，query 是 CMDB 检索条件；返回实例原样，含七个关系字段里的策略全文）"
+        search_v2: "规则列表（第二版，POST 只读）——页面「告警规则」列表表格的数据源：按 monitorResourceName（资源对象 = 模型 ID）、enabled、name 筛选，每项带统计字段。核对「规则在页面列表里看得到」用它"
         get:      "规则详情：规则本体 + 七类策略全文（驼峰键）；要 monitor:configuration_access 与 ABAC 策略校验"
-        create:  "【写·实测】新建规则（name / objectId / priority 必填；name 全局唯一，重名 400「名称不能重复」）；新建的规则不启用；策略 ID 先各自 create"
+        create:  "【写·实测】新建规则（name / objectId / priority 必填；name 全局唯一，重名 400「名称不能重复」）；新建的规则不启用；策略 ID 先各自 create。🔴要带 monitorResourceName（页面表单里是必填项，值 = 模型 ID）：不带也能建成功，但列表页按它筛选，这条规则在列表里看不到"
         update:  "【写·实测】更新规则——整体提交（漏关系数组 → 500 表达式错误，给 [] 是解绑）；只改启用状态用 enable"
         delete:  "【写·实测】删除规则（不级联：策略实例留下成为孤立数据，要逐个走 alert_rule_strategy delete）"
         enable:  "【写·实测·不在写闸门里】启用 / 停用规则（body instanceId + enabled），只改 enabled 一个字段，同步规则状态给评估引擎"
@@ -1712,13 +1718,18 @@ systems:
           metricUnit / type / comparators / detectWindow / alertCount / recoverCount / mode 九个子字段，create 的映射丢掉 templates，
           update 原样提交后 CMDB 里也没有——「或」策略只能用策略级 templates。
         🔴通知策略 notifyConfigs 里给空数组的键不会存下来（回读只剩 level 与 receiverOwners: null）；判断「这一档不通知」要看 methods 键不存在或为空。
+        🔴建规则不带 monitorResourceName（适用资源对象）也能建成功，但告警规则列表页按它筛选，这条规则在列表里看不到、编辑页按 ID 能打开。
+        页面表单里它是必填项、值就是模型 ID；用积木导入的规则由工具自动带上（工具 1.0.4 起，之前的版本不带）。核对「页面上看得到」用 alert_rule search_v2
+        （按页面的请求体调，见清单里该操作的说明）。
         🔴api-cli 的写闸门只认 create / update / delete 三个动词名：enable / clone / 通用删除之外的两个（alert_rule enable、alert_rule clone）
           是写操作却不需要 --yes，脚本里要自己确认。
       rule_state_sync: |
         事件中心的写接口会把规则状态同步给评估引擎（metadata_center stream 的 POST /api/v1/alert-rule/states/upsert，
         03-business/02-hyperinsight/metadata_center/stream/route.go；评估引擎从 GET /api/v1/stream/alert/states 拉），
         直接写 CMDB 实例不会——要改策略就走这里的接口或导入工具，不要用通用实例导入去写 ALERT_RULE 与策略模型。
-        告警通道读规则有缓存，策略改完到生效有一段延迟。
+        告警通道读规则有缓存，策略改完到生效有一段延迟（时长是环境配置，232 上没有量到稳定值）。
+        另外告警通道处理事件本身也可能积压（232 上 2026-12-31 实测有一次约 45 分钟：评估引擎照常报了，当前告警列表里却看不到），
+        验证触发时要分清——见 objects.yaml#api_behavior.alert_policy_firing_verification。
       verified: |
         2026-12-31 在 172.30.0.232（org 18832008，用户 easyops）经本清单 run.sh 真调，脚本 development/tests/tools/e2e_event_center_api.py
         89 项通过：读接口全部（规则 search / get、七类策略 list / search、模板 list_resources）；监控目标 → 告警条件 → 通知策略 → 告警丰富

@@ -3933,10 +3933,15 @@ api_behavior:
         平台的唯一性也正是 objectId + name（规则是 name 全局）。所以积木名称在同一模型内不能重复，重复导入不会产生重复策略。
         引用（规则引用积木名、通知策略引用通知组名）按「类型 + 名称」找：同名多个时取模型相同的那个，仍有多个就报错不写。
       · 只改积木表达的字段（更新时 build_body 以平台现有实例为底）：监控目标保留 instances 里的附加字段（如 extraType）、extendPath、没写的 appSystemId / serviceSetId；
-        告警条件保留 version / source / 告警升级 upgradeCondition / 屏蔽时间 blockTime / 各档 displayUnit、指标显示名与单位，没写生效时间时保留平台现状，模板只写策略级；
-        通知策略四个模板里没写的沿用平台已有值；通知组路径的 label / path 沿用平台值；规则保留 monitorResourceName / disabledStrategies / whiteList / appSystemId / serviceSetId，
-        没写 enabled / priority 时保留平台现状，分组 / 屏蔽 / 抑制三类的绑定原样保留。这正好避开平台更新接口「整体提交、不传写空」的坑
+        告警条件保留 version / source / 告警升级 upgradeCondition / 屏蔽时间 blockTime / 各档 displayUnit、指标显示名与单位，没写生效时间 / 事件模板 / 解除模板 / 处理建议时保留平台现状
+        （工具 1.0.3 起；之前后三样不写会被清成空——文档早就这么承诺，实现是 2026-12-31 做逐键覆盖检查时才发现没做到），模板只写策略级；
+        通知策略四个模板里没写的沿用平台已有值；通知组路径的 label / path 沿用平台值；规则保留 disabledStrategies / whiteList / appSystemId / serviceSetId，
+        没写 enabled / priority 时保留平台现状（写了就生效，同样是 1.0.3 起），分组 / 屏蔽 / 抑制三类的绑定原样保留。这正好避开平台更新接口「整体提交、不传写空」的坑
         （objects.yaml#alert_rule.side_effects 等各对象的 update 条目）。
+      · 规则的「适用资源对象」monitorResourceName：新建时写模型 ID，更新时保留平台上已有的值、为空就补上（工具 1.0.4 起）。告警规则列表页
+        （easyops-event-center.yaml#alert_rule.search_v2）按它筛选——页面上新建规则时这是必填项、值就是模型 ID；用 1.0.3 及之前的工具导入的规则这个字段是空的，
+        在列表页看不到、编辑页按 ID 能打开。工具比较积木与平台现状时把「为空或与模型不一致」算作差异，所以重新导入一次就补上
+        （2026-12-31 在 232 上就是这样把「主机基础资源告警」补出来的，是用户在页面上先发现的：接口层回读全对，列表页就是没有）。
       · 平台存模板会去掉结尾换行：积木里「|」多行模板末尾的换行，写入平台再读回来就没有了；工具比较与导出时两边都不看结尾换行（diff_list 对字符串 rstrip('\n')），
         否则每次导入都会被判成「有变化」。
       · 先全部校验再写：解析与校验整段文本（不认识的键、枚举外的值、and 条件里同一指标出现两次、各条件等级不一致、模板括号 / 块标签不成对 → 报错，退出码 2，不写任何数据），
@@ -4006,5 +4011,31 @@ api_behavior:
         页面表单默认 detectWindow 3 / alertCount 3 / recoverCount 5（前端 Components/TplAlertRuleConditionStrategyFormV2.yaml:12-31）——导入时按积木写的值。
       · 「且」策略的事件信息 / 解除模板只用策略级 templates，上下文只有 metrics（map，键 = 指标显示名）；创建接口不会丢它（丢的是写在单个指标上的模板）。
         渲染出错时事件内容为空、不是错误文本（alert_channel/internal/event/action/metricthreshold/metricthreshold.go:1245-1248）。
-      · 实际触发与恢复行为没有实测（formats/alert-kit/alert-rule-template.yaml#unverified）：先启用规则、给一台测试设备的采集任务用新套件、把一个端口 shut down，
+      · 触发本身已实测（2026-12-31，172.30.0.232，阈值类的「且」策略带恒成立的陪跑指标：规则启用后下一个采集点报出来，抬高阈值后下一个采集点自动解除；
+        判断间隔写 0 也能触发；记录见 hub/alert-policy/README.md 的「八、验证记录」）。
+      · 端口状态「变化且不等于 up」这种 diff + 文本的「且」组合没有实测（formats/alert-kit/alert-rule-template.yaml#unverified）：先启用规则、给一台测试设备的采集任务用新套件、把一个端口 shut down，
         验证「变成 down 报一条、保持 down 不重复报、恢复 up 不报、一直 down 的端口不报」。
+  alert_policy_firing_verification:
+    rule: |
+      导入成功只说明平台上的数据和绑定关系对了；告警会不会真的触发、通知发不发给对的人，必须在目标环境上真实触发一遍来验证
+      （development/tests/tools/e2e_alert_firing.py：造验证用的关系数据 → 换成 1 个点触发 / 解除的参数并启用规则 → 等触发并逐项核对 → 抬高阈值 →
+      等自动解除并核对 → 落回交付参数并停用规则）。
+    how_to_tell: |
+      等不到告警时先分清是「没触发」还是「产生了但没被处理」，再动手改策略：
+        · 历史告警（easyops-alert-service.yaml#monitor_event.search，query 按规则 ID）里每条事件的 time 是评估引擎报出来的时刻，
+          insertTime / processTime 是告警通道处理的时刻；两者差很远就是告警通道积压。
+        · 「当前告警」（monitor_event.search_not_recover）里只有已经处理过的事件。
+        · 评估引擎对新启用 / 更新的规则在下一个采集点判断（System 默认采集任务 5 分钟一个点）。
+    facts_232: |
+      2026-12-31 在 172.30.0.232（org 18832008）真实触发「主机基础资源告警」（hub/alert-policy，三组条件：或 ×1、且 ×2）实测到的事实：
+        · 规则 11:14 启用后，「或」的 CPU 半分钟内报了（用最近一个点）；三组一起启用后，下一个采集点（约 4 分钟后）三组都报了。
+        · 「且」的两组在启用后第 2 个采集点（约 10 分钟后）首报——那时判断间隔是 0。
+        · 告警通道有一次积压约 45 分钟：11:24–12:04 产生的 12 条事件（含上面两条「且」的首报）到 12:09 才集中处理；
+          积压超过约 30 分钟的事件补处理时不再发通知（11:49 之后的事件发了，11:39 之前的没发）。原因没有查。
+          我因此把「没被处理」误判成「且策略不触发」，白做了四轮对照实验（改判断间隔、补结构字段、去掉陪跑指标、补单位）。
+        · 「且」策略解除时每项不带阈值；通知内容模板里的 metricName 对「且」策略取到的是同组别的指标；ruleName 在阈值告警的模板里为空。
+        · 等级显示名：warning「警告」、critical「紧急」（与按源码推断的「错误 / 严重」不同，见 formats/alert-kit/template-variables.yaml 的 level_display_names）。
+        · 通知只确认到事件上的通知记录是「已发送」、接收人解析正确（两条关系路径各找到一个人），没有从用户的站内信列表里核对。
+    lesson: |
+      排查「等不到告警」：先看历史告警里 time 与 insertTime 的差，再用一条页面上配的、真实触发过的同类策略做对照（克隆一份绑到规则上），
+      都正常了再去怀疑积木的结构。对照样本比逐项猜差异快得多。

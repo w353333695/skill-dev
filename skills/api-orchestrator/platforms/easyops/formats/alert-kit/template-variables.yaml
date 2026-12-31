@@ -91,6 +91,10 @@ event_template:
     「且」策略的上下文只有一个键 metrics（map，键 = 指标显示名；metricthreshold.go:1242-1244），每个值是事件的 metrics[] 的一项：
     {name, displayName, value, dims, dimDisplayNames, unit, mode, direction, thresholdComparator, thresholdValue, threshold, tolerance}。
     所以「且」策略的自定义模板要写成 {{ metrics|mvalue:'文件系统使用百分比'|mvalue:'value' }}（232 样例「磁盘故意告警」的写法：按显示名取 map、再取 value）。
+    232 实测（2026-12-31，真实告警与解除）：告警时每项的 value 带单位（29.80GiB / 48.88%）、direction 是「大于 / 小于」、threshold 是不带方向的阈值；
+    解除时 threshold 是空的——解除模板不要引用阈值（写「已回落到告警阈值以内」这类不依赖阈值的句子）；解除时 direction 不变（不会像「或」那样变成「不大于」）。
+    同组每个指标都能取到：把总量 / 已使用 / 剩余作为阈值恒成立的条件放进同一组，事件信息里就能一次看全（hub/alert-policy/conditions/告警条件_System.txt）。
+    通知内容模板里的 metricName 对「且」策略不准：取到的是同组某个指标的显示名（232 实测内存那组取到「总内存」、文件系统那组取到「文件系统使用量」），不要用它区分是哪类告警。
   and_default: |
     「且」策略的默认模板（策略级模板为空时，metricthreshold.go:1231、1238；原文）：
       告警：{% for metricDisplayName, metric in metrics sorted %}{% if forloop.Counter != 1 %}; {% endif %}{{ metric.displayName }}: {{ metric.value }}{{ metric.direction }}{{ metric.threshold }}{% endfor %}
@@ -185,7 +189,7 @@ notify_template:
     event: |
       事件类变量（非分组与分组事件的顶层都能用；行号 = event.go 的赋值点）：
         eventId 事件 ID（:843；详情页 /next/events/{{eventId}}/detail）        alertId 告警 ID：策略 + 等级 + 实例 + 指标 + 维度相同则相同，用于告警收敛（:403）
-        ruleId 规则 ID（:1259；规则详情页 /next/events/alert-rule/detail/{{ruleId}}）  ruleName 规则名（:1264）  alertRuleId 告警条件策略 ID（:412）  alertRuleVersion 规则版本（:421）
+        ruleId 规则 ID（:1259；规则详情页 /next/events/alert-rule/detail/{{ruleId}}）  ruleName 规则名（:1264；🔴不可靠：只有通知屏蔽动作处理时才赋值，block.go:209——232 实测 2026-12-31 阈值告警的通知里渲染为空，模板里不要用它）  alertRuleId 告警条件策略 ID（:412）  alertRuleVersion 规则版本（:421）
         strategyType alertConditionStrategy / thirdPartyEvent / alertGroupRuleGroupStrategy…（:1250）
         time / timestamp 事件时间，秒（:844-845）   startTime 首次告警时间，秒（:858）   duration 距首次告警的秒数（:862）   notifyTime 通知时间，秒（:871）
         level 等级 ID：info / warning / critical / emergency（:451）   levelName / alert_level 等级显示名（:452-453，两套口径见 level_display_names）
@@ -274,7 +278,9 @@ notify_template:
       warning      警告                   错误
       critical     紧急                   严重
       emergency    危急                   致命
-    所以积木里配 info / warning / critical 三档的通知，收到的标题分别是【警告】【错误】【严重】。
+    【按源码推断】积木里配 info / warning / critical 三档的通知，收到的标题分别是【警告】【错误】【严重】。
+    🔴232 实测（2026-12-31，真实告警）不是这套：warning 显示「警告」、critical 显示「紧急」（与上面「3.0」那套的 critical 一致、warning 不一致，所以两套都对不上，
+    应是配置中心或网关下发的值覆盖了默认值；info 档没有实测）。结论：等级显示名以目标环境实际渲染为准；模板里用 {{levelName}} 就行，不要按某个显示名写死文案。
 
 # -----------------------------------------------------------------------------
 # 五、缺值与出错行为

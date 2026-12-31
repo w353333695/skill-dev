@@ -210,5 +210,6 @@ acceptance: |
   规则 enabled=false（用户要求启用时为 true）；有通知策略时第 15 步通知调试的渲染结果没有错误文本。
   前端核对（systems.yaml#event_center.acceptance_urls）：告警规则列表 /next/events/alert-rule/list、规则详情
   /next/events/alert-rule/detail/{ruleId}、通知组 /next/events/alert-rule/notify-users。
-  未验证项写进交付说明：告警实际触发与解除、通知发送、接收人是否正确（导入工具的端到端也只验证到平台上的数据与绑定关系，
-  alert-policy-pieces.yaml#verified）。
+  导入成功不等于会告警：第一次用、或者改了模板 / 阈值档位 / 通知人之后，在目标环境上真实触发一遍
+  （development/tests/tools/e2e_alert_firing.py，分步可重跑；做法与「等不到告警先分清是没触发还是没被处理」见
+  alert-policy-pieces.yaml#import_firing_check、objects.yaml#api_behavior.alert_policy_firing_verification）。做过的写进交付说明，没做的列为未验证项。
