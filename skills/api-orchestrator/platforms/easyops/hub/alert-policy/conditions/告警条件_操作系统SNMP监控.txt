@@ -1,33 +1,63 @@
 # 告警策略积木：操作系统SNMP监控（HOST）
-# 来源：套件「操作系统SNMP监控」0.1.14；2026-12-31 由原来的 告警规则模板 xlsx hub/monitor-kits/操作系统SNMP监控_告警规则模板_0.1.12.xlsx（已退役删除） 迁出，内容逐条未变。之后直接维护本文件。
+# 来源：套件「操作系统SNMP监控」0.1.15。监控什么、阈值取自原来的 告警规则模板 xlsx hub/monitor-kits/操作系统SNMP监控_告警规则模板_0.1.12.xlsx（已退役删除）；
+# 分组、等级、触发与解除、事件与解除模板、处理建议由 development/scripts/alert_best_practice.py 按最佳实践生成（2026-12-31 起，不再照搬旧模板）。不要手改本文件：要改某个指标进哪一组、改比较器或阈值，改 alert_best_practice.KIT_DESIGN。
 # 模板版本 0.1.12 落后于套件 0.1.14（hub/INDEX.yaml 0.1.14 的 history 写明告警模板没变）：模板引用的 5 个指标都在套件 0.1.14 的别名指标里，没有引用套件没有的指标。
 # 开发目录 os-snmp-monitoring/alertRule/操作系统SNMP告警.json 与本模板的条件逐字段相同（只是没有 description），以 hub 成品的 xlsx 为准。
-# 本文件 1 段：操作系统SNMP监控-常规阈值（任一条件命中即告警，5 个条件）。
-# 指标核对：5 个条件引用的 5 个指标都在套件 0.1.14 的别名指标里。
-# 成品包 监控套件_操作系统SNMP监控_0.1.14.zip 内不带 alertRule，激活套件不会自动生成规则。
+# 指标核对：5 个条件引用的 5 个指标都在套件 0.1.15 的别名指标里。
+# 成品包 监控套件_操作系统SNMP监控_0.1.15.zip 内不带 alertRule，激活套件不会自动生成规则。
+# 本文件 3 段：操作系统SNMP监控-可用性（或，1 个条件，1/1/1）；操作系统SNMP监控-资源使用率（或，3 个条件，3/3/1）；操作系统SNMP监控-变更（或，1 个条件，1/1/0）。
+# 设计：写出前由 development/scripts/alert_best_practice.py 按最佳实践整形——按问题类型分组、每组一段，等级只用 warning / critical，触发与解除按类型统一，每段带事件信息、解除信息模板和处理建议；哪个指标进哪一段、比较器与阈值怎么调整登记在它的 KIT_DESIGN。
 # 导入：平台工具「告警策略积木导入」，操作类型先选「预览」看计划、再选「导入」，把本文件内容整段粘贴到「积木文本」。
 # 组合：导入后到「告警规则」编辑页 → 添加策略 → 绑定已有策略 → 按名称选择。
 # 字段与写法：formats/alert-kit/alert-policy-pieces.yaml
 
-#==== 告警条件：操作系统SNMP监控-常规阈值
+#==== 告警条件：操作系统SNMP监控-可用性
 type: condition
-name: 操作系统SNMP监控-常规阈值
+name: 操作系统SNMP监控-可用性
 object_id: HOST
 kit: 操作系统SNMP监控
-kit_version: 0.1.14
-description: 操作系统 Linux/Windows 带内 SNMP 通用告警；状态类采用 diff，阈值类按连续采样触发。
-effective_time: all
+kit_version: 0.1.15
+description: |
+  可用性——可达、采集成功、进程与服务在线、重启。1 个采集点命中即告警，恢复后自动解除。告警收敛 60 分钟。
+event_template: |
+  {{metricName}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}
+recover_template: |
+  {{metricName}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}，已恢复
+suggestion: |
+  1. 从采集机 ping 主机，并用 snmpwalk 测试 SNMP
+  2. 核对 CMDB 主机的 SNMP 参数
+  3. 恢复后告警自动解除
 operator: or
 conditions:
   - metric: os_snmp_available
-    comparator: diff
-    thresholds: [warning=[null, null]]
+    comparator: equal
+    thresholds: [critical=0]
     window: 1
     count: 1
-    recover: 0
     params:
       offset: 0
       window: 8
+
+---
+
+#==== 告警条件：操作系统SNMP监控-资源使用率
+type: condition
+name: 操作系统SNMP监控-资源使用率
+object_id: HOST
+kit: 操作系统SNMP监控
+kit_version: 0.1.15
+description: |
+  资源使用率——CPU、内存、磁盘、空间等使用率。连续 3 个采集点命中才告警，回落 1 个采集点后自动解除。事件信息带出资源。告警收敛 60 分钟。
+event_template: |
+  {{metricName}} {{alertDims|mvalue:'resourceName'|join:','}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}
+recover_template: |
+  {{metricName}} {{alertDims|mvalue:'resourceName'|join:','}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}，已恢复
+suggestion: |
+  1. 登录主机查看 CPU、内存和分区使用情况（top、free、df -h）
+  2. 清理空间或评估扩容
+  3. 回落后告警自动解除
+operator: or
+conditions:
   - metric: os_cpu_util
     comparator: bigger_than
     thresholds: [warning=80, critical=95]
@@ -37,6 +67,27 @@ conditions:
   - metric: os_fs_pused
     comparator: bigger_than
     thresholds: [warning=80, critical=90]
+
+---
+
+#==== 告警条件：操作系统SNMP监控-变更
+type: condition
+name: 操作系统SNMP监控-变更
+object_id: HOST
+kit: 操作系统SNMP监控
+kit_version: 0.1.15
+description: |
+  变更——状态或角色发生变化。1 个采集点命中即告警，不自动解除，处理后须人工确认关闭。事件信息带出资源。告警收敛 60 分钟。
+event_template: |
+  {{metricName}} {{alertDims|mvalue:'resourceName'|join:','}} 当前 {{metricValue}}，{{metricDirection}} 平均值 {{metricAverageValue}}，变化率 {{diffRate}} 超过 {{diffRateThreshold}}
+recover_template: |
+  {{metricName}} {{alertDims|mvalue:'resourceName'|join:','}} 当前 {{metricValue}}，变化率已回落到阈值以内
+suggestion: |
+  1. 网卡运行状态变化：登录主机查看网卡和链路（ip link、dmesg）
+  2. 核对是否有人为操作
+  3. 确认后人工关闭告警
+operator: or
+conditions:
   - metric: os_if_oper_status
     comparator: diff
     thresholds: [warning=[null, null]]

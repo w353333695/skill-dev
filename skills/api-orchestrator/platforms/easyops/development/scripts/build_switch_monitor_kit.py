@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-u"""构建「交换机监控」（Python 实现）套件 0.1.7（指标定义 → 告警条件积木 → 打包 → 校验）。
+u"""构建「交换机监控」（Python 实现）套件 0.1.8（指标定义 → 告警条件积木 → 打包 → 校验）。
 
 做什么（全部幂等，可重复执行）：
   1. 指标定义：从 metricbeat 型「通用交换机监控」的开发目录读取 34 个别名指标，原样复用
@@ -9,11 +9,11 @@ u"""构建「交换机监控」（Python 实现）套件 0.1.7（指标定义 �
        snmp.netware.device_ifrxpower_state「接口接收光功率状态」、snmp.netware.device_iftxpower_state「接口发送光功率状态」（文本，
        说明由 scripts/optical_state.py 生成）、snmp_available「SNMP可达」；
      原始指标由别名定义推出：键不变，agentType 改为 easyops，labels 取别名维度的 originDimName；
-  2. 告警条件积木（SWITCH@ONEMODEL 模型级，两段；2026-12-16 用户要求的「一条规则、两组条件策略」改以积木交付），条件只在本脚本定义一次：
-       · 交换机监控-常规阈值（条件关系「或」，17 条：SNMP 不可达 1 条 + 阈值 16 条，不含端口 link 状态）；
-       · 交换机监控-端口状态（条件关系「且」）——端口 link 状态码（snmp_netware_device_ifoperstatus）
-         发生变化（突增突降），且 端口 link 实际状态（snmp_netware_device_ifoperstate）不等于 up；
-     构建时写到 hub/alert-policy/conditions/告警条件_交换机监控.txt（development/scripts/alert_pieces.py，内容相同不写盘）。
+  2. 告警条件积木：条件只在本脚本定义一次（17 条：SNMP 不可达 1 条 + 阈值 16 条，不含端口 link 状态）。构建时经 development/scripts/alert_pieces.py 写到
+     hub/alert-policy/conditions/告警条件_交换机监控.txt（内容相同不写盘）；写出前由 scripts/alert_best_practice.py 按最佳实践整形：
+     按值比较的条件按问题类型（可用性 / 状态 / 资源使用率 / 性能与容量 / 硬件状态 / 变更 / 日志与错误）各成一段「或」积木，
+     「端口 link 状态码发生变化 且 实际状态不等于 up」是一组「且」条件，单独一段积木；等级只用 warning / critical，触发与解除按类型统一，每段带事件信息、解除信息模板和处理建议；
+     哪个指标进哪一段、比较器与阈值怎么调整，登记在 alert_best_practice.KIT_DESIGN。
      套件包里不再放 alertRule，也不再配套告警规则模板；
   3. 源码同步：src/交换机监控.orig → src/交换机监控.py（两者必须逐字节一致）；
   4. 打包：监控套件_交换机监控_<版本>.zip 及 .sha256
@@ -28,7 +28,7 @@ u"""构建「交换机监控」（Python 实现）套件 0.1.7（指标定义 �
 一份，否则一台设备会被两条规则各报一次。端口状态那组「且」条件用到本套件输出的「端口link实际状态」
 指标，metricbeat 型套件做不了这个指标；2026-12-16 用户决定交换机改用本套件采集。告警条件的定义也随积木
 一起放在这里（原先在 build_generic_switch_monitor_kit.py），只在本脚本定义一次。
-用 metricbeat 型套件采集的交换机：常规阈值那组条件照常生效，端口状态那组不会触发（没有实际状态指标）。
+用 metricbeat 型套件采集的交换机：按值比较的各组条件照常生效，端口状态那组不会触发（没有实际状态指标）。
 
 「且」条件的两个条件必须落在两个指标上：平台的「且」条件组对同一个指标只保留一个条件（2026-12-16 用户在
 平台上实证）。
@@ -77,7 +77,7 @@ KIT = BASE_DIR / "monitor-kits/switch-monitoring"
 SOURCE_KIT = BASE_DIR / "monitor-kits/generic-switch-monitoring"      # 指标定义的来源（metricbeat 型）
 VALIDATOR = BASE_DIR / "scripts/validate_monitor_kit.py"
 KIT_NAME = "交换机监控"
-VERSION = "0.1.7"
+VERSION = "0.1.8"
 OBJECT_ID = "SWITCH@ONEMODEL"
 SOURCE = "build_switch_monitor_kit.py"
 DEFAULT_OUTPUT = REPO_ROOT / "tmp" / "switch-monitoring-build"
@@ -376,9 +376,9 @@ def main(argv=None):
             u"  python3 build_switch_monitor_kit.py --check                           # 只校验开发目录\n"
             u"\n"
             u"产物: 监控套件_交换机监控_%s.zip 与 .sha256；告警条件积木 hub/alert-policy/conditions/告警条件_交换机监控.txt\n"
-            u"      （两段：%s「或」17 条、%s「且」）；套件包里不带 alertRule、不带模型文件\n"
+            u"      （告警条件写出前按最佳实践整形，端口状态单独一段「且」）；套件包里不带 alertRule、不带模型文件\n"
             u"退出码: 0 成功; 1 校验失败/文件缺失; 2 参数错误\n"
-            u"安全: 不连接任何环境；只写开发目录、输出目录和积木文件" % (VERSION, REGULAR_PIECE_NAME, PORT_PIECE_NAME)
+            u"安全: 不连接任何环境；只写开发目录、输出目录和积木文件" % (VERSION,)
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
@@ -404,9 +404,6 @@ def main(argv=None):
     print("指标: origin=%d alias=%d metricSets=%d（复用 metricbeat 型通用交换机监控 %d 个别名，本套件新增 %d 个）"
           % (origin_count, alias_count, set_count, alias_count - len(NEW_METRICS), len(NEW_METRICS)))
     print("告警: 积木 %s（%s）" % (pieces_path, "已更新" if changed else "内容未变"))
-    print("告警:   %s（条件关系「或」，%d 条）" % (REGULAR_PIECE_NAME, len(alert_conditions())))
-    print("告警:   %s（条件关系「且」：%s 突增突降 且 %s 不等于 %s）"
-          % (PORT_PIECE_NAME, PORT_STATUS_METRIC, PORT_STATE_METRIC, PORT_STATE_NORMAL))
     code, text = validate(KIT)
     print(text)
     if code != 0:

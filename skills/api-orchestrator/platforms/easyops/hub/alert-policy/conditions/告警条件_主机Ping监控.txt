@@ -1,26 +1,58 @@
 # 告警策略积木：主机Ping监控（HOST）
-# 来源：套件「主机Ping监控」0.1.0；2026-12-31 由原来的 成品包 监控套件_主机Ping监控_0.1.0.zip 内的 主机Ping监控/alertRule/主机Ping监控.json 迁出，内容逐条未变。之后直接维护本文件。
-# 本文件 1 段：主机Ping监控-可达性与丢包（任一条件命中即告警，2 个条件）。
-# 指标核对：2 个条件引用的 2 个指标都在套件 0.1.0 的别名指标里。
-# 成品包 监控套件_主机Ping监控_0.1.0.zip 内仍带 alertRule，激活套件时会自动生成一条默认不启用的规则「主机Ping监控默认告警」；用积木时不要再启用那条自动生成的规则。
+# 来源：套件「主机Ping监控」0.1.1。监控什么、阈值取自原来的 退役的包内告警规则 主机Ping监控.json（已从套件包移到测试夹具）；
+# 分组、等级、触发与解除、事件与解除模板、处理建议由 development/scripts/alert_best_practice.py 按最佳实践生成（2026-12-31 起，不再照搬旧模板）。不要手改本文件：要改某个指标进哪一组、改比较器或阈值，改 alert_best_practice.KIT_DESIGN。
+# 指标核对：2 个条件引用的 2 个指标都在套件 0.1.1 的别名指标里。
+# 套件包里原来的 alertRule 已移到测试夹具（主机Ping监控.json），新版套件包不再带它，激活不会自动生成规则；用旧版包激活过的环境里那条自动生成的规则「主机Ping监控默认告警」可以删除。
+# 本文件 2 段：主机Ping监控-可用性（或，1 个条件，1/1/1）；主机Ping监控-性能与容量（或，1 个条件，3/3/1）。
+# 设计：写出前由 development/scripts/alert_best_practice.py 按最佳实践整形——按问题类型分组、每组一段，等级只用 warning / critical，触发与解除按类型统一，每段带事件信息、解除信息模板和处理建议；哪个指标进哪一段、比较器与阈值怎么调整登记在它的 KIT_DESIGN。
 # 导入：平台工具「告警策略积木导入」，操作类型先选「预览」看计划、再选「导入」，把本文件内容整段粘贴到「积木文本」。
 # 组合：导入后到「告警规则」编辑页 → 添加策略 → 绑定已有策略 → 按名称选择。
 # 字段与写法：formats/alert-kit/alert-policy-pieces.yaml
 
-#==== 告警条件：主机Ping监控-可达性与丢包
+#==== 告警条件：主机Ping监控-可用性
 type: condition
-name: 主机Ping监控-可达性与丢包
+name: 主机Ping监控-可用性
 object_id: HOST
 kit: 主机Ping监控
-kit_version: 0.1.0
-effective_time: all
+kit_version: 0.1.1
+description: |
+  可用性——可达、采集成功、进程与服务在线、重启。1 个采集点命中即告警，恢复后自动解除。告警收敛 60 分钟。
+event_template: |
+  {{metricName}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}
+recover_template: |
+  {{metricName}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}，已恢复
+suggestion: |
+  1. 从采集机 ping 目标主机，再确认业务端口、SSH 是否能通
+  2. 检查目标主机的网络、防火墙和主机本身是否宕机
+  3. 恢复后告警自动解除
 operator: or
 conditions:
   - metric: ping_available
     comparator: equal
     thresholds: [critical=0]
-    recover: 0
+    window: 1
+    count: 1
+
+---
+
+#==== 告警条件：主机Ping监控-性能与容量
+type: condition
+name: 主机Ping监控-性能与容量
+object_id: HOST
+kit: 主机Ping监控
+kit_version: 0.1.1
+description: |
+  性能与容量——延迟、队列深度、连接数、丢包、错误与光功率。连续 3 个采集点命中才告警，回落 1 个采集点后自动解除。告警收敛 60 分钟。
+event_template: |
+  {{metricName}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}
+recover_template: |
+  {{metricName}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}，已恢复
+suggestion: |
+  1. 持续 ping 目标主机看丢包率和时延
+  2. 丢包偏高时检查网络链路和中间设备
+  3. 回落后告警自动解除
+operator: or
+conditions:
   - metric: ping_packet_loss_pct
     comparator: bigger_than
     thresholds: [warning=5, critical=20]
-    recover: 0

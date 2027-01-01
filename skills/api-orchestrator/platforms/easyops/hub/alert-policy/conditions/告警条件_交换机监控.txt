@@ -1,32 +1,167 @@
 # 告警策略积木：交换机监控（SWITCH@ONEMODEL）
-# 来源：套件「交换机监控」0.1.7；由 development/scripts/build_switch_monitor_kit.py 生成，不要手改——改条件请改构建脚本后重新构建。
+# 来源：套件「交换机监控」0.1.8；由 development/scripts/build_switch_monitor_kit.py 生成，不要手改——改条件请改构建脚本后重新构建。
+# 本文件 6 段：交换机监控-可用性（或，2 个条件，1/1/1）；交换机监控-资源使用率（或，4 个条件，3/3/1）；交换机监控-性能与容量（或，6 个条件，3/3/1）；交换机监控-硬件状态（或，2 个条件，1/1/0 / 3/3/1）；交换机监控-变更（或，3 个条件，1/1/0）；交换机监控-端口状态（且，2 个条件）。
+# 设计：写出前由 development/scripts/alert_best_practice.py 按最佳实践整形——按问题类型分组、每组一段，等级只用 warning / critical，触发与解除按类型统一，每段带事件信息、解除信息模板和处理建议；哪个指标进哪一段、比较器与阈值怎么调整登记在它的 KIT_DESIGN。
 # 导入：平台工具「告警策略积木导入」，操作类型先选「预览」看计划、再选「导入」，把本文件内容整段粘贴到「积木文本」。
 # 组合：导入后到「告警规则」编辑页 → 添加策略 → 绑定已有策略 → 按名称选择。
 # 字段与写法：formats/alert-kit/alert-policy-pieces.yaml
 
-#==== 告警条件：交换机监控-常规阈值
+#==== 告警条件：交换机监控-可用性
 type: condition
-name: 交换机监控-常规阈值
+name: 交换机监控-可用性
 object_id: SWITCH@ONEMODEL
 kit: 交换机监控
-kit_version: 0.1.7
+kit_version: 0.1.8
 source: build_switch_monitor_kit.py
-description: 交换机常规阈值策略（条件关系：或，任一条件命中即报；不含端口 link 状态），共 17 条：SNMP 不可达（SNMP可达 snmp_available = 0，连续 3 点命中、恢复 1 点自动解除）——IP/端口/团体名或认证参数不对、设备未放行执行节点、执行节点缺少 snmp 命令时都会报，此时该设备其余指标为空；阈值对齐现网 Zabbix（华为/Brocade 口径）：CPU/内存 90%、温度 65/75℃、运行时长<600 秒、端口带宽利用率 90%、端口错误率 2 个/秒、半双工、光功率<-15 dBm；风扇/电源状态、端口速率为 diff（任意变化即报，不自动恢复）。级别仅 warning/critical。端口 link 状态的变化告警是另一段积木「交换机监控-端口状态」（条件关系：且）。
-effective_time: all
+description: |
+  可用性——可达、采集成功、进程与服务在线、重启。1 个采集点命中即告警，恢复后自动解除。告警收敛 60 分钟。
+event_template: |
+  {{metricName}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}
+recover_template: |
+  {{metricName}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}，已恢复
+suggestion: |
+  1. 从采集机 ping 设备管理 IP，确认网络是否可达
+  2. 用 snmpwalk 带实例上的 SNMP 参数测试；不通时核对 CMDB 实例的 IP 与 SNMP 认证配置
+  3. 运行时长不足 10 分钟说明设备刚重启：登录设备查看重启原因（display version / show version）
 operator: or
 conditions:
   - metric: snmp_available
     comparator: equal
-    thresholds: [warning=0]
+    thresholds: [critical=0]
+    window: 1
+    count: 1
+  - metric: snmp_netware_uptime
+    comparator: smaller_than
+    thresholds: [warning=600]
+    window: 1
+    count: 1
+
+---
+
+#==== 告警条件：交换机监控-资源使用率
+type: condition
+name: 交换机监控-资源使用率
+object_id: SWITCH@ONEMODEL
+kit: 交换机监控
+kit_version: 0.1.8
+source: build_switch_monitor_kit.py
+description: |
+  资源使用率——CPU、内存、磁盘、空间等使用率。连续 3 个采集点命中才告警，回落 1 个采集点后自动解除。事件信息带出端口。告警收敛 60 分钟。
+event_template: |
+  {{metricName}} {{alertDims|mvalue:'snmp_netware_device_ifname'|join:','}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}
+recover_template: |
+  {{metricName}} {{alertDims|mvalue:'snmp_netware_device_ifname'|join:','}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}，已恢复
+suggestion: |
+  1. 登录设备查看资源占用（华为 / H3C：display cpu-usage、display memory-usage；Cisco：show processes cpu、show processes memory）
+  2. 持续偏高时排查环路、广播风暴和异常进程
+  3. 端口带宽利用率高时确认业务流量，必要时扩容或限速
+operator: or
+conditions:
   - metric: snmp_netware_cpu_utilization
     comparator: bigger_than
     thresholds: [warning=90]
   - metric: snmp_netware_memory_utilization
     comparator: bigger_than
     thresholds: [warning=90]
+  - metric: snmp_netware_device_if_in_utilization
+    comparator: bigger_than
+    thresholds: [warning=90]
+  - metric: snmp_netware_device_if_out_utilization
+    comparator: bigger_than
+    thresholds: [warning=90]
+
+---
+
+#==== 告警条件：交换机监控-性能与容量
+type: condition
+name: 交换机监控-性能与容量
+object_id: SWITCH@ONEMODEL
+kit: 交换机监控
+kit_version: 0.1.8
+source: build_switch_monitor_kit.py
+description: |
+  性能与容量——延迟、队列深度、连接数、丢包、错误与光功率。连续 3 个采集点命中才告警，回落 1 个采集点后自动解除。事件信息带出端口。告警收敛 60 分钟。
+event_template: |
+  {{metricName}} {{alertDims|mvalue:'snmp_netware_device_ifname'|join:','}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}
+recover_template: |
+  {{metricName}} {{alertDims|mvalue:'snmp_netware_device_ifname'|join:','}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}，已恢复
+suggestion: |
+  1. 光功率偏低或错误包增多：登录设备查看端口详情（display interface / show interface），清洁或更换光模块、光纤
+  2. 丢包与时延偏高：检查链路质量和上联端口
+  3. 处理后观察指标回落
+operator: or
+conditions:
+  - metric: snmp_netware_device_ifinerrors_per
+    comparator: bigger_than
+    thresholds: [warning=2]
+  - metric: snmp_netware_device_ifouterrors_per
+    comparator: bigger_than
+    thresholds: [warning=2]
+  - metric: snmp_netware_device_ifrxpower
+    comparator: smaller_than
+    thresholds: [warning=-15]
+  - metric: snmp_netware_device_iftxpower
+    comparator: smaller_than
+    thresholds: [warning=-15]
+  - metric: snmp_netware_device_ifrxpower_legacy
+    comparator: smaller_than
+    thresholds: [warning=-15]
+  - metric: snmp_netware_device_iftxpower_legacy
+    comparator: smaller_than
+    thresholds: [warning=-15]
+
+---
+
+#==== 告警条件：交换机监控-硬件状态
+type: condition
+name: 交换机监控-硬件状态
+object_id: SWITCH@ONEMODEL
+kit: 交换机监控
+kit_version: 0.1.8
+source: build_switch_monitor_kit.py
+description: |
+  硬件状态——风扇、电源、磁盘、传感器等部件状态。1 个条件1 个采集点命中即告警，不自动解除，处理后须人工确认关闭；1 个条件连续 3 个采集点命中才告警，回落 1 个采集点后自动解除。事件信息带出端口、温度传感器。告警收敛 60 分钟。
+event_template: |
+  {{metricName}} {{alertDims|mvalue:'snmp_netware_device_ifname'|join:','}} {{alertDims|mvalue:'snmp_netware_temperature_name'|join:','}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}
+recover_template: |
+  {{metricName}} {{alertDims|mvalue:'snmp_netware_device_ifname'|join:','}} {{alertDims|mvalue:'snmp_netware_temperature_name'|join:','}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}，已恢复
+suggestion: |
+  1. 登录设备查看温度与端口双工状态（display environment、display interface）
+  2. 温度偏高时检查机房环境和风扇；端口半双工时核对两端速率双工配置
+  3. 半双工告警不自动解除，处理后人工关闭
+operator: or
+conditions:
   - metric: snmp_netware_temperature_val
     comparator: bigger_than
     thresholds: [warning=65, critical=75]
+  - metric: snmp_netware_device_ifduplexstatus
+    comparator: equal
+    thresholds: [warning=2]
+    window: 1
+    count: 1
+    recover: 0
+
+---
+
+#==== 告警条件：交换机监控-变更
+type: condition
+name: 交换机监控-变更
+object_id: SWITCH@ONEMODEL
+kit: 交换机监控
+kit_version: 0.1.8
+source: build_switch_monitor_kit.py
+description: |
+  变更——状态或角色发生变化。1 个采集点命中即告警，不自动解除，处理后须人工确认关闭。事件信息带出端口、风扇、电源。告警收敛 60 分钟。
+event_template: |
+  {{metricName}} {{alertDims|mvalue:'snmp_netware_device_ifname'|join:','}} {{alertDims|mvalue:'snmp_netware_fan_name'|join:','}} {{alertDims|mvalue:'snmp_netware_power_name'|join:','}} 当前 {{metricValue}}，{{metricDirection}} 平均值 {{metricAverageValue}}，变化率 {{diffRate}} 超过 {{diffRateThreshold}}
+recover_template: |
+  {{metricName}} {{alertDims|mvalue:'snmp_netware_device_ifname'|join:','}} {{alertDims|mvalue:'snmp_netware_fan_name'|join:','}} {{alertDims|mvalue:'snmp_netware_power_name'|join:','}} 当前 {{metricValue}}，变化率已回落到阈值以内
+suggestion: |
+  1. 风扇、电源状态变化：登录设备查看部件状态和告警日志（display device、display alarm、display logbuffer）
+  2. 核对是否有人为操作
+  3. 确认后人工关闭告警
+operator: or
+conditions:
   - metric: snmp_netware_fan_status
     comparator: diff
     thresholds: [warning=[null, null]]
@@ -45,21 +180,6 @@ conditions:
     params:
       offset: 0
       window: 8
-  - metric: snmp_netware_uptime
-    comparator: smaller_than
-    thresholds: [warning=600]
-  - metric: snmp_netware_device_if_in_utilization
-    comparator: bigger_than
-    thresholds: [warning=90]
-  - metric: snmp_netware_device_if_out_utilization
-    comparator: bigger_than
-    thresholds: [warning=90]
-  - metric: snmp_netware_device_ifinerrors_per
-    comparator: bigger_than
-    thresholds: [warning=2]
-  - metric: snmp_netware_device_ifouterrors_per
-    comparator: bigger_than
-    thresholds: [warning=2]
   - metric: snmp_netware_device_ifspeed
     comparator: diff
     thresholds: [warning=[null, null]]
@@ -69,23 +189,6 @@ conditions:
     params:
       offset: 0
       window: 8
-  - metric: snmp_netware_device_ifduplexstatus
-    comparator: equal
-    thresholds: [warning=2]
-    window: 1
-    count: 1
-  - metric: snmp_netware_device_ifrxpower
-    comparator: smaller_than
-    thresholds: [warning=-15]
-  - metric: snmp_netware_device_iftxpower
-    comparator: smaller_than
-    thresholds: [warning=-15]
-  - metric: snmp_netware_device_ifrxpower_legacy
-    comparator: smaller_than
-    thresholds: [warning=-15]
-  - metric: snmp_netware_device_iftxpower_legacy
-    comparator: smaller_than
-    thresholds: [warning=-15]
 
 ---
 
@@ -94,10 +197,14 @@ type: condition
 name: 交换机监控-端口状态
 object_id: SWITCH@ONEMODEL
 kit: 交换机监控
-kit_version: 0.1.7
+kit_version: 0.1.8
 source: build_switch_monitor_kit.py
 description: 交换机端口状态告警策略（条件关系：且）：端口 link 状态码（snmp_netware_device_ifoperstatus）发生变化（突增突降），且 端口 link 实际状态（snmp_netware_device_ifoperstate）不等于 up 时告警。只在端口变成非正常状态时报；一直 down 的端口不报，端口恢复 up 也不报。连续 1 点命中 1 点触发；不自动恢复，须人工确认关闭。级别 warning。
 effective_time: all
+suggestion: |-
+  1. 登录设备查看端口实际状态和最近日志（display interface / show interfaces、display logbuffer）
+  2. 核对线缆、对端端口和配置是否有人为变更
+  3. 端口恢复后告警不自动解除，确认业务正常后人工关闭
 operator: and
 window: 1
 count: 1

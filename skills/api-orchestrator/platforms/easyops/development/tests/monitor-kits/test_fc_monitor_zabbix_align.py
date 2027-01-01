@@ -33,7 +33,7 @@ SOURCE = DEVELOPMENT / "monitor-kits/fc-switch-monitoring/src/光纤交换机监
 KIT = SOURCE.parents[1]
 # 主机Ping监控的包内规则 JSON：用来核对 Ping 可达性条件同构。它随 alertRule 退役后可能已不存在，那时只跳过这一项比较
 PING_RULE = DEVELOPMENT / "monitor-kits/ping-monitoring/alertRule/主机Ping监控.json"
-PLUGIN_VERSION = "1.0.24"
+PLUGIN_VERSION = "1.0.25"
 PY2CHECK = DEVELOPMENT / "scripts/py2check.py"
 
 SENSOR_TABLE = "1.3.6.1.4.1.1588.2.1.1.1.1.22.1"
@@ -748,10 +748,8 @@ class FCMonitorZabbixAlignTests(unittest.TestCase):
 
     # ---------------------------------------------------------------- 告警条件积木（与存量成品包里的规则对账）
     def load_rule(self):
-        """存量成品包（2026-12-31 之前打的，仍带 alertRule，不重打）里的告警规则 JSON：迁移前的条件。"""
-        hub_zip = DEVELOPMENT.parent / "hub/monitor-kits/监控套件_光纤交换机监控_1.0.24.zip"
-        with zipfile.ZipFile(str(hub_zip)) as archive:
-            return json.loads(archive.read("光纤交换机监控/alertRule/光纤交换机监控.json").decode("utf-8"))
+        """退役的包内告警规则 JSON（迁移前的条件）。2026-12-31 起套件包不再带 alertRule，原件存为测试夹具。"""
+        return json.loads((DEVELOPMENT / "tests/monitor-kits/fixtures/retired_alert_rules/光纤交换机监控.json").read_text(encoding="utf-8"))
 
     @staticmethod
     def or_rows(multi):
@@ -853,10 +851,10 @@ class FCMonitorZabbixAlignTests(unittest.TestCase):
         # 对账：脚本生成的条件 = 存量成品包规则 JSON 第一组策略的 19 条；积木「光纤交换机监控-常规阈值」读回来也逐条相同
         self.assertEqual(conditions, strategy["multiConditions"])
         pieces = self.read_pieces()
-        regular = [piece for piece, _warnings in pieces if piece["name"] == "光纤交换机监控-常规阈值"]
-        self.assertEqual(len(regular), 1)
-        self.assertEqual(self.piece_or_rows(regular[0]), self.or_rows(strategy["multiConditions"]))
-        self.assertEqual((regular[0]["operator"], regular[0]["interval"], regular[0].get("effective_time"), regular[0]["object_id"]),
+        # 积木写出前按最佳实践整形，文件里已经没有「常规阈值」这一段：对账用构建脚本的条件定义
+        regular = build.condition_pieces()[0]
+        self.assertEqual(self.piece_or_rows(regular), self.or_rows(strategy["multiConditions"]))
+        self.assertEqual((regular["operator"], regular["interval"], regular.get("effective_time"), regular["object_id"]),
                          ("or", strategy["alertInterval"], "all", "FIBERCHANNEL_SWITCH@ONEMODEL"))
 
     def test_status_strategies_are_and_of_change_and_not_normal(self):
@@ -904,7 +902,7 @@ class FCMonitorZabbixAlignTests(unittest.TestCase):
             self.assertEqual([(c["metric"], c["comparator"], [(t["level"], t["value"]) for t in c["thresholds"]]) for c in piece["conditions"]],
                              [(code, "diff", [(level, [None, None])]), (state, "unequal", [(level, normal)])])
             self.assertEqual((piece["object_id"], piece["kit"], piece["kit_version"], piece["source"]),
-                             ("FIBERCHANNEL_SWITCH@ONEMODEL", "光纤交换机监控", "1.0.24", "build_fc_switch_monitor_kit.py"))
+                             ("FIBERCHANNEL_SWITCH@ONEMODEL", "光纤交换机监控", PLUGIN_VERSION, "build_fc_switch_monitor_kit.py"))
         # 开发目录不再有 alertRule（新流程的套件包不带告警规则），也没有告警模板底版
         self.assertFalse((KIT / "alertRule").exists())
         self.assertFalse((KIT / "build-support").exists())
@@ -919,22 +917,25 @@ class FCMonitorZabbixAlignTests(unittest.TestCase):
             self.assertEqual([m["metricName"] for m in old["multiConditions"]], [c["metric"] for c in by_name[name]["conditions"]])
 
     def test_piece_file_is_generated_by_build_script(self):
-        """hub 里的积木文件 = 构建脚本在临时目录重新生成的那份（三段、文件头五行说明、能解析、无提醒）；重复生成不写盘。"""
+        """hub 里的积木文件 = 构建脚本在临时目录重新生成的那份（七段：五段「或」+ 两段「且」；文件头七行说明；能解析、无提醒）；重复生成不写盘。"""
         build, alert_pieces = self.build_module()
         path = DEVELOPMENT.parent / "hub/alert-policy/conditions/告警条件_光纤交换机监控.txt"
         text = path.read_text(encoding="utf-8")
-        self.assertEqual(text.splitlines()[:5], [
-            u"# 告警策略积木：光纤交换机监控（FIBERCHANNEL_SWITCH@ONEMODEL）",
-            u"# 来源：套件「光纤交换机监控」1.0.24；由 development/scripts/build_fc_switch_monitor_kit.py 生成，不要手改——改条件请改构建脚本后重新构建。",
-            u"# 导入：平台工具「告警策略积木导入」，操作类型先选「预览」看计划、再选「导入」，把本文件内容整段粘贴到「积木文本」。",
-            u"# 组合：导入后到「告警规则」编辑页 → 添加策略 → 绑定已有策略 → 按名称选择。",
-            u"# 字段与写法：formats/alert-kit/alert-policy-pieces.yaml"])
-        self.assertEqual(text.count("\n---\n"), 2)                                 # 三段
+        self.assertEqual(text.splitlines()[:2], [
+            "# 告警策略积木：光纤交换机监控（FIBERCHANNEL_SWITCH@ONEMODEL）",
+            "# 来源：套件「光纤交换机监控」%s；由 development/scripts/build_fc_switch_monitor_kit.py 生成，不要手改——改条件请改构建脚本后重新构建。" % PLUGIN_VERSION])
+        self.assertTrue(text.splitlines()[2].startswith("# 本文件 7 段：光纤交换机监控-可用性（"), text.splitlines()[2])
+        self.assertEqual(text.splitlines()[4:7], [
+            "# 导入：平台工具「告警策略积木导入」，操作类型先选「预览」看计划、再选「导入」，把本文件内容整段粘贴到「积木文本」。",
+            "# 组合：导入后到「告警规则」编辑页 → 添加策略 → 绑定已有策略 → 按名称选择。",
+            "# 字段与写法：formats/alert-kit/alert-policy-pieces.yaml"])
+        self.assertEqual(text.count("\n---\n"), 6)                                 # 七段
         pieces = self.read_pieces()
         self.assertEqual([piece["name"] for piece, _warnings in pieces],
-                         [u"光纤交换机监控-常规阈值", u"光纤交换机监控-FC端口状态", u"光纤交换机监控-接口状态"])
-        self.assertEqual([len(piece["conditions"]) for piece, _warnings in pieces], [19, 2, 2])
-        self.assertEqual([warnings for _piece, warnings in pieces], [[], [], []])
+                         ["光纤交换机监控-可用性", "光纤交换机监控-资源使用率", "光纤交换机监控-性能与容量", "光纤交换机监控-硬件状态",
+                          "光纤交换机监控-变更", "光纤交换机监控-FC端口状态", "光纤交换机监控-接口状态"])
+        self.assertEqual([len(piece["conditions"]) for piece, _warnings in pieces], [4, 4, 5, 5, 1, 2, 2])
+        self.assertEqual([warnings for _piece, warnings in pieces], [[]] * 7)
         with tempfile.TemporaryDirectory() as temporary:
             with mock.patch.object(alert_pieces, "PIECES_ROOT", temporary):
                 written, changed = build.write_alert_pieces()
@@ -946,7 +947,7 @@ class FCMonitorZabbixAlignTests(unittest.TestCase):
 
     def test_package_new_params_declared_and_source_is_py2_safe(self):
         plugin = yaml.safe_load((KIT / "plugin.yaml").read_text(encoding="utf-8"))
-        self.assertEqual(plugin["version"], "1.0.24")
+        self.assertEqual(plugin["version"], PLUGIN_VERSION)
         params = dict((item["name"], item) for item in plugin["paramDefine"])
         for name, default in [("pingCount", "3"), ("pingTimeout", "2"), ("sampleInterval", "10")]:
             self.assertIn(name, plugin["params"])

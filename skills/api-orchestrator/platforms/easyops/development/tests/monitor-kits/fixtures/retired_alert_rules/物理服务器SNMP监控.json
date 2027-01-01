@@ -1,0 +1,195 @@
+{
+  "alertConditionStrategy": [
+    {
+      "alertInterval": 60,
+      "conditionType": "metricThreshold",
+      "conditionsOperator": "or",
+      "effectiveTime": {
+        "type": "static",
+        "static": {
+          "dayStartTime": "00:00:00",
+          "dayEndTime": "23:59:59",
+          "dayOfWeek": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            0
+          ]
+        }
+      },
+      "eventFilterQuery": {
+        "type": "filter",
+        "filter": {
+          "conditionGroup": [
+            {
+              "conditionList": []
+            }
+          ]
+        }
+      },
+      "instanceId": "physical-server-snmp-zabbix-thresholds",
+      "multiConditions": [
+        {
+          "alertCount": 3,
+          "alertDims": null,
+          "comparators": [
+            {
+              "level": "warning",
+              "threshold": 90,
+              "displayThreshold": 90,
+              "tolerance": 0,
+              "type": "bigger_than"
+            }
+          ],
+          "detectWindow": 3,
+          "metricName": "snmp_server_cpu_utilization",
+          "mode": "static",
+          "recoverCount": 1,
+          "type": "bigger_than"
+        },
+        {
+          "alertCount": 3,
+          "alertDims": null,
+          "comparators": [
+            {
+              "level": "warning",
+              "threshold": 80,
+              "displayThreshold": 80,
+              "tolerance": 0,
+              "type": "bigger_than"
+            },
+            {
+              "level": "critical",
+              "threshold": 90,
+              "displayThreshold": 90,
+              "tolerance": 0,
+              "type": "bigger_than"
+            }
+          ],
+          "detectWindow": 3,
+          "metricName": "snmp_server_memory_utilization",
+          "mode": "static",
+          "recoverCount": 1,
+          "type": "bigger_than"
+        },
+        {
+          "alertCount": 3,
+          "alertDims": null,
+          "comparators": [
+            {
+              "level": "warning",
+              "threshold": 80,
+              "displayThreshold": 80,
+              "tolerance": 0,
+              "type": "bigger_than"
+            },
+            {
+              "level": "critical",
+              "threshold": 90,
+              "displayThreshold": 90,
+              "tolerance": 0,
+              "type": "bigger_than"
+            }
+          ],
+          "detectWindow": 3,
+          "metricName": "snmp_server_disk_utilization",
+          "mode": "static",
+          "recoverCount": 1,
+          "type": "bigger_than"
+        },
+        {
+          "alertCount": 2,
+          "alertDims": null,
+          "comparators": [
+            {
+              "level": "warning",
+              "threshold": 50,
+              "displayThreshold": 50,
+              "tolerance": 0,
+              "type": "bigger_than"
+            },
+            {
+              "level": "critical",
+              "threshold": 60,
+              "displayThreshold": 60,
+              "tolerance": 0,
+              "type": "bigger_than"
+            }
+          ],
+          "detectWindow": 3,
+          "metricName": "snmp_server_temperature_value",
+          "mode": "static",
+          "recoverCount": 1,
+          "type": "bigger_than"
+        }
+      ],
+      "objectId": "PHYSICAL_SERVER@ONEMODEL",
+      "priority": "warning",
+      "name": "{hostname}物理服务器SNMP资源阈值告警",
+      "upgradeCondition": {
+        "enable": false
+      }
+    }
+  ],
+  "name": "物理服务器SNMP监控套件Zabbix阈值告警模板",
+  "objectId": "PHYSICAL_SERVER@ONEMODEL",
+  "priority": 50,
+  "_rule_name_format": "{objectName}{appSystemName}{serviceSetName}物理服务器SNMP告警规则",
+  "_source_template": "物理服务器SNMP监控_告警规则模板_0.1.13.xlsx",
+  "_zabbix_source": {
+    "export": "zabbix54_20261104_104150_596000",
+    "templates": [
+      "HOST-RESOURCES-MIB CPU SNMP",
+      "HOST-RESOURCES-MIB storage SNMP",
+      "Dell iDRAC SNMP",
+      "TEMP_PBC_PHY_DELL_IDRAC_SNMP",
+      "TEMP_PBC_PHY_Huanghe_IDRAC_SNMP"
+    ],
+    "status": "仅写入有明确数值阈值且套件已有对应利用率/温度指标；状态枚举因品牌不同未自动生成阈值。",
+    "thresholds": {
+      "cpu": {
+        "warning": 90,
+        "source": "{$CPU.UTIL.CRIT}"
+      },
+      "memory": {
+        "warning": 80,
+        "critical": 90,
+        "source": "{$VFS.FS.PUSED.MAX.WARN}/{$VFS.FS.PUSED.MAX.CRIT}"
+      },
+      "disk": {
+        "warning": 80,
+        "critical": 90,
+        "source": "{$VFS.FS.PUSED.MAX.WARN}/{$VFS.FS.PUSED.MAX.CRIT}"
+      },
+      "temperature": {
+        "warning": 50,
+        "critical": 60,
+        "source": "{$TEMP_WARN}/{$TEMP_CRIT}"
+      },
+      "temperature_cpu": {
+        "warning": 70,
+        "critical": 75,
+        "source": "{$TEMP_WARN:\"CPU\"}/{$TEMP_CRIT:\"CPU\"}"
+      },
+      "temperature_ambient": {
+        "warning": 30,
+        "critical": 35,
+        "source": "{$TEMP_WARN:\"Ambient\"}/{$TEMP_CRIT:\"Ambient\"}"
+      }
+    }
+  },
+  "cmdbInstanceStrategy": [
+    {
+      "instanceId": "physical-server-snmp-targets",
+      "instances": {
+        "objectId": "PHYSICAL_SERVER@ONEMODEL",
+        "type": "all"
+      },
+      "name": "{objectName}{appSystemName}{serviceSetName}目标资源",
+      "objectId": "PHYSICAL_SERVER@ONEMODEL"
+    }
+  ]
+}

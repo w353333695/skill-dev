@@ -1,0 +1,924 @@
+{
+  "alertConditionStrategy": [
+    {
+      "alertInterval": 60,
+      "conditionType": "metricThreshold",
+      "conditionsOperator": "or",
+      "effectiveTime": {
+        "static": {
+          "dayEndTime": "23:59:59",
+          "dayOfWeek": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            0
+          ],
+          "dayStartTime": "00:00:00"
+        },
+        "type": "static"
+      },
+      "eventFilterQuery": {
+        "filter": {
+          "conditionGroup": [
+            {
+              "conditionList": []
+            }
+          ]
+        },
+        "type": "filter"
+      },
+      "instanceId": "alertConditions-strategy-fe7aa9cc72ca",
+      "multiConditions": [
+        {
+          "alertCount": 3,
+          "alertDims": null,
+          "comparators": [
+            {
+              "level": "info",
+              "threshold": 70,
+              "displayThreshold": 70,
+              "tolerance": 0,
+              "type": "bigger_than"
+            },
+            {
+              "level": "warning",
+              "threshold": 80,
+              "displayThreshold": 80,
+              "tolerance": 0,
+              "type": "bigger_than"
+            },
+            {
+              "level": "critical",
+              "threshold": 90,
+              "displayThreshold": 90,
+              "tolerance": 0,
+              "type": "bigger_than"
+            }
+          ],
+          "detectWindow": 3,
+          "metricName": "m_cpu_usage",
+          "mode": "static",
+          "recoverCount": 0,
+          "type": "bigger_than"
+        },
+        {
+          "alertCount": 3,
+          "alertDims": null,
+          "comparators": [
+            {
+              "level": "info",
+              "threshold": 70,
+              "displayThreshold": 70,
+              "tolerance": 0,
+              "type": "bigger_than"
+            },
+            {
+              "level": "warning",
+              "threshold": 80,
+              "displayThreshold": 80,
+              "tolerance": 0,
+              "type": "bigger_than"
+            },
+            {
+              "level": "critical",
+              "threshold": 90,
+              "displayThreshold": 90,
+              "tolerance": 0,
+              "type": "bigger_than"
+            }
+          ],
+          "detectWindow": 3,
+          "metricName": "m_mem_usage",
+          "mode": "static",
+          "recoverCount": 0,
+          "type": "bigger_than"
+        },
+        {
+          "alertCount": 3,
+          "alertDims": null,
+          "comparators": [
+            {
+              "level": "info",
+              "threshold": 70,
+              "displayThreshold": 70,
+              "tolerance": 0,
+              "type": "bigger_than"
+            },
+            {
+              "level": "warning",
+              "threshold": 80,
+              "displayThreshold": 80,
+              "tolerance": 0,
+              "type": "bigger_than"
+            },
+            {
+              "level": "critical",
+              "threshold": 90,
+              "displayThreshold": 90,
+              "tolerance": 0,
+              "type": "bigger_than"
+            }
+          ],
+          "detectWindow": 3,
+          "metricName": "m_disk_usage",
+          "mode": "static",
+          "recoverCount": 0,
+          "type": "bigger_than"
+        },
+        {
+          "alertCount": 3,
+          "alertDims": null,
+          "comparators": [
+            {
+              "level": "info",
+              "threshold": 60000,
+              "displayThreshold": 60000,
+              "tolerance": 0,
+              "type": "bigger_than"
+            },
+            {
+              "level": "warning",
+              "threshold": 80000,
+              "displayThreshold": 80000,
+              "tolerance": 0,
+              "type": "bigger_than"
+            },
+            {
+              "level": "critical",
+              "threshold": 100000,
+              "displayThreshold": 100000,
+              "tolerance": 0,
+              "type": "bigger_than"
+            }
+          ],
+          "detectWindow": 3,
+          "metricName": "m_conns",
+          "mode": "static",
+          "recoverCount": 0,
+          "type": "bigger_than"
+        },
+        {
+          "alertCount": 3,
+          "alertDims": null,
+          "comparators": [
+            {
+              "level": "info",
+              "threshold": 1,
+              "displayThreshold": 1,
+              "tolerance": 0,
+              "type": "smaller_than"
+            },
+            {
+              "level": "warning",
+              "threshold": 1,
+              "displayThreshold": 1,
+              "tolerance": 0,
+              "type": "smaller_than"
+            },
+            {
+              "level": "critical",
+              "threshold": 1,
+              "displayThreshold": 1,
+              "tolerance": 0,
+              "type": "smaller_than"
+            }
+          ],
+          "detectWindow": 3,
+          "metricName": "m_device_status",
+          "mode": "static",
+          "recoverCount": 5,
+          "type": "smaller_than"
+        },
+        {
+          "alertCount": 3,
+          "alertDims": null,
+          "comparators": [
+            {
+              "level": "info",
+              "threshold": 3600,
+              "displayThreshold": 3600,
+              "tolerance": 0,
+              "type": "smaller_than"
+            },
+            {
+              "level": "warning",
+              "threshold": 3600,
+              "displayThreshold": 3600,
+              "tolerance": 0,
+              "type": "smaller_than"
+            },
+            {
+              "level": "critical",
+              "threshold": 3600,
+              "displayThreshold": 3600,
+              "tolerance": 0,
+              "type": "smaller_than"
+            }
+          ],
+          "detectWindow": 3,
+          "metricName": "m_sys_uptime",
+          "mode": "static",
+          "recoverCount": 5,
+          "type": "smaller_than"
+        },
+        {
+          "alertCount": 3,
+          "alertDims": null,
+          "comparators": [
+            {
+              "level": "info",
+              "threshold": [
+                0,
+                0.3
+              ],
+              "displayThreshold": [
+                0,
+                0.3
+              ],
+              "tolerance": 0,
+              "type": "diff"
+            },
+            {
+              "level": "warning",
+              "threshold": [
+                0,
+                0.5
+              ],
+              "displayThreshold": [
+                0,
+                0.5
+              ],
+              "tolerance": 0,
+              "type": "diff"
+            },
+            {
+              "level": "critical",
+              "threshold": [
+                0,
+                0.8
+              ],
+              "displayThreshold": [
+                0,
+                0.8
+              ],
+              "tolerance": 0,
+              "type": "diff"
+            }
+          ],
+          "detectWindow": 3,
+          "metricName": "m_vs_conn_cur",
+          "mode": "static",
+          "recoverCount": 0,
+          "type": "diff"
+        },
+        {
+          "alertCount": 3,
+          "alertDims": null,
+          "comparators": [
+            {
+              "level": "info",
+              "threshold": [
+                0,
+                0.3
+              ],
+              "displayThreshold": [
+                0,
+                0.3
+              ],
+              "tolerance": 0,
+              "type": "diff"
+            },
+            {
+              "level": "warning",
+              "threshold": [
+                0,
+                0.5
+              ],
+              "displayThreshold": [
+                0,
+                0.5
+              ],
+              "tolerance": 0,
+              "type": "diff"
+            },
+            {
+              "level": "critical",
+              "threshold": [
+                0,
+                0.8
+              ],
+              "displayThreshold": [
+                0,
+                0.8
+              ],
+              "tolerance": 0,
+              "type": "diff"
+            }
+          ],
+          "detectWindow": 3,
+          "metricName": "m_vs_conn_new",
+          "mode": "static",
+          "recoverCount": 0,
+          "type": "diff"
+        },
+        {
+          "alertCount": 3,
+          "alertDims": null,
+          "comparators": [
+            {
+              "level": "info",
+              "threshold": [
+                0,
+                0.3
+              ],
+              "displayThreshold": [
+                0,
+                0.3
+              ],
+              "tolerance": 0,
+              "type": "diff"
+            },
+            {
+              "level": "warning",
+              "threshold": [
+                0,
+                0.5
+              ],
+              "displayThreshold": [
+                0,
+                0.5
+              ],
+              "tolerance": 0,
+              "type": "diff"
+            },
+            {
+              "level": "critical",
+              "threshold": [
+                0,
+                0.8
+              ],
+              "displayThreshold": [
+                0,
+                0.8
+              ],
+              "tolerance": 0,
+              "type": "diff"
+            }
+          ],
+          "detectWindow": 3,
+          "metricName": "m_vs_bit_in",
+          "mode": "static",
+          "recoverCount": 0,
+          "type": "diff"
+        },
+        {
+          "alertCount": 3,
+          "alertDims": null,
+          "comparators": [
+            {
+              "level": "info",
+              "threshold": [
+                0,
+                0.3
+              ],
+              "displayThreshold": [
+                0,
+                0.3
+              ],
+              "tolerance": 0,
+              "type": "diff"
+            },
+            {
+              "level": "warning",
+              "threshold": [
+                0,
+                0.5
+              ],
+              "displayThreshold": [
+                0,
+                0.5
+              ],
+              "tolerance": 0,
+              "type": "diff"
+            },
+            {
+              "level": "critical",
+              "threshold": [
+                0,
+                0.8
+              ],
+              "displayThreshold": [
+                0,
+                0.8
+              ],
+              "tolerance": 0,
+              "type": "diff"
+            }
+          ],
+          "detectWindow": 3,
+          "metricName": "m_vs_bit_out",
+          "mode": "static",
+          "recoverCount": 0,
+          "type": "diff"
+        },
+        {
+          "alertCount": 3,
+          "alertDims": null,
+          "comparators": [
+            {
+              "level": "info",
+              "threshold": [
+                0,
+                0.3
+              ],
+              "displayThreshold": [
+                0,
+                0.3
+              ],
+              "tolerance": 0,
+              "type": "diff"
+            },
+            {
+              "level": "warning",
+              "threshold": [
+                0,
+                0.5
+              ],
+              "displayThreshold": [
+                0,
+                0.5
+              ],
+              "tolerance": 0,
+              "type": "diff"
+            },
+            {
+              "level": "critical",
+              "threshold": [
+                0,
+                0.8
+              ],
+              "displayThreshold": [
+                0,
+                0.8
+              ],
+              "tolerance": 0,
+              "type": "diff"
+            }
+          ],
+          "detectWindow": 3,
+          "metricName": "m_vs_up_tput",
+          "mode": "static",
+          "recoverCount": 0,
+          "type": "diff"
+        },
+        {
+          "alertCount": 3,
+          "alertDims": null,
+          "comparators": [
+            {
+              "level": "info",
+              "threshold": [
+                0,
+                0.3
+              ],
+              "displayThreshold": [
+                0,
+                0.3
+              ],
+              "tolerance": 0,
+              "type": "diff"
+            },
+            {
+              "level": "warning",
+              "threshold": [
+                0,
+                0.5
+              ],
+              "displayThreshold": [
+                0,
+                0.5
+              ],
+              "tolerance": 0,
+              "type": "diff"
+            },
+            {
+              "level": "critical",
+              "threshold": [
+                0,
+                0.8
+              ],
+              "displayThreshold": [
+                0,
+                0.8
+              ],
+              "tolerance": 0,
+              "type": "diff"
+            }
+          ],
+          "detectWindow": 3,
+          "metricName": "m_vs_down_tput",
+          "mode": "static",
+          "recoverCount": 0,
+          "type": "diff"
+        },
+        {
+          "alertCount": 3,
+          "alertDims": null,
+          "comparators": [
+            {
+              "level": "info",
+              "threshold": [
+                0,
+                0.3
+              ],
+              "displayThreshold": [
+                0,
+                0.3
+              ],
+              "tolerance": 0,
+              "type": "diff"
+            },
+            {
+              "level": "warning",
+              "threshold": [
+                0,
+                0.5
+              ],
+              "displayThreshold": [
+                0,
+                0.5
+              ],
+              "tolerance": 0,
+              "type": "diff"
+            },
+            {
+              "level": "critical",
+              "threshold": [
+                0,
+                0.8
+              ],
+              "displayThreshold": [
+                0,
+                0.8
+              ],
+              "tolerance": 0,
+              "type": "diff"
+            }
+          ],
+          "detectWindow": 3,
+          "metricName": "m_vs_req_rate",
+          "mode": "static",
+          "recoverCount": 0,
+          "type": "diff"
+        },
+        {
+          "alertCount": 3,
+          "alertDims": null,
+          "comparators": [
+            {
+              "level": "info",
+              "threshold": 50000,
+              "displayThreshold": 50000,
+              "tolerance": 0,
+              "type": "bigger_than"
+            },
+            {
+              "level": "warning",
+              "threshold": 80000,
+              "displayThreshold": 80000,
+              "tolerance": 0,
+              "type": "bigger_than"
+            },
+            {
+              "level": "critical",
+              "threshold": 100000,
+              "displayThreshold": 100000,
+              "tolerance": 0,
+              "type": "bigger_than"
+            }
+          ],
+          "detectWindow": 3,
+          "metricName": "m_vs_conn_max",
+          "mode": "static",
+          "recoverCount": 0,
+          "type": "bigger_than"
+        },
+        {
+          "alertCount": 3,
+          "alertDims": null,
+          "comparators": [
+            {
+              "level": "info",
+              "threshold": 1,
+              "displayThreshold": 1,
+              "tolerance": 0,
+              "type": "unequal"
+            },
+            {
+              "level": "warning",
+              "threshold": 1,
+              "displayThreshold": 1,
+              "tolerance": 0,
+              "type": "unequal"
+            },
+            {
+              "level": "critical",
+              "threshold": 1,
+              "displayThreshold": 1,
+              "tolerance": 0,
+              "type": "unequal"
+            }
+          ],
+          "detectWindow": 3,
+          "metricName": "m_vs_status",
+          "mode": "static",
+          "recoverCount": 5,
+          "type": "unequal"
+        },
+        {
+          "alertCount": 3,
+          "alertDims": null,
+          "comparators": [
+            {
+              "level": "info",
+              "threshold": 1,
+              "displayThreshold": 1,
+              "tolerance": 0,
+              "type": "unequal"
+            },
+            {
+              "level": "warning",
+              "threshold": 1,
+              "displayThreshold": 1,
+              "tolerance": 0,
+              "type": "unequal"
+            },
+            {
+              "level": "critical",
+              "threshold": 1,
+              "displayThreshold": 1,
+              "tolerance": 0,
+              "type": "unequal"
+            }
+          ],
+          "detectWindow": 3,
+          "metricName": "m_vs_health",
+          "mode": "static",
+          "recoverCount": 5,
+          "type": "unequal"
+        },
+        {
+          "alertCount": 3,
+          "alertDims": null,
+          "comparators": [
+            {
+              "level": "info",
+              "threshold": 1,
+              "displayThreshold": 1,
+              "tolerance": 0,
+              "type": "smaller_than"
+            },
+            {
+              "level": "warning",
+              "threshold": 1,
+              "displayThreshold": 1,
+              "tolerance": 0,
+              "type": "smaller_than"
+            },
+            {
+              "level": "critical",
+              "threshold": 1,
+              "displayThreshold": 1,
+              "tolerance": 0,
+              "type": "smaller_than"
+            }
+          ],
+          "detectWindow": 3,
+          "metricName": "m_vs_health_node",
+          "mode": "static",
+          "recoverCount": 5,
+          "type": "smaller_than"
+        },
+        {
+          "alertCount": 3,
+          "alertDims": null,
+          "comparators": [
+            {
+              "level": "info",
+              "threshold": 1,
+              "displayThreshold": 1,
+              "tolerance": 0,
+              "type": "unequal"
+            },
+            {
+              "level": "warning",
+              "threshold": 1,
+              "displayThreshold": 1,
+              "tolerance": 0,
+              "type": "unequal"
+            },
+            {
+              "level": "critical",
+              "threshold": 1,
+              "displayThreshold": 1,
+              "tolerance": 0,
+              "type": "unequal"
+            }
+          ],
+          "detectWindow": 3,
+          "metricName": "m_pool_health",
+          "mode": "static",
+          "recoverCount": 5,
+          "type": "unequal"
+        },
+        {
+          "alertCount": 3,
+          "alertDims": null,
+          "comparators": [
+            {
+              "level": "info",
+              "threshold": 30000,
+              "displayThreshold": 30000,
+              "tolerance": 0,
+              "type": "bigger_than"
+            },
+            {
+              "level": "warning",
+              "threshold": 50000,
+              "displayThreshold": 50000,
+              "tolerance": 0,
+              "type": "bigger_than"
+            },
+            {
+              "level": "critical",
+              "threshold": 80000,
+              "displayThreshold": 80000,
+              "tolerance": 0,
+              "type": "bigger_than"
+            }
+          ],
+          "detectWindow": 3,
+          "metricName": "m_pool_conn_cur",
+          "mode": "static",
+          "recoverCount": 0,
+          "type": "bigger_than"
+        },
+        {
+          "alertCount": 3,
+          "alertDims": null,
+          "comparators": [
+            {
+              "level": "info",
+              "threshold": 1,
+              "displayThreshold": 1,
+              "tolerance": 0,
+              "type": "unequal"
+            },
+            {
+              "level": "warning",
+              "threshold": 1,
+              "displayThreshold": 1,
+              "tolerance": 0,
+              "type": "unequal"
+            },
+            {
+              "level": "critical",
+              "threshold": 1,
+              "displayThreshold": 1,
+              "tolerance": 0,
+              "type": "unequal"
+            }
+          ],
+          "detectWindow": 3,
+          "metricName": "m_node_health",
+          "mode": "static",
+          "recoverCount": 5,
+          "type": "unequal"
+        },
+        {
+          "alertCount": 3,
+          "alertDims": null,
+          "comparators": [
+            {
+              "level": "info",
+              "threshold": 10000,
+              "displayThreshold": 10000,
+              "tolerance": 0,
+              "type": "bigger_than"
+            },
+            {
+              "level": "warning",
+              "threshold": 20000,
+              "displayThreshold": 20000,
+              "tolerance": 0,
+              "type": "bigger_than"
+            },
+            {
+              "level": "critical",
+              "threshold": 30000,
+              "displayThreshold": 30000,
+              "tolerance": 0,
+              "type": "bigger_than"
+            }
+          ],
+          "detectWindow": 3,
+          "metricName": "m_node_conn_cur",
+          "mode": "static",
+          "recoverCount": 0,
+          "type": "bigger_than"
+        },
+        {
+          "alertCount": 3,
+          "alertDims": null,
+          "comparators": [
+            {
+              "level": "info",
+              "threshold": 1,
+              "displayThreshold": 1,
+              "tolerance": 0,
+              "type": "unequal"
+            },
+            {
+              "level": "warning",
+              "threshold": 1,
+              "displayThreshold": 1,
+              "tolerance": 0,
+              "type": "unequal"
+            },
+            {
+              "level": "critical",
+              "threshold": 1,
+              "displayThreshold": 1,
+              "tolerance": 0,
+              "type": "unequal"
+            }
+          ],
+          "detectWindow": 3,
+          "metricName": "m_link_status",
+          "mode": "static",
+          "recoverCount": 5,
+          "type": "unequal"
+        },
+        {
+          "alertCount": 3,
+          "alertDims": null,
+          "comparators": [
+            {
+              "level": "info",
+              "threshold": 1,
+              "displayThreshold": 1,
+              "tolerance": 0,
+              "type": "unequal"
+            },
+            {
+              "level": "warning",
+              "threshold": 1,
+              "displayThreshold": 1,
+              "tolerance": 0,
+              "type": "unequal"
+            },
+            {
+              "level": "critical",
+              "threshold": 1,
+              "displayThreshold": 1,
+              "tolerance": 0,
+              "type": "unequal"
+            }
+          ],
+          "detectWindow": 3,
+          "metricName": "m_if_oper_status",
+          "mode": "static",
+          "recoverCount": 5,
+          "type": "unequal"
+        }
+      ],
+      "name": "负载均衡器通用告警规则",
+      "objectId": "LOADBALANCER@ONEMODEL",
+      "upgradeCondition": {
+        "enable": false
+      }
+    }
+  ],
+  "alertGroupStrategy": null,
+  "alertMetricFillStrategy": null,
+  "alertNotifyStrategy": null,
+  "cmdbInstanceStrategy": [
+    {
+      "instanceId": "instances-strategy-fe7aa9cc72ca",
+      "instances": {
+        "objectId": "LOADBALANCER@ONEMODEL",
+        "type": "all"
+      },
+      "name": "{appSystemName}{serviceSetName}目标资源",
+      "objectId": "LOADBALANCER@ONEMODEL"
+    }
+  ],
+  "name": "负载均衡器初始化模板",
+  "objectId": "LOADBALANCER@ONEMODEL",
+  "priority": 50,
+  "_source_template": "深信服AD负载均衡器监控_告警规则模板.xlsx",
+  "_rule_name_format": "{objectName}{appSystemName}{serviceSetName}通用告警规则"
+}

@@ -43,7 +43,7 @@ VALIDATOR = DEVELOPMENT / "scripts/validate_monitor_kit.py"
 BUILD_TMP = REPO_ROOT / "tmp/generic-switch-monitoring-build"
 NAME = "通用交换机监控"
 OBJECT_ID = "SWITCH@ONEMODEL"
-VERSION = "1.2.6"
+VERSION = "1.2.7"
 
 IF_LABEL = "snmp.netware.device_ifname"
 
@@ -74,7 +74,6 @@ ORIGIN_24_SHA = "c7111ccbf648b95bcf159bddc2b35d6645f41e620857569a99069ebc6d6a5c4
 ALIAS_24_SHA = "9b78399c5301e133ebcaf08b64e1c4f23d8c428b0d34834a9db7cf47b72c9c9c"
 METRIC_SET_3_SHA = "d392ef92befbc49535ba0072b11437304beaaeb40aec0892c3339811b4b9e5f1"
 FILE_SHA = {
-    "SWITCH@ONEMODEL.json": "6a18d29e532783fc080584f4a87046cecfcba3500196c8fee04c0ff554ae024c",
     "dashboard/概览.json": "757dabf04f8b1671d0acce973875ac61a6263d151255945e64e1e5c1ad5a3c51",
     "dashboard/端口状态.json": "840f4c498c5dc20b0ad32caa45b76d15fed02f8729efe3801b955925d7a74a28",
 }
@@ -364,7 +363,7 @@ class PackageTests(unittest.TestCase):
             names = [entry.filename for entry in entries]
             root = NAME + "/"
             self.assertEqual(names[:2], [root, root + "dashboard/"])
-            self.assertEqual(names[2], root + "SWITCH@ONEMODEL.json", "目录条目必须排在文件之前")
+            self.assertEqual(names[2], root + self.builder.ZIP_FILES[0], "目录条目必须排在文件之前")
             self.assertEqual(names, list(self.builder.ZIP_DIRECTORIES) + [root + item for item in self.builder.ZIP_FILES])
             self.assertFalse(any("alertRule" in name for name in names), "包内不带告警文件：告警内容以积木交付（随 Python 版「交换机监控」）")
             self.assertFalse((KIT / "alertRule").exists(), "开发目录不留 alertRule 目录")

@@ -1,6 +1,6 @@
 type: simple-script
 name: 存储设备SNMP监控-存储模型
-version: "0.1.11"
+version: "0.1.12"
 command:
     collect:
         interpreter: ""

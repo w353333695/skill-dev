@@ -6,12 +6,18 @@ u"""监控套件的告警内容 → 告警策略积木文本（hub/alert-policy/
 本模块只做三件事：把「套件导入器格式」的策略对象（套件包 alertRule/*.json 里的那一段）转成积木、写出文件、读回核对。
 解析、校验、渲染都在导入工具里（hub/scripts/EasyOps开发脚本合集/tools/alert_policy_tool.py），这里不重复实现。
 
+🔴告警条件积木写出前会统一按最佳实践整形（development/scripts/alert_best_practice.py，2026-12-31 起）：各构建脚本、
+迁移脚本只提供「监控什么、阈值多少」（指标、比较器、阈值），分组、等级、触发与解除、事件与解除模板、处理建议都由整形决定——
+一个套件有几个问题类型（可用性 / 资源使用率 / 性能与容量 …）就写出几段积木，调用时给的积木名不保留。
+要调整某个指标进哪一组、改比较器或阈值，改 alert_best_practice.KIT_DESIGN，不要改生成的文件。
+
 被构建脚本 import：
     import alert_pieces
     path = alert_pieces.write_pieces(u'condition', u'路由器监控', [
-        alert_pieces.condition_piece(strategy, kit=u'路由器监控', kit_version=u'1.4.7', name=u'路由器监控-常规阈值'),
-        ...])
-    # 同一个套件每次构建都整体重写这一个文件：文件里有几组条件策略，这里就传几个积木。
+        alert_pieces.condition_piece(strategy, kit=u'路由器监控', kit_version=u'1.4.7'),
+        ...], notes)
+    # 同一个套件每次构建都整体重写这一个文件。传进来的条件会被按最佳实践整形（见上），文件里的段数、名称由整形决定；
+    # notes 里要列各段时用 alert_pieces.condition_notes(…) 的结果，不要手写段名和条数。
 
 命令行：
     python3 alert_pieces.py show <积木文件>            解析并打印文件里的积木清单（类型、名称、模型、条件数）
@@ -135,17 +141,54 @@ def render_file(pieces, notes):
     return header + u'\n\n' + body + u'\n'
 
 
+def shape_conditions(pieces):
+    u"""告警条件积木（各生成脚本的原始输出）→ 按最佳实践整形后的积木列表。规则、各套件的登记表见 alert_best_practice.py。"""
+    import alert_best_practice          # 延后导入：它要用到本模块的解析与渲染，模块级互相导入会循环
+    return alert_best_practice.shape_conditions(pieces)
+
+
+DESIGN_NOTE = (
+    u'设计：写出前由 development/scripts/alert_best_practice.py 按最佳实践整形——按问题类型分组、每组一段，等级只用 warning / critical，'
+    u'触发与解除按类型统一，每段带事件信息、解除信息模板和处理建议；哪个指标进哪一段、比较器与阈值怎么调整登记在它的 KIT_DESIGN。')
+
+
+def with_design_notes(notes, pieces):
+    u"""文件头里插入「本文件 N 段」和设计说明两行（放在「导入：」那一行之前；没有这一行就接在末尾）。"""
+    extra = [u'本文件 %d 段：%s。' % (len(pieces), u'；'.join(condition_notes(pieces))), DESIGN_NOTE]
+    notes = list(notes)
+    at = next((i for i, line in enumerate(notes) if line.startswith(u'导入：')), len(notes))
+    return notes[:at] + extra + notes[at:]
+
+
+def _log_pieces(pieces):
+    u"""构建日志：逐段打印一行「名称（或 / 且，N 个条件，触发口径）」。"""
+    for note in condition_notes(pieces):
+        print(u'告警:   %s' % note)
+
+
+def condition_notes(pieces):
+    u"""整形后各段的清单（「名称（或，N 个条件，3/3/1）」这样的行），给生成脚本写文件头的「本文件 N 段」一行用。"""
+    import alert_best_practice
+    return alert_best_practice.condition_notes(pieces)
+
+
 def write_pieces(kind, owner, pieces, notes):
-    u"""写出（或整体重写）一个积木文件，返回 (路径, 是否改动了)。内容相同就不写，构建可以重复执行。"""
+    u"""写出（或整体重写）一个积木文件，返回 (路径, 是否改动了)。内容相同就不写，构建可以重复执行。
+    告警条件积木（kind=condition）写出前先按最佳实践整形（shape_conditions），notes 由调用方给。"""
     path = piece_path(kind, owner)
+    if kind == u'condition':
+        pieces = shape_conditions(pieces)
+        notes = with_design_notes(notes, pieces)
     text = render_file(pieces, notes)
     folder = os.path.dirname(path)
     if not os.path.isdir(folder):
         os.makedirs(folder)
     if os.path.isfile(path) and _read(path) == text:
+        _log_pieces(pieces)
         return path, False
     with open(path, 'w', encoding='utf-8') as handle:
         handle.write(text)
+    _log_pieces(pieces)
     return path, True
 
 

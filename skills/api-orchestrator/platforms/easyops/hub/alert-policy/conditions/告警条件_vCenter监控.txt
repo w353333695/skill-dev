@@ -1,21 +1,31 @@
 # 告警策略积木：vCenter监控（CLOUD_PROVIDER@ONEMODEL）
-# 来源：套件「vCenter监控」0.1.15；2026-12-31 由原来的 告警规则模板 xlsx hub/monitor-kits/vCenter监控_告警规则模板_0.1.15.xlsx（已退役删除） 迁出，内容逐条未变。之后直接维护本文件。
+# 来源：套件「vCenter监控」0.1.16。监控什么、阈值取自原来的 告警规则模板 xlsx hub/monitor-kits/vCenter监控_告警规则模板_0.1.15.xlsx（已退役删除）；
+# 分组、等级、触发与解除、事件与解除模板、处理建议由 development/scripts/alert_best_practice.py 按最佳实践生成（2026-12-31 起，不再照搬旧模板）。不要手改本文件：要改某个指标进哪一组、改比较器或阈值，改 alert_best_practice.KIT_DESIGN。
 # description 里的「10%%」是原模板的写法，原样保留。
-# 本文件 1 段：vCenter监控-常规阈值（任一条件命中即告警，16 个条件）。
-# 指标核对：16 个条件引用的 16 个指标都在套件 0.1.15 的别名指标里。
-# 成品包 监控套件_vCenter监控_0.1.15.zip 内不带 alertRule，激活套件不会自动生成规则。
+# 指标核对：16 个条件引用的 16 个指标都在套件 0.1.16 的别名指标里。
+# 成品包 监控套件_vCenter监控_0.1.16.zip 内不带 alertRule，激活套件不会自动生成规则。
+# 本文件 5 段：vCenter监控-可用性（或，5 个条件，1/1/1）；vCenter监控-状态（或，4 个条件，1/1/1）；vCenter监控-资源使用率（或，4 个条件，3/3/1）；vCenter监控-性能与容量（或，2 个条件，3/3/1）；vCenter监控-变更（或，1 个条件，1/1/0）。
+# 设计：写出前由 development/scripts/alert_best_practice.py 按最佳实践整形——按问题类型分组、每组一段，等级只用 warning / critical，触发与解除按类型统一，每段带事件信息、解除信息模板和处理建议；哪个指标进哪一段、比较器与阈值怎么调整登记在它的 KIT_DESIGN。
 # 导入：平台工具「告警策略积木导入」，操作类型先选「预览」看计划、再选「导入」，把本文件内容整段粘贴到「积木文本」。
 # 组合：导入后到「告警规则」编辑页 → 添加策略 → 绑定已有策略 → 按名称选择。
 # 字段与写法：formats/alert-kit/alert-policy-pieces.yaml
 
-#==== 告警条件：vCenter监控-常规阈值
+#==== 告警条件：vCenter监控-可用性
 type: condition
-name: vCenter监控-常规阈值
+name: vCenter监控-可用性
 object_id: CLOUD_PROVIDER@ONEMODEL
 kit: vCenter监控
-kit_version: 0.1.15
-description: vCenter关键指标默认告警；阈值对齐现网Zabbix：集群红/黄、数据存储空间85%/95%、读写延迟1000ms、宿主机重启10分钟内、连接断开、总体状态黄/红、气球内存10%%；虚拟机电源状态变化diff、Tools异常。级别仅warning/critical（平台枚举）。
-effective_time: all
+kit_version: 0.1.16
+description: |
+  可用性——可达、采集成功、进程与服务在线、重启。1 个采集点命中即告警，恢复后自动解除。事件信息带出宿主机、数据存储。告警收敛 60 分钟。
+event_template: |
+  {{metricName}} {{alertDims|mvalue:'host'|join:','}} {{alertDims|mvalue:'datastore'|join:','}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}
+recover_template: |
+  {{metricName}} {{alertDims|mvalue:'host'|join:','}} {{alertDims|mvalue:'datastore'|join:','}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}，已恢复
+suggestion: |
+  1. 用 vSphere Client 确认能登录 vCenter
+  2. 宿主机连接异常时检查宿主机网络和管理代理（hostd、vpxa）
+  3. 宿主机运行时长很短说明刚重启，查看宿主机和 vCenter 的事件
 operator: or
 conditions:
   - metric: vcenter_available
@@ -28,20 +38,6 @@ conditions:
     thresholds: [warning=0]
     window: 1
     count: 1
-  - metric: vcenter_cluster_status
-    comparator: bigger_than
-    thresholds: [warning=0, critical=1]
-    window: 1
-    count: 1
-  - metric: vcenter_datastore_usage_pct
-    comparator: bigger_than
-    thresholds: [warning=85, critical=95]
-  - metric: vcenter_datastore_read_latency_ms
-    comparator: bigger_than
-    thresholds: [warning=1000]
-  - metric: vcenter_datastore_write_latency_ms
-    comparator: bigger_than
-    thresholds: [warning=1000]
   - metric: vcenter_datastore_accessible
     comparator: equal
     thresholds: [critical=0]
@@ -52,16 +48,76 @@ conditions:
     thresholds: [warning=0, critical=1]
     window: 1
     count: 1
-  - metric: vcenter_host_overall_status
-    comparator: bigger_than
-    thresholds: [warning=0, critical=1]
-    window: 1
-    count: 1
   - metric: vcenter_host_uptime_seconds
     comparator: smaller_than
     thresholds: [warning=600]
     window: 1
     count: 1
+
+---
+
+#==== 告警条件：vCenter监控-状态
+type: condition
+name: vCenter监控-状态
+object_id: CLOUD_PROVIDER@ONEMODEL
+kit: vCenter监控
+kit_version: 0.1.16
+description: |
+  状态——组件与配置状态。1 个采集点命中即告警，恢复后自动解除。事件信息带出虚拟机、宿主机。告警收敛 60 分钟。
+event_template: |
+  {{metricName}} {{alertDims|mvalue:'vm'|join:','}} {{alertDims|mvalue:'host'|join:','}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}
+recover_template: |
+  {{metricName}} {{alertDims|mvalue:'vm'|join:','}} {{alertDims|mvalue:'host'|join:','}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}，已恢复
+suggestion: |
+  1. 在 vSphere Client 查看集群、宿主机的总体状态和触发的告警
+  2. 虚拟机 Tools 未运行时安装或启动 VMware Tools
+  3. 状态恢复后告警自动解除
+operator: or
+conditions:
+  - metric: vcenter_cluster_status
+    comparator: bigger_than
+    thresholds: [warning=0, critical=1]
+    window: 1
+    count: 1
+  - metric: vcenter_host_overall_status
+    comparator: bigger_than
+    thresholds: [warning=0, critical=1]
+    window: 1
+    count: 1
+  - metric: vcenter_host_power_state
+    comparator: equal
+    thresholds: [warning=0]
+    window: 1
+    count: 1
+  - metric: vcenter_vm_tools_status
+    comparator: bigger_than
+    thresholds: [warning=0]
+    window: 1
+    count: 1
+
+---
+
+#==== 告警条件：vCenter监控-资源使用率
+type: condition
+name: vCenter监控-资源使用率
+object_id: CLOUD_PROVIDER@ONEMODEL
+kit: vCenter监控
+kit_version: 0.1.16
+description: |
+  资源使用率——CPU、内存、磁盘、空间等使用率。连续 3 个采集点命中才告警，回落 1 个采集点后自动解除。事件信息带出宿主机、数据存储。告警收敛 60 分钟。
+event_template: |
+  {{metricName}} {{alertDims|mvalue:'host'|join:','}} {{alertDims|mvalue:'datastore'|join:','}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}
+recover_template: |
+  {{metricName}} {{alertDims|mvalue:'host'|join:','}} {{alertDims|mvalue:'datastore'|join:','}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}，已恢复
+suggestion: |
+  1. 在 vSphere Client 查看数据存储和宿主机的容量与使用率
+  2. 清理快照、无用虚拟机或磁盘，或扩容
+  3. 气球内存偏高说明宿主机内存不足，评估扩容或迁移虚拟机
+operator: or
+conditions:
+  - metric: vcenter_datastore_usage_pct
+    comparator: bigger_than
+    thresholds: [warning=85, critical=95]
   - metric: vcenter_host_cpu_usage_pct
     comparator: bigger_than
     thresholds: [warning=90, critical=95]
@@ -71,11 +127,54 @@ conditions:
   - metric: vcenter_host_mem_ballooned_pct
     comparator: bigger_than
     thresholds: [warning=10]
-  - metric: vcenter_host_power_state
-    comparator: equal
-    thresholds: [warning=0]
-    window: 1
-    count: 1
+
+---
+
+#==== 告警条件：vCenter监控-性能与容量
+type: condition
+name: vCenter监控-性能与容量
+object_id: CLOUD_PROVIDER@ONEMODEL
+kit: vCenter监控
+kit_version: 0.1.16
+description: |
+  性能与容量——延迟、队列深度、连接数、丢包、错误与光功率。连续 3 个采集点命中才告警，回落 1 个采集点后自动解除。事件信息带出数据存储。告警收敛 60 分钟。
+event_template: |
+  {{metricName}} {{alertDims|mvalue:'datastore'|join:','}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}
+recover_template: |
+  {{metricName}} {{alertDims|mvalue:'datastore'|join:','}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}，已恢复
+suggestion: |
+  1. 数据存储读写延迟偏高：检查后端存储负载和链路
+  2. 找出 IO 量大的虚拟机，必要时迁移或限制
+  3. 回落后告警自动解除
+operator: or
+conditions:
+  - metric: vcenter_datastore_read_latency_ms
+    comparator: bigger_than
+    thresholds: [warning=1000]
+  - metric: vcenter_datastore_write_latency_ms
+    comparator: bigger_than
+    thresholds: [warning=1000]
+
+---
+
+#==== 告警条件：vCenter监控-变更
+type: condition
+name: vCenter监控-变更
+object_id: CLOUD_PROVIDER@ONEMODEL
+kit: vCenter监控
+kit_version: 0.1.16
+description: |
+  变更——状态或角色发生变化。1 个采集点命中即告警，不自动解除，处理后须人工确认关闭。事件信息带出虚拟机。告警收敛 60 分钟。
+event_template: |
+  {{metricName}} {{alertDims|mvalue:'vm'|join:','}} 当前 {{metricValue}}，{{metricDirection}} 平均值 {{metricAverageValue}}，变化率 {{diffRate}} 超过 {{diffRateThreshold}}
+recover_template: |
+  {{metricName}} {{alertDims|mvalue:'vm'|join:','}} 当前 {{metricValue}}，变化率已回落到阈值以内
+suggestion: |
+  1. 虚拟机电源状态变化：核对是否有人为开关机或 vSphere 里的定时任务
+  2. 非预期的关机按故障处理
+  3. 确认后人工关闭告警
+operator: or
+conditions:
   - metric: vcenter_vm_power_state
     comparator: diff
     thresholds: [warning=[null, null]]
@@ -85,6 +184,3 @@ conditions:
     params:
       offset: 0
       window: 8
-  - metric: vcenter_vm_tools_status
-    comparator: bigger_than
-    thresholds: [warning=0]

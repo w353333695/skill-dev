@@ -1,0 +1,254 @@
+{
+  "alertConditionStrategy": [
+    {
+      "alertInterval": 60,
+      "conditionType": "metricThreshold",
+      "conditionsOperator": "or",
+      "effectiveTime": {
+        "static": {
+          "dayEndTime": "23:59:59",
+          "dayOfWeek": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            0
+          ],
+          "dayStartTime": "00:00:00"
+        },
+        "type": "static"
+      },
+      "eventFilterQuery": {
+        "filter": {
+          "conditionGroup": [
+            {
+              "conditionList": []
+            }
+          ]
+        },
+        "type": "filter"
+      },
+      "instanceId": "alertConditions-strategy-022b7ac679d5",
+      "multiConditions": [
+        {
+          "alertCount": 3,
+          "alertDims": null,
+          "comparators": [
+            {
+              "level": "info",
+              "threshold": 1,
+              "displayThreshold": 1,
+              "tolerance": 0,
+              "type": "unequal"
+            },
+            {
+              "level": "warning",
+              "threshold": 1,
+              "displayThreshold": 1,
+              "tolerance": 0,
+              "type": "unequal"
+            },
+            {
+              "level": "critical",
+              "threshold": 1,
+              "displayThreshold": 1,
+              "tolerance": 0,
+              "type": "unequal"
+            }
+          ],
+          "detectWindow": 3,
+          "metricName": "status",
+          "mode": "static",
+          "recoverCount": 5,
+          "type": "unequal"
+        },
+        {
+          "alertCount": 3,
+          "alertDims": null,
+          "comparators": [
+            {
+              "level": "info",
+              "threshold": 10,
+              "displayThreshold": 10,
+              "tolerance": 0,
+              "type": "bigger_than"
+            },
+            {
+              "level": "warning",
+              "threshold": 50,
+              "displayThreshold": 50,
+              "tolerance": 0,
+              "type": "bigger_than"
+            },
+            {
+              "level": "critical",
+              "threshold": 100,
+              "displayThreshold": 100,
+              "tolerance": 0,
+              "type": "bigger_than"
+            }
+          ],
+          "detectWindow": 3,
+          "metricName": "m_blocked_clients",
+          "mode": "static",
+          "recoverCount": 0,
+          "type": "bigger_than"
+        },
+        {
+          "alertCount": 3,
+          "alertDims": null,
+          "comparators": [
+            {
+              "level": "info",
+              "threshold": 1.5,
+              "displayThreshold": 1.5,
+              "tolerance": 0,
+              "type": "bigger_than"
+            },
+            {
+              "level": "warning",
+              "threshold": 2.0,
+              "displayThreshold": 2.0,
+              "tolerance": 0,
+              "type": "bigger_than"
+            },
+            {
+              "level": "critical",
+              "threshold": 3.0,
+              "displayThreshold": 3.0,
+              "tolerance": 0,
+              "type": "bigger_than"
+            }
+          ],
+          "detectWindow": 3,
+          "metricName": "m_mem_fragmentation_ratio",
+          "mode": "static",
+          "recoverCount": 0,
+          "type": "bigger_than"
+        },
+        {
+          "alertCount": 3,
+          "alertDims": null,
+          "comparators": [
+            {
+              "level": "info",
+              "threshold": 70,
+              "displayThreshold": 70,
+              "tolerance": 0,
+              "type": "bigger_than"
+            },
+            {
+              "level": "warning",
+              "threshold": 80,
+              "displayThreshold": 80,
+              "tolerance": 0,
+              "type": "bigger_than"
+            },
+            {
+              "level": "critical",
+              "threshold": 90,
+              "displayThreshold": 90,
+              "tolerance": 0,
+              "type": "bigger_than"
+            }
+          ],
+          "detectWindow": 3,
+          "metricName": "m_memory_usage_pct",
+          "mode": "static",
+          "recoverCount": 0,
+          "type": "bigger_than"
+        },
+        {
+          "alertCount": 3,
+          "alertDims": null,
+          "comparators": [
+            {
+              "level": "info",
+              "threshold": 50,
+              "displayThreshold": 50,
+              "tolerance": 0,
+              "type": "smaller_than"
+            },
+            {
+              "level": "warning",
+              "threshold": 30,
+              "displayThreshold": 30,
+              "tolerance": 0,
+              "type": "smaller_than"
+            },
+            {
+              "level": "critical",
+              "threshold": 10,
+              "displayThreshold": 10,
+              "tolerance": 0,
+              "type": "smaller_than"
+            }
+          ],
+          "detectWindow": 3,
+          "metricName": "m_hit_rate",
+          "mode": "static",
+          "recoverCount": 0,
+          "type": "smaller_than"
+        },
+        {
+          "alertCount": 3,
+          "alertDims": null,
+          "comparators": [
+            {
+              "level": "info",
+              "threshold": 600,
+              "displayThreshold": 600,
+              "tolerance": 0,
+              "type": "smaller_than"
+            },
+            {
+              "level": "warning",
+              "threshold": 300,
+              "displayThreshold": 300,
+              "tolerance": 0,
+              "type": "smaller_than"
+            },
+            {
+              "level": "critical",
+              "threshold": 60,
+              "displayThreshold": 60,
+              "tolerance": 0,
+              "type": "smaller_than"
+            }
+          ],
+          "detectWindow": 3,
+          "metricName": "m_uptime_in_seconds",
+          "mode": "static",
+          "recoverCount": 0,
+          "type": "smaller_than"
+        }
+      ],
+      "name": "宝兰德BES CACHE SERVER实例通用告警规则",
+      "objectId": "BCS@ONEMODEL",
+      "upgradeCondition": {
+        "enable": false
+      }
+    }
+  ],
+  "alertGroupStrategy": null,
+  "alertMetricFillStrategy": null,
+  "alertNotifyStrategy": null,
+  "cmdbInstanceStrategy": [
+    {
+      "instanceId": "instances-strategy-022b7ac679d5",
+      "instances": {
+        "objectId": "BCS@ONEMODEL",
+        "type": "all"
+      },
+      "name": "{appSystemName}{serviceSetName}目标资源",
+      "objectId": "BCS@ONEMODEL"
+    }
+  ],
+  "name": "宝兰德BES CACHE SERVER实例初始化模板",
+  "objectId": "BCS@ONEMODEL",
+  "priority": 50,
+  "_source_template": "BCS监控套件_告警规则模板.xlsx",
+  "_rule_name_format": "{objectName}{appSystemName}{serviceSetName}通用告警规则"
+}

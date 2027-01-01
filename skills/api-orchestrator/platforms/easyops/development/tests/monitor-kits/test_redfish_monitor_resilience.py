@@ -7,12 +7,12 @@ from pathlib import Path
 from zipfile import ZipFile
 
 
-PACKAGE = Path(__file__).resolve().parents[3] / "hub" / "monitor-kits" / "物理服务器Redfish监控套件_1.0.18.zip"
+PACKAGE = Path(__file__).resolve().parents[3] / "hub" / "monitor-kits" / "物理服务器Redfish监控套件_1.0.19.zip"
 
 
 def run_fixture(fixture):
     with ZipFile(str(PACKAGE)) as archive:
-        script = archive.read("src/物理服务器Redfish监控套件.py").decode("utf-8")
+        script = archive.read("物理服务器Redfish监控套件/src/物理服务器Redfish监控套件.py").decode("utf-8")
     program = """
 import json
 namespace = {'__name__': 'fixture'}
@@ -45,8 +45,8 @@ def test_auth_failure_remains_fatal():
 
 def test_published_script_injects_environment_parameters():
     with ZipFile(str(PACKAGE)) as archive:
-        script = archive.read("src/物理服务器Redfish监控套件.py").decode("utf-8")
-        original = archive.read("src/物理服务器Redfish监控套件.orig").decode("utf-8")
+        script = archive.read("物理服务器Redfish监控套件/src/物理服务器Redfish监控套件.py").decode("utf-8")
+        original = archive.read("物理服务器Redfish监控套件/src/物理服务器Redfish监控套件.orig").decode("utf-8")
     namespace = {"__name__": "injection_test"}
     environment = {
         "EASYOPS_COLLECTOR_host": "192.0.2.1",
@@ -70,7 +70,7 @@ def test_published_script_injects_environment_parameters():
 
 def test_top_level_failure_is_visible_on_stdout_and_exits_zero():
     with ZipFile(str(PACKAGE)) as archive:
-        script = archive.read("src/物理服务器Redfish监控套件.py").decode("utf-8")
+        script = archive.read("物理服务器Redfish监控套件/src/物理服务器Redfish监控套件.py").decode("utf-8")
     program = """
 namespace = {'__name__': 'fixture'}
 exec(compile(%r, 'redfish.py', 'exec'), namespace)
@@ -92,18 +92,18 @@ except Exception:
 def test_python_headers_precede_environment_injection():
     with ZipFile(str(PACKAGE)) as archive:
         for suffix in ("py", "orig"):
-            source = archive.read("src/物理服务器Redfish监控套件." + suffix)
+            source = archive.read("物理服务器Redfish监控套件/src/物理服务器Redfish监控套件." + suffix)
             lines = source.splitlines()
             assert lines[0].startswith(b"#!/")
             assert b"coding: UTF-8" in lines[1]
             compile(source, "redfish." + suffix, "exec")
-        script = archive.read("src/物理服务器Redfish监控套件.py")
+        script = archive.read("物理服务器Redfish监控套件/src/物理服务器Redfish监控套件.py")
         assert script.index(b"coding: UTF-8") < script.index(b"EASYOPS_COLLECTOR_host")
 
 
 def test_auth_http_failure_exposes_status_without_secret():
     with ZipFile(str(PACKAGE)) as archive:
-        script = archive.read("src/物理服务器Redfish监控套件.py").decode("utf-8")
+        script = archive.read("物理服务器Redfish监控套件/src/物理服务器Redfish监控套件.py").decode("utf-8")
     namespace = {"__name__": "auth_fixture"}
     exec(compile(script, "redfish.py", "exec"), namespace)
     physical = namespace["PHYSICAL"].__new__(namespace["PHYSICAL"])
@@ -126,7 +126,7 @@ def test_auth_http_failure_exposes_status_without_secret():
 
 def test_auth_failure_aggregates_each_safe_attempt_reason():
     with ZipFile(str(PACKAGE)) as archive:
-        script = archive.read("src/物理服务器Redfish监控套件.py").decode("utf-8")
+        script = archive.read("物理服务器Redfish监控套件/src/物理服务器Redfish监控套件.py").decode("utf-8")
     namespace = {"__name__": "auth_fixture"}
     exec(compile(script, "redfish.py", "exec"), namespace)
     physical = namespace["PHYSICAL"].__new__(namespace["PHYSICAL"])

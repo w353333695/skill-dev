@@ -1,7 +1,6 @@
 #!/usr/local/easyops/python/bin/python
 # -*- coding: utf-8 -*-
 """通用主机 ICMP Ping 监控脚本，参数由 EASYOPS_COLLECTOR_* 环境变量注入。"""
-from __future__ import print_function
 import argparse
 import json
 import os
@@ -11,7 +10,7 @@ import sys
 import threading
 import traceback
 
-VERSION = "0.1.0"
+VERSION = "0.1.1"
 
 
 def env(name, default=""):

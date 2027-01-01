@@ -1,14 +1,17 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-u"""生成「IBM MQ监控」套件 0.4.19 的定义文件、告警条件积木与可导入 ZIP 包。
+u"""生成「IBM MQ监控」套件 0.4.20 的定义文件、告警条件积木与可导入 ZIP 包。
 
 做什么（全部幂等，可重复执行）：
   1. 定义文件：指标三件套（origin_metric.json / alias_metric.json / metric_set.json，由 METRICS 目录生成）、
      plugin.yaml、package.conf.yaml、resource_discovery_define.json，写进开发目录 monitor-kits/ibmmq-monitoring；
-  2. 告警条件积木：条件只在 alert_conditions() 定义一次（单一事实源），包成一段策略「IBM MQ监控-常规阈值」（条件关系「或」，
-     19 条），构建时经 development/scripts/alert_pieces.py 写到 hub/alert-policy/conditions/告警条件_IBM MQ监控.txt
-     （内容相同不写盘）。套件包里不再放告警内容，也不再配套告警规则模板；
-  3. 打包：监控套件_IBM_MQ监控_0.4.19.zip 及 .sha256（单根目录、目录先于文件、目录 0755 / 文件 0664、固定时间戳），
+  2. 告警条件积木：条件只在本脚本定义一次（alert_conditions() 的 19 条）。构建时经 development/scripts/alert_pieces.py 写到
+     hub/alert-policy/conditions/告警条件_IBM MQ监控.txt（内容相同不写盘）；写出前由 scripts/alert_best_practice.py 按最佳实践整形：
+     按值比较的条件按问题类型（可用性 / 状态 / 资源使用率 / 性能与容量 / 硬件状态 / 变更 / 日志与错误）各成一段「或」积木，
+等级只用 warning / critical，触发与解除按类型统一，每段带事件信息、解除信息模板和处理建议；
+     哪个指标进哪一段、比较器与阈值怎么调整，登记在 alert_best_practice.KIT_DESIGN。
+     套件包里不再放 alertRule，也不再配套告警规则模板；
+  3. 打包：监控套件_IBM_MQ监控_0.4.20.zip 及 .sha256（单根目录、目录先于文件、目录 0755 / 文件 0664、固定时间戳），
      输出到 --output-dir（默认 <仓库根>/tmp/ibmmq-monitoring-build/），不再直接写 hub/monitor-kits/；
      --install 时另把 ZIP 复制到 hub/monitor-kits/（字节与构建产物一致，不重新打包）；
   4. 校验：对套件目录和 ZIP 各跑一次 validate_monitor_kit.py。
@@ -47,7 +50,7 @@ KIT = ROOT / "monitor-kits/ibmmq-monitoring"
 VALIDATOR = ROOT / "scripts/validate_monitor_kit.py"
 HUB = ROOT.parent / "hub/monitor-kits"
 NAME = "IBM MQ监控"
-VERSION = "0.4.19"
+VERSION = "0.4.20"
 OBJECT_ID = "IBMMQ@ONEMODEL"
 SOURCE = "build_ibmmq_monitor_kit.py"
 PIECE_NAME = "IBM MQ监控-常规阈值"
@@ -438,9 +441,9 @@ def main(argv=None):
             u"  python3 build_ibmmq_monitor_kit.py --install                # 另把 ZIP 复制到 hub/monitor-kits/\n"
             u"  python3 build_ibmmq_monitor_kit.py --check                  # 只校验开发目录与积木文件，不写文件\n"
             u"\n"
-            u"产物: %s 与 .sha256；告警条件积木 hub/alert-policy/conditions/告警条件_IBM MQ监控.txt（一段：%s「或」%d 条）\n"
+            u"产物: %s 与 .sha256；告警条件积木 hub/alert-policy/conditions/告警条件_IBM MQ监控.txt（写出前按最佳实践整形）\n"
             u"退出码: 0 成功; 1 校验失败/缺少文件; 2 参数错误\n"
-            u"安全: 不连接任何环境；只写开发目录、输出目录、积木文件，--install 时另写 hub/monitor-kits/" % (ZIP_NAME, PIECE_NAME, len(alert_conditions()))
+            u"安全: 不连接任何环境；只写开发目录、输出目录、积木文件，--install 时另写 hub/monitor-kits/" % (ZIP_NAME,)
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
@@ -472,7 +475,7 @@ def main(argv=None):
     (KIT / "package.conf.yaml").write_text('name: %s\nversion: "%s"\n' % (NAME, VERSION), encoding="utf-8")
     pieces_path, changed = write_alert_pieces()
     print("定义: platforms=%s, metrics=%d → %s" % (",".join(SUPPORTED_PLATFORMS), len(METRICS), KIT))
-    print("告警: 积木 %s（%s；%s「或」%d 条）" % (pieces_path, "已更新" if changed else "内容未变", PIECE_NAME, len(alert_conditions())))
+    print("告警: 积木 %s（%s）" % (pieces_path, "已更新" if changed else "内容未变"))
     code, text = validate(KIT, ROOT)
     print(text)
     if code != 0:

@@ -10,7 +10,7 @@ from pathlib import Path
 from unittest import mock
 
 SOURCE = Path(__file__).resolve().parents[2] / "monitor-kits/ping-monitoring/src/ping_monitor.py"
-PACKAGE = Path(__file__).resolve().parents[3] / "hub/monitor-kits/监控套件_主机Ping监控_0.1.0.zip"
+PACKAGE = Path(__file__).resolve().parents[3] / "hub/monitor-kits/监控套件_主机Ping监控_0.1.1.zip"
 
 
 def module():
@@ -52,7 +52,7 @@ class PingMonitorTests(unittest.TestCase):
     def test_help_and_version(self):
         result = subprocess.run([sys.executable, str(SOURCE), "--version"], capture_output=True, text=True)
         self.assertEqual(result.returncode, 0)
-        self.assertEqual(result.stdout.strip(), "0.1.0")
+        self.assertEqual(result.stdout.strip(), "0.1.1")
 
     def test_package_shape_and_definitions(self):
         if not PACKAGE.exists():

@@ -1,23 +1,33 @@
 # 告警策略积木：IBM MQ监控（IBMMQ@ONEMODEL）
-# 来源：套件「IBM MQ监控」0.4.19；由 development/scripts/build_ibmmq_monitor_kit.py 生成，不要手改——改条件请改构建脚本后重新构建。
+# 来源：套件「IBM MQ监控」0.4.20；由 development/scripts/build_ibmmq_monitor_kit.py 生成，不要手改——改条件请改构建脚本后重新构建。
+# 本文件 3 段：IBM MQ监控-可用性（或，7 个条件，1/1/1）；IBM MQ监控-性能与容量（或，6 个条件，1/1/1 / 3/3/1）；IBM MQ监控-日志与错误（或，6 个条件，1/1/1）。
+# 设计：写出前由 development/scripts/alert_best_practice.py 按最佳实践整形——按问题类型分组、每组一段，等级只用 warning / critical，触发与解除按类型统一，每段带事件信息、解除信息模板和处理建议；哪个指标进哪一段、比较器与阈值怎么调整登记在它的 KIT_DESIGN。
 # 导入：平台工具「告警策略积木导入」，操作类型先选「预览」看计划、再选「导入」，把本文件内容整段粘贴到「积木文本」。
 # 组合：导入后到「告警规则」编辑页 → 添加策略 → 绑定已有策略 → 按名称选择。
 # 字段与写法：formats/alert-kit/alert-policy-pieces.yaml
 
-#==== 告警条件：IBM MQ监控-常规阈值
+#==== 告警条件：IBM MQ监控-可用性
 type: condition
-name: IBM MQ监控-常规阈值
+name: IBM MQ监控-可用性
 object_id: IBMMQ@ONEMODEL
 kit: IBM MQ监控
-kit_version: 0.4.19
+kit_version: 0.4.20
 source: build_ibmmq_monitor_kit.py
-description: IBM MQ队列管理器实例默认告警；对齐Zabbix的队列占用率80%/90%、死信队列深度连续2点Critical、队列管理器/监听器单点异常；绝对深度和消息年龄为补充策略。
-effective_time: all
+description: |
+  可用性——可达、采集成功、进程与服务在线、重启。1 个采集点命中即告警，恢复后自动解除。事件信息带出监听器、通道、进程、队列管理器。告警收敛 60 分钟。
+event_template: |
+  {{metricName}} {{alertDims|mvalue:'listenerName'|join:','}} {{alertDims|mvalue:'channelName'|join:','}} {{alertDims|mvalue:'cmdline'|join:','}} {{alertDims|mvalue:'qmgrName'|join:','}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}
+recover_template: |
+  {{metricName}} {{alertDims|mvalue:'listenerName'|join:','}} {{alertDims|mvalue:'channelName'|join:','}} {{alertDims|mvalue:'cmdline'|join:','}} {{alertDims|mvalue:'qmgrName'|join:','}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}，已恢复
+suggestion: |
+  1. 在执行节点运行 dspmq 查看队列管理器状态
+  2. 用 runmqsc 查看监听器（DISPLAY LSSTATUS）和通道（DISPLAY CHSTATUS）
+  3. 进程不存在时确认队列管理器是否被人为停止
 operator: or
 conditions:
   - metric: ibmmq_collect_success
     comparator: equal
-    thresholds: [warning=0, critical=0]
+    thresholds: [critical=0]
     window: 1
     count: 1
   - metric: ibmmq_discovery_success
@@ -27,7 +37,7 @@ conditions:
     count: 1
   - metric: ibmmq_qmgr_status
     comparator: equal
-    thresholds: [warning=0, critical=0]
+    thresholds: [critical=0]
     window: 1
     count: 1
   - metric: ibmmq_sc_command_success
@@ -38,17 +48,45 @@ conditions:
   - metric: ibmmq_process_alive
     comparator: equal
     thresholds: [critical=0]
+    window: 1
+    count: 1
   - metric: ibmmq_listener_status
     comparator: equal
-    thresholds: [warning=0, critical=0]
+    thresholds: [critical=0]
     window: 1
     count: 1
   - metric: ibmmq_channel_health
     comparator: equal
     thresholds: [warning=0]
+    window: 1
+    count: 1
+
+---
+
+#==== 告警条件：IBM MQ监控-性能与容量
+type: condition
+name: IBM MQ监控-性能与容量
+object_id: IBMMQ@ONEMODEL
+kit: IBM MQ监控
+kit_version: 0.4.20
+source: build_ibmmq_monitor_kit.py
+description: |
+  性能与容量——延迟、队列深度、连接数、丢包、错误与光功率。2 个条件1 个采集点命中即告警，恢复后自动解除；4 个条件连续 3 个采集点命中才告警，回落 1 个采集点后自动解除。事件信息带出队列、队列管理器。告警收敛 60 分钟。
+event_template: |
+  {{metricName}} {{alertDims|mvalue:'queueName'|join:','}} {{alertDims|mvalue:'qmgrName'|join:','}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}
+recover_template: |
+  {{metricName}} {{alertDims|mvalue:'queueName'|join:','}} {{alertDims|mvalue:'qmgrName'|join:','}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}，已恢复
+suggestion: |
+  1. 用 runmqsc 执行 DISPLAY QSTATUS 查看队列深度和最老消息年龄
+  2. 死信队列有消息时浏览消息头确认来源，转存后清理
+  3. 持续积压时检查消费端是否正常
+operator: or
+conditions:
   - metric: ibmmq_channel_retrying_count
     comparator: bigger_than
     thresholds: [warning=0]
+    window: 1
+    count: 1
   - metric: ibmmq_queue_current_depth
     comparator: bigger_than
     thresholds: [warning=1000, critical=5000]
@@ -61,11 +99,33 @@ conditions:
   - metric: ibmmq_dlq_current_depth
     comparator: bigger_than
     thresholds: [critical=0]
-    window: 2
-    count: 2
+    window: 1
+    count: 1
   - metric: ibmmq_queue_oldest_message_age_seconds
     comparator: bigger_than
     thresholds: [warning=300, critical=900]
+
+---
+
+#==== 告警条件：IBM MQ监控-日志与错误
+type: condition
+name: IBM MQ监控-日志与错误
+object_id: IBMMQ@ONEMODEL
+kit: IBM MQ监控
+kit_version: 0.4.20
+source: build_ibmmq_monitor_kit.py
+description: |
+  日志与错误——日志里的错误命中数、错误标志。1 个采集点命中即告警，恢复后自动解除。事件信息带出队列管理器。告警收敛 60 分钟。
+event_template: |
+  {{metricName}} {{alertDims|mvalue:'qmgrName'|join:','}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}
+recover_template: |
+  {{metricName}} {{alertDims|mvalue:'qmgrName'|join:','}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}，已恢复
+suggestion: |
+  1. 查看队列管理器错误日志（AMQERR01 / AMQERR02）里对应错误码的上下文
+  2. 按错误码处理（证书、连接数上限、权限、队列管理器未启动等）
+  3. 错误不再出现后告警自动解除
+operator: or
+conditions:
   - metric: ibmmq_log_amq9999_5m_count
     comparator: bigger_than
     thresholds: [critical=0]

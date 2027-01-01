@@ -62,7 +62,10 @@ import alert_pieces  # noqa: E402
 
 PLATFORMS_DIR = alert_pieces.PLATFORMS_DIR
 HUB_KITS = os.path.join(PLATFORMS_DIR, u'hub', u'monitor-kits')
+# 退役的包内告警规则 JSON（对账基线）：2026-12-31 起套件包不再带 alertRule，没有构建脚本的 7 个套件从这里读「监控什么、阈值多少」
+RETIRED_RULES = os.path.join(PLATFORMS_DIR, u'development', u'tests', u'monitor-kits', u'fixtures', u'retired_alert_rules')
 MIGRATED_ON = u'2026-12-31'
+SHAPED_ON = u'2026-12-31'       # 起不再照搬旧模板：来源经最佳实践整形后写出
 XLSX_GROUP = u'告警条件策略'
 # 「告警条件策略」组里读的列：(列名, 策略对象里的键, 类型)
 XLSX_COLUMNS = [
@@ -80,20 +83,20 @@ TOP_COLUMNS = [(u'资源模型', u'objectId', u'text')]
 # 十个套件。groups 是 [(策略序号, 积木名)]；notes 是写进文件头的补充说明。
 KITS = [
     OrderedDict([
-        (u'kit', u'BCS监控'), (u'kit_version', u'1748360000'), (u'object_id', u'BCS@ONEMODEL'),
-        (u'source', OrderedDict([(u'kind', u'zip'), (u'zip', u'BCS监控套件.zip'), (u'member', u'BCS监控套件/alertRule/BCS监控.json')])),
+        (u'kit', u'BCS监控'), (u'kit_version', u'1.0.1'), (u'object_id', u'BCS@ONEMODEL'),
+        (u'source', OrderedDict([(u'kind', u'fixture'), (u'file', u'BCS监控.json'), (u'zip', u'监控套件_BCS监控_1.0.1.zip')])),
         (u'groups', [(0, u'BCS监控-实例通用告警')]),
         (u'notes', [u'版本：hub/INDEX.yaml 里本套件没有 version（包名无版本语义），kit_version 取的是成品包 plugin.yaml 的 version。']),
     ]),
     OrderedDict([
-        (u'kit', u'BWS监控'), (u'kit_version', u'1748352000'), (u'object_id', u'BWS@ONEMODEL'),
-        (u'source', OrderedDict([(u'kind', u'zip'), (u'zip', u'BWS监控套件.zip'), (u'member', u'BWS监控套件/alertRule/BWS监控.json')])),
+        (u'kit', u'BWS监控'), (u'kit_version', u'1.0.1'), (u'object_id', u'BWS@ONEMODEL'),
+        (u'source', OrderedDict([(u'kind', u'fixture'), (u'file', u'BWS监控.json'), (u'zip', u'监控套件_BWS监控_1.0.1.zip')])),
         (u'groups', [(0, u'BWS监控-实例通用告警')]),
         (u'notes', [u'版本：hub/INDEX.yaml 里本套件没有 version（包名无版本语义），kit_version 取的是成品包 plugin.yaml 的 version。']),
     ]),
     OrderedDict([
-        (u'kit', u'物理服务器Redfish监控套件'), (u'kit_version', u'1.0.18'), (u'object_id', u'PHYSICAL_SERVER@ONEMODEL'),
-        (u'source', OrderedDict([(u'kind', u'zip'), (u'zip', u'物理服务器Redfish监控套件_1.0.18.zip'), (u'member', u'alertRule/【物理服务器】通用告警.json')])),
+        (u'kit', u'物理服务器Redfish监控套件'), (u'kit_version', u'1.0.19'), (u'object_id', u'PHYSICAL_SERVER@ONEMODEL'),
+        (u'source', OrderedDict([(u'kind', u'fixture'), (u'file', u'物理服务器Redfish监控套件.json'), (u'zip', u'物理服务器Redfish监控套件_1.0.19.zip')])),
         (u'groups', [(0, u'物理服务器Redfish监控-设备健康状态'), (1, u'物理服务器Redfish监控-温度状态')]),
         (u'notes', [
             u'「设备健康状态」的 6 个条件带维度限定 status_type = Health，「温度状态」不带；两段都有策略级模板（事件信息 / 解除信息），按原样迁。',
@@ -102,15 +105,14 @@ KITS = [
         ]),
     ]),
     OrderedDict([
-        (u'kit', u'主机Ping监控'), (u'kit_version', u'0.1.0'), (u'object_id', u'HOST'),
-        (u'source', OrderedDict([(u'kind', u'zip'), (u'zip', u'监控套件_主机Ping监控_0.1.0.zip'), (u'member', u'主机Ping监控/alertRule/主机Ping监控.json')])),
+        (u'kit', u'主机Ping监控'), (u'kit_version', u'0.1.1'), (u'object_id', u'HOST'),
+        (u'source', OrderedDict([(u'kind', u'fixture'), (u'file', u'主机Ping监控.json'), (u'zip', u'监控套件_主机Ping监控_0.1.1.zip')])),
         (u'groups', [(0, u'主机Ping监控-可达性与丢包')]),
         (u'notes', []),
     ]),
     OrderedDict([
-        (u'kit', u'存储设备SNMP监控-存储模型'), (u'kit_version', u'0.1.11'), (u'object_id', u'STORAGE@ONEMODEL'),
-        (u'source', OrderedDict([(u'kind', u'zip'), (u'zip', u'监控套件_存储设备SNMP监控_0.1.11.zip'),
-                                 (u'member', u'存储设备SNMP监控-存储模型/alertRule/存储设备SNMP告警.json')])),
+        (u'kit', u'存储设备SNMP监控-存储模型'), (u'kit_version', u'0.1.12'), (u'object_id', u'STORAGE@ONEMODEL'),
+        (u'source', OrderedDict([(u'kind', u'fixture'), (u'file', u'存储设备SNMP监控-存储模型.json'), (u'zip', u'监控套件_存储设备SNMP监控_0.1.12.zip')])),
         (u'groups', [(0, u'存储设备SNMP监控-常规阈值')]),
         (u'notes', [
             u'hub 里原有的同名 xlsx（存储设备SNMP监控_告警规则模板_0.1.11.xlsx，成品包内也有一份 0.1.10）与包内 JSON 的差别只在 diff 条件的 params'
@@ -118,29 +120,27 @@ KITS = [
         ]),
     ]),
     OrderedDict([
-        (u'kit', u'物理服务器SNMP监控'), (u'kit_version', u'0.1.14'), (u'object_id', u'PHYSICAL_SERVER@ONEMODEL'),
-        (u'source', OrderedDict([(u'kind', u'zip'), (u'zip', u'监控套件_物理服务器SNMP监控_0.1.14.zip'),
-                                 (u'member', u'物理服务器SNMP监控/alertRule/物理服务器SNMP告警.json')])),
+        (u'kit', u'物理服务器SNMP监控'), (u'kit_version', u'0.1.15'), (u'object_id', u'PHYSICAL_SERVER@ONEMODEL'),
+        (u'source', OrderedDict([(u'kind', u'fixture'), (u'file', u'物理服务器SNMP监控.json'), (u'zip', u'监控套件_物理服务器SNMP监控_0.1.15.zip')])),
         (u'groups', [(0, u'物理服务器SNMP监控-资源阈值告警')]),
         (u'notes', []),
     ]),
     OrderedDict([
-        (u'kit', u'深信服AD负载均衡器监控'), (u'kit_version', u'1.0.4'), (u'object_id', u'LOADBALANCER@ONEMODEL'),
-        (u'source', OrderedDict([(u'kind', u'zip'), (u'zip', u'监控套件_深信服AD负载均衡器监控_1.0.4.zip'),
-                                 (u'member', u'深信服AD负载均衡器监控/alertRule/深信服AD负载均衡器监控.json')])),
+        (u'kit', u'深信服AD负载均衡器监控'), (u'kit_version', u'1.0.5'), (u'object_id', u'LOADBALANCER@ONEMODEL'),
+        (u'source', OrderedDict([(u'kind', u'fixture'), (u'file', u'深信服AD负载均衡器监控.json'), (u'zip', u'监控套件_深信服AD负载均衡器监控_1.0.5.zip')])),
         (u'groups', [(0, u'深信服AD负载均衡器监控-常规阈值')]),
         (u'notes', [u'版本：hub/INDEX.yaml 是 1.0.4（zip 文件名同），成品包内 plugin.yaml 的 version 写的是 1.0.3——成品包自身的不一致，迁移时未改。']),
     ]),
     OrderedDict([
-        (u'kit', u'vCenter监控'), (u'kit_version', u'0.1.15'), (u'object_id', u'CLOUD_PROVIDER@ONEMODEL'),
-        (u'source', OrderedDict([(u'kind', u'xlsx'), (u'file', u'vCenter监控_告警规则模板_0.1.15.xlsx'), (u'zip', u'监控套件_vCenter监控_0.1.15.zip'), (u'member', None)])),
+        (u'kit', u'vCenter监控'), (u'kit_version', u'0.1.16'), (u'object_id', u'CLOUD_PROVIDER@ONEMODEL'),
+        (u'source', OrderedDict([(u'kind', u'xlsx'), (u'file', u'vCenter监控_告警规则模板_0.1.15.xlsx'), (u'zip', u'监控套件_vCenter监控_0.1.16.zip'), (u'member', None)])),
         (u'groups', [(0, u'vCenter监控-常规阈值')]),
         (u'notes', [u'description 里的「10%%」是原模板的写法，原样保留。']),
     ]),
     OrderedDict([
-        (u'kit', u'主机部署实例监控'), (u'kit_version', u'0.1.24'), (u'object_id', u'HOST'),
+        (u'kit', u'主机部署实例监控'), (u'kit_version', u'0.1.25'), (u'object_id', u'HOST'),
         (u'source', OrderedDict([(u'kind', u'xlsx'), (u'file', u'主机部署实例监控_告警规则模板_0.1.24.xlsx'),
-                                 (u'zip', u'监控套件_主机部署实例监控_0.1.24.zip'), (u'member', u'主机部署实例监控/主机部署实例监控_告警规则模板.xlsx')])),
+                                 (u'zip', u'监控套件_主机部署实例监控_0.1.25.zip'), (u'member', u'主机部署实例监控/主机部署实例监控_告警规则模板.xlsx')])),
         (u'groups', [(0, u'主机部署实例监控-常规阈值')]),
         (u'notes', [
             u'⚠ description 的文字（「…带内 SNMP 通用告警；状态类采用 diff…」）与操作系统SNMP监控模板的描述列相同，和本套件的实际条件不符'
@@ -149,8 +149,8 @@ KITS = [
         ]),
     ]),
     OrderedDict([
-        (u'kit', u'操作系统SNMP监控'), (u'kit_version', u'0.1.14'), (u'object_id', u'HOST'),
-        (u'source', OrderedDict([(u'kind', u'xlsx'), (u'file', u'操作系统SNMP监控_告警规则模板_0.1.12.xlsx'), (u'zip', u'监控套件_操作系统SNMP监控_0.1.14.zip'), (u'member', None)])),
+        (u'kit', u'操作系统SNMP监控'), (u'kit_version', u'0.1.15'), (u'object_id', u'HOST'),
+        (u'source', OrderedDict([(u'kind', u'xlsx'), (u'file', u'操作系统SNMP监控_告警规则模板_0.1.12.xlsx'), (u'zip', u'监控套件_操作系统SNMP监控_0.1.15.zip'), (u'member', None)])),
         (u'groups', [(0, u'操作系统SNMP监控-常规阈值')]),
         (u'notes', [
             u'模板版本 0.1.12 落后于套件 0.1.14（hub/INDEX.yaml 0.1.14 的 history 写明告警模板没变）：模板引用的 5 个指标都在套件 0.1.14 的别名指标里，没有引用套件没有的指标。',
@@ -199,17 +199,13 @@ def _kit_by_name(name):
     raise KeyError(u'不认识的套件：%s（只能是：%s）' % (name, u'、'.join([k[u'kit'] for k in KITS])))
 
 
-def _read_zip_rule(source):
-    path = os.path.join(HUB_KITS, source[u'zip'])
+def _read_retired_rule(source):
+    u"""退役的包内告警规则 JSON（夹具 development/tests/monitor-kits/fixtures/retired_alert_rules/<套件名>.json，内容是重打前的原件）。"""
+    path = os.path.join(RETIRED_RULES, source[u'file'])
     if not os.path.isfile(path):
-        raise IOError(u'找不到成品包：%s' % path)
-    zf = zipfile.ZipFile(path)
-    try:
-        if source[u'member'] not in zf.namelist():
-            raise IOError(u'%s 里没有 %s' % (source[u'zip'], source[u'member']))
-        return json.loads(zf.read(source[u'member']).decode(u'utf-8'), object_pairs_hook=OrderedDict)
-    finally:
-        zf.close()
+        raise IOError(u'找不到退役的包内告警规则（夹具）：%s' % path)
+    with open(path, 'rb') as fh:
+        return json.loads(fh.read().decode(u'utf-8'), object_pairs_hook=OrderedDict)
 
 
 def _alias_metrics(zip_name):
@@ -303,11 +299,11 @@ def load_source(kit):
     u"""→ (策略对象列表, 来源说明, 额外信息)。xlsx 来源：hub 文件 → 成品包内副本 → 内置快照；读到真实文件时核对其 sha256 与快照一致。"""
     source = kit[u'source']
     extra = {u'problems': [], u'zip': None}
-    if source[u'kind'] == u'zip':
-        rule = _read_zip_rule(source)
+    if source[u'kind'] == u'fixture':
+        rule = _read_retired_rule(source)
         strategies = list(rule.get(u'alertConditionStrategy') or [])
         extra[u'zip'], extra[u'rule'] = source[u'zip'], rule
-        return strategies, u'成品包 %s 内的 %s' % (source[u'zip'], source[u'member']), extra
+        return strategies, u'退役的包内告警规则（夹具 fixtures/retired_alert_rules/%s）' % source[u'file'], extra
     extra[u'zip'] = source[u'zip']
     snapshot = SNAPSHOTS.get(kit[u'kit'])
     raw, where = None, u''
@@ -316,12 +312,12 @@ def load_source(kit):
         with open(hub_path, u'rb') as fh:
             raw = fh.read()
         where = u'hub/monitor-kits/%s' % source[u'file']
-    elif source[u'zip'] and source[u'member']:
+    elif source.get(u'zip') and source.get(u'member'):
         zip_path = os.path.join(HUB_KITS, source[u'zip'])
         if os.path.isfile(zip_path):
             zf = zipfile.ZipFile(zip_path)
             try:
-                raw = zf.read(source[u'member'])
+                raw = zf.read(source[u'member']) if source[u'member'] in zf.namelist() else None   # 新版套件包不再带 xlsx：没有就退回快照
             finally:
                 zf.close()
             where = u'成品包 %s 内的 %s' % (source[u'zip'], source[u'member'])
@@ -338,7 +334,7 @@ def load_source(kit):
 
 
 def expected_pieces(kit):
-    u"""来源 → 期望的积木列表（与积木文件读回的结果同形，用于对账）。"""
+    u"""来源 → 期望的积木列表（先按最佳实践整形，与积木文件读回的结果同形，用于对账）。"""
     strategies, where, extra = load_source(kit)
     if len(strategies) != len(kit[u'groups']):
         raise IOError(u'%s：来源里有 %d 组条件策略，脚本登记的是 %d 组' % (kit[u'kit'], len(strategies), len(kit[u'groups'])))
@@ -351,7 +347,8 @@ def expected_pieces(kit):
         if rule_id != kit[u'object_id']:
             raise IOError(u'%s：来源规则的 objectId 是 %s，脚本登记的是 %s' % (kit[u'kit'], rule_id, kit[u'object_id']))
         pieces.append(alert_pieces.condition_piece(strategy, kit[u'kit'], kit[u'kit_version'], name=name, object_id=rule_id))
-    return pieces, where, extra
+    # 2026-12-31 起不再照搬旧模板：来源只提供「监控什么、阈值多少」，写出与对账的都是经最佳实践整形后的积木
+    return alert_pieces.shape_conditions(pieces), where, extra
 
 
 def origin_description(kit):
@@ -359,20 +356,18 @@ def origin_description(kit):
     source = kit[u'source']
     if source[u'kind'] == u'xlsx':
         return u'告警规则模板 xlsx hub/monitor-kits/%s（已退役删除）' % source[u'file']
-    return u'成品包 %s 内的 %s' % (source[u'zip'], source[u'member'])
+    return u'退役的包内告警规则 %s（已从套件包移到测试夹具）' % source[u'file']
 
 
 def header_notes(kit, pieces, extra):
     u"""积木文件开头的说明行。"""
     lines = [
         u'告警策略积木：%s（%s）' % (kit[u'kit'], kit[u'object_id']),
-        u'来源：套件「%s」%s；%s 由原来的 %s 迁出，内容逐条未变。之后直接维护本文件。' % (
-            kit[u'kit'], kit[u'kit_version'], MIGRATED_ON, origin_description(kit)),
+        u'来源：套件「%s」%s。监控什么、阈值取自原来的 %s；' % (kit[u'kit'], kit[u'kit_version'], origin_description(kit)),
+        u'分组、等级、触发与解除、事件与解除模板、处理建议由 development/scripts/alert_best_practice.py 按最佳实践生成（%s 起，不再照搬旧模板）。'
+        u'不要手改本文件：要改某个指标进哪一组、改比较器或阈值，改 alert_best_practice.KIT_DESIGN。' % SHAPED_ON,
     ]
     lines.extend(kit[u'notes'])
-    lines.append(u'本文件 %d 段：%s。' % (len(pieces), u'；'.join([
-        u'%s（%s，%d 个条件）' % (p[u'name'], {u'or': u'任一条件命中即告警', u'and': u'全部条件同时命中才告警'}[p[u'operator']], len(p[u'conditions']))
-        for p in pieces])))
     metrics = []
     for piece in pieces:
         for cond in piece[u'conditions']:
@@ -389,10 +384,10 @@ def header_notes(kit, pieces, extra):
         else:
             lines.append(u'指标核对：%d 个条件引用的 %d 个指标都在套件 %s 的别名指标里。' % (
                 sum([len(p[u'conditions']) for p in pieces]), len(metrics), kit[u'kit_version']))
-    if kit[u'source'][u'kind'] == u'zip':
+    if kit[u'source'][u'kind'] == u'fixture':
         rule = extra.get(u'rule') or {}
-        lines.append(u'成品包 %s 内仍带 alertRule，激活套件时会自动生成一条默认不启用的规则「%s」；用积木时不要再启用那条自动生成的规则。' % (
-            kit[u'source'][u'zip'], rule.get(u'name') or u''))
+        lines.append(u'套件包里原来的 alertRule 已移到测试夹具（%s），新版套件包不再带它，激活不会自动生成规则；'
+                    u'用旧版包激活过的环境里那条自动生成的规则「%s」可以删除。' % (kit[u'source'][u'file'], rule.get(u'name') or u''))
     else:
         lines.append(u'成品包 %s 内不带 alertRule，激活套件不会自动生成规则。' % kit[u'source'][u'zip'])
     lines.extend([
@@ -432,11 +427,11 @@ def cmd_migrate(kits):
 
 
 def _first_diff(expected, actual):
-    u"""期望积木（来自来源）与文件读回的积木的第一处不同；相同返回空串。
+    u"""期望积木（来源经整形后）与文件读回的积木的第一处不同；相同返回空串。
     可选键（事件模板 / 解除模板 / 处理建议 / 生效时间…）两边都是空算相同：来源迁出来时写成空串，渲染成文本时被省略，文件读回就没有这个键。"""
     optional = set([key for keys in alert_pieces.load_tool().OPTIONAL_KEYS.values() for key in keys])
     if len(expected) != len(actual):
-        return u'积木段数 %d ≠ 来源 %d' % (len(actual), len(expected))
+        return u'积木段数 %d ≠ 来源整形后 %d' % (len(actual), len(expected))
     for i, (a, b) in enumerate(zip(expected, actual)):
         for key in sorted(set(a) | set(b)):
             if a.get(key) == b.get(key) or (key in optional and not a.get(key) and not b.get(key)):
@@ -484,7 +479,8 @@ def cmd_check(kits):
             print(u'✗ %s：与来源不同——%s' % (label, diff))
             failed += 1
         else:
-            print(u'✓ %s：%d 段、%d 个条件，与来源逐条相同（来源：%s）' % (label, len(pieces), sum([len(p[u'conditions']) for p in pieces]), where))
+            print(u'✓ %s：%d 段、%d 个条件，与「来源经最佳实践整形后」的结果逐条相同（来源：%s）' % (
+                label, len(pieces), sum([len(p[u'conditions']) for p in pieces]), where))
     if paths:
         problems, warnings = alert_pieces.check(paths)
         for warning in warnings:
@@ -502,7 +498,7 @@ def cmd_list(kits):
     print(u'套件\t模型\t来源\t积木名\t文件')
     for kit in kits:
         source = kit[u'source']
-        where = (u'包内 %s' % source[u'member']) if source[u'kind'] == u'zip' else (u'xlsx %s' % source[u'file'])
+        where = (u'夹具 %s' % source[u'file']) if source[u'kind'] == u'fixture' else (u'包内 %s' % source[u'member']) if source[u'kind'] == u'zip' else (u'xlsx %s' % source[u'file'])
         path = _piece_file(kit)
         state = os.path.relpath(path, PLATFORMS_DIR) if os.path.isfile(path) else u'（未生成）'
         for _, name in kit[u'groups']:

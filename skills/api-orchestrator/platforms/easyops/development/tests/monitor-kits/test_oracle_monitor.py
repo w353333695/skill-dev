@@ -45,7 +45,7 @@ PIECE_NAME = "Oracle监控-常规阈值"
 PYTHON2 = os.environ.get("ORACLE_TEST_PYTHON") or ""
 DEBUG_NOTICE = (u"[VERDICT] 当前为 DEBUG 诊断模式：输出不是纯 JSON，平台不会入库"
                 u"（前端会报 json unmarshal data failed: invalid character 'C'）；排查完请把任务参数 logLevel 改回 ERROR。")
-VERSION = "0.1.6"
+VERSION = "0.1.7"
 # 迁移前的告警条件（冻结自 0.1.6 的告警规则模板 xlsx 第 3 行 R 列，2026-12-31 退役）：
 # (指标, 比较方式, 第一档阈值, 命中个数, 恢复个数, 判断窗口, [(级别, 阈值)…][, diff 参数])——积木里的 55 条必须与它逐条相同
 EXPECTED_CONDITIONS = (
@@ -1619,43 +1619,61 @@ class OracleKitDefinitionTest(TempDirMixin, unittest.TestCase):
             rule = [item for item in self.build.RULES if item["log_code"] == code][0]
             self.assertEqual((rule["metric"], rule["levels"]), (metric, [(level, 0)]))
 
-    def test_alert_conditions_in_piece_match_the_retired_template(self):
-        """对账：积木「Oracle监控-常规阈值」里的 55 条 = 退役前的告警规则模板 xlsx（R3）里的 55 条，
-        指标、比较方式、各档阈值、窗口 / 命中 / 恢复、diff 参数逐条相同；策略级：条件关系「或」、告警间隔 60、全周全天。"""
-        pieces = self.build.alert_pieces.read_pieces(str(PIECES_FILE))
-        self.assertEqual([(piece["kind"], piece["name"]) for piece, _warnings in pieces], [("condition", PIECE_NAME)])
-        piece, warnings = pieces[0]
-        self.assertEqual(warnings, [])
-        self.assertEqual((piece["object_id"], piece["operator"], piece["interval"], piece.get("effective_time")), ("ORACLE@ONEMODEL", "or", 60, "all"))
-        self.assertEqual((piece["kit"], piece["kit_version"], piece["source"]), ("Oracle监控", VERSION, "build_oracle_monitor_kit.py"))
-        rows = [(c["metric"], c["comparator"], c["thresholds"][0]["value"], c.get("count"), c.get("recover"), c.get("window"),
-                 [(t["level"], t["value"]) for t in c["thresholds"]], tuple(sorted((c.get("params") or {}).items())))
-                for c in piece["conditions"]]
-        expected = [row if len(row) == 8 else row + ((),) for row in EXPECTED_CONDITIONS]      # 没有 diff 参数的补一个空元组
-        self.assertEqual(rows, expected)
-        self.assertEqual(len(piece["conditions"]), 55)
-        # 脚本里的定义（套件导入器格式）与积木读回的逐条对应
+    def test_alert_conditions_match_the_retired_template_and_pieces_are_shaped(self):
+        """对账分两层：脚本里的 55 条定义 = 退役前的告警规则模板 xlsx（R3）里的 55 条；
+        hub 里的积木文件 = 这 55 条经最佳实践整形后的结果（七段；不再告警的那一条「节点非活动会话数」除外）。"""
+        pieces = [piece for piece, _warnings in self.build.alert_pieces.read_pieces(str(PIECES_FILE))]
+        expected_names = ["Oracle监控-可用性", "Oracle监控-状态", "Oracle监控-资源使用率", "Oracle监控-性能与容量",
+                         "Oracle监控-硬件状态", "Oracle监控-变更", "Oracle监控-日志与错误"]
+        self.assertEqual([piece["name"] for piece in pieces], expected_names)
+        rows = [(c["metric"], c["comparator"]) for piece in pieces for c in piece["conditions"]]
+        # 监控什么：除了登记为「不再告警」的 oracle_node_session_inactive，退役模板里的条件都还在
+        retired = [(row[0], row[1]) for row in EXPECTED_CONDITIONS if row[0] != "oracle_node_session_inactive"]
+        # 旧模板里同一个指标写了两条的（表空间状态 / 数据库打开状态 / PDB 打开状态各一条 equal + 一条 diff），整形后各合并成一条
+        seen, deduped = set(), []
+        for row in retired:
+            if row[0] not in seen or row[0] not in ("oracle_tbs_status", "oracle_db_open_mode", "oracle_pdb_open_mode"):
+                deduped.append(row)
+            seen.add(row[0])
+        self.assertEqual(sorted(rows), sorted(deduped))
+        self.assertEqual(len(rows), 51)
+        for piece in pieces:
+            self.assertEqual((piece["object_id"], piece["operator"], piece["interval"]), ("ORACLE@ONEMODEL", "or", 60))
+            self.assertEqual((piece["kit"], piece["kit_version"], piece["source"]), ("Oracle监控", VERSION, "build_oracle_monitor_kit.py"))
+            for cond in piece["conditions"]:
+                for item in cond["thresholds"]:
+                    self.assertIn(item["level"], ("warning", "critical"), cond["metric"])
+                if cond["comparator"] not in ("diff", "diff_day") and cond["metric"] not in ("oracle_tbs_status", "oracle_db_open_mode", "oracle_pdb_open_mode"):
+                    # 阈值取多少沿用退役模板：比较方式与各档阈值逐条相同（等级 info 并入 warning）
+                    wanted = [(row[1], row[6]) for row in EXPECTED_CONDITIONS if row[0] == cond["metric"]][0]
+                    levels = [(t["level"], t["value"]) for t in cond["thresholds"]]
+                    if wanted[1] and wanted[1][0][0] == "info":
+                        wanted = (wanted[0], [("warning", wanted[1][0][1])] + wanted[1][1:])
+                    self.assertEqual((cond["comparator"], levels), wanted, cond["metric"])
+        # 脚本里的定义（套件导入器格式）与退役模板逐条对应
         conditions = self.build.alert_conditions()
         self.assertEqual([(c["metricName"], c["type"], c["alertCount"], c["recoverCount"], c["detectWindow"],
-                           [(x["level"], x["threshold"]) for x in c["comparators"]],
-                           tuple(sorted((p["key"], p["value"]) for p in (c["comparators"][0].get("params") or []))))
-                          for c in conditions],
-                         [(m, t, n, r, w, lv, params) for m, t, _first, n, r, w, lv, params in expected])
+                          [(x["level"], x["threshold"]) for x in c["comparators"]],
+                          tuple(sorted((p["key"], p["value"]) for p in (c["comparators"][0].get("params") or []))))
+                         for c in conditions],
+                         [(m, t, n, r, w, lv, params) for m, t, _first, n, r, w, lv, params in [row if len(row) == 8 else row + ((),) for row in EXPECTED_CONDITIONS]])
         metric_keys = set(row["key"] for row in json.loads((KIT / "origin_metric.json").read_text(encoding="utf-8")))
         for item in conditions:
             self.assertIn(item["metricName"], metric_keys)
             self.assertTrue(1 <= item["alertCount"] <= item["detectWindow"] <= 3, item)
 
     def test_piece_file_header_and_rebuild(self):
-        """文件头是统一的五行说明；构建脚本在临时目录重新生成的积木与 hub 里的逐字节相同，重复生成不写盘；开发目录不再有 xlsx。"""
+        """文件头是统一的七行说明；构建脚本在临时目录重新生成的积木与 hub 里的逐字节相同，重复生成不写盘；开发目录不再有 xlsx。"""
         text = PIECES_FILE.read_text(encoding="utf-8")
-        self.assertEqual(text.splitlines()[:5], [
-            u"# 告警策略积木：Oracle监控（ORACLE@ONEMODEL）",
-            u"# 来源：套件「Oracle监控」0.1.6；由 development/scripts/build_oracle_monitor_kit.py 生成，不要手改——改条件请改构建脚本后重新构建。",
-            u"# 导入：平台工具「告警策略积木导入」，操作类型先选「预览」看计划、再选「导入」，把本文件内容整段粘贴到「积木文本」。",
-            u"# 组合：导入后到「告警规则」编辑页 → 添加策略 → 绑定已有策略 → 按名称选择。",
-            u"# 字段与写法：formats/alert-kit/alert-policy-pieces.yaml"])
-        self.assertNotIn("\n---\n", text)                                   # 只有一段
+        self.assertEqual(text.splitlines()[:2], [
+            "# 告警策略积木：Oracle监控（ORACLE@ONEMODEL）",
+            "# 来源：套件「Oracle监控」%s；由 development/scripts/build_oracle_monitor_kit.py 生成，不要手改——改条件请改构建脚本后重新构建。" % VERSION])
+        self.assertTrue(text.splitlines()[2].startswith("# 本文件 7 段：Oracle监控-可用性（"), text.splitlines()[2])
+        self.assertEqual(text.splitlines()[4:7], [
+            "# 导入：平台工具「告警策略积木导入」，操作类型先选「预览」看计划、再选「导入」，把本文件内容整段粘贴到「积木文本」。",
+            "# 组合：导入后到「告警规则」编辑页 → 添加策略 → 绑定已有策略 → 按名称选择。",
+            "# 字段与写法：formats/alert-kit/alert-policy-pieces.yaml"])
+        self.assertEqual(text.count("\n---\n"), 6)                                   # 只有一段
         with tempfile.TemporaryDirectory() as temporary:
             with mock.patch.object(self.build.alert_pieces, "PIECES_ROOT", temporary):
                 path, changed = self.build.write_alert_pieces()
@@ -1665,7 +1683,7 @@ class OracleKitDefinitionTest(TempDirMixin, unittest.TestCase):
         self.assertFalse(list(KIT.glob("*.xlsx")))
         self.assertNotIn("openpyxl", BUILD.read_text(encoding="utf-8"))
         readme = (KIT / "readme").read_text(encoding="utf-8")
-        for needle in (u"告警条件_Oracle监控.txt", PIECE_NAME, u"告警策略积木导入", u"绑定已有策略"):
+        for needle in (u"告警条件_Oracle监控.txt", "Oracle监控-可用性", "Oracle监控-日志与错误", u"告警策略积木导入", u"绑定已有策略"):
             self.assertIn(needle, readme, needle)
         for gone in ("xlsx", "Excel 导入"):
             self.assertNotIn(gone, readme, gone)

@@ -304,7 +304,7 @@ def main():
     if "--help" in sys.argv or "-h" in sys.argv:
         print("采集存储设备 SNMP 指标，自动识别 Huawei OceanStor、NetApp、XSKY、EMC Data Domain、Dell iDRAC，并以 HOST-RESOURCES-MIB 作为通用兜底。")
         return 0
-    print(json.dumps(collect(), ensure_ascii=False))
+    print(json.dumps(collect()))
     return 0
 
 

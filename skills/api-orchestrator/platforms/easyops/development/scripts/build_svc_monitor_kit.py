@@ -1,17 +1,20 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""构建「SVC监控套件」1.0.14（源码同步 → 告警条件积木 → 校验 → 打包 → 校验 ZIP → 安装到 Hub）。
+"""构建「SVC监控套件」1.0.15（源码同步 → 告警条件积木 → 校验 → 打包 → 校验 ZIP → 安装到 Hub）。
 
 做什么（全部幂等，可重复执行）：
   1. 源码同步：src/SVC监控.orig → src/SVC监控.py（两者必须逐字节一致；
      脚本自己从 EASYOPS_COLLECTOR_* 环境变量读参数，不靠平台注入，所以 .py 就是 .orig 的副本）；
-  2. 告警条件积木：条件只在 ALERT_CONDITIONS 定义一次（11 条，逐字段照抄自套件原有的包内规则），包成一段策略
-     「SVC监控套件-常规阈值」（条件关系「或」），经 development/scripts/alert_pieces.py 写到
-     hub/alert-policy/conditions/告警条件_SVC监控套件.txt（内容相同不写盘）。套件包里不再放 alertRule；
+  2. 告警条件积木：条件只在本脚本定义一次（ALERT_CONDITIONS 的 11 条，逐字段照抄自套件原有的包内规则）。构建时经 development/scripts/alert_pieces.py 写到
+     hub/alert-policy/conditions/告警条件_SVC监控套件.txt（内容相同不写盘）；写出前由 scripts/alert_best_practice.py 按最佳实践整形：
+     按值比较的条件按问题类型（可用性 / 状态 / 资源使用率 / 性能与容量 / 硬件状态 / 变更 / 日志与错误）各成一段「或」积木，
+等级只用 warning / critical，触发与解除按类型统一，每段带事件信息、解除信息模板和处理建议；
+     哪个指标进哪一段、比较器与阈值怎么调整，登记在 alert_best_practice.KIT_DESIGN。
+     套件包里不再放 alertRule，也不再配套告警规则模板；
      每一条条件都必须引用套件定义的指标（validate_monitor_kit.py 会拦住引用未定义指标的条件；1.0.13 及以前放过
-     12 条引用了套件没有的指标的存量条件，1.0.14 把它们清掉了）；
+     12 条引用了套件没有的指标的存量条件，1.0.15 把它们清掉了）；
   3. 校验开发目录：对 monitor-kits/svc-monitoring 跑 validate_monitor_kit.py；
-  4. 打包：监控套件_SVC监控_1.0.14.zip 及 .sha256
+  4. 打包：监控套件_SVC监控_1.0.15.zip 及 .sha256
      （ZIP 单根目录且与套件同名、目录条目先于文件、目录 0755 / 文件 0664、固定时间戳 1980-01-01，
      同一份源码重复打包得到的字节相同）；
   5. 校验 ZIP：再跑一次 validate_monitor_kit.py（它会解压后按目录规则校验）；
@@ -21,7 +24,7 @@
 开发目录里的静态文件，不由本脚本生成；改了它们直接重新打包即可。
 
 进包文件是显式清单 PACKAGE_FILES：开发目录里的缓存、临时文件不会被打进包。
-文件清单与 1.0.11 相同（含 STORAGE@ONEMODEL.json），去掉 alertRule/SVC监控套件.json。
+文件清单与 1.0.11 相同，去掉 alertRule/SVC监控套件.json；1.0.15 起也不再带 STORAGE@ONEMODEL.json——存储设备是平台已有的模型，导入时会被包里的定义改名成「SVC存储设备」并去掉保护。
 
 用法：
   python3 build_svc_monitor_kit.py                      # 1~5 全做，产物输出到仓库 tmp/svc-monitoring-build/
@@ -54,7 +57,7 @@ KIT = BASE_DIR / "monitor-kits/svc-monitoring"
 VALIDATOR = BASE_DIR / "scripts/validate_monitor_kit.py"
 HUB_DIR = BASE_DIR.parent / "hub" / "monitor-kits"
 KIT_NAME = "SVC监控套件"                                 # 套件名 = ZIP 根目录 = plugin.yaml 的 name，不能改（改了平台会当成新套件）
-VERSION = "1.0.14"
+VERSION = "1.0.15"
 OBJECT_ID = "STORAGE@ONEMODEL"
 SOURCE = "build_svc_monitor_kit.py"
 PACKAGE_NAME = "监控套件_SVC监控_%s.zip" % VERSION      # Hub 命名规范：{类别}_{名称}_{版本}.{扩展名}
@@ -75,7 +78,7 @@ PIECE_DESCRIPTION = "SVC存储设备通用告警规则"          # 原模板 M �
 # 进包文件（显式清单，与 1.0.11 相同，去掉 alertRule）。缓存、临时文件不会被打进包
 PACKAGE_FILES = (
     "plugin.yaml", "package.conf.yaml", "origin_metric.json", "alias_metric.json", "metric_set.json",
-    "readme", "STORAGE@ONEMODEL.json",
+    "readme",
     "src/%s.py" % SCRIPT_NAME, "src/%s.orig" % SCRIPT_NAME,
 )
 # 目录条目，先于全部文件写入。空字符串表示根目录
@@ -236,9 +239,9 @@ def main(argv=None):
             u"  python3 build_svc_monitor_kit.py --install   # 另把 ZIP 复制到 hub/monitor-kits/\n"
             u"  python3 build_svc_monitor_kit.py --check     # 只校验（开发目录、Hub 成品、积木文件），不写文件\n"
             u"\n"
-            u"产物: %s 与 .sha256；告警条件积木 hub/alert-policy/conditions/告警条件_SVC监控套件.txt（一段：%s「或」%d 条）；套件包里不带 alertRule\n"
+            u"产物: %s 与 .sha256；告警条件积木 hub/alert-policy/conditions/告警条件_SVC监控套件.txt（写出前按最佳实践整形）；套件包里不带 alertRule\n"
             u"退出码: 0 成功; 1 校验失败/文件缺失/Hub 成品与重新打包结果不一致/积木有问题; 2 参数错误\n"
-            u"安全: 不连接任何环境；写开发目录里的 .py、输出目录、积木文件，--install 时写 hub/monitor-kits/" % (PACKAGE_NAME, PIECE_NAME, len(ALERT_RULES))
+            u"安全: 不连接任何环境；写开发目录里的 .py、输出目录、积木文件，--install 时写 hub/monitor-kits/" % (PACKAGE_NAME,)
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
@@ -275,7 +278,7 @@ def main(argv=None):
         return 0
 
     pieces_path, changed = write_alert_pieces()
-    print(u"告警: 积木 %s（%s；%s「或」%d 条）" % (pieces_path, u"已更新" if changed else u"内容未变", PIECE_NAME, len(ALERT_RULES)))
+    print(u"告警: 积木 %s（%s）" % (pieces_path, u"已更新" if changed else u"内容未变"))
     output_dir = Path(args.output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
     ok, text = validate(KIT, output_dir)

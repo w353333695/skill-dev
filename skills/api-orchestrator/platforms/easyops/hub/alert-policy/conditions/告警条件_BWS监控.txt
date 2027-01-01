@@ -1,43 +1,73 @@
 # 告警策略积木：BWS监控（BWS@ONEMODEL）
-# 来源：套件「BWS监控」1748352000；2026-12-31 由原来的 成品包 BWS监控套件.zip 内的 BWS监控套件/alertRule/BWS监控.json 迁出，内容逐条未变。之后直接维护本文件。
+# 来源：套件「BWS监控」1.0.1。监控什么、阈值取自原来的 退役的包内告警规则 BWS监控.json（已从套件包移到测试夹具）；
+# 分组、等级、触发与解除、事件与解除模板、处理建议由 development/scripts/alert_best_practice.py 按最佳实践生成（2026-12-31 起，不再照搬旧模板）。不要手改本文件：要改某个指标进哪一组、改比较器或阈值，改 alert_best_practice.KIT_DESIGN。
 # 版本：hub/INDEX.yaml 里本套件没有 version（包名无版本语义），kit_version 取的是成品包 plugin.yaml 的 version。
-# 本文件 1 段：BWS监控-实例通用告警（任一条件命中即告警，6 个条件）。
-# 指标核对：6 个条件引用的 6 个指标都在套件 1748352000 的别名指标里。
-# 成品包 BWS监控套件.zip 内仍带 alertRule，激活套件时会自动生成一条默认不启用的规则「宝兰德BES WEB SERVER实例初始化模板」；用积木时不要再启用那条自动生成的规则。
+# 指标核对：6 个条件引用的 6 个指标都在套件 1.0.1 的别名指标里。
+# 套件包里原来的 alertRule 已移到测试夹具（BWS监控.json），新版套件包不再带它，激活不会自动生成规则；用旧版包激活过的环境里那条自动生成的规则「宝兰德BES WEB SERVER实例初始化模板」可以删除。
+# 本文件 2 段：BWS监控-可用性（或，2 个条件，1/1/1）；BWS监控-性能与容量（或，4 个条件，3/3/1）。
+# 设计：写出前由 development/scripts/alert_best_practice.py 按最佳实践整形——按问题类型分组、每组一段，等级只用 warning / critical，触发与解除按类型统一，每段带事件信息、解除信息模板和处理建议；哪个指标进哪一段、比较器与阈值怎么调整登记在它的 KIT_DESIGN。
 # 导入：平台工具「告警策略积木导入」，操作类型先选「预览」看计划、再选「导入」，把本文件内容整段粘贴到「积木文本」。
 # 组合：导入后到「告警规则」编辑页 → 添加策略 → 绑定已有策略 → 按名称选择。
 # 字段与写法：formats/alert-kit/alert-policy-pieces.yaml
 
-#==== 告警条件：BWS监控-实例通用告警
+#==== 告警条件：BWS监控-可用性
 type: condition
-name: BWS监控-实例通用告警
+name: BWS监控-可用性
 object_id: BWS@ONEMODEL
 kit: BWS监控
-kit_version: "1748352000"
-effective_time: all
+kit_version: 1.0.1
+description: |
+  可用性——可达、采集成功、进程与服务在线、重启。1 个采集点命中即告警，恢复后自动解除。告警收敛 60 分钟。
+event_template: |
+  {{metricName}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}
+recover_template: |
+  {{metricName}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}，已恢复
+suggestion: |
+  1. 登录主机查看 BWS 实例进程是否存在
+  2. 查看实例日志里的报错信息
+  3. 处理后告警自动解除
 operator: or
 conditions:
   - metric: mon_status
     comparator: unequal
-    thresholds: [info=1, warning=1, critical=1]
-    recover: 5
+    thresholds: [critical=1]
+    window: 1
+    count: 1
   - metric: mon_error_msg
-    comparator: unequal
-    thresholds: [info="", warning="", critical=""]
-    recover: 5
+    comparator: not_empty
+    thresholds: [warning=null]
+    window: 1
+    count: 1
+
+---
+
+#==== 告警条件：BWS监控-性能与容量
+type: condition
+name: BWS监控-性能与容量
+object_id: BWS@ONEMODEL
+kit: BWS监控
+kit_version: 1.0.1
+description: |
+  性能与容量——延迟、队列深度、连接数、丢包、错误与光功率。连续 3 个采集点命中才告警，回落 1 个采集点后自动解除。告警收敛 60 分钟。
+event_template: |
+  {{metricName}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}
+recover_template: |
+  {{metricName}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}，已恢复
+suggestion: |
+  1. 在 BWS 控制台查看并发连接数和请求耗时
+  2. 耗时偏高的虚拟主机或上游，检查后端服务是否响应慢
+  3. 必要时扩容或优化后端
+operator: or
+conditions:
   - metric: mon_active_connections
     comparator: bigger_than
-    thresholds: [info=5000, warning=10000, critical=50000]
-    recover: 0
+    thresholds: [warning=10000, critical=50000]
   - metric: mon_server_request_msec
     comparator: bigger_than
-    thresholds: [info=1000, warning=3000, critical=5000]
-    recover: 0
+    thresholds: [warning=3000, critical=5000]
   - metric: mon_upstream_request_msec
     comparator: bigger_than
-    thresholds: [info=1000, warning=3000, critical=5000]
-    recover: 0
+    thresholds: [warning=3000, critical=5000]
   - metric: mon_upstream_response_msec
     comparator: bigger_than
-    thresholds: [info=1000, warning=3000, critical=5000]
-    recover: 0
+    thresholds: [warning=3000, critical=5000]

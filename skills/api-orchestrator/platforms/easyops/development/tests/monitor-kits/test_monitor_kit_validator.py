@@ -207,6 +207,19 @@ class MonitorKitValidatorTests(unittest.TestCase):
                 module.validate_dir(root)
             self.assertIn("内容不一致", str(context.exception))
 
+    def test_param_injection_may_have_blank_lines_around_it(self):
+        """平台导出包的两种真实形态：注入段前有一个空行（物理服务器Redfish监控）、注入段后有一个空行（物理服务器SNMP监控）。
+        空白行不算正文差异，其余正文仍须逐行相同。"""
+        module = validator()
+        cases = [
+            (self.HEADER + self.CODING + "\n" + self.INJECTION + "\n" + self.BODY, self.HEADER + self.CODING + "\n" + self.BODY),
+            (self.HEADER + self.CODING + self.INJECTION + "\n" + self.BODY, self.HEADER + self.CODING + self.BODY),
+        ]
+        for py_text, orig_text in cases:            # 每个形态各用一个临时目录（injected_kit 要新建目录）
+            with tempfile.TemporaryDirectory(dir=WORKTREE_ROOT / ".local") as temporary:
+                root = self.injected_kit(temporary, py_text, orig_text)
+                self.assertIn("目录校验通过", module.validate_dir(root))
+
     def test_param_injection_must_read_a_defined_param(self):
         module = validator()
         with tempfile.TemporaryDirectory(dir=WORKTREE_ROOT / ".local") as temporary:

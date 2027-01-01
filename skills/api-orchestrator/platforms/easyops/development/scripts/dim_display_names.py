@@ -59,6 +59,11 @@ DIM_DISPLAY_NAMES = {
     # ---- 主机部署实例监控 ----
     "deployInstanceId": "部署实例ID",
     "hostInstanceId": "主机实例ID",
+    # ---- 物理服务器 Redfish 监控（2026-12-31 登记：1.0.18 的包是扁平布局，批量翻译时漏了）----
+    "device_id": "设备ID",               # Redfish @odata.id 的最后一段（CPU、内存、风扇、电源、硬盘、逻辑卷各部件的标识）
+    "device_type": "设备类型",
+    "state": "运行状态",                 # Status.State
+    "status_threshold": "状态阈值",       # 温度指标按状态档位（正常 / 警告 / 严重）输出时的档位
     # ---- 物理服务器 IPMI 监控 ----
     "bmc_ip": "BMC地址",
     "sensor_id": "传感器ID",

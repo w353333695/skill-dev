@@ -1,84 +1,186 @@
 # 告警策略积木：光纤交换机监控（FIBERCHANNEL_SWITCH@ONEMODEL）
-# 来源：套件「光纤交换机监控」1.0.24；由 development/scripts/build_fc_switch_monitor_kit.py 生成，不要手改——改条件请改构建脚本后重新构建。
+# 来源：套件「光纤交换机监控」1.0.25；由 development/scripts/build_fc_switch_monitor_kit.py 生成，不要手改——改条件请改构建脚本后重新构建。
+# 本文件 7 段：光纤交换机监控-可用性（或，4 个条件，1/1/1）；光纤交换机监控-资源使用率（或，4 个条件，3/3/1）；光纤交换机监控-性能与容量（或，5 个条件，3/3/1）；光纤交换机监控-硬件状态（或，5 个条件，1/1/0 / 3/3/1）；光纤交换机监控-变更（或，1 个条件，1/1/0）；光纤交换机监控-FC端口状态（且，2 个条件）；光纤交换机监控-接口状态（且，2 个条件）。
+# 设计：写出前由 development/scripts/alert_best_practice.py 按最佳实践整形——按问题类型分组、每组一段，等级只用 warning / critical，触发与解除按类型统一，每段带事件信息、解除信息模板和处理建议；哪个指标进哪一段、比较器与阈值怎么调整登记在它的 KIT_DESIGN。
 # 导入：平台工具「告警策略积木导入」，操作类型先选「预览」看计划、再选「导入」，把本文件内容整段粘贴到「积木文本」。
 # 组合：导入后到「告警规则」编辑页 → 添加策略 → 绑定已有策略 → 按名称选择。
 # 字段与写法：formats/alert-kit/alert-policy-pieces.yaml
 
-#==== 告警条件：光纤交换机监控-常规阈值
+#==== 告警条件：光纤交换机监控-可用性
 type: condition
-name: 光纤交换机监控-常规阈值
+name: 光纤交换机监控-可用性
 object_id: FIBERCHANNEL_SWITCH@ONEMODEL
 kit: 光纤交换机监控
-kit_version: 1.0.24
+kit_version: 1.0.25
 source: build_fc_switch_monitor_kit.py
-description: 光纤交换机监控常规阈值策略（条件关系：或，任一条件命中即报；不含FC端口与IF-MIB接口的运行状态）。阈值对齐Zabbix现网：Ping连续3次不可达Critical、丢包率>20%、平均时延>800ms，SNMP不可达，设备重启（运行时长<600秒），传感器状态=2 Critical、≠4 Warning，传感器温度>65/75℃及<5℃，带宽利用率>90%、错误率>2个/秒、速率变化。FC端口运行状态与IF-MIB光纤通道接口运行状态是另外两段积木「光纤交换机监控-FC端口状态」「光纤交换机监控-接口状态」（条件关系：且）。传感器状态取Brocade swSensorStatus真实值（4=正常、2=故障），1.0.18起修正列号。
-effective_time: all
+description: |
+  可用性——可达、采集成功、进程与服务在线、重启。1 个采集点命中即告警，恢复后自动解除。告警收敛 60 分钟。
+event_template: |
+  {{metricName}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}
+recover_template: |
+  {{metricName}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}，已恢复
+suggestion: |
+  1. 从采集机 ping 交换机管理 IP，并用 snmpwalk 测试 SNMP
+  2. 运行状态不是 online 时登录交换机查看（switchshow）
+  3. 运行时间不足 10 分钟说明交换机刚重启，查看日志（errdump、raslog）
+operator: or
+conditions:
+  - metric: m_oper_status
+    comparator: unequal
+    thresholds: [critical=1]
+    window: 1
+    count: 1
+  - metric: ping_available
+    comparator: equal
+    thresholds: [critical=0]
+    window: 1
+    count: 1
+  - metric: m_snmp_available
+    comparator: equal
+    thresholds: [critical=0]
+    window: 1
+    count: 1
+  - metric: m_sys_uptime
+    comparator: smaller_than
+    thresholds: [warning=600]
+    window: 1
+    count: 1
+
+---
+
+#==== 告警条件：光纤交换机监控-资源使用率
+type: condition
+name: 光纤交换机监控-资源使用率
+object_id: FIBERCHANNEL_SWITCH@ONEMODEL
+kit: 光纤交换机监控
+kit_version: 1.0.25
+source: build_fc_switch_monitor_kit.py
+description: |
+  资源使用率——CPU、内存、磁盘、空间等使用率。连续 3 个采集点命中才告警，回落 1 个采集点后自动解除。事件信息带出端口。告警收敛 60 分钟。
+event_template: |
+  {{metricName}} {{alertDims|mvalue:'if_name'|join:','}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}
+recover_template: |
+  {{metricName}} {{alertDims|mvalue:'if_name'|join:','}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}，已恢复
+suggestion: |
+  1. 登录交换机查看 CPU、内存和端口利用率（cpushow、memshow、portperfshow）
+  2. 持续偏高时排查广播、环路和异常端口流量
+  3. 必要时限速或调整链路
 operator: or
 conditions:
   - metric: m_cpu_usage
     comparator: bigger_than
-    thresholds: [info=60, warning=70, critical=90]
-    recover: 0
+    thresholds: [warning=70, critical=90]
   - metric: m_mem_usage
     comparator: bigger_than
-    thresholds: [info=70, warning=80, critical=90]
-    recover: 0
-  - metric: m_oper_status
-    comparator: unequal
-    thresholds: [critical=1]
-    recover: 0
-  - metric: m_sensor_status
-    comparator: equal
-    thresholds: [critical=2]
-    window: 1
-    count: 1
-  - metric: m_sensor_status
-    comparator: unequal
-    thresholds: [warning=4]
-    window: 1
-    count: 1
-  - metric: m_sfp_temperature
-    comparator: bigger_than
-    thresholds: [warning=70, critical=80]
-    recover: 0
-  - metric: m_sfp_rx_power
-    comparator: smaller_than
-    thresholds: [warning=-100, critical=-150]
-    recover: 0
-  - metric: ping_available
-    comparator: equal
-    thresholds: [critical=0]
-    recover: 0
-  - metric: ping_packet_loss_pct
-    comparator: bigger_than
-    thresholds: [warning=20]
-  - metric: ping_rtt_avg_ms
-    comparator: bigger_than
-    thresholds: [warning=800]
-  - metric: m_snmp_available
-    comparator: equal
-    thresholds: [warning=0]
-  - metric: m_sys_uptime
-    comparator: smaller_than
-    thresholds: [warning=600]
-  - metric: m_sensor_temperature
-    comparator: bigger_than
-    thresholds: [warning=65, critical=75]
-  - metric: m_sensor_temperature
-    comparator: smaller_than
-    thresholds: [warning=5]
+    thresholds: [warning=80, critical=90]
   - metric: m_if_in_utilization
     comparator: bigger_than
     thresholds: [warning=90]
   - metric: m_if_out_utilization
     comparator: bigger_than
     thresholds: [warning=90]
+
+---
+
+#==== 告警条件：光纤交换机监控-性能与容量
+type: condition
+name: 光纤交换机监控-性能与容量
+object_id: FIBERCHANNEL_SWITCH@ONEMODEL
+kit: 光纤交换机监控
+kit_version: 1.0.25
+source: build_fc_switch_monitor_kit.py
+description: |
+  性能与容量——延迟、队列深度、连接数、丢包、错误与光功率。连续 3 个采集点命中才告警，回落 1 个采集点后自动解除。事件信息带出端口、端口。告警收敛 60 分钟。
+event_template: |
+  {{metricName}} {{alertDims|mvalue:'port_name'|join:','}} {{alertDims|mvalue:'if_name'|join:','}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}
+recover_template: |
+  {{metricName}} {{alertDims|mvalue:'port_name'|join:','}} {{alertDims|mvalue:'if_name'|join:','}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}，已恢复
+suggestion: |
+  1. 端口错误增多或光功率异常：查看端口统计（portstatsshow）和 SFP 信息（sfpshow），清洁或更换光模块、光纤
+  2. 丢包与时延偏高时检查链路质量
+  3. 处理后观察指标回落
+operator: or
+conditions:
+  - metric: m_sfp_rx_power
+    comparator: smaller_than
+    thresholds: [warning=-100, critical=-150]
+  - metric: ping_packet_loss_pct
+    comparator: bigger_than
+    thresholds: [warning=20]
+  - metric: ping_rtt_avg_ms
+    comparator: bigger_than
+    thresholds: [warning=800]
   - metric: m_if_in_errors_rate
     comparator: bigger_than
     thresholds: [warning=2]
   - metric: m_if_out_errors_rate
     comparator: bigger_than
     thresholds: [warning=2]
+
+---
+
+#==== 告警条件：光纤交换机监控-硬件状态
+type: condition
+name: 光纤交换机监控-硬件状态
+object_id: FIBERCHANNEL_SWITCH@ONEMODEL
+kit: 光纤交换机监控
+kit_version: 1.0.25
+source: build_fc_switch_monitor_kit.py
+description: |
+  硬件状态——风扇、电源、磁盘、传感器等部件状态。2 个条件1 个采集点命中即告警，不自动解除，处理后须人工确认关闭；3 个条件连续 3 个采集点命中才告警，回落 1 个采集点后自动解除。事件信息带出端口、传感器。告警收敛 60 分钟。
+event_template: |
+  {{metricName}} {{alertDims|mvalue:'port_name'|join:','}} {{alertDims|mvalue:'sensor_name'|join:','}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}
+recover_template: |
+  {{metricName}} {{alertDims|mvalue:'port_name'|join:','}} {{alertDims|mvalue:'sensor_name'|join:','}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}，已恢复
+suggestion: |
+  1. 登录交换机查看传感器状态与温度（sensordump、tempshow）
+  2. 温度偏高时检查机房环境和风扇
+  3. 传感器状态告警不自动解除，处理后人工关闭
+operator: or
+conditions:
+  - metric: m_sensor_status
+    comparator: bigger_than
+    thresholds: [warning=4, critical=5]
+    window: 1
+    count: 1
+    recover: 0
+  - metric: m_sfp_temperature
+    comparator: bigger_than
+    thresholds: [warning=70, critical=80]
+  - metric: m_sensor_temperature
+    comparator: bigger_than
+    thresholds: [warning=65, critical=75]
+  - metric: m_sensor_temperature
+    comparator: smaller_than
+    thresholds: [warning=5]
+  - metric: m_sensor_status
+    comparator: equal
+    thresholds: [critical=3]
+    window: 1
+    count: 1
+    recover: 0
+
+---
+
+#==== 告警条件：光纤交换机监控-变更
+type: condition
+name: 光纤交换机监控-变更
+object_id: FIBERCHANNEL_SWITCH@ONEMODEL
+kit: 光纤交换机监控
+kit_version: 1.0.25
+source: build_fc_switch_monitor_kit.py
+description: |
+  变更——状态或角色发生变化。1 个采集点命中即告警，不自动解除，处理后须人工确认关闭。事件信息带出端口。告警收敛 60 分钟。
+event_template: |
+  {{metricName}} {{alertDims|mvalue:'if_name'|join:','}} 当前 {{metricValue}}，{{metricDirection}} 平均值 {{metricAverageValue}}，变化率 {{diffRate}} 超过 {{diffRateThreshold}}
+recover_template: |
+  {{metricName}} {{alertDims|mvalue:'if_name'|join:','}} 当前 {{metricValue}}，变化率已回落到阈值以内
+suggestion: |
+  1. 接口速率变化：登录交换机查看端口状态和日志（portshow、errdump）
+  2. 核对是否有人为调整
+  3. 确认后人工关闭告警
+operator: or
+conditions:
   - metric: m_if_speed
     comparator: diff
     thresholds: [warning=[null, null]]
@@ -96,10 +198,14 @@ type: condition
 name: 光纤交换机监控-FC端口状态
 object_id: FIBERCHANNEL_SWITCH@ONEMODEL
 kit: 光纤交换机监控
-kit_version: 1.0.24
+kit_version: 1.0.25
 source: build_fc_switch_monitor_kit.py
 description: 光纤交换机FC 端口状态告警（条件关系：且）：FC 端口运行状态码（m_port_oper_status）发生变化（突增突降），且 实际状态（m_port_oper_state，文本）不等于 online 时告警。只在变成非正常状态时报；一直不正常的端口不报，恢复正常也不报。连续 1 点命中 1 点触发；不自动恢复，须人工确认关闭。级别 critical。
 effective_time: all
+suggestion: |-
+  1. 登录设备查看端口实际状态和最近日志（display interface / show interfaces、display logbuffer）
+  2. 核对线缆、对端端口和配置是否有人为变更
+  3. 端口恢复后告警不自动解除，确认业务正常后人工关闭
 operator: and
 window: 1
 count: 1
@@ -120,10 +226,14 @@ type: condition
 name: 光纤交换机监控-接口状态
 object_id: FIBERCHANNEL_SWITCH@ONEMODEL
 kit: 光纤交换机监控
-kit_version: 1.0.24
+kit_version: 1.0.25
 source: build_fc_switch_monitor_kit.py
 description: 光纤交换机IF-MIB 光纤通道接口状态告警（条件关系：且）：IF-MIB 光纤通道接口运行状态码（m_if_oper_status）发生变化（突增突降），且 实际状态（m_if_oper_state，文本）不等于 up 时告警。只在变成非正常状态时报；一直不正常的端口不报，恢复正常也不报。连续 1 点命中 1 点触发；不自动恢复，须人工确认关闭。级别 warning。
 effective_time: all
+suggestion: |-
+  1. 登录设备查看端口实际状态和最近日志（display interface / show interfaces、display logbuffer）
+  2. 核对线缆、对端端口和配置是否有人为变更
+  3. 端口恢复后告警不自动解除，确认业务正常后人工关闭
 operator: and
 window: 1
 count: 1

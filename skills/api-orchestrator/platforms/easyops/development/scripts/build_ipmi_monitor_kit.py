@@ -1,15 +1,17 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-u"""离线构建物理服务器 IPMI 套件「物理服务器IPMI监控」0.1.5；依赖源码须事先下载并验证官方 SHA256。
+u"""离线构建物理服务器 IPMI 套件「物理服务器IPMI监控」0.1.6；依赖源码须事先下载并验证官方 SHA256。
 
 做什么：
   1. 在 --output 下生成套件目录 物理服务器IPMI监控/：plugin.yaml、package.conf.yaml、指标三件套（由本脚本的指标目录生成）、
      readme、src/ipmi_monitor.{orig,py}、third-party/（依赖锁与补丁）、vendor/<架构>/dependencies.zip（纯 Python 依赖）；
-  2. 告警条件积木：条件只在 ALERT_CONDITIONS 定义一次（五条「值变化即报」的 diff 条件：会话可用、传感器可用、
-     传感器健康、本轮完整采集、机箱开机状态），包成一段策略「物理服务器IPMI监控-常规阈值」（条件关系「或」），
-     经 development/scripts/alert_pieces.py 写到 hub/alert-policy/conditions/告警条件_物理服务器IPMI监控.txt
-     （内容相同不写盘）。套件包里不再放告警内容，也不再配套告警规则模板；
-  3. 把套件目录打成 监控套件_物理服务器IPMI监控_0.1.5.zip（--output 下）。
+  2. 告警条件积木：条件只在本脚本定义一次（ALERT_CONDITIONS 的 5 条；脚本里写成 diff，整形时改成按值判断——可用性三条、传感器健康进硬件状态、开机状态进变更）。构建时经 development/scripts/alert_pieces.py 写到
+     hub/alert-policy/conditions/告警条件_物理服务器IPMI监控.txt（内容相同不写盘）；写出前由 scripts/alert_best_practice.py 按最佳实践整形：
+     按值比较的条件按问题类型（可用性 / 状态 / 资源使用率 / 性能与容量 / 硬件状态 / 变更 / 日志与错误）各成一段「或」积木，
+等级只用 warning / critical，触发与解除按类型统一，每段带事件信息、解除信息模板和处理建议；
+     哪个指标进哪一段、比较器与阈值怎么调整，登记在 alert_best_practice.KIT_DESIGN。
+     套件包里不再放 alertRule，也不再配套告警规则模板；
+  3. 把套件目录打成 监控套件_物理服务器IPMI监控_0.1.6.zip（--output 下）。
 
 用法：
   python3 build_ipmi_monitor_kit.py --cache <源码缓存目录> --output <新构建目录>
@@ -25,9 +27,9 @@ u"""离线构建物理服务器 IPMI 套件「物理服务器IPMI监控」0.1.5�
 
 示例：
   # 日常发版（源码缓存按 AGENTS.md 放在项目目录内，例如 <仓库根>/tmp/ipmi-cache/）
-  python3 scripts/build_ipmi_monitor_kit.py --cache ../../tmp/ipmi-cache --output ../../tmp/ipmi-build-0.1.5
+  python3 scripts/build_ipmi_monitor_kit.py --cache ../../tmp/ipmi-cache --output ../../tmp/ipmi-build-0.1.6
   # 产物
-  tmp/ipmi-build-0.1.5/监控套件_物理服务器IPMI监控_0.1.5.zip
+  tmp/ipmi-build-0.1.6/监控套件_物理服务器IPMI监控_0.1.6.zip
   hub/alert-policy/conditions/告警条件_物理服务器IPMI监控.txt
 
 退出码：0 成功；非 0 失败（源码校验不过、补丁片段不唯一、输出目录已有套件子目录、缺少文件等，异常原文直接抛出）。
@@ -50,7 +52,7 @@ import alert_pieces  # noqa: E402
 import alert_status_and  # noqa: E402
 import dim_display_names  # noqa: E402
 
-VERSION = "0.1.5"
+VERSION = "0.1.6"
 NAME = "物理服务器IPMI监控"
 OBJECT_ID = "PHYSICAL_SERVER@ONEMODEL"
 SOURCE = "build_ipmi_monitor_kit.py"
@@ -325,7 +327,7 @@ def build(cache, output, skip_zip=False):
     shutil.copyfile(SOURCE_DIR / "readme", root / "readme")
     dependencies(cache, output, root)
     pieces_path, changed = write_alert_pieces()
-    print(u"告警: 积木 %s（%s；%s「或」%d 条）" % (pieces_path, u"已更新" if changed else u"内容未变", PIECE_NAME, len(ALERT_CONDITIONS)))
+    print(u"告警: 积木 %s（%s）" % (pieces_path, u"已更新" if changed else u"内容未变"))
     if skip_zip:
         print(u"套件目录: %s（未打包）" % root)
         return root

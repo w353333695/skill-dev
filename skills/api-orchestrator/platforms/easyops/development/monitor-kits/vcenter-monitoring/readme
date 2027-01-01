@@ -68,11 +68,24 @@ DEBUG 模式（跨环境排障专用）：诊断日志全程内存缓冲，采�
 缺失指标清单、局部 WARN 与完整脱敏 traceback、最终输出统计。排障完成后恢复默认 ERROR。
 
 七、告警
-告警内容以积木交付：hub/alert-policy/conditions/告警条件_vCenter监控.txt（积木「vCenter监控-常规阈值」，16 个条件）。
-2026-12-31 由原来的告警规则模板 vCenter监控_告警规则模板_0.1.15.xlsx 迁出，内容逐条未变；xlsx 已退役
-（hub 里不再放告警规则模板，也不再走事件中心的 Excel 导入），生成模板的 build-support/gen_alert_xlsx.py 已删除。
+告警内容以积木交付：hub/alert-policy/conditions/告警条件_vCenter监控.txt（16 个条件；0.1.16 起按最佳实践分成五段：
+可用性、状态、资源使用率、性能与容量、变更，见文末）。原来的告警规则模板 xlsx 已退役（hub 里不再放，也不再走事件中心的 Excel 导入），
+生成模板的 build-support/gen_alert_xlsx.py 已删除。
 阈值与严重度对齐现网 Zabbix（见 sources.md）：
 集群红色 Critical/黄色 Warning、存储空间使用率两档、存储读写延迟 1000ms、宿主机重启 10 分钟内
 Warning、连接断开 Average、虚拟机电源状态变化 diff。状态类规则用 diff，阈值类直接在积木文件里改。
 套件包内不含 alertRule JSON，激活套件不会自动生成告警规则；导入积木、绑定到 CLOUD_PROVIDER@ONEMODEL 的告警规则的做法见
 hub/alert-policy/README.md，字段写法见 formats/alert-kit/alert-policy-pieces.yaml。
+
+## 0.1.16 更新（2026-12-31）
+
+- **告警积木按最佳实践重新设计**（用户 2026-12-31 要求：不再照搬旧模板）：告警内容仍以告警策略积木交付，文件 `hub/alert-policy/conditions/告警条件_vCenter监控.txt`。监控什么、阈值取多少沿用原定义，其余按统一口径生成——条件按问题类型分组、每组一段（不再全放在一条里），每段都带事件信息、解除信息和处理建议；等级只用 warning / critical；告警收敛 60 分钟。本套件现在共 5 段：
+    - `vCenter监控-可用性`：5 个条件，1 点触发、恢复即解除
+    - `vCenter监控-状态`：4 个条件，1 点触发、恢复即解除
+    - `vCenter监控-资源使用率`：4 个条件，连续 3 点触发、回落 1 点解除
+    - `vCenter监控-性能与容量`：2 个条件，连续 3 点触发、回落 1 点解除
+    - `vCenter监控-变更`：1 个条件，1 点触发、不自动解除
+  哪个指标进哪一段、比较器与阈值怎么调整，登记在 `development/scripts/alert_best_practice.py` 的 KIT_DESIGN，不要手改积木文件。
+- **套件包**：内容没有变。
+- **导入告警**：套件导入并激活后，用平台工具「告警策略积木导入」先「预览」再「导入」，再到事件中心 → 告警规则 → 编辑该模型的规则 → 添加策略 → 绑定已有策略 → 按名称选择。资源信息丰富积木 `hub/alert-policy/enrich/资源信息丰富_CLOUD_PROVIDER@ONEMODEL.txt` 给告警带出所属数据中心，按同样方式绑定。
+- **升级**：用更新导入导入本版本的包，再重新激活套件（刷新监控资源）。

@@ -1,20 +1,18 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-u"""生成「光纤交换机监控」套件 1.0.24 的指标定义（SFP 光功率状态）、告警条件积木与成品 ZIP。
+u"""生成「光纤交换机监控」套件 1.0.25 的指标定义（SFP 光功率状态）、告警条件积木与成品 ZIP。
 
-告警内容是三段告警条件积木（hub/alert-policy/conditions/告警条件_光纤交换机监控.txt；2026-12-16 用户要求：常规阈值一个「或」条件，
-端口状态、接口状态各一个「且」条件），条件只在本脚本里定义一次（单一事实源），构建时经 development/scripts/alert_pieces.py
-写出积木文件，内容相同不写盘：
-  1. 光纤交换机监控-常规阈值：条件关系「或」，任一条件命中即报；不含端口运行状态与接口运行状态。
-  2. 光纤交换机监控-FC端口状态：条件关系「且」——端口运行状态码（m_port_oper_status，数值）发生变化（突增突降），
-     且 端口实际状态（m_port_oper_state，文本）不等于 online。
-  3. 光纤交换机监控-接口状态：条件关系「且」——接口运行状态码（m_if_oper_status）发生变化，
-     且 接口实际状态（m_if_oper_state，文本）不等于 up。
+  2. 告警条件积木：条件只在本脚本定义一次（EXISTING_CONDITIONS 常量、传感器替换与 Zabbix 新增，见下文）。构建时经 development/scripts/alert_pieces.py 写到
+     hub/alert-policy/conditions/告警条件_光纤交换机监控.txt（内容相同不写盘）；写出前由 scripts/alert_best_practice.py 按最佳实践整形：
+     按值比较的条件按问题类型（可用性 / 状态 / 资源使用率 / 性能与容量 / 硬件状态 / 变更 / 日志与错误）各成一段「或」积木，
+     「FC端口状态」「接口状态」各是一组「且」条件，各单独一段积木（构造逻辑在 scripts/alert_status_and.py）；等级只用 warning / critical，触发与解除按类型统一，每段带事件信息、解除信息模板和处理建议；
+     哪个指标进哪一段、比较器与阈值怎么调整，登记在 alert_best_practice.KIT_DESIGN。
+     套件包里不再放 alertRule，也不再配套告警规则模板；
 每组「且」条件落在两个指标上：平台对同一指标只保留一个条件（2026-12-16 用户在平台上实证）。
 两个状态各一组：不同指标不能用「且」连在一起，否则要求它们同时变化。
 「且」条件的构造在 scripts/alert_status_and.py；它的实际触发与恢复行为没法离线验证，导入前先在目标环境用一个测试端口验证。
 
-常规阈值的条件来源分三类：
+按值比较的条件（脚本里是一组，整形后按问题类型拆开）来源分三类：
   - 已有条件：EXISTING_CONDITIONS 常量（CPU、内存、设备运行状态、SFP 温度、SFP 接收光功率 5 条），逐字段照抄自套件原有的
     包内规则（1.0.17 底版），顺序不变；
   - 替换（放在原位置，按用户确认）：「m_sensor_status unequal 2」换成 Zabbix 口径两条（状态=2 严重、≠4 提示）；
@@ -22,7 +20,7 @@ u"""生成「光纤交换机监控」套件 1.0.24 的指标定义（SFP 光功�
 端口运行状态、接口运行状态的原条件（1.0.19 起为「值变化即报」）从常规条件里移除。
 重复运行是幂等的：积木文件每次由本脚本重新生成。
 
-1.0.24 的两个文本指标 m_sfp_rxpower_state（接收光功率状态）、m_sfp_txpower_state（发射光功率状态）的定义
+1.0.25 的两个文本指标 m_sfp_rxpower_state（接收光功率状态）、m_sfp_txpower_state（发射光功率状态）的定义
 也由本脚本写进 origin_metric.json / alias_metric.json（紧跟在 m_sfp_rx_power 之后，见 SFP_STATE_METRICS）；
 说明里的档位、门限取自共用的参考定义 scripts/optical_state.py（FC_THRESHOLDS，偏低 -10、过低 -15 dBm，
 与「SFP 接收光功率」告警条件对齐）。脚本里其余指标的定义是套件目录里的现成文件，本脚本不改。
@@ -111,7 +109,6 @@ PIECE_NOTES = [
 
 # ZIP 内只放套件运行必需文件；build-support 等开发态文件不进包，新流程也不再放 alertRule
 ZIP_FILES = (
-    "FIBERCHANNEL_SWITCH@ONEMODEL.json",
     "alias_metric.json",
     "metric_set.json",
     "origin_metric.json",
@@ -422,7 +419,7 @@ def validate(packages, output_dir):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(
-        description=u"生成光纤交换机监控套件的指标定义（SFP 光功率状态）、告警条件积木（hub/alert-policy/conditions/，三段）与成品 ZIP",
+        description=u"生成光纤交换机监控套件的指标定义（SFP 光功率状态）、告警条件积木（hub/alert-policy/conditions/，写出前按最佳实践整形）与成品 ZIP",
         epilog=(
             u"示例:\n"
             u"  python3 scripts/build_fc_switch_monitor_kit.py                 # 日常发版：指标定义、积木、ZIP、sha256 并校验，产物在 <仓库根>/tmp/fc-switch-monitoring-build/\n"
@@ -430,10 +427,9 @@ def main(argv=None):
             u"  python3 scripts/build_fc_switch_monitor_kit.py --dry-run      # 只打印将生成的告警条件，不写任何文件\n"
             u"\n"
             u"产物: 监控套件_<套件名>_<版本>.zip 与 .sha256；积木 hub/alert-policy/conditions/告警条件_光纤交换机监控.txt\n"
-            u"      （三段：%s「或」19 条、%s「且」、%s「且」）；套件包里不带 alertRule\n"
+            u"      （告警条件写出前按最佳实践整形，FC端口状态、接口状态各单独一段「且」）；套件包里不带 alertRule\n"
             u"退出码: 0 成功; 1 打包后校验失败（禁止交付）; 2 参数或路径错误\n"
             u"安全: 不连接任何环境；ZIP 只写 --out 目录（不写 hub/monitor-kits/），积木写 hub/alert-policy/conditions/"
-            % (REGULAR_PIECE_NAME, STATUS_RULES[0][4], STATUS_RULES[1][4])
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("-o", "--out", default=None,
@@ -463,9 +459,7 @@ def main(argv=None):
     print("metrics: origin=%d alias=%d（其中 SFP 光功率状态 %d 项：%s）"
           % (origin_count, alias_count, len(SFP_STATE_METRICS), "、".join(item[0] for item in SFP_STATE_METRICS)))
     pieces_path, changed = write_alert_pieces()
-    print(u"pieces: %s（%s；三段：%s「或」%d 条、%s「且」、%s「且」）"
-          % (pieces_path, u"已更新" if changed else u"内容未变", REGULAR_PIECE_NAME, len(conditions),
-             STATUS_RULES[0][4], STATUS_RULES[1][4]))
+    print(u"pieces: %s（%s）" % (pieces_path, u"已更新" if changed else u"内容未变"))
     package = None
     if not args.skip_zip:
         package = build_zip(output_dir, KIT_NAME, KIT_VERSION)

@@ -42,8 +42,8 @@ IBM MQ监控套件
 
 - Linux Agent执行账号必须能通过 `su - <processList.user>` 切换到IBM MQ进程运行用户；Windows Agent需以具备 `dspmq.exe/runmqsc.exe` 权限的用户执行。
 - 本套件同时支持Linux和Windows执行节点；Windows默认探测 `C:\Program Files\IBM\MQ\bin` 与 `C:\Program Files (x86)\IBM\MQ\bin`，命令会追加 `.exe`；`qmgrName`优先由`processList.cmdline`推导，缺失时由`dspmq`自动发现，`mqBinPath`不再作为任务参数。
-- 告警内容以告警策略积木交付，不在套件包里：`hub/alert-policy/conditions/告警条件_IBM MQ监控.txt`（模型 `IBMMQ@ONEMODEL`，一段「IBM MQ监控-常规阈值」，条件关系「或」，19 条；由 `development/scripts/build_ibmmq_monitor_kit.py` 生成）。本地/传输队列占用率80%/90%、死信队列深度连续2点大于0、队列管理器和监听器单点异常，以及六类AMQ错误日志命中告警对齐Zabbix导出模板；队列绝对深度1000/5000和最老消息年龄300/900秒为补充策略，生产使用前必须按队列SLA调整（改构建脚本里的条件后重新构建，不要手改积木文件）。GET/PUT异常默认只采集展示，不启用告警，与Zabbix导出中禁用触发器的策略一致。
-  导入：平台工具「告警策略积木导入」，操作类型先选「预览」看计划、再选「导入」，把文件内容整段粘贴到「积木文本」（套件要先导入并激活）；绑定：事件中心 → 告警规则 → 编辑 `IBMMQ@ONEMODEL` 模型的规则 → 添加策略 → 绑定已有策略 → 选「IBM MQ监控-常规阈值」。
+- 告警内容以告警策略积木交付，不在套件包里：`hub/alert-policy/conditions/告警条件_IBM MQ监控.txt`（模型 `IBMMQ@ONEMODEL`，19 条条件，0.4.20 起按最佳实践分成三段（可用性、性能与容量、日志与错误）；由 `development/scripts/build_ibmmq_monitor_kit.py` 生成）。本地/传输队列占用率80%/90%、死信队列深度连续2点大于0、队列管理器和监听器单点异常，以及六类AMQ错误日志命中告警对齐Zabbix导出模板；队列绝对深度1000/5000和最老消息年龄300/900秒为补充策略，生产使用前必须按队列SLA调整（改构建脚本里的条件后重新构建，不要手改积木文件）。GET/PUT异常默认只采集展示，不启用告警，与Zabbix导出中禁用触发器的策略一致。
+  导入：平台工具「告警策略积木导入」，操作类型先选「预览」看计划、再选「导入」，把文件内容整段粘贴到「积木文本」（套件要先导入并激活）；绑定：事件中心 → 告警规则 → 编辑 `IBMMQ@ONEMODEL` 模型的规则 → 添加策略 → 绑定已有策略 → 按名称选择这三段。
 - 排查“指标未采集”时，将任务参数 `logLevel` 改为 `DEBUG` 并在前端执行输出中直接复制stdout日志：日志包含MQ命令目录候选、命令输入/返回码/原始输出、队列过滤原因、队列管理器分类计数、通道字段和最终缺失指标清单。DEBUG可能影响指标自动解析，仅作诊断，完成后恢复ERROR；默认 `ERROR` 仅输出缺失指标名摘要到stderr。
 - 套件按本地MQ命令采集，不做客户端Put/Get链路拨测；目标实例到执行主机的关联需在导入后用真实任务验证。
 
@@ -55,3 +55,14 @@ python3 development/scripts/validate_monitor_kit.py development/monitor-kits/ibm
 python3 development/scripts/validate_monitor_kit.py hub/monitor-kits/监控套件_IBM_MQ监控_0.4.19.zip
 cd development && python3 -m unittest discover -s tests/monitor-kits -p 'test_ibmmq_monitor.py'
 ```
+
+## 0.4.20 更新（2026-12-31）
+
+- **告警积木按最佳实践重新设计**（用户 2026-12-31 要求：不再照搬旧模板）：告警内容仍以告警策略积木交付，文件 `hub/alert-policy/conditions/告警条件_IBM MQ监控.txt`。监控什么、阈值取多少沿用原定义，其余按统一口径生成——条件按问题类型分组、每组一段（不再全放在一条里），每段都带事件信息、解除信息和处理建议；等级只用 warning / critical；告警收敛 60 分钟。本套件现在共 3 段：
+    - `IBM MQ监控-可用性`：7 个条件，1 点触发、恢复即解除
+    - `IBM MQ监控-性能与容量`：6 个条件，1 点触发、恢复即解除；连续 3 点触发、回落 1 点解除
+    - `IBM MQ监控-日志与错误`：6 个条件，1 点触发、恢复即解除
+  哪个指标进哪一段、比较器与阈值怎么调整，登记在 `development/scripts/alert_best_practice.py` 的 KIT_DESIGN，不要手改积木文件。
+- **套件包**：只含采集脚本、参数与指标定义，告警内容以积木交付；其余文件不变。
+- **导入告警**：套件导入并激活后，用平台工具「告警策略积木导入」先「预览」再「导入」，再到事件中心 → 告警规则 → 编辑该模型的规则 → 添加策略 → 绑定已有策略 → 按名称选择。资源信息丰富积木 `hub/alert-policy/enrich/资源信息丰富_IBMMQ@ONEMODEL.txt` 给告警带出所属系统与部署主机，按同样方式绑定。
+- **升级**：用更新导入导入本版本的包，再重新激活套件（刷新监控资源）。

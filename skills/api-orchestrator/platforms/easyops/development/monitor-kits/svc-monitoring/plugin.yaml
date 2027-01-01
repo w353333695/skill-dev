@@ -1,6 +1,6 @@
 type: simple-script
 name: SVC监控套件
-version: "1.0.14"
+version: "1.0.15"
 command:
     collect:
         interpreter: ""
@@ -13,6 +13,7 @@ params:
     - ip
     - username
     - password
+    - secretName
     - ssh_port
     - api_port
 paramDefine:
@@ -48,6 +49,18 @@ paramDefine:
       optional: false
       isFromSecret: true
       isEncrypt: true
+      extraArgs: null
+    # password 走加密传参（isFromSecret + isEncrypt）时必须配套这个参数，缺了平台解密链路异常（手填密码报 illegal base64 data）
+    - name: secretName
+      valueType: string
+      defaultValue: ""
+      display: true
+      displayName: "密钥实例名称"
+      description: "可选：密钥管理中密钥实例的名称，实例键名须为 password、值为 base64(明文密码)；填写后平台下发时从密钥管理取值并解码注入"
+      use: collectorParams
+      optional: true
+      isFromSecret: false
+      isEncrypt: false
       extraArgs: null
     - name: ssh_port
       valueType: string

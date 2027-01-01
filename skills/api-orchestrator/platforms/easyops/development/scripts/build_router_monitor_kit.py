@@ -1,21 +1,18 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-u"""构建「路由器监控」监控套件 1.4.7（定义 → 告警条件积木 → 打包 → 校验）。
+u"""构建「路由器监控」监控套件 1.4.8（定义 → 告警条件积木 → 打包 → 校验）。
 
 做什么（全部幂等，可重复执行）：
   1. 指标定义：已有 16 个指标原样保留（只补全与 tagDefine 一致的 labels，已验证套件的写法），
      追加 16 个对齐 Zabbix 的指标和 3 个文本指标（端口实际状态、端口接收光功率状态、端口发送光功率状态）到 origin_metric.json /
      alias_metric.json / metric_set.json；光功率状态的说明（档位与门限）取自共用的参考定义 scripts/optical_state.py；
-  2. 告警条件积木（两段，2026-12-16 用户要求的「一条规则、两组条件策略」改以积木交付），条件只在本脚本定义一次
-     （套件原有 5 条是下面的 EXISTING_CONDITIONS 常量，新增 12 条是 new_conditions()）：
-     · 路由器监控-常规阈值（条件关系「或」）= 套件原有的 5 条（CPU、内存、温度、风扇、电源；原有的「端口运行状态变化」
-       已移到下一组）+ 12 条对齐 Zabbix 的新增；
-     · 路由器监控-端口状态（条件关系「且」）= 端口运行状态码（m_port_oper_status，数值）发生变化（突增突降）
-       且 端口实际状态（m_port_oper_state，文本）不等于 up——只在端口变成非正常状态时报，一直 down 的端口不报，
-       恢复 up 也不报。两个条件必须是两个指标：平台对同一指标只保留一个条件（构造逻辑在 scripts/alert_status_and.py）；
-     构建时写到 hub/alert-policy/conditions/告警条件_路由器监控.txt（development/scripts/alert_pieces.py，内容相同不写盘）。
+  2. 告警条件积木：条件只在本脚本定义一次（套件原有 5 条是下面的 EXISTING_CONDITIONS 常量，新增 12 条是 new_conditions()）。构建时经 development/scripts/alert_pieces.py 写到
+     hub/alert-policy/conditions/告警条件_路由器监控.txt（内容相同不写盘）；写出前由 scripts/alert_best_practice.py 按最佳实践整形：
+     按值比较的条件按问题类型（可用性 / 状态 / 资源使用率 / 性能与容量 / 硬件状态 / 变更 / 日志与错误）各成一段「或」积木，
+     「端口运行状态码发生变化 且 实际状态不等于 up」是一组「且」条件，单独一段积木（构造逻辑在 scripts/alert_status_and.py）；等级只用 warning / critical，触发与解除按类型统一，每段带事件信息、解除信息模板和处理建议；
+     哪个指标进哪一段、比较器与阈值怎么调整，登记在 alert_best_practice.KIT_DESIGN。
      套件包里不再放 alertRule，也不再配套告警规则模板；
-  3. 打包：监控套件_路由器监控_1.4.7.zip（单根目录、目录先于文件、目录 0755/文件 0664、固定时间戳）及 .sha256；
+  3. 打包：监控套件_路由器监控_1.4.8.zip（单根目录、目录先于文件、目录 0755/文件 0664、固定时间戳）及 .sha256；
   4. 校验：对套件目录和 ZIP 各跑一次 validate_monitor_kit.py。
 
 积木怎么用：平台工具「告警策略积木导入」先「预览」再「导入」，然后在「告警规则」编辑页绑定到规则
@@ -51,7 +48,7 @@ REPO_ROOT = BASE_DIR.parents[4]
 KIT = BASE_DIR / "monitor-kits/router-monitoring"
 VALIDATOR = BASE_DIR / "scripts/validate_monitor_kit.py"
 KIT_NAME = "路由器监控"
-VERSION = "1.4.7"
+VERSION = "1.4.8"
 OBJECT_ID = "ROUTER@ONEMODEL"
 SOURCE = "build_router_monitor_kit.py"
 DEFAULT_OUTPUT = REPO_ROOT / "tmp" / "router-monitoring-build"
@@ -75,10 +72,11 @@ PORT_DESCRIPTION = (
     "且 端口实际状态（m_port_oper_state）不等于 up 时告警。只在端口变成非正常状态时报；一直 down 的端口不报，"
     "端口恢复 up 也不报。连续 1 点命中 1 点触发；不自动恢复，须人工确认关闭。级别 warning、critical。"
 )
-# 进包文件（显式清单：开发目录里的缓存等不会被打进包；新流程的套件包不再放 alertRule）
+# 进包文件（显式清单：开发目录里的缓存等不会被打进包；新流程的套件包不再放 alertRule；
+# 1.4.8 起也不放 ROUTER@ONEMODEL.json——路由器是平台已有的模型，导入时会被包里的定义改写（加属性和关系、覆盖视图））
 PACKAGE_FILES = (
     "plugin.yaml", "package.conf.yaml", "origin_metric.json", "alias_metric.json", "metric_set.json",
-    "readme", "resource_discovery_define.json", "ROUTER@ONEMODEL.json", "dashboard/概览.json", "dashboard/端口状态.json",
+    "readme", "resource_discovery_define.json", "dashboard/概览.json", "dashboard/端口状态.json",
     "src/%s.py" % KIT_NAME, "src/%s.orig" % KIT_NAME,
 )
 PACKAGE_DIRS = ("", "dashboard", "src")
@@ -366,10 +364,10 @@ def main(argv=None):
             u"  python3 build_router_monitor_kit.py --definitions-only                # 只刷新开发目录里的定义与积木文件，不打包\n"
             u"  python3 build_router_monitor_kit.py --check                           # 只校验开发目录\n"
             u"\n"
-            u"产物: 监控套件_路由器监控_%s.zip 与 .sha256；告警条件积木 hub/alert-policy/conditions/告警条件_路由器监控.txt\n"
-            u"      （两段：%s「或」17 条、%s「且」）；套件包里不带 alertRule\n"
+            u"产物: 监控套件_路由器监控_%s.zip 与 .sha256；告警条件积木 hub/alert-policy/conditions/告警条件_路由器监控.txt；套件包里不带 alertRule\n"
+            u"      （告警条件写出前按最佳实践整形：可用性 / 资源使用率 / 性能与容量 / 硬件状态 / 变更 各一段「或」，加端口状态一段「且」）\n"
             u"退出码: 0 成功; 1 校验失败或文件缺失; 2 参数错误\n"
-            u"安全: 不连接任何环境；只写开发目录、输出目录和积木文件" % (VERSION, REGULAR_PIECE_NAME, PORT_PIECE_NAME)
+            u"安全: 不连接任何环境；只写开发目录、输出目录和积木文件" % (VERSION,)
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
@@ -386,11 +384,6 @@ def main(argv=None):
     pieces_path, changed = write_alert_pieces()
     print("指标: origin=%d alias=%d metricSets=%d（新增 %d）" % (origin_count, alias_count, set_count, len(METRICS)))
     print("告警: 积木 %s（%s）" % (pieces_path, "已更新" if changed else "内容未变"))
-    regular = regular_conditions()
-    print("告警:   %s %d 条（套件原有 %d 条 + 对齐 Zabbix 新增 %d 条，条件关系「或」）"
-          % (REGULAR_PIECE_NAME, len(regular), len(EXISTING_CONDITIONS), len(regular) - len(EXISTING_CONDITIONS)))
-    print("告警:   %s 1 组（%s 突增突降 且 %s 不等于 %s，条件关系「且」）"
-          % (PORT_PIECE_NAME, PORT_STATUS_METRIC, PORT_STATE_METRIC, PORT_STATE_NORMAL))
     code, text = validate(KIT)
     print(text)
     if code != 0:

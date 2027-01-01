@@ -57,11 +57,11 @@ sensor_health保留pyghmi健康位掩码：0正常、1Warning、2Critical、4Fai
 
 六、告警
 告警内容以「告警策略积木」交付，不在套件包里：hub/alert-policy/conditions/告警条件_物理服务器IPMI监控.txt（由 development/scripts/build_ipmi_monitor_kit.py 生成）。
-积木「物理服务器IPMI监控-常规阈值」：模型 PHYSICAL_SERVER@ONEMODEL，条件关系「或」，5 条 diff（状态变化）条件——会话可用 physical_ipmi_available、
-传感器读数可用 physical_ipmi_sensor_available、传感器健康位 physical_ipmi_sensor_health、本轮完整采集 physical_ipmi_collect_complete、
-机箱开机状态 physical_ipmi_power_on，任一值变化即报（连续 1 点命中、1 点恢复），级别 warning。
+积木共三段（模型 PHYSICAL_SERVER@ONEMODEL；0.1.6 起按最佳实践分组，不再全是「状态变化即报」）：
+可用性——BMC 会话可用 physical_ipmi_available 等于 0 严重，传感器读数可用 physical_ipmi_sensor_available、本轮完整采集 physical_ipmi_collect_complete 等于 0 警告，1 点触发、恢复即解除；
+硬件状态——传感器健康位 physical_ipmi_sensor_health 不等于 0 严重，不自动解除；变更——机箱开机状态 physical_ipmi_power_on 发生变化警告，不自动解除。
 导入：平台工具「告警策略积木导入」，操作类型先选「预览」看计划、再选「导入」，把积木文件内容整段粘贴到「积木文本」。
-绑定：事件中心 → 告警规则 → 编辑 PHYSICAL_SERVER 模型的规则 → 添加策略 → 绑定已有策略 → 选「物理服务器IPMI监控-常规阈值」。
+绑定：事件中心 → 告警规则 → 编辑 PHYSICAL_SERVER 模型的规则 → 添加策略 → 绑定已有策略 → 按名称选择这三段。
 前提：本套件已导入并激活（积木引用的指标已存在于模型上），否则条件不会触发。
 状态变化可能包含故障及恢复，不等于持续故障告警；首次采样已故障不保证触发，不以此替代缺失数据/心跳检测。
 不预置跨型号通用温度/风扇/电压阈值，避免误报；需结合传感器类型及厂商额定范围配置数值阈值。
@@ -72,3 +72,14 @@ sensor_health保留pyghmi健康位掩码：0正常、1Warning、2Critical、4Fai
 ARM64为纯Python可移植依赖交付，未进行ARM64实体机器运行；真实BMC连通、厂商兼容性、性能和平台导入激活均待现场验收。
 Python2.7和本协议依赖已老旧；纯PythonAES不是恒定时间实现，性能不及原生加密库，不宣称通过安全认证。
 只在受控管理网、已授权BMC使用；不要将IPMI暴露公网。需要更强的安全保证应升级运行时并选用受维护的原生加密后端。
+
+## 0.1.6 更新（2026-12-31）
+
+- **告警积木按最佳实践重新设计**（用户 2026-12-31 要求：不再照搬旧模板）：告警内容仍以告警策略积木交付，文件 `hub/alert-policy/conditions/告警条件_物理服务器IPMI监控.txt`。监控什么、阈值取多少沿用原定义，其余按统一口径生成——条件按问题类型分组、每组一段（不再全放在一条里），每段都带事件信息、解除信息和处理建议；等级只用 warning / critical；告警收敛 60 分钟。本套件现在共 3 段：
+    - `物理服务器IPMI监控-可用性`：3 个条件，1 点触发、恢复即解除
+    - `物理服务器IPMI监控-硬件状态`：1 个条件，1 点触发、不自动解除
+    - `物理服务器IPMI监控-变更`：1 个条件，1 点触发、不自动解除
+  可用性类的指标改回按值判断（原来写成「值变化即报」：一开始就不通反而不报、恢复时倒报一条）；哪个指标进哪一段、比较器与阈值怎么调整，登记在 `development/scripts/alert_best_practice.py` 的 KIT_DESIGN，不要手改积木文件。
+- **套件包**：只含采集脚本、参数与指标定义，告警内容以积木交付；其余文件不变。
+- **导入告警**：套件导入并激活后，用平台工具「告警策略积木导入」先「预览」再「导入」，再到事件中心 → 告警规则 → 编辑该模型的规则 → 添加策略 → 绑定已有策略 → 按名称选择。资源信息丰富积木 `hub/alert-policy/enrich/资源信息丰富_PHYSICAL_SERVER@ONEMODEL.txt` 给告警带出机房、机柜、起始 U 位、占用 U 数，按同样方式绑定。
+- **升级**：用更新导入导入本版本的包，再重新激活套件（刷新监控资源）。

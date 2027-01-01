@@ -26,7 +26,7 @@
 FC 端口状态与 IF-MIB 接口状态（条件关系「且」：状态码发生变化 且 实际状态不等于正常值，
 两个条件落在两个指标上）。采集逻辑与 1.0.21 相同。
 
-1.0.24 SFP 光功率状态（文本，接收、发射各一个）：m_sfp_rxpower_state / m_sfp_txpower_state，由 Brocade 分支的
+1.0.25 SFP 光功率状态（文本，接收、发射各一个）：m_sfp_rxpower_state / m_sfp_txpower_state，由 Brocade 分支的
 SFP 接收、发射光功率（原值单位 0.1 dBm）各算各的，分 normal 正常 / low_warning 偏低（预警）/ low_alarm 过低
 （告警）/ high_warning 偏高（预警）/ high_alarm 过高（告警）五档。偏低线 -10 dBm、过底线 -15 dBm 与包内
 「SFP 接收光功率」告警条件对齐。只在 Brocade 分支输出：Cisco MDS 分支光功率读数的单位没有验证，不算状态。
@@ -64,7 +64,7 @@ except NameError:
 
 PY2 = sys.version_info[0] < 3
 LOGGER = logging.getLogger("fc_snmp_monitor")
-VERSION = "1.0.24"
+VERSION = "1.0.25"
 LOG_LEVELS = {"DEBUG": 10, "INFO": 20, "WARN": 30, "WARNING": 30, "ERROR": 40}
 
 

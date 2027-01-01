@@ -18,12 +18,12 @@ import yaml
 BASE = Path(__file__).resolve().parents[2]
 KIT = BASE / "monitor-kits/ibmmq-monitoring"
 SOURCE = KIT / "src/ibmmq_monitor.orig"
-PACKAGE = BASE.parent / "hub/monitor-kits/监控套件_IBM_MQ监控_0.4.19.zip"      # 存量成品包（包内仍带旧 xlsx，不重打）
+PACKAGE = BASE.parent / "hub/monitor-kits/监控套件_IBM_MQ监控_0.4.20.zip"      # 存量成品包（包内仍带旧 xlsx，不重打）
 BUILD = BASE / "scripts/build_ibmmq_monitor_kit.py"
 VALIDATOR = BASE / "scripts/validate_monitor_kit.py"
 PIECES_FILE = BASE.parent / "hub/alert-policy/conditions/告警条件_IBM MQ监控.txt"
 PIECE_NAME = "IBM MQ监控-常规阈值"
-VERSION = "0.4.19"
+VERSION = "0.4.20"
 NAME = "IBM MQ监控"
 # 迁移前的告警条件（冻结自 0.4.19 的告警规则模板 xlsx 第 3 行 R 列，2026-12-31 退役）：
 # (指标, 比较方式, 阈值, 命中个数, 恢复个数, 判断窗口, [(级别, 阈值)…])——积木里的 19 条必须与它逐条相同
@@ -91,7 +91,7 @@ class IBMMQMonitorTest(unittest.TestCase):
     def test_version(self):
         result = subprocess.run([sys.executable, str(SOURCE), "--version"], capture_output=True, text=True)
         self.assertEqual(result.returncode, 0)
-        self.assertIn("0.4.19", result.stdout)
+        self.assertIn("0.4.20", result.stdout)
 
     def test_orig_and_runtime_are_identical(self):
         self.assertEqual(SOURCE.read_bytes(), (KIT / "src/ibmmq_monitor.py").read_bytes())
@@ -318,7 +318,7 @@ class IBMMQMonitorTest(unittest.TestCase):
         with mock.patch.dict(os.environ, env), self.assertLogs(self.m.LOGGER, level="DEBUG") as logs:
             settings = self.m.config()
         self.assertEqual(settings["logLevel"], "DEBUG")
-        self.assertTrue(any("[config] version=0.4.19" in message for message in logs.output))
+        self.assertTrue(any("[config] version=0.4.20" in message for message in logs.output))
         with mock.patch.dict(os.environ, {"EASYOPS_COLLECTOR_logLevel": "VERBOSE"}):
             with self.assertRaises(ValueError):
                 self.m.config()
@@ -558,7 +558,7 @@ class IBMMQMonitorTest(unittest.TestCase):
         self.assertEqual(plugin["name"], "IBM MQ监控")
         self.assertEqual(plugin["relateObjectId"], "IBMMQ@ONEMODEL")
         self.assertIn("Linux/Windows", plugin["memo"])
-        self.assertEqual(plugin["version"], "0.4.19")
+        self.assertEqual(plugin["version"], "0.4.20")
         self.assertNotIn("qmgrName", plugin["params"])
         self.assertNotIn("mqBinPath", plugin["params"])
         self.assertIn("processList", plugin["params"])
@@ -584,42 +584,47 @@ class IBMMQMonitorTest(unittest.TestCase):
         for alias in aliases:
             self.assertEqual({row["dimName"] for row in alias["dims"]}, origin_dimensions[alias["originalMetrics"][0]])
 
-    def test_alert_conditions_in_piece_match_the_retired_template(self):
-        """对账：积木「IBM MQ监控-常规阈值」里的 19 条 = 退役前的告警规则模板 xlsx（R3）里的 19 条，
-        指标、比较方式、各档阈值、窗口 / 命中 / 恢复逐条相同；策略级：条件关系「或」、告警间隔 60、全周全天。"""
+    def test_alert_conditions_match_the_retired_template_and_pieces_are_shaped(self):
+        """对账分两层：脚本里的 19 条定义 = 退役前的告警规则模板 xlsx（R3）里的 19 条（指标、比较方式、各档阈值、窗口 / 命中 / 恢复逐条相同）；
+        hub 里的积木文件 = 这 19 条经最佳实践整形后的结果（按问题类型分成三段：可用性、性能与容量、日志与错误）。"""
         build = build_module()
-        pieces = build.alert_pieces.read_pieces(str(PIECES_FILE))
-        self.assertEqual([(piece["kind"], piece["name"]) for piece, _warnings in pieces], [("condition", PIECE_NAME)])
-        piece, warnings = pieces[0]
-        self.assertEqual(warnings, [])
-        self.assertEqual((piece["object_id"], piece["operator"], piece["interval"], piece.get("effective_time")), ("IBMMQ@ONEMODEL", "or", 60, "all"))
-        self.assertEqual((piece["kit"], piece["kit_version"], piece["source"]), (NAME, VERSION, "build_ibmmq_monitor_kit.py"))
-        self.assertEqual(piece_rows(piece), EXPECTED_CONDITIONS)
-        # 脚本里的定义（套件导入器格式）与积木读回的逐条对应
         conditions = build.alert_conditions()
         self.assertEqual([(c["metricName"], c["type"], c["threshold"], c["alertCount"], c["recoverCount"], c["detectWindow"],
-                           [(x["level"], x["threshold"]) for x in c["comparators"]]) for c in conditions],
+                         [(x["level"], x["threshold"]) for x in c["comparators"]]) for c in conditions],
                          [(m, t, v, n, r, w, lv) for m, t, v, n, r, w, lv in EXPECTED_CONDITIONS])
-        by_metric = {row["metric"]: row for row in piece["conditions"]}
+        pieces = [piece for piece, _warnings in build.alert_pieces.read_pieces(str(PIECES_FILE))]
+        self.assertEqual([piece["name"] for piece in pieces],
+                         ["IBM MQ监控-可用性", "IBM MQ监控-性能与容量", "IBM MQ监控-日志与错误"])
+        self.assertEqual(sorted(cond["metric"] for piece in pieces for cond in piece["conditions"]), sorted(row[0] for row in EXPECTED_CONDITIONS))
+        for _piece, warnings in build.alert_pieces.read_pieces(str(PIECES_FILE)):
+            self.assertEqual(warnings, [])                                   # 导入工具对生成的模板没有任何提醒
+            self.assertEqual((_piece["object_id"], _piece["operator"], _piece["interval"]), ("IBMMQ@ONEMODEL", "or", 60))
+            self.assertEqual((_piece["kit"], _piece["kit_version"], _piece["source"]), (NAME, VERSION, "build_ibmmq_monitor_kit.py"))
+            for key in ("description", "event_template", "recover_template", "suggestion"):
+                self.assertTrue(_piece.get(key, "").strip(), "%s 缺 %s" % (_piece["name"], key))
+        by_metric = {cond["metric"]: cond for piece in pieces for cond in piece["conditions"]}
         self.assertEqual([(t["level"], t["value"]) for t in by_metric["ibmmq_queue_usage_percent"]["thresholds"]], [("warning", 80), ("critical", 90)])
-        self.assertEqual((by_metric["ibmmq_dlq_current_depth"]["count"], by_metric["ibmmq_dlq_current_depth"]["window"]), (2, 2))
+        self.assertEqual((by_metric["ibmmq_dlq_current_depth"]["count"], by_metric["ibmmq_dlq_current_depth"]["window"]), (1, 1))   # 整形后：死信队列有消息就报
         self.assertNotIn("ibmmq_queue_get_enabled", by_metric)
         # 每个条件引用的指标都是套件定义的别名
         names = {row["name"] for row in json.loads((KIT / "alias_metric.json").read_text())}
-        for cond in piece["conditions"]:
-            self.assertIn(cond["metric"], names, cond["metric"])
+        for piece in pieces:
+            for cond in piece["conditions"]:
+                self.assertIn(cond["metric"], names, cond["metric"])
 
     def test_piece_file_header_and_rebuild(self):
-        """文件头是统一的五行说明；构建脚本在临时目录重新生成的积木与 hub 里的逐字节相同，重复生成不写盘；开发目录不再有 xlsx。"""
+        """文件头是统一的七行说明；构建脚本在临时目录重新生成的积木与 hub 里的逐字节相同，重复生成不写盘；开发目录不再有 xlsx。"""
         build = build_module()
         text = PIECES_FILE.read_text(encoding="utf-8")
-        self.assertEqual(text.splitlines()[:5], [
-            u"# 告警策略积木：IBM MQ监控（IBMMQ@ONEMODEL）",
-            u"# 来源：套件「IBM MQ监控」0.4.19；由 development/scripts/build_ibmmq_monitor_kit.py 生成，不要手改——改条件请改构建脚本后重新构建。",
-            u"# 导入：平台工具「告警策略积木导入」，操作类型先选「预览」看计划、再选「导入」，把本文件内容整段粘贴到「积木文本」。",
-            u"# 组合：导入后到「告警规则」编辑页 → 添加策略 → 绑定已有策略 → 按名称选择。",
-            u"# 字段与写法：formats/alert-kit/alert-policy-pieces.yaml"])
-        self.assertNotIn("\n---\n", text)                                   # 只有一段
+        self.assertEqual(text.splitlines()[:2], [
+            "# 告警策略积木：IBM MQ监控（IBMMQ@ONEMODEL）",
+            "# 来源：套件「IBM MQ监控」%s；由 development/scripts/build_ibmmq_monitor_kit.py 生成，不要手改——改条件请改构建脚本后重新构建。" % VERSION])
+        self.assertTrue(text.splitlines()[2].startswith("# 本文件 3 段：IBM MQ监控-可用性（"), text.splitlines()[2])
+        self.assertEqual(text.splitlines()[4:7], [
+            "# 导入：平台工具「告警策略积木导入」，操作类型先选「预览」看计划、再选「导入」，把本文件内容整段粘贴到「积木文本」。",
+            "# 组合：导入后到「告警规则」编辑页 → 添加策略 → 绑定已有策略 → 按名称选择。",
+            "# 字段与写法：formats/alert-kit/alert-policy-pieces.yaml"])
+        self.assertEqual(text.count("\n---\n"), 2)                                   # 只有一段
         with tempfile.TemporaryDirectory() as temporary:
             with mock.patch.object(build.alert_pieces, "PIECES_ROOT", temporary):
                 path, changed = build.write_alert_pieces()
@@ -629,7 +634,7 @@ class IBMMQMonitorTest(unittest.TestCase):
         self.assertFalse(list(KIT.glob("*.xlsx")))
         self.assertFalse((KIT / "alertRule").exists())
         readme = (KIT / "readme").read_text(encoding="utf-8")
-        for needle in (u"告警条件_IBM MQ监控.txt", PIECE_NAME, u"告警策略积木导入", u"绑定已有策略"):
+        for needle in (u"告警条件_IBM MQ监控.txt", "IBM MQ监控-可用性", "IBM MQ监控-日志与错误", u"告警策略积木导入", u"绑定已有策略"):
             self.assertIn(needle, readme, needle)
         self.assertNotIn("xlsx", readme)
         self.assertNotIn("openpyxl", BUILD.read_text(encoding="utf-8"))
@@ -661,7 +666,7 @@ class IBMMQMonitorTest(unittest.TestCase):
     def test_build_script_help(self):
         result = subprocess.run([sys.executable, str(BUILD), "-h"], capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
-        for needle in ("--output-dir", "--skip-zip", "--install", "--check", "--version", "示例", "退出码", "告警条件_IBM MQ监控.txt", PIECE_NAME):
+        for needle in ("--output-dir", "--skip-zip", "--install", "--check", "--version", "示例", "退出码", "告警条件_IBM MQ监控.txt", "最佳实践整形"):
             self.assertIn(needle, result.stdout, needle)
         for gone in ("xlsx", "告警模板", "告警规则 JSON"):
             self.assertNotIn(gone, result.stdout, gone)

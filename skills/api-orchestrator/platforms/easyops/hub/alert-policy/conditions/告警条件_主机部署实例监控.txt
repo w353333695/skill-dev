@@ -1,30 +1,44 @@
 # 告警策略积木：主机部署实例监控（HOST）
-# 来源：套件「主机部署实例监控」0.1.24；2026-12-31 由原来的 告警规则模板 xlsx hub/monitor-kits/主机部署实例监控_告警规则模板_0.1.24.xlsx（已退役删除） 迁出，内容逐条未变。之后直接维护本文件。
+# 来源：套件「主机部署实例监控」0.1.25。监控什么、阈值取自原来的 告警规则模板 xlsx hub/monitor-kits/主机部署实例监控_告警规则模板_0.1.24.xlsx（已退役删除）；
+# 分组、等级、触发与解除、事件与解除模板、处理建议由 development/scripts/alert_best_practice.py 按最佳实践生成（2026-12-31 起，不再照搬旧模板）。不要手改本文件：要改某个指标进哪一组、改比较器或阈值，改 alert_best_practice.KIT_DESIGN。
 # ⚠ description 的文字（「…带内 SNMP 通用告警；状态类采用 diff…」）与操作系统SNMP监控模板的描述列相同，和本套件的实际条件不符（本套件没有 diff 条件）；迁移时原样保留，待修正。
 # hub 里的 xlsx 删除后，来源取成品包内自带的那份（主机部署实例监控_告警规则模板.xlsx，删除前核对过与 hub 的 0.1.24 逐格相同）。
-# 本文件 1 段：主机部署实例监控-常规阈值（任一条件命中即告警，8 个条件）。
-# 指标核对：8 个条件引用的 8 个指标都在套件 0.1.24 的别名指标里。
-# 成品包 监控套件_主机部署实例监控_0.1.24.zip 内不带 alertRule，激活套件不会自动生成规则。
+# 指标核对：8 个条件引用的 8 个指标都在套件 0.1.25 的别名指标里。
+# 成品包 监控套件_主机部署实例监控_0.1.25.zip 内不带 alertRule，激活套件不会自动生成规则。
+# 本文件 3 段：主机部署实例监控-可用性（或，4 个条件，1/1/1）；主机部署实例监控-资源使用率（或，3 个条件，3/3/1）；主机部署实例监控-性能与容量（或，1 个条件，1/1/1）。
+# 设计：写出前由 development/scripts/alert_best_practice.py 按最佳实践整形——按问题类型分组、每组一段，等级只用 warning / critical，触发与解除按类型统一，每段带事件信息、解除信息模板和处理建议；哪个指标进哪一段、比较器与阈值怎么调整登记在它的 KIT_DESIGN。
 # 导入：平台工具「告警策略积木导入」，操作类型先选「预览」看计划、再选「导入」，把本文件内容整段粘贴到「积木文本」。
 # 组合：导入后到「告警规则」编辑页 → 添加策略 → 绑定已有策略 → 按名称选择。
 # 字段与写法：formats/alert-kit/alert-policy-pieces.yaml
 
-#==== 告警条件：主机部署实例监控-常规阈值
+#==== 告警条件：主机部署实例监控-可用性
 type: condition
-name: 主机部署实例监控-常规阈值
+name: 主机部署实例监控-可用性
 object_id: HOST
 kit: 主机部署实例监控
-kit_version: 0.1.24
-description: 操作系统 Linux/Windows 带内 SNMP 通用告警；状态类采用 diff，阈值类按连续采样触发。
-effective_time: all
+kit_version: 0.1.25
+description: |
+  可用性——可达、采集成功、进程与服务在线、重启。1 个采集点命中即告警，恢复后自动解除。事件信息带出进程。告警收敛 60 分钟。
+event_template: |
+  {{metricName}} {{alertDims|mvalue:'cmdline'|join:','}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}
+recover_template: |
+  {{metricName}} {{alertDims|mvalue:'cmdline'|join:','}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}，已恢复
+suggestion: |
+  1. 登录主机查看进程是否存在、端口是否监听（ps、ss -lnt）
+  2. 进程不在时查看应用日志并重启
+  3. 目标配置无效或采集失败时，核对部署实例的配置和监控参数
 operator: or
 conditions:
   - metric: deploy_instance_process_alive
     comparator: equal
-    thresholds: [warning=0, critical=0]
+    thresholds: [critical=0]
+    window: 1
+    count: 1
   - metric: deploy_instance_port_listen
     comparator: equal
     thresholds: [warning=0]
+    window: 1
+    count: 1
   - metric: deploy_instance_config_valid
     comparator: equal
     thresholds: [warning=0]
@@ -35,9 +49,27 @@ conditions:
     thresholds: [critical=0]
     window: 1
     count: 1
-  - metric: deploy_instance_zombie_process_count
-    comparator: bigger_than
-    thresholds: [warning=0]
+
+---
+
+#==== 告警条件：主机部署实例监控-资源使用率
+type: condition
+name: 主机部署实例监控-资源使用率
+object_id: HOST
+kit: 主机部署实例监控
+kit_version: 0.1.25
+description: |
+  资源使用率——CPU、内存、磁盘、空间等使用率。连续 3 个采集点命中才告警，回落 1 个采集点后自动解除。事件信息带出进程。告警收敛 60 分钟。
+event_template: |
+  {{metricName}} {{alertDims|mvalue:'cmdline'|join:','}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}
+recover_template: |
+  {{metricName}} {{alertDims|mvalue:'cmdline'|join:','}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}，已恢复
+suggestion: |
+  1. 登录主机查看进程的 CPU、内存和句柄占用（top、ps、ls /proc/<pid>/fd）
+  2. 句柄占用高时检查是否有连接或文件泄漏
+  3. 回落后告警自动解除
+operator: or
+conditions:
   - metric: deploy_instance_process_cpu_percent
     comparator: bigger_than
     thresholds: [warning=80, critical=95]
@@ -47,3 +79,29 @@ conditions:
   - metric: deploy_instance_process_fd_usage_percent
     comparator: bigger_than
     thresholds: [warning=80, critical=90]
+
+---
+
+#==== 告警条件：主机部署实例监控-性能与容量
+type: condition
+name: 主机部署实例监控-性能与容量
+object_id: HOST
+kit: 主机部署实例监控
+kit_version: 0.1.25
+description: |
+  性能与容量——延迟、队列深度、连接数、丢包、错误与光功率。1 个采集点命中即告警，恢复后自动解除。事件信息带出进程。告警收敛 60 分钟。
+event_template: |
+  {{metricName}} {{alertDims|mvalue:'cmdline'|join:','}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}
+recover_template: |
+  {{metricName}} {{alertDims|mvalue:'cmdline'|join:','}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}，已恢复
+suggestion: |
+  1. 查看僵尸进程的父进程（ps -o ppid= -p <pid>）
+  2. 重启或通知应用方修复
+  3. 清理后告警自动解除
+operator: or
+conditions:
+  - metric: deploy_instance_zombie_process_count
+    comparator: bigger_than
+    thresholds: [warning=0]
+    window: 1
+    count: 1

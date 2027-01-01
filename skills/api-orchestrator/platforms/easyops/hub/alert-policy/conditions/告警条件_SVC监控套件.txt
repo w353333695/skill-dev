@@ -1,62 +1,160 @@
 # 告警策略积木：SVC监控套件（STORAGE@ONEMODEL）
-# 来源：套件「SVC监控套件」1.0.14；由 development/scripts/build_svc_monitor_kit.py 生成，不要手改——改条件请改构建脚本后重新构建。
+# 来源：套件「SVC监控套件」1.0.15；由 development/scripts/build_svc_monitor_kit.py 生成，不要手改——改条件请改构建脚本后重新构建。
+# 本文件 5 段：SVC监控套件-可用性（或，3 个条件，1/1/1）；SVC监控套件-状态（或，2 个条件，1/1/1）；SVC监控套件-资源使用率（或，3 个条件，3/3/1）；SVC监控套件-性能与容量（或，2 个条件，3/3/1）；SVC监控套件-硬件状态（或，1 个条件，1/1/0）。
+# 设计：写出前由 development/scripts/alert_best_practice.py 按最佳实践整形——按问题类型分组、每组一段，等级只用 warning / critical，触发与解除按类型统一，每段带事件信息、解除信息模板和处理建议；哪个指标进哪一段、比较器与阈值怎么调整登记在它的 KIT_DESIGN。
 # 导入：平台工具「告警策略积木导入」，操作类型先选「预览」看计划、再选「导入」，把本文件内容整段粘贴到「积木文本」。
 # 组合：导入后到「告警规则」编辑页 → 添加策略 → 绑定已有策略 → 按名称选择。
 # 字段与写法：formats/alert-kit/alert-policy-pieces.yaml
 
-#==== 告警条件：SVC监控套件-常规阈值
+#==== 告警条件：SVC监控套件-可用性
 type: condition
-name: SVC监控套件-常规阈值
+name: SVC监控套件-可用性
 object_id: STORAGE@ONEMODEL
 kit: SVC监控套件
-kit_version: 1.0.14
+kit_version: 1.0.15
 source: build_svc_monitor_kit.py
-description: SVC存储设备通用告警规则
-effective_time: all
+description: |
+  可用性——可达、采集成功、进程与服务在线、重启。1 个采集点命中即告警，恢复后自动解除。事件信息带出存储池、节点。告警收敛 60 分钟。
+event_template: |
+  {{metricName}} {{alertDims|mvalue:'pool_name'|join:','}} {{alertDims|mvalue:'node_name'|join:','}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}
+recover_template: |
+  {{metricName}} {{alertDims|mvalue:'pool_name'|join:','}} {{alertDims|mvalue:'node_name'|join:','}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}，已恢复
+suggestion: |
+  1. 确认能否登录 SVC 管理界面或 SSH
+  2. 用 lssystem、lsnode 查看集群和节点状态
+  3. 节点或存储池离线时检查节点硬件和存储连接
 operator: or
 conditions:
   - metric: m_svc_status
     comparator: smaller_than
-    thresholds: [warning=1, critical=1]
-    recover: 3
+    thresholds: [critical=1]
+    window: 1
+    count: 1
   - metric: m_svc_node_status
     comparator: smaller_than
-    thresholds: [warning=1, critical=1]
-    recover: 3
+    thresholds: [critical=1]
+    window: 1
+    count: 1
   - metric: m_svc_pool_status
     comparator: smaller_than
-    thresholds: [warning=1, critical=1]
-    recover: 3
-  - metric: m_svc_fc_port_status
-    comparator: smaller_than
-    thresholds: [warning=1, critical=1]
-    recover: 3
-  - metric: m_svc_cpu_pct
-    comparator: bigger_than
-    thresholds: [warning=85, critical=95]
-    recover: 3
-  - metric: m_svc_node_cpu_pct
-    comparator: bigger_than
-    thresholds: [warning=85, critical=95]
-    recover: 3
-  - metric: m_svc_pool_overalloc
-    comparator: bigger_than
-    thresholds: [warning=100, critical=150]
-    recover: 3
-  - metric: m_svc_read_latency
-    comparator: bigger_than
-    thresholds: [warning=15, critical=30]
-    recover: 3
-  - metric: m_svc_write_latency
-    comparator: bigger_than
-    thresholds: [warning=15, critical=30]
-    recover: 3
+    thresholds: [critical=1]
+    window: 1
+    count: 1
+
+---
+
+#==== 告警条件：SVC监控套件-状态
+type: condition
+name: SVC监控套件-状态
+object_id: STORAGE@ONEMODEL
+kit: SVC监控套件
+kit_version: 1.0.15
+source: build_svc_monitor_kit.py
+description: |
+  状态——组件与配置状态。1 个采集点命中即告警，恢复后自动解除。告警收敛 60 分钟。
+event_template: |
+  {{metricName}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}
+recover_template: |
+  {{metricName}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}，已恢复
+suggestion: |
+  1. 在 SVC 管理界面的事件日志里查看设备上报的告警
+  2. 按事件建议处理；警告数量持续增长时重点排查
+  3. 告警数回落后自动解除
+operator: or
+conditions:
   - metric: m_svc_alerts_critical
     comparator: bigger_than
     thresholds: [critical=0]
+    window: 1
     count: 1
-    recover: 3
   - metric: m_svc_alerts_warning
     comparator: bigger_than
     thresholds: [warning=10, critical=30]
-    recover: 3
+    window: 1
+    count: 1
+
+---
+
+#==== 告警条件：SVC监控套件-资源使用率
+type: condition
+name: SVC监控套件-资源使用率
+object_id: STORAGE@ONEMODEL
+kit: SVC监控套件
+kit_version: 1.0.15
+source: build_svc_monitor_kit.py
+description: |
+  资源使用率——CPU、内存、磁盘、空间等使用率。连续 3 个采集点命中才告警，回落 1 个采集点后自动解除。事件信息带出存储池、节点。告警收敛 60 分钟。
+event_template: |
+  {{metricName}} {{alertDims|mvalue:'pool_name'|join:','}} {{alertDims|mvalue:'node_name'|join:','}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}
+recover_template: |
+  {{metricName}} {{alertDims|mvalue:'pool_name'|join:','}} {{alertDims|mvalue:'node_name'|join:','}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}，已恢复
+suggestion: |
+  1. 用 lsnode、lsmdiskgrp 查看 CPU 和存储池超分配情况
+  2. 超分配过高时控制新建卷或扩容
+  3. 持续偏高时评估扩容
+operator: or
+conditions:
+  - metric: m_svc_cpu_pct
+    comparator: bigger_than
+    thresholds: [warning=85, critical=95]
+  - metric: m_svc_node_cpu_pct
+    comparator: bigger_than
+    thresholds: [warning=85, critical=95]
+  - metric: m_svc_pool_overalloc
+    comparator: bigger_than
+    thresholds: [warning=100, critical=150]
+
+---
+
+#==== 告警条件：SVC监控套件-性能与容量
+type: condition
+name: SVC监控套件-性能与容量
+object_id: STORAGE@ONEMODEL
+kit: SVC监控套件
+kit_version: 1.0.15
+source: build_svc_monitor_kit.py
+description: |
+  性能与容量——延迟、队列深度、连接数、丢包、错误与光功率。连续 3 个采集点命中才告警，回落 1 个采集点后自动解除。告警收敛 60 分钟。
+event_template: |
+  {{metricName}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}
+recover_template: |
+  {{metricName}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}，已恢复
+suggestion: |
+  1. 查看读写延迟趋势，确认是否有突发 IO
+  2. 用 lsmdisk、lsdisk 检查后端存储和复制状态
+  3. 持续偏高时评估扩容或调整卷分布
+operator: or
+conditions:
+  - metric: m_svc_read_latency
+    comparator: bigger_than
+    thresholds: [warning=15, critical=30]
+  - metric: m_svc_write_latency
+    comparator: bigger_than
+    thresholds: [warning=15, critical=30]
+
+---
+
+#==== 告警条件：SVC监控套件-硬件状态
+type: condition
+name: SVC监控套件-硬件状态
+object_id: STORAGE@ONEMODEL
+kit: SVC监控套件
+kit_version: 1.0.15
+source: build_svc_monitor_kit.py
+description: |
+  硬件状态——风扇、电源、磁盘、传感器等部件状态。1 个采集点命中即告警，不自动解除，处理后须人工确认关闭。事件信息带出端口。告警收敛 60 分钟。
+event_template: |
+  {{metricName}} {{alertDims|mvalue:'port_name'|join:','}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}
+recover_template: |
+  {{metricName}} {{alertDims|mvalue:'port_name'|join:','}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}，已恢复
+suggestion: |
+  1. FC 端口离线：检查光纤、光模块和对端交换机端口
+  2. 修复后人工确认关闭告警
+operator: or
+conditions:
+  - metric: m_svc_fc_port_status
+    comparator: smaller_than
+    thresholds: [critical=1]
+    window: 1
+    count: 1
+    recover: 0

@@ -31,12 +31,16 @@ SOURCE_KIT = BASE / "monitor-kits/generic-switch-monitoring"      # 指标定义
 BUILD = BASE / "scripts/build_switch_monitor_kit.py"
 VALIDATOR = BASE / "scripts/validate_monitor_kit.py"
 PIECES_FILE = BASE.parent / "hub/alert-policy/conditions/告警条件_交换机监控.txt"
-HUB_ZIP = BASE.parent / "hub/monitor-kits/监控套件_交换机监控_0.1.7.zip"      # 存量成品包（仍带 alertRule，不重打）：对账的「迁移前」
-VERSION = "0.1.7"
+RETIRED_RULE = BASE / "tests/monitor-kits/fixtures/retired_alert_rules"   # 退役的包内告警规则（对账基线；套件包 2026-12-31 起不再带 alertRule）
+HUB_ZIP = BASE.parent / "hub/monitor-kits/监控套件_交换机监控_0.1.8.zip"      # 存量成品包（仍带 alertRule，不重打）：对账的「迁移前」
+VERSION = "0.1.8"
 KIT_NAME = "交换机监控"
 OBJECT_ID = "SWITCH@ONEMODEL"
 REGULAR_PIECE = "交换机监控-常规阈值"
 PORT_PIECE = "交换机监控-端口状态"
+# 积木文件里的段（写出前按最佳实践整形后的名称）：阈值类条件按问题类型分五段「或」，端口状态「且」在最后。
+# REGULAR_PIECE 只是构建脚本里那一组条件的名字（用来和退役的包内规则对账），hub 的积木文件里已经没有这一段。
+SHAPED_PIECES = ["交换机监控-可用性", "交换机监控-资源使用率", "交换机监控-性能与容量", "交换机监控-硬件状态", "交换机监控-变更"]
 REUSED = 34                                           # 复用 metricbeat 型套件的别名指标数
 NEW_NAMES = ["snmp_netware_device_ifoperstate", "snmp_netware_device_ifrxpower_state", "snmp_netware_device_iftxpower_state", "snmp_available"]
 KIT_FILES = (
@@ -92,8 +96,8 @@ def read_pieces(path=PIECES_FILE):
 
 
 def hub_rule():
-    with zipfile.ZipFile(str(HUB_ZIP)) as archive:
-        return json.loads(archive.read(KIT_NAME + "/alertRule/" + KIT_NAME + ".json").decode("utf-8"))
+    """退役的包内告警规则 JSON（迁移前的条件）。2026-12-31 起套件包不再带 alertRule，原件存为测试夹具。"""
+    return json.loads((RETIRED_RULE / (KIT_NAME + ".json")).read_text(encoding="utf-8"))
 
 
 def or_rows(multi):
@@ -286,7 +290,7 @@ class SwitchPackageTest(unittest.TestCase):
                        # 0.1.6：批量遍历、超时重传的诊断、光功率占位值、新旧两组 OID、超时时间建议
                        u"snmpbulkwalk", u"SNMP_RETRANSMIT", u"2147483647", u"新旧两组 OID", u"不小于 300 秒", u"0.1.6 更新",
                        # 告警内容以积木交付
-                       u"告警条件_交换机监控.txt", REGULAR_PIECE, PORT_PIECE, u"告警策略积木导入", u"绑定已有策略", u"「且」条件的实际触发和恢复行为"):
+                       u"告警条件_交换机监控.txt", "交换机监控-可用性", "交换机监控-变更", PORT_PIECE, u"告警策略积木导入", u"绑定已有策略", u"「且」条件的实际触发和恢复行为"):
             self.assertIn(needle, text, needle)
         for gone in ("xlsx", "Excel 导入", "alertRule/交换机监控.json", u"告警规则模板_"):
             self.assertNotIn(gone, text, gone)                          # 模板与包内规则的说法已去掉（「旧告警模板」的提醒不算）
@@ -307,7 +311,9 @@ class SwitchAlertRuleTests(unittest.TestCase):
         cls.origin_keys = set(row["key"] for row in load_json(KIT / "origin_metric.json"))
         cls.pieces = read_pieces()
         cls.by_name = dict((piece["name"], piece) for piece, _w in cls.pieces)
-        cls.regular, cls.status = cls.by_name[REGULAR_PIECE], cls.by_name[PORT_PIECE]
+        cls.status = cls.by_name[PORT_PIECE]
+        # 脚本定义的那组「或」条件：积木文件写出前会按最佳实践整形（按问题类型拆成几段），文件里已经没有这一段
+        cls.regular = cls.builder.condition_pieces()[0]
 
     def test_alert_conditions_match_agreed_thresholds(self):
         actual = [(
@@ -378,22 +384,29 @@ class SwitchAlertRuleTests(unittest.TestCase):
             self.assertIn(cond["metric"], names, cond["metric"])
             self.assertIn(self.alias[cond["metric"]]["originalMetrics"][0], self.origin_keys, cond["metric"])
 
-    def test_piece_file_has_two_condition_pieces(self):
-        """一个文件、两段告警条件积木：常规阈值（或）在前，端口状态（且）在后；告警内容是模型级的，交换机模型只留这一份。"""
-        self.assertEqual([(piece["kind"], piece["name"]) for piece, _w in self.pieces], [("condition", REGULAR_PIECE), ("condition", PORT_PIECE)])
+    def test_piece_file_has_shaped_pieces(self):
+        """一个文件、六段告警条件积木：阈值类条件写出前按最佳实践整形，分成五段「或」，端口状态「且」在最后；
+        告警内容是模型级的，交换机模型只留这一份。"""
+        self.assertEqual([(piece["kind"], piece["name"]) for piece, _w in self.pieces],
+                         [("condition", name) for name in SHAPED_PIECES] + [("condition", PORT_PIECE)])
         for piece, _w in self.pieces:
             self.assertEqual(piece["object_id"], OBJECT_ID)
             self.assertEqual((piece["kit"], piece["kit_version"], piece["source"]), (KIT_NAME, VERSION, "build_switch_monitor_kit.py"))
-            self.assertEqual((piece["interval"], piece.get("effective_time")), (60, "all"))          # 平台导入校验：告警间隔、生效时间必填
+            self.assertEqual((piece["interval"], piece.get("effective_time")), (60, "all" if piece["name"] == PORT_PIECE else None))          # 平台导入校验：告警间隔、生效时间必填
             self.assertTrue(len(piece["name"]) <= 36, piece["name"])
             self.assertEqual(_w, [])
-        self.assertEqual((self.regular["operator"], self.status["operator"]), ("or", "and"))
-        # 文件头是统一的五行说明
-        lines = PIECES_FILE.read_text(encoding="utf-8").splitlines()
-        self.assertEqual(lines[0], u"# 告警策略积木：交换机监控（SWITCH@ONEMODEL）")
-        self.assertTrue(lines[1].startswith(u"# 来源：套件「交换机监控」0.1.7；由 development/scripts/build_switch_monitor_kit.py 生成"))
-        self.assertEqual(lines[4], u"# 字段与写法：formats/alert-kit/alert-policy-pieces.yaml")
-        # 包内规则就是构建脚本重新生成的那份：积木 = condition_pieces()
+        # 文件头是统一的七行说明（含「本文件 N 段」和设计说明）
+        text = PIECES_FILE.read_text(encoding="utf-8")
+        lines = text.splitlines()
+        self.assertEqual(lines[0], "# 告警策略积木：交换机监控（SWITCH@ONEMODEL）")
+        self.assertTrue(lines[1].startswith("# 来源：套件「交换机监控」%s；由 development/scripts/build_switch_monitor_kit.py 生成" % VERSION), lines[1])
+        self.assertTrue(lines[2].startswith("# 本文件 6 段：交换机监控-可用性（"), lines[2])      # 文件头列出整形后的每一段
+        self.assertTrue(lines[3].startswith("# 设计：写出前由 development/scripts/alert_best_practice.py 按最佳实践整形"), lines[3])
+        self.assertEqual(lines[4], "# 导入：平台工具「告警策略积木导入」，操作类型先选「预览」看计划、再选「导入」，把本文件内容整段粘贴到「积木文本」。")
+        self.assertEqual(lines[5], "# 组合：导入后到「告警规则」编辑页 → 添加策略 → 绑定已有策略 → 按名称选择。")
+        self.assertEqual(lines[6], "# 字段与写法：formats/alert-kit/alert-policy-pieces.yaml")
+        self.assertEqual(text.count("\n---\n"), len(self.pieces) - 1)               # 段与段之间各一个分隔
+        # 构建脚本的条件定义与「且」组 = hub 文件重新生成的那份（写出前整形）
         self.assertEqual([piece["name"] for piece in self.builder.condition_pieces()], [REGULAR_PIECE, PORT_PIECE])
         self.assertEqual([piece["conditions"] for piece in self.builder.condition_pieces()],
                          [self.regular["conditions"], self.status["conditions"]])
@@ -538,7 +551,7 @@ class SwitchBuildTest(TempKitMixin, unittest.TestCase):
         result = subprocess.run([sys.executable, str(BUILD), "-h"], capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
         for needle in ("--output-dir", "--definitions-only", "--check", "--version", "示例", "退出码", "tmp/switch-monitoring-build",
-                       "告警条件_交换机监控.txt", REGULAR_PIECE, PORT_PIECE):
+                       "告警条件_交换机监控.txt", "最佳实践整形", "端口状态"):
             self.assertIn(needle, result.stdout, needle)
         for gone in ("xlsx", "告警模板", "告警规则 JSON"):
             self.assertNotIn(gone, result.stdout, gone)

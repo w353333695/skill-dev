@@ -85,7 +85,6 @@ DEFAULT_OUT = REPO_ROOT / "tmp/generic-switch-monitoring-build"
 NAME = "通用交换机监控"
 ZIP_DIRECTORIES = ("%s/" % NAME, "%s/dashboard/" % NAME)
 ZIP_FILES = (
-    "SWITCH@ONEMODEL.json",
     "alias_metric.json",
     "config.template.yaml",
     "dashboard/概览.json",

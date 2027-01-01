@@ -1,18 +1,28 @@
 # 告警策略积木：Oracle监控（ORACLE@ONEMODEL）
-# 来源：套件「Oracle监控」0.1.6；由 development/scripts/build_oracle_monitor_kit.py 生成，不要手改——改条件请改构建脚本后重新构建。
+# 来源：套件「Oracle监控」0.1.7；由 development/scripts/build_oracle_monitor_kit.py 生成，不要手改——改条件请改构建脚本后重新构建。
+# 本文件 7 段：Oracle监控-可用性（或，10 个条件，1/1/1）；Oracle监控-状态（或，10 个条件，1/1/1）；Oracle监控-资源使用率（或，9 个条件，3/3/1）；Oracle监控-性能与容量（或，7 个条件，1/1/1 / 3/3/1）；Oracle监控-硬件状态（或，1 个条件，1/1/0）；Oracle监控-变更（或，4 个条件，1/1/0）；Oracle监控-日志与错误（或，10 个条件，1/1/1）。
+# 设计：写出前由 development/scripts/alert_best_practice.py 按最佳实践整形——按问题类型分组、每组一段，等级只用 warning / critical，触发与解除按类型统一，每段带事件信息、解除信息模板和处理建议；哪个指标进哪一段、比较器与阈值怎么调整登记在它的 KIT_DESIGN。
 # 导入：平台工具「告警策略积木导入」，操作类型先选「预览」看计划、再选「导入」，把本文件内容整段粘贴到「积木文本」。
 # 组合：导入后到「告警规则」编辑页 → 添加策略 → 绑定已有策略 → 按名称选择。
 # 字段与写法：formats/alert-kit/alert-policy-pieces.yaml
 
-#==== 告警条件：Oracle监控-常规阈值
+#==== 告警条件：Oracle监控-可用性
 type: condition
-name: Oracle监控-常规阈值
+name: Oracle监控-可用性
 object_id: ORACLE@ONEMODEL
 kit: Oracle监控
-kit_version: 0.1.6
+kit_version: 0.1.7
 source: build_oracle_monitor_kit.py
-description: Oracle数据库默认告警；逐条对齐Zabbix导出的6个Oracle模板64条触发器：表空间90/95、分配占比90、ASM 90/95、会话/进程/数据文件使用率80%、PGA 90%、并发80%、锁会话20%、长锁>3、共享池<5%、可切换REDO<3、运行时长<10分钟、密码到期<7天、税务节点连接数200/3000与表空间剩余30GB/10GB、10类日志关键字；阈值类按3点窗口(采集间隔建议1分钟，比Zabbix的5分钟触发更早)。标记「补充」的为Zabbix之外的策略。
-effective_time: all
+description: |
+  可用性——可达、采集成功、进程与服务在线、重启。1 个采集点命中即告警，恢复后自动解除。事件信息带出服务。告警收敛 60 分钟。
+event_template: |
+  {{metricName}} {{alertDims|mvalue:'serviceName'|join:','}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}
+recover_template: |
+  {{metricName}} {{alertDims|mvalue:'serviceName'|join:','}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}，已恢复
+suggestion: |
+  1. 在执行节点用 sqlplus 以监控账号连接数据库，确认账号密码和连接串有效
+  2. 用 lsnrctl status 查看监听器和实例注册状态（应为 READY）
+  3. 实例不是 OPEN 时联系 DBA；运行时长很短说明实例刚重启，查看告警日志
 operator: or
 conditions:
   - metric: oracle_ping
@@ -40,18 +50,125 @@ conditions:
     thresholds: [warning=600]
     window: 1
     count: 1
-  - metric: oracle_redo_logs_available
+  - metric: oracle_user_expire_password
     comparator: smaller_than
+    thresholds: [warning=7]
+    window: 1
+    count: 1
+  - metric: oracle_instance_status
+    comparator: unequal
     thresholds: [warning=3]
-  - metric: oracle_session_lock_rate
+    window: 1
+    count: 1
+  - metric: oracle_listener_status
+    comparator: equal
+    thresholds: [critical=0]
+    window: 1
+    count: 1
+  - metric: oracle_listener_instance_status
+    comparator: unequal
+    thresholds: [warning=1]
+    window: 1
+    count: 1
+  - metric: oracle_metric_error_count
     comparator: bigger_than
-    thresholds: [warning=20]
-  - metric: oracle_session_long_time_locked
+    thresholds: [warning=0]
+    window: 1
+    count: 1
+
+---
+
+#==== 告警条件：Oracle监控-状态
+type: condition
+name: Oracle监控-状态
+object_id: ORACLE@ONEMODEL
+kit: Oracle监控
+kit_version: 0.1.7
+source: build_oracle_monitor_kit.py
+description: |
+  状态——组件与配置状态。1 个采集点命中即告警，恢复后自动解除。事件信息带出表空间、PDB、数据库、归档目的。告警收敛 60 分钟。
+event_template: |
+  {{metricName}} {{alertDims|mvalue:'tablespace'|join:','}} {{alertDims|mvalue:'pdbName'|join:','}} {{alertDims|mvalue:'dbName'|join:','}} {{alertDims|mvalue:'destName'|join:','}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}
+recover_template: |
+  {{metricName}} {{alertDims|mvalue:'tablespace'|join:','}} {{alertDims|mvalue:'pdbName'|join:','}} {{alertDims|mvalue:'dbName'|join:','}} {{alertDims|mvalue:'destName'|join:','}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}，已恢复
+suggestion: |
+  1. 表空间、数据库、PDB 不在正常打开状态，或归档出错：联系 DBA 按状态处理（联机、启动归档进程、清理归档空间）
+  2. 全局缓存丢失、损坏块增加时检查互联网络和存储，必要时联系原厂
+  3. 状态恢复后告警自动解除
+operator: or
+conditions:
+  - metric: oracle_tbs_extent_alarm_level
     comparator: bigger_than
-    thresholds: [warning=3]
-  - metric: oracle_session_concurrency_rate
+    thresholds: [warning=1, critical=2]
+    window: 1
+    count: 1
+  - metric: oracle_tbs_status
+    comparator: equal
+    thresholds: [critical=2]
+    window: 1
+    count: 1
+  - metric: oracle_db_open_mode
+    comparator: equal
+    thresholds: [warning=1]
+    window: 1
+    count: 1
+  - metric: oracle_pdb_open_mode
+    comparator: equal
+    thresholds: [warning=1]
+    window: 1
+    count: 1
+  - metric: oracle_force_logging_off_in_archivelog
+    comparator: equal
+    thresholds: [warning=1]
+    window: 1
+    count: 1
+  - metric: oracle_archivelog_log_status
+    comparator: smaller_than
+    thresholds: [critical=2]
+    window: 1
+    count: 1
+  - metric: oracle_archiver_state
+    comparator: equal
+    thresholds: [critical=3]
+    window: 1
+    count: 1
+  - metric: oracle_cache_blocks_lost
     comparator: bigger_than
-    thresholds: [warning=80]
+    thresholds: [warning=0]
+    window: 1
+    count: 1
+  - metric: oracle_cache_blocks_corrupt
+    comparator: bigger_than
+    thresholds: [critical=0]
+    window: 1
+    count: 1
+  - metric: oracle_archivelog_error_flag
+    comparator: bigger_than
+    thresholds: [warning=0]
+    window: 1
+    count: 1
+
+---
+
+#==== 告警条件：Oracle监控-资源使用率
+type: condition
+name: Oracle监控-资源使用率
+object_id: ORACLE@ONEMODEL
+kit: Oracle监控
+kit_version: 0.1.7
+source: build_oracle_monitor_kit.py
+description: |
+  资源使用率——CPU、内存、磁盘、空间等使用率。连续 3 个采集点命中才告警，回落 1 个采集点后自动解除。事件信息带出表空间、磁盘组。告警收敛 60 分钟。
+event_template: |
+  {{metricName}} {{alertDims|mvalue:'tablespace'|join:','}} {{alertDims|mvalue:'diskGroup'|join:','}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}
+recover_template: |
+  {{metricName}} {{alertDims|mvalue:'tablespace'|join:','}} {{alertDims|mvalue:'diskGroup'|join:','}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}，已恢复
+suggestion: |
+  1. 查看表空间、ASM 磁盘组、数据文件和快速恢复区的使用率，清理或扩容（resize 数据文件、加盘）
+  2. 会话、进程、PGA 偏高：查询 v$session 找出高占用会话
+  3. 共享池空闲率偏低时评估调整 SGA
+operator: or
+conditions:
   - metric: oracle_sessions_usage_pct
     comparator: bigger_than
     thresholds: [warning=80]
@@ -67,11 +184,6 @@ conditions:
   - metric: oracle_shared_pool_free
     comparator: smaller_than
     thresholds: [warning=5]
-  - metric: oracle_user_expire_password
-    comparator: smaller_than
-    thresholds: [warning=7]
-    window: 1
-    count: 1
   - metric: oracle_asm_used_pct
     comparator: bigger_than
     thresholds: [warning=90, critical=95]
@@ -81,75 +193,119 @@ conditions:
   - metric: oracle_tbs_used_pct
     comparator: bigger_than
     thresholds: [critical=90]
-  - metric: oracle_tbs_extent_alarm_level
+  - metric: oracle_fra_usable_pct
+    comparator: smaller_than
+    thresholds: [warning=10, critical=5]
+
+---
+
+#==== 告警条件：Oracle监控-性能与容量
+type: condition
+name: Oracle监控-性能与容量
+object_id: ORACLE@ONEMODEL
+kit: Oracle监控
+kit_version: 0.1.7
+source: build_oracle_monitor_kit.py
+description: |
+  性能与容量——延迟、队列深度、连接数、丢包、错误与光功率。3 个条件1 个采集点命中即告警，恢复后自动解除；4 个条件连续 3 个采集点命中才告警，回落 1 个采集点后自动解除。事件信息带出RAC节点。告警收敛 60 分钟。
+event_template: |
+  {{metricName}} {{alertDims|mvalue:'racNode'|join:','}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}
+recover_template: |
+  {{metricName}} {{alertDims|mvalue:'racNode'|join:','}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}，已恢复
+suggestion: |
+  1. 锁和阻塞：查询 v$session、v$lock 找出阻塞源头，必要时联系应用侧
+  2. 可切换 REDO 日志不足：检查归档目录空间和归档进程
+  3. 持续超限时优化 SQL 或扩容
+operator: or
+conditions:
+  - metric: oracle_redo_logs_available
+    comparator: smaller_than
+    thresholds: [warning=3]
+  - metric: oracle_session_lock_rate
     comparator: bigger_than
-    thresholds: [warning=1, critical=2]
+    thresholds: [warning=20]
+  - metric: oracle_session_long_time_locked
+    comparator: bigger_than
+    thresholds: [warning=3]
+  - metric: oracle_session_concurrency_rate
+    comparator: bigger_than
+    thresholds: [warning=80]
+  - metric: oracle_node_session_active
+    comparator: bigger_than
+    thresholds: [warning=200]
     window: 1
     count: 1
-  - metric: oracle_tbs_status
-    comparator: equal
-    thresholds: [warning=2]
+  - metric: oracle_blocked_session_count
+    comparator: bigger_than
+    thresholds: [warning=0]
     window: 1
     count: 1
-  - metric: oracle_tbs_status
-    comparator: diff
-    thresholds: [info=[null, null]]
+  - metric: oracle_listener_instance_not_ready
+    comparator: bigger_than
+    thresholds: [warning=0]
+    window: 1
+    count: 1
+
+---
+
+#==== 告警条件：Oracle监控-硬件状态
+type: condition
+name: Oracle监控-硬件状态
+object_id: ORACLE@ONEMODEL
+kit: Oracle监控
+kit_version: 0.1.7
+source: build_oracle_monitor_kit.py
+description: |
+  硬件状态——风扇、电源、磁盘、传感器等部件状态。1 个采集点命中即告警，不自动解除，处理后须人工确认关闭。事件信息带出磁盘组。告警收敛 60 分钟。
+event_template: |
+  {{metricName}} {{alertDims|mvalue:'diskGroup'|join:','}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}
+recover_template: |
+  {{metricName}} {{alertDims|mvalue:'diskGroup'|join:','}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}，已恢复
+suggestion: |
+  1. ASM 磁盘组有离线盘：检查存储和链路，联系存储或系统管理员
+  2. 修复后人工确认关闭告警
+operator: or
+conditions:
+  - metric: oracle_asm_offline_disk_count
+    comparator: bigger_than
+    thresholds: [critical=0]
     window: 1
     count: 1
     recover: 0
-    params:
-      offset: 0
-      window: 8
-  - metric: oracle_db_open_mode
-    comparator: equal
-    thresholds: [warning=1]
-    window: 1
-    count: 1
-  - metric: oracle_db_open_mode
-    comparator: diff
-    thresholds: [info=[null, null]]
-    window: 1
-    count: 1
-    recover: 0
-    params:
-      offset: 0
-      window: 8
-  - metric: oracle_pdb_open_mode
-    comparator: equal
-    thresholds: [warning=1]
-    window: 1
-    count: 1
-  - metric: oracle_pdb_open_mode
-    comparator: diff
-    thresholds: [info=[null, null]]
-    window: 1
-    count: 1
-    recover: 0
-    params:
-      offset: 0
-      window: 8
+
+---
+
+#==== 告警条件：Oracle监控-变更
+type: condition
+name: Oracle监控-变更
+object_id: ORACLE@ONEMODEL
+kit: Oracle监控
+kit_version: 0.1.7
+source: build_oracle_monitor_kit.py
+description: |
+  变更——状态或角色发生变化。1 个采集点命中即告警，不自动解除，处理后须人工确认关闭。事件信息带出数据库。告警收敛 60 分钟。
+event_template: |
+  {{metricName}} {{alertDims|mvalue:'dbName'|join:','}} 当前 {{metricValue}}，{{metricDirection}} 平均值 {{metricAverageValue}}，变化率 {{diffRate}} 超过 {{diffRateThreshold}}
+recover_template: |
+  {{metricName}} {{alertDims|mvalue:'dbName'|join:','}} 当前 {{metricValue}}，变化率已回落到阈值以内
+suggestion: |
+  1. 角色、实例名、主机名或版本变化：核对是否做过主备切换、迁移或升级
+  2. 非预期的变化按故障处理
+  3. 确认后人工关闭告警
+operator: or
+conditions:
   - metric: oracle_db_role
     comparator: diff
-    thresholds: [info=[null, null]]
+    thresholds: [warning=[null, null]]
     window: 1
     count: 1
     recover: 0
     params:
       offset: 0
       window: 8
-  - metric: oracle_force_logging_off_in_archivelog
-    comparator: equal
-    thresholds: [warning=1]
-    window: 1
-    count: 1
-  - metric: oracle_archivelog_log_status
-    comparator: smaller_than
-    thresholds: [critical=2]
-    window: 1
-    count: 1
   - metric: oracle_instance_name_sig
     comparator: diff
-    thresholds: [info=[null, null]]
+    thresholds: [warning=[null, null]]
     window: 1
     count: 1
     recover: 0
@@ -158,7 +314,7 @@ conditions:
       window: 8
   - metric: oracle_instance_host_sig
     comparator: diff
-    thresholds: [info=[null, null]]
+    thresholds: [warning=[null, null]]
     window: 1
     count: 1
     recover: 0
@@ -167,23 +323,35 @@ conditions:
       window: 8
   - metric: oracle_version_sig
     comparator: diff
-    thresholds: [info=[null, null]]
+    thresholds: [warning=[null, null]]
     window: 1
     count: 1
     recover: 0
     params:
       offset: 0
       window: 8
-  - metric: oracle_node_session_active
-    comparator: bigger_than
-    thresholds: [warning=200]
-    window: 1
-    count: 1
-  - metric: oracle_node_session_inactive
-    comparator: bigger_than
-    thresholds: [warning=2999]
-    window: 1
-    count: 1
+
+---
+
+#==== 告警条件：Oracle监控-日志与错误
+type: condition
+name: Oracle监控-日志与错误
+object_id: ORACLE@ONEMODEL
+kit: Oracle监控
+kit_version: 0.1.7
+source: build_oracle_monitor_kit.py
+description: |
+  日志与错误——日志里的错误命中数、错误标志。1 个采集点命中即告警，恢复后自动解除。告警收敛 60 分钟。
+event_template: |
+  {{metricName}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}
+recover_template: |
+  {{metricName}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}，已恢复
+suggestion: |
+  1. 查看数据库告警日志和 CRS、RMAN 日志中对应错误码的上下文
+  2. 按错误码处理（归档空间、权限、备份失败等）
+  3. 错误不再出现后告警自动解除
+operator: or
+conditions:
   - metric: oracle_log_crs_1607
     comparator: bigger_than
     thresholds: [critical=0]
@@ -232,59 +400,5 @@ conditions:
   - metric: oracle_log_rman_03009
     comparator: bigger_than
     thresholds: [warning=0]
-    window: 1
-    count: 1
-  - metric: oracle_instance_status
-    comparator: unequal
-    thresholds: [warning=3]
-    window: 1
-    count: 1
-  - metric: oracle_archiver_state
-    comparator: equal
-    thresholds: [critical=3]
-    window: 1
-    count: 1
-  - metric: oracle_fra_usable_pct
-    comparator: smaller_than
-    thresholds: [warning=10, critical=5]
-  - metric: oracle_cache_blocks_lost
-    comparator: bigger_than
-    thresholds: [warning=0]
-    window: 1
-    count: 1
-  - metric: oracle_cache_blocks_corrupt
-    comparator: bigger_than
-    thresholds: [critical=0]
-    window: 1
-    count: 1
-  - metric: oracle_asm_offline_disk_count
-    comparator: bigger_than
-    thresholds: [critical=0]
-    window: 1
-    count: 1
-  - metric: oracle_blocked_session_count
-    comparator: bigger_than
-    thresholds: [warning=0]
-  - metric: oracle_listener_status
-    comparator: equal
-    thresholds: [critical=0]
-    window: 1
-    count: 1
-  - metric: oracle_listener_instance_status
-    comparator: unequal
-    thresholds: [warning=1]
-    window: 1
-    count: 1
-  - metric: oracle_listener_instance_not_ready
-    comparator: bigger_than
-    thresholds: [warning=0]
-  - metric: oracle_archivelog_error_flag
-    comparator: bigger_than
-    thresholds: [warning=0]
-    window: 1
-    count: 1
-  - metric: oracle_metric_error_count
-    comparator: bigger_than
-    thresholds: [info=0]
     window: 1
     count: 1

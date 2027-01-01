@@ -1,19 +1,30 @@
 # 告警策略积木：物理服务器SNMP监控（PHYSICAL_SERVER@ONEMODEL）
-# 来源：套件「物理服务器SNMP监控」0.1.14；2026-12-31 由原来的 成品包 监控套件_物理服务器SNMP监控_0.1.14.zip 内的 物理服务器SNMP监控/alertRule/物理服务器SNMP告警.json 迁出，内容逐条未变。之后直接维护本文件。
-# 本文件 1 段：物理服务器SNMP监控-资源阈值告警（任一条件命中即告警，4 个条件）。
-# 指标核对：4 个条件引用的 4 个指标都在套件 0.1.14 的别名指标里。
-# 成品包 监控套件_物理服务器SNMP监控_0.1.14.zip 内仍带 alertRule，激活套件时会自动生成一条默认不启用的规则「物理服务器SNMP监控套件Zabbix阈值告警模板」；用积木时不要再启用那条自动生成的规则。
+# 来源：套件「物理服务器SNMP监控」0.1.15。监控什么、阈值取自原来的 退役的包内告警规则 物理服务器SNMP监控.json（已从套件包移到测试夹具）；
+# 分组、等级、触发与解除、事件与解除模板、处理建议由 development/scripts/alert_best_practice.py 按最佳实践生成（2026-12-31 起，不再照搬旧模板）。不要手改本文件：要改某个指标进哪一组、改比较器或阈值，改 alert_best_practice.KIT_DESIGN。
+# 指标核对：4 个条件引用的 4 个指标都在套件 0.1.15 的别名指标里。
+# 套件包里原来的 alertRule 已移到测试夹具（物理服务器SNMP监控.json），新版套件包不再带它，激活不会自动生成规则；用旧版包激活过的环境里那条自动生成的规则「物理服务器SNMP监控套件Zabbix阈值告警模板」可以删除。
+# 本文件 2 段：物理服务器SNMP监控-资源使用率（或，3 个条件，3/3/1）；物理服务器SNMP监控-硬件状态（或，1 个条件，3/3/1）。
+# 设计：写出前由 development/scripts/alert_best_practice.py 按最佳实践整形——按问题类型分组、每组一段，等级只用 warning / critical，触发与解除按类型统一，每段带事件信息、解除信息模板和处理建议；哪个指标进哪一段、比较器与阈值怎么调整登记在它的 KIT_DESIGN。
 # 导入：平台工具「告警策略积木导入」，操作类型先选「预览」看计划、再选「导入」，把本文件内容整段粘贴到「积木文本」。
 # 组合：导入后到「告警规则」编辑页 → 添加策略 → 绑定已有策略 → 按名称选择。
 # 字段与写法：formats/alert-kit/alert-policy-pieces.yaml
 
-#==== 告警条件：物理服务器SNMP监控-资源阈值告警
+#==== 告警条件：物理服务器SNMP监控-资源使用率
 type: condition
-name: 物理服务器SNMP监控-资源阈值告警
+name: 物理服务器SNMP监控-资源使用率
 object_id: PHYSICAL_SERVER@ONEMODEL
 kit: 物理服务器SNMP监控
-kit_version: 0.1.14
-effective_time: all
+kit_version: 0.1.15
+description: |
+  资源使用率——CPU、内存、磁盘、空间等使用率。连续 3 个采集点命中才告警，回落 1 个采集点后自动解除。事件信息带出磁盘。告警收敛 60 分钟。
+event_template: |
+  {{metricName}} {{alertDims|mvalue:'snmp_server_disk_name'|join:','}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}
+recover_template: |
+  {{metricName}} {{alertDims|mvalue:'snmp_server_disk_name'|join:','}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}，已恢复
+suggestion: |
+  1. 登录服务器带外管理界面查看资源使用情况
+  2. 确认是否有异常任务占用资源
+  3. 回落后告警自动解除
 operator: or
 conditions:
   - metric: snmp_server_cpu_utilization
@@ -25,7 +36,27 @@ conditions:
   - metric: snmp_server_disk_utilization
     comparator: bigger_than
     thresholds: [warning=80, critical=90]
+
+---
+
+#==== 告警条件：物理服务器SNMP监控-硬件状态
+type: condition
+name: 物理服务器SNMP监控-硬件状态
+object_id: PHYSICAL_SERVER@ONEMODEL
+kit: 物理服务器SNMP监控
+kit_version: 0.1.15
+description: |
+  硬件状态——风扇、电源、磁盘、传感器等部件状态。连续 3 个采集点命中才告警，回落 1 个采集点后自动解除。事件信息带出温度传感器。告警收敛 60 分钟。
+event_template: |
+  {{metricName}} {{alertDims|mvalue:'snmp_server_temperature_name'|join:','}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}
+recover_template: |
+  {{metricName}} {{alertDims|mvalue:'snmp_server_temperature_name'|join:','}} 当前值 {{metricValue}}，{{metricDirection}} 阈值 {{metricThreshold}}，已恢复
+suggestion: |
+  1. 查看服务器温度和散热（风扇、机房环境）
+  2. 温度回落后告警自动解除；风扇或电源有问题的更换后人工确认
+  3. 机房环境异常时联系机房处理
+operator: or
+conditions:
   - metric: snmp_server_temperature_value
     comparator: bigger_than
     thresholds: [warning=50, critical=60]
-    count: 2

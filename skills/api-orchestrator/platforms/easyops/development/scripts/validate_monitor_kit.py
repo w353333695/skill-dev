@@ -65,6 +65,8 @@ def param_injection(source_text, orig_text):
     认可的形态（打包规范《监控套件 Python 源码与 .orig 配套文件》：.py 仅增加环境变量注入段，除注入段外正文应与 .orig 一致）：
       .orig 的前 k 行（k ≤ 2，shebang / 编码声明）原样 → 「import os」+ 若干行
       「<参数名> = os.environ.get("EASYOPS_COLLECTOR_<参数名>")」→ .orig 其余各行原样。
+    注入段前后可以有空白行（平台导出包的两种真实形态：物理服务器Redfish监控的注入段前有一个空行，物理服务器SNMP监控的注入段后有一个空行），
+    空白行不算正文差异。
     注入段必须紧跟文件头：不能插在编码声明之前（Python 2 的编码声明必须在第一或第二行），也不能插在正文中间；
     多一行别的代码、少一行、改一个字符都算不一致。
     """
@@ -75,6 +77,8 @@ def param_injection(source_text, orig_text):
         if any(CODING_LINE.search(line) for line in orig_lines[k:min(2, len(orig_lines))]):
             continue                      # 注入点落在编码声明之前
         j = k
+        while j < len(py_lines) and not py_lines[j].strip():
+            j += 1
         if j >= len(py_lines) or py_lines[j].strip() != "import os":   # 注入段以 import os 开头（否则 os 未定义，脚本跑不起来）
             continue
         j += 1
@@ -82,7 +86,12 @@ def param_injection(source_text, orig_text):
         while j < len(py_lines) and INJECTED_PARAM_LINE.match(py_lines[j].strip()):
             names.append(INJECTED_PARAM_LINE.match(py_lines[j].strip()).group(1))
             j += 1
-        if names and py_lines[j:] == orig_lines[k:]:
+        while j < len(py_lines) and not py_lines[j].strip():
+            j += 1
+        o = k                                   # .orig 在同一位置的空白行也跳过（两边各跳各的，只比正文）
+        while o < len(orig_lines) and not orig_lines[o].strip():
+            o += 1
+        if names and py_lines[j:] == orig_lines[o:]:
             return [(k, name) for name in names]
     return None
 

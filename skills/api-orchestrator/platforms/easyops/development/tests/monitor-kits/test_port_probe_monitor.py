@@ -37,9 +37,9 @@ SCRIPT_ORIG = KIT / "src/应用服务端口拨测.orig"
 SCRIPT_PY = KIT / "src/应用服务端口拨测.py"
 VALIDATOR = BASE / "scripts/validate_monitor_kit.py"
 BUILD = BASE / "scripts/build_port_probe_monitor_kit.py"
-HUB_ZIP = BASE.parent / "hub/monitor-kits/监控套件_应用服务端口拨测_1.1.1.zip"
+HUB_ZIP = BASE.parent / "hub/monitor-kits/监控套件_应用服务端口拨测_1.1.2.zip"
 PYTHON2 = os.environ.get("KIT_TEST_PYTHON") or ""
-VERSION = "1.1.1"
+VERSION = "1.1.2"
 KIT_NAME = "应用服务端口拨测"
 DEVICE = "192.0.2.10"                                # RFC 5737 文档地址，只用来拼参数，不连接
 

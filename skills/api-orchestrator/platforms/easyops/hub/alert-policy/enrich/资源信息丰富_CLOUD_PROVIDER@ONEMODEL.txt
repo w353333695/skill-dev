@@ -1,0 +1,20 @@
+# 告警策略积木：云平台账号-所属数据中心（CLOUD_PROVIDER@ONEMODEL）
+# 来源：development/scripts/alert_best_practice.py 的 ENRICH_DESIGN 生成（2026-12-31 用户定的口径：设备类带出机房、机柜、U 位；其它尽量往系统上靠）。不要手改本文件。
+# 作用：给这个模型的每条告警带出下列维度，告警详情里直接可见，通知内容模板里用 {{alertDims|mvalue:'<维度ID>'|join:','}} 取。
+#   · dataCenterName 数据中心（取值路径 dataCenter.name）
+# 依据：关系 ID 以 172.30.0.232 的模型详情为准（2026-12-31 核对）。设备类都是「基础硬件设备」的子模型：入边 rack（所属机柜）→ 机柜.idc（所属机房），起始 U 位 startU、占用 U 数 occupiedU 是实例自己的属性；部署实例类的出边 host（部署主机）→ 主机.serviceSets → 服务集.system。换环境导入前读一次目标环境的模型详情核对关系 ID。
+# 验证：只有「主机.服务集.系统.名称」这一条路径在 232 上真实告警里取到过值（hub/alert-policy/README.md 的验证记录）；其余路径是按关系定义写的，232 上没有这些模型的实例，没有真实触发过。
+# 导入：平台工具「告警策略积木导入」，操作类型先选「预览」看计划、再选「导入」，把本文件内容整段粘贴到「积木文本」。
+# 组合：导入后到「告警规则」编辑页 → 添加策略 → 绑定已有策略 → 按名称选择。
+# 字段与写法：formats/alert-kit/alert-policy-pieces.yaml
+
+#==== 告警丰富：云平台账号-所属数据中心
+type: resource
+name: 云平台账号-所属数据中心
+object_id: CLOUD_PROVIDER@ONEMODEL
+description: |
+  给CLOUD_PROVIDER的告警带出：数据中心
+fields:
+  - id: dataCenterName
+    path: dataCenter.name
+    label: 数据中心

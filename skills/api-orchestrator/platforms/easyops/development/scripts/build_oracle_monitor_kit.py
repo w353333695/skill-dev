@@ -6,8 +6,12 @@ u"""生成「Oracle监控」套件：指标定义、plugin.yaml、告警条件�
 （ITEM_MAP / 规则的 zabbix 匹配串）全部写在本文件，产物全部由此生成——
 指标三件套 JSON、plugin.yaml、告警条件积木引用的是同一份数据，不会各说各话。
 
-告警内容是告警条件积木 hub/alert-policy/conditions/告警条件_Oracle监控.txt（一段「Oracle监控-常规阈值」，条件关系「或」，
-55 条），由 alert_conditions() 经 development/scripts/alert_pieces.py 生成，内容相同不写盘；套件包里不再放告警内容。
+  2. 告警条件积木：条件只在本脚本定义一次（alert_conditions() 的 55 条）。构建时经 development/scripts/alert_pieces.py 写到
+     hub/alert-policy/conditions/告警条件_Oracle监控.txt（内容相同不写盘）；写出前由 scripts/alert_best_practice.py 按最佳实践整形：
+     按值比较的条件按问题类型（可用性 / 状态 / 资源使用率 / 性能与容量 / 硬件状态 / 变更 / 日志与错误）各成一段「或」积木，
+等级只用 warning / critical，触发与解除按类型统一，每段带事件信息、解除信息模板和处理建议；
+     哪个指标进哪一段、比较器与阈值怎么调整，登记在 alert_best_practice.KIT_DESIGN。
+     套件包里不再放 alertRule，也不再配套告警规则模板；
 Zabbix 比对不再是 xlsx：python3 build_oracle_monitor_kit.py --check 做覆盖自检（监控项 / 触发器全部映射到规则、规则引用闭合），
 逐条的对应关系看 RULES 里每条规则的 zabbix 匹配串与 note。
 
@@ -43,7 +47,7 @@ FACTS = ROOT / "tests/monitor-kits/fixtures/oracle/zabbix_facts.json"
 VALIDATOR = ROOT / "scripts/validate_monitor_kit.py"
 
 NAME = "Oracle监控"
-VERSION = "0.1.6"
+VERSION = "0.1.7"
 OBJECT_ID = "ORACLE@ONEMODEL"
 SOURCE = "build_oracle_monitor_kit.py"
 CATEGORY = "数据库"
@@ -822,9 +826,9 @@ def main(argv=None):
             u"  python3 build_oracle_monitor_kit.py                        # 全量生成，ZIP 与 sha256 落 tmp/oracle-monitoring-build/\n"
             u"  python3 build_oracle_monitor_kit.py --install              # 全量生成，另把 ZIP 复制到 hub/monitor-kits/\n"
             u"\n"
-            u"产物: %s 与 .sha256；告警条件积木 hub/alert-policy/conditions/告警条件_Oracle监控.txt（一段：%s「或」%d 条）\n"
+            u"产物: %s 与 .sha256；告警条件积木 hub/alert-policy/conditions/告警条件_Oracle监控.txt（写出前按最佳实践整形）\n"
             u"退出码: 0 成功; 1 覆盖自检/校验失败或缺少文件; 2 参数错误\n"
-            u"安全: 不连接任何环境；只写开发目录、输出目录、积木文件，--install 时另写 hub/monitor-kits/" % (ZIP_NAME, PIECE_NAME, len(RULES))
+            u"安全: 不连接任何环境；只写开发目录、输出目录、积木文件，--install 时另写 hub/monitor-kits/" % (ZIP_NAME,)
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
@@ -873,7 +877,7 @@ def main(argv=None):
     (KIT / "package.conf.yaml").write_text('name: %s\nversion: "%s"\n' % (NAME, VERSION), encoding="utf-8")
     pieces_path, changed = write_alert_pieces()
     print("定义: %s" % KIT)
-    print("告警: 积木 %s（%s；%s「或」%d 条）" % (pieces_path, "已更新" if changed else "内容未变", PIECE_NAME, len(alert_conditions())))
+    print("告警: 积木 %s（%s）" % (pieces_path, "已更新" if changed else "内容未变"))
     code, text = validate(KIT, ROOT)
     print(text)
     if code != 0:
